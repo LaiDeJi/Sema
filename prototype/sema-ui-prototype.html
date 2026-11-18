@@ -193,9 +193,11 @@
     .note {
       position: absolute; left: 26px; right: 18px; padding: 0 0 0 10px;
       border-left: 1.5px solid rgba(166,61,48,.28); border-radius: 0 3px 3px 0;
-      cursor: default; transition: border-color .15s ease, background-color .15s ease;
+      cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+      scroll-margin-block: 24px;
     }
     .note:hover { border-left-color: rgba(166,61,48,.55); }
+    .note:focus-visible { outline: 2px solid rgba(166,61,48,.7); outline-offset: 2px; }
     .note.sel { border-left-color: var(--red); background: rgba(166,61,48,.05); }
     .note-top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
     .note-no { font-family: var(--serif); font-style: italic; font-size: 12px; color: var(--red); }
@@ -688,7 +690,7 @@
 
     /* ---------- variant A render ---------- */
     function noteA(it, i) {
-      return '<div class="note" data-id="' + it.id + '">' +
+      return '<div class="note" data-id="' + it.id + '" tabindex="0" aria-label="批注 ' + (i + 1) + '：' + esc(it.category) + '">' +
         '<div class="note-top"><span class="note-no">' + (i + 1) + '</span>' +
         '<span class="note-cat">' + esc(it.category) + '</span></div>' +
         '<p class="note-expl">' + it.expl + '</p>' +
@@ -889,18 +891,31 @@
       state.selected = state.selected === id ? null : id;
       syncSelection();
       if (!state.selected) return;
+      const behavior = reduced() ? "auto" : "smooth";
+      if (state.variant === "a") {
+        if (origin === "mark") {
+          const note = app.querySelector('.note[data-id="' + id + '"]');
+          if (note) {
+            note.scrollIntoView({ block: "nearest", inline: "nearest", behavior: behavior });
+            note.focus({ preventScroll: true });
+          }
+        } else if (origin === "note") {
+          const mk = app.querySelector('.mk[data-id="' + id + '"]');
+          if (mk) mk.scrollIntoView({ block: "nearest", behavior: behavior });
+        }
+      }
       if (state.variant === "b") {
         if (origin === "card") {
           const mk = app.querySelector('.mk[data-id="' + id + '"]');
-          if (mk) mk.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+          if (mk) mk.scrollIntoView({ block: "center", behavior: behavior });
         } else {
           const card = app.querySelector('.b-card[data-id="' + id + '"]');
-          if (card) card.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+          if (card) card.scrollIntoView({ block: "nearest", behavior: behavior });
         }
       }
       if (state.variant === "c" && origin === "gloss") {
         const mk = app.querySelector('.mk[data-id="' + id + '"]');
-        if (mk) mk.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+        if (mk) mk.scrollIntoView({ block: "center", behavior: behavior });
       }
     }
 
@@ -1046,7 +1061,7 @@
       const gloss = e.target.closest(".c-gloss[data-id]");
       if (gloss) return select(gloss.dataset.id, "gloss");
       const note = e.target.closest(".note[data-id]");
-      if (note) return select(note.dataset.id, "mark");
+      if (note) return select(note.dataset.id, "note");
     });
 
     app.addEventListener("keydown", (e) => {
@@ -1055,8 +1070,9 @@
         e.preventDefault();
         return select(el.dataset.id, "mark");
       }
-      if (el.matches(".b-card[data-id], .c-gloss[data-id]") && (e.key === "Enter" || e.key === " ")) {
+      if (el.matches(".b-card[data-id], .c-gloss[data-id], .note[data-id]") && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
+        if (el.classList.contains("note")) return select(el.dataset.id, "note");
         return select(el.dataset.id, el.classList.contains("b-card") ? "card" : "gloss");
       }
       if (e.key === "Escape" && state.drawer) toggleDrawer();
