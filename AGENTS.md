@@ -1,0 +1,90 @@
+# AGENTS.md — Sema
+
+Instructions for AI coding agents working in this repository.
+
+## What Sema is
+
+Sema is a local-first desktop app that helps users improve their writing in a
+target language. A user writes (their own text or a generated practice topic),
+an LLM returns structured feedback with explanations in the user's first
+language, errors are auto-filed to a per-profile mistake journal, and the
+journal drives stats and revision drills.
+
+Not Chinese-only: users create browser-like local profiles, each with its own
+first language (L1), ONE target language, UI language, level band, and writing
+scenarios.
+
+## Non-negotiable rules
+
+1. **No backend. Ever.** The Electron main process is the backend. Do not add
+   servers, accounts, sync, telemetry, or hosted components.
+2. **Renderer is unprivileged.** No file I/O, no API keys, no direct LLM calls
+   in the renderer. Everything goes through typed IPC (contract in
+   `packages/shared`).
+3. **BYOK only.** Users' API keys live in Electron `safeStorage` — never in
+   plaintext files, never in profile data.
+4. **Portable storage first.** Documents are one file each; the journal is
+   append-only event records; SQLite is only a rebuildable index — never the
+   only copy of anything. All writes atomic (temp file + `rename`).
+5. **Never auto-apply model rewrites.** Full rewrites are shown as copyable
+   suggestions only. Feedback must never silently edit the user's text.
+6. **Explanations in the user's L1.** Prompts take the profile's L1 + target
+   language; error categories are LLM-generated per language pair — never
+   hard-code an English-grammar taxonomy.
+7. **Out of scope for v1 — do not add:** sync, collaboration, SRS scheduling,
+   offline/local models, telemetry, code signing, QR pairing/companion mode.
+
+## Stack (settled — do not relitigate)
+
+- Electron + React + TipTap (open-source extensions only, no paid Pro).
+- TypeScript everywhere; pnpm monorepo.
+- `packages/shared`: types, Zod schemas, prompt templates, IPC contract.
+  No Node/Electron APIs here — it must stay portable to web and React Native.
+- `packages/app`: `src/main` (all privileged work) and `src/renderer` (UI).
+- LLM layer: AI SDK v7 (`ai` + `@ai-sdk/openai-compatible`), main process
+  only. Pin the major version. One `createOpenAICompatible` instance per
+  configured provider; `apiKey` passed as a function reading `safeStorage`.
+- File I/O: `node:fs/promises` + `better-sqlite3` + `safeStorage`. No ORM,
+  no storage-abstraction library.
+- i18n: i18next, ship `en` + `zh-CN`, profile-scoped defaults.
+- Build/package: electron-vite + electron-builder; GitHub Releases +
+  electron-updater.
+
+## Data layout (per profile, under Electron `userData`)
+
+    profiles/<id>/
+      settings.json         # L1, target, UI language, level, scenarios, provider config (no secrets)
+      documents/*.json      # TipTap doc + metadata (kind: free|practice, scenario, timestamps)
+      journal/events.jsonl  # append-only error events
+    index.db               # better-sqlite3, derived and rebuildable
+
+## Provider model
+
+Any OpenAI-compatible endpoint is a first-class provider (DeepSeek, GLM, Qwen,
+Kimi, OpenAI, Ollama, ...). Presets carry a display name + base URL; the base
+URL is user-editable; model lists are fetched from the endpoint's
+`/v1/models` with a manual model-ID fallback. Quirky endpoints get the escape
+hatches — `headers`, `transformRequestBody`, `providerOptions` — don't fork
+the adapter.
+
+## Feedback contract (structured output)
+
+All LLM feedback goes through `streamObject`/`generateObject` with Zod schemas
+from `packages/shared`: issues with document spans, free-form category,
+suggested fix, explanation in L1, plus an `estimatedLevel` that is informative
+only — it never overrides the user's self-selected level.
+
+## Product loop (context for feature work)
+
+write (own text or generated topic) → feedback → errors appended to journal →
+stats (top categories over time) → drill mode (LLM turns past errors into
+rewrite exercises) → topics (fresh prompts shaped by profile + journal top
+categories, saved as practice documents).
+
+Drills reuse the user's real past sentences; topics are new prompts — keep
+the two features separate.
+
+## First task in this repo
+
+Scaffold the monorepo per this file: pnpm workspace, `packages/shared` +
+`packages/app` (electron-vite), then fill in this file's build/test commands.
