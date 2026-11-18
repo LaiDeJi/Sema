@@ -3,12 +3,14 @@
   PROTOTYPE (throwaway) — Sema UI directions.
 
   Question: what should Sema's write → feedback screen look like?
-  Three structurally different variants, switchable in-page:
+  Five variants, switchable in-page:
     A — Manuscript      (page as hero, margin annotations, sliding journal)
     B — Practice studio (two-pane linter for prose, category-tinted marks)
     C — Parallel gloss  (parallel-text edition, numbered glosses, glossary journal)
+    D — Ink studio      (B's two-pane layout in A's ink-and-paper theme)
+    E — Gloss studio    (B's two-pane layout in C's scholar-green theme)
 
-  Switch with the floating bar, ?variant=a|b|c, or ← / →.
+  Switch with the floating bar, ?variant=a|b|c|d|e, or ← / →.
   All feedback data is mocked in packages/shared contract shape. Nothing persists.
   Captured on branch prototype/ui-round-1 (never merged to main).
 -->
@@ -17,7 +19,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" id="meta-theme" content="#C9CFC5">
-  <title>Sema — UI prototype (A / B / C)</title>
+  <title>Sema — UI prototype (A – E)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Alegreya+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Sans:ital,wght@0,400..600;1,400..600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Spectral:ital,wght@0,300;0,400;0,500;1,400&display=swap">
@@ -35,6 +37,7 @@
     }
     body[data-variant="b"] { background: #0E100E; }
     body[data-variant="c"] { background: #C6CDBD; }
+    body[data-variant="e"] { background: #C6CDBD; }
     button { font: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     .sr-only {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -61,6 +64,7 @@
     }
     #window[data-variant="b"] { --chrome-bg: #171815; --chrome-text: #8E8879; --chrome-line: rgba(255,255,255,.06); }
     #window[data-variant="c"] { --chrome-bg: #E9EDE1; --chrome-text: #68705E; --chrome-line: rgba(25,35,20,.08); }
+    #window[data-variant="e"] { --chrome-bg: #E9EDE1; --chrome-text: #68705E; --chrome-line: rgba(25,35,20,.08); }
     #titlebar {
       height: 42px; flex: 0 0 auto; position: relative; z-index: 3;
       display: flex; align-items: center; gap: 10px; padding: 0 14px;
@@ -260,7 +264,7 @@
        ===================================================================== */
     .vb {
       --bg: #191917; --panel: #1E1D1A; --card: #23221E; --ink: #EAE4D6;
-      --sec: #A8A192; --line: #2E2C27; --accent: #D9A65B; --accent-ink: #211B10;
+      --sec: #A8A192; --line: #2E2C27; --accent: #D9A65B; --accent-ink: #211B10; --accent-hover: #E5B678;
       --serif: "Spectral", "Songti SC", Georgia, serif;
       display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
       font-family: "IBM Plex Sans", "PingFang SC", sans-serif; color-scheme: dark;
@@ -388,6 +392,130 @@
     }
     .vb .mk { position: relative; }
     .vb .mk:hover::after, .vb .mk:focus-visible::after { opacity: 1; }
+
+    /* =====================================================================
+       STUDIO LIGHT THEMES — D (Ink Studio) and E (Gloss Studio)
+       B's two-pane structure, rethemed with A's and C's palettes.
+       ===================================================================== */
+    .vd, .ve { color-scheme: light; }
+    .vd {
+      --bg: #F1F1EA; --panel: #F7F6F0; --card: #FBF9F3;
+      --card-line: #E3E3D9; --card-line-strong: #C9CBBF;
+      --card-sel-line: #C08A80; --card-sel-bg: #F8EEE8;
+      --ink: #20272C; --text-2: #3C443D; --text-3: #5F665D;
+      --line: #DCDDD4; --line-strong: #C7C9BF;
+      --bar: #EDEEE7; --foot: #F3F2EB;
+      --accent: #A63D30; --accent-ink: #FCF8EF; --accent-hover: #8E3329;
+      --chip-text: #6B7168; --chip-line: #D3D5CA; --chip-line-strong: #B9BDB2;
+      --chip-on-bg: #F3E5DF; --chip-on-line: #C9A59E; --chip-on-text: #8A2F24;
+      --quote: #2A3237; --expl: #4E554C;
+      --tip-bg: #232E36; --tip-text: #F5F3EA; --tip-line: #B9BDB2;
+      --ui: "Instrument Sans", "PingFang SC", sans-serif;
+      --serif: "Newsreader", "Iowan Old Style", "Songti SC", Georgia, serif;
+      --cn: "Songti SC", "Noto Serif SC", serif;
+      background: linear-gradient(180deg, #F1F1EA, #E9EAE3);
+      font-family: var(--ui);
+      scrollbar-color: #C6C9BD #F2F1EA;
+    }
+    .ve {
+      --bg: #F2F4EC; --panel: #F7F8F1; --card: #FCFCF8;
+      --card-line: #E2E6D9; --card-line-strong: #C6CEBD;
+      --card-sel-line: #8FB3A5; --card-sel-bg: #EDF3EA;
+      --ink: #23261F; --text-2: #3F463B; --text-3: #61685A;
+      --line: #DCE1D3; --line-strong: #C9D1C0;
+      --bar: #F4F6EE; --foot: #EEF1E7;
+      --accent: #2E5B4C; --accent-ink: #F6F8F1; --accent-hover: #264C3F;
+      --chip-text: #6E7568; --chip-line: #D6DCC9; --chip-line-strong: #B9C4AE;
+      --chip-on-bg: #E7EFE5; --chip-on-line: #A9C2B4; --chip-on-text: #2E5B4C;
+      --quote: #2A3028; --expl: #4F564A;
+      --tip-bg: #22302A; --tip-text: #F1F5EC; --tip-line: #3D5548;
+      --ui: "Alegreya Sans", "PingFang SC", sans-serif;
+      --serif: "Alegreya", "Songti SC", Georgia, serif;
+      --cn: "Songti SC", "Noto Serif SC", serif;
+      font-family: var(--ui);
+      scrollbar-color: #C9D1C0 #F2F4EC;
+    }
+
+    :is(.vd, .ve) .b-bar { background: var(--bar); }
+    :is(.vd, .ve) .b-slash { color: #AEB1A4; }
+    :is(.vd, .ve) .b-doc { color: var(--text-2); }
+    :is(.vd, .ve) .b-tag { border-color: var(--line-strong); color: var(--text-3); }
+    :is(.vd, .ve) .b-level { color: var(--text-3); }
+    :is(.vd, .ve) .b-btn.accent:hover { background: var(--accent-hover); }
+    :is(.vd, .ve) .b-btn.ghost { border-color: var(--line-strong); color: var(--text-2); }
+    :is(.vd, .ve) .b-btn.ghost:hover { background: rgba(32,39,44,.06); border-color: var(--chip-line-strong); }
+    :is(.vd, .ve) .b-btn.wide { background: var(--accent); color: var(--accent-ink); }
+    :is(.vd, .ve) .b-btn.wide:hover { background: var(--accent-hover); }
+
+    :is(.vd, .ve) .b-inspector { background: var(--panel); border-color: var(--line); }
+    :is(.vd, .ve) .b-head { border-color: var(--line); }
+    :is(.vd, .ve) .b-count, :is(.vd, .ve) .b-no {
+      color: var(--text-3); font-family: var(--ui);
+      font-variant-numeric: tabular-nums;
+    }
+    :is(.vd, .ve) .chip { color: var(--chip-text); border-color: var(--chip-line); }
+    :is(.vd, .ve) .chip:hover { border-color: var(--chip-line-strong); color: var(--text-2); }
+    :is(.vd, .ve) .chip[aria-pressed="true"] { background: var(--chip-on-bg); border-color: var(--chip-on-line); color: var(--chip-on-text); }
+
+    :is(.vd, .ve) .b-text { color: var(--ink); }
+    :is(.vd, .ve) .b-kicker { color: var(--text-3); }
+    :is(.vd, .ve) .b-card { background: var(--card); border-color: var(--card-line); }
+    :is(.vd, .ve) .b-card:hover { border-color: var(--card-line-strong); }
+    :is(.vd, .ve) .b-card.sel { border-color: var(--card-sel-line); background: var(--card-sel-bg); }
+    :is(.vd, .ve) .b-cardhead .cat { color: var(--text-2); }
+    :is(.vd, .ve) .b-quote { color: var(--quote); }
+    :is(.vd, .ve) .b-expl { color: var(--expl); font-family: var(--cn); }
+    :is(.vd, .ve) .b-fixtag { color: var(--text-3); }
+    :is(.vd, .ve) .b-fix code {
+      background: transparent; border: 0; border-bottom: 1px dotted rgba(32,39,44,.35);
+      border-radius: 0; padding: 0 0 1px; color: var(--ink);
+      font-family: var(--serif); font-style: italic; font-size: 13.5px;
+    }
+    :is(.vd, .ve) .b-fix .copy { color: var(--accent); }
+    :is(.vd, .ve) .b-fix .copy:hover { color: var(--accent-hover); }
+    :is(.vd, .ve) .b-card .copy.done { color: #2F6E5C; }
+
+    :is(.vd, .ve) .b-summary { background: var(--card); border-color: var(--card-line); border-left-color: var(--accent); }
+    :is(.vd, .ve) .b-sumlabel { color: var(--text-2); }
+    :is(.vd, .ve) .b-summary p + p { color: var(--expl); font-family: var(--cn); }
+
+    :is(.vd, .ve) .b-foot { background: var(--foot); border-color: var(--line); }
+    :is(.vd, .ve) .b-hint { color: var(--text-3); }
+    :is(.vd, .ve) .b-filed { color: var(--text-2); }
+    :is(.vd, .ve) .b-filed .tick { color: var(--accent); }
+    :is(.vd, .ve) .b-events { color: var(--text-3); }
+    :is(.vd, .ve) .b-events li { border-color: var(--line); }
+    :is(.vd, .ve) .b-events .cat { color: var(--text-2); }
+    :is(.vd, .ve) .b-events .q { color: var(--text-3); }
+
+    :is(.vd, .ve) .b-empty { border-color: var(--line-strong); }
+    :is(.vd, .ve) .b-empty h3 { color: var(--text-2); }
+    :is(.vd, .ve) .b-empty p { color: var(--text-3); }
+
+    .vd .mk { text-decoration-style: solid; text-decoration-thickness: 1.5px; text-decoration-color: var(--h); }
+    .vd .mk sup { color: var(--h); font-family: var(--ui); font-weight: 600; }
+    .ve .mk { text-decoration-style: solid; text-decoration-thickness: 1px; text-decoration-color: rgba(46,91,76,.6); }
+    .ve .mk sup { color: var(--accent); font-family: var(--serif); font-size: .58em; }
+    :is(.vd, .ve) .mk:hover { background: rgba(32,39,44,.05); }
+    .vd .mk.sel { background: rgba(166,61,48,.1); }
+    .ve .mk.sel { background: rgba(46,91,76,.12); }
+
+    .vd .mk::after, .ve .mk::after {
+      background: var(--tip-bg); color: var(--tip-text); border-color: var(--tip-line);
+      font-family: var(--ui);
+    }
+
+    /* summary: last in the list, clamped until expanded */
+    .b-sumtext { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+    .b-summary.open .b-sumtext { display: block; -webkit-line-clamp: unset; overflow: visible; }
+    .b-sumtoggle {
+      appearance: none; border: 0; background: none; padding: 4px 2px 4px 0; margin-top: 4px;
+      font-size: 11.5px; color: var(--accent); cursor: pointer;
+      text-decoration: underline; text-underline-offset: 2px;
+    }
+    .b-sumtoggle:hover { color: var(--accent-hover); }
+    .b-sumtoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .b-sumtoggle[hidden] { display: none; }
 
     /* =====================================================================
        VARIANT C — Parallel gloss
@@ -565,6 +693,8 @@
         expl: "两个完整的句子不能只用逗号连接（逗号粘连）。用句号分开，或者用连词。" }
     ];
 
+    /* Mock overall note. The real one is LLM output: packages/shared should cap it
+       in the schema (proposal: ~120 chars); the UI clamps it to 3 lines regardless. */
     const SUMMARY = {
       level: "B1",
       text: "整体意思很清楚，句子也连得起来。问题集中在过去时和几个固定搭配上——母语者大多能读懂，但改掉之后会更自然，也更接近你现在的水平。下次写记叙文时，可以先统一动词时态，再检查固定搭配。"
@@ -578,6 +708,22 @@
       "冠词": "#7FBFAE",
       "介词": "#C4C27A"
     };
+    const CAT_HUE_INK = {
+      "时态": "#A8651F",
+      "there be 结构": "#4A6E96",
+      "固定搭配": "#B25B5B",
+      "句式": "#7E6BA8",
+      "冠词": "#2F7A66",
+      "介词": "#8A8434"
+    };
+    const CAT_HUE_GLOSS = {
+      "时态": "#9A6B2F",
+      "there be 结构": "#47698C",
+      "固定搭配": "#A05252",
+      "句式": "#6C5E9E",
+      "冠词": "#2F6E5C",
+      "介词": "#77742E"
+    };
 
     const state = {
       variant: "a",
@@ -587,7 +733,8 @@
       selected: null,
       filter: "all",
       journal: [],
-      drawer: false
+      drawer: false,
+      summaryOpen: false
     };
 
     /* ---------- helpers ---------- */
@@ -619,12 +766,18 @@
       ISSUES.forEach((it) => {
         let c = out.find((x) => x.name === it.category);
         if (!c) {
-          c = { name: it.category, count: 0, hue: CAT_HUE[it.category] };
+          c = { name: it.category, count: 0, hue: hueFor(it.category) };
           out.push(c);
         }
         c.count += 1;
       });
       return out;
+    }
+
+    function hueFor(cat) {
+      if (state.variant === "d") return CAT_HUE_INK[cat];
+      if (state.variant === "e") return CAT_HUE_GLOSS[cat];
+      return CAT_HUE[cat];
     }
 
     function textHTML(marked) {
@@ -636,7 +789,7 @@
         out += '<span class="mk" role="button" tabindex="0" data-id="' + it.id +
           '" data-tip="' + esc(it.category + " · " + it.fix) +
           '" aria-label="问题 ' + (i + 1) + '，' + esc(it.category) + '：' + esc(it.quote) +
-          '" style="--h:' + CAT_HUE[it.category] + '">' + esc(it.quote) +
+          '" style="--h:' + hueFor(it.category) + '">' + esc(it.quote) +
           '<sup aria-hidden="true">' + (i + 1) + '</sup></span>';
         pos = it.end;
       });
@@ -750,7 +903,7 @@
     /* ---------- variant B render ---------- */
     function cardB(it, i) {
       return '<article class="b-card" data-id="' + it.id + '" data-cat="' + esc(it.category) + '" tabindex="0" aria-label="问题 ' + (i + 1) + '：' + esc(it.category) + '">' +
-        '<header class="b-cardhead"><span class="dot" style="--h:' + CAT_HUE[it.category] + '"></span>' +
+        '<header class="b-cardhead"><span class="dot" style="--h:' + hueFor(it.category) + '"></span>' +
         '<span class="cat">' + esc(it.category) + '</span>' +
         '<span class="b-no">' + String(i + 1).padStart(2, "0") + '</span></header>' +
         '<p class="b-quote">“' + esc(it.quote) + '”</p>' +
@@ -780,9 +933,17 @@
         cats.map((c) => '<button type="button" class="chip" data-act="filter" data-filter="' + esc(c.name) + '" aria-pressed="' + (state.filter === c.name) + '">' +
           '<span class="dot" style="--h:' + c.hue + '"></span>' + esc(c.name) + ' ' + c.count + '</button>').join("") +
         '</div></div>' +
-        '<div class="b-list"><div class="b-summary"><p class="b-sumlabel">本轮小结</p><p>' + SUMMARY.text + '</p></div>' +
-        ISSUES.map((it, i) => cardB(it, i)).join("") + '</div>' +
+        '<div class="b-list">' + ISSUES.map((it, i) => cardB(it, i)).join("") + summaryStudio() + '</div>' +
         '<footer class="b-foot">' + footB() + '</footer>';
+    }
+
+    function summaryStudio() {
+      return '<div class="b-summary">' +
+        '<p class="b-sumlabel">本轮小结</p>' +
+        '<p class="b-sumtext">' + SUMMARY.text + '</p>' +
+        '<button type="button" class="b-sumtoggle" data-act="summary-toggle" aria-expanded="' + state.summaryOpen + '"' + (state.summaryOpen ? "" : " hidden") + '>' +
+        (state.summaryOpen ? "收起" : "展开") + '</button>' +
+        '</div>';
     }
 
     function emptyB() {
@@ -790,8 +951,9 @@
         '<p>点右上角「获取反馈」。问题会标在正文里，并在这里按位置列出。</p></div>';
     }
 
-    function renderB() {
-      return '<div class="vb" data-filter="' + esc(state.filter) + '">' +
+    function studioHTML(themeClass) {
+      const rootClass = themeClass ? "vb " + themeClass : "vb";
+      return '<div class="' + rootClass + '" data-filter="' + esc(state.filter) + '">' +
         '<header class="b-bar">' +
         '<div class="b-crumb"><span class="b-logo">Sema</span><span class="b-slash">/</span>' +
         '<span class="b-doc">A Late Latte</span><span class="b-tag">练习</span></div>' +
@@ -806,6 +968,10 @@
         '<aside class="b-inspector" aria-label="批改报告">' + (state.revealed ? inspectorB() : emptyB()) + '</aside>' +
         '</div></div>';
     }
+
+    function renderB() { return studioHTML(""); }
+    function renderD() { return studioHTML("vd"); }
+    function renderE() { return studioHTML("ve"); }
 
     /* ---------- variant C render ---------- */
     function glossesC() {
@@ -853,9 +1019,11 @@
     const VARIANTS = {
       a: { label: "A · Manuscript", theme: "#C9CFC5", html: renderA },
       b: { label: "B · Practice Studio", theme: "#0E100E", html: renderB },
-      c: { label: "C · Parallel Gloss", theme: "#C6CDBD", html: renderC }
+      c: { label: "C · Parallel Gloss", theme: "#C6CDBD", html: renderC },
+      d: { label: "D · Ink Studio", theme: "#C9CFC5", html: renderD },
+      e: { label: "E · Gloss Studio", theme: "#C6CDBD", html: renderE }
     };
-    const ORDER = ["a", "b", "c"];
+    const ORDER = ["a", "b", "c", "d", "e"];
     const SCROLLERS = [".a-scroll", ".b-editor", ".b-list", ".c-scroll", ".c-rail"];
 
     /* ---------- render ---------- */
@@ -883,6 +1051,7 @@
       document.body.dataset.variant = state.variant;
       document.getElementById("window").dataset.variant = state.variant;
       syncSelection();
+      syncStudioSummary();
       scheduleMarginalia();
     }
 
@@ -892,6 +1061,21 @@
       syncSelection();
       if (!state.selected) return;
       const behavior = reduced() ? "auto" : "smooth";
+      const isStudio = state.variant === "b" || state.variant === "d" || state.variant === "e";
+      if (isStudio && origin === "mark") {
+        const it = ISSUES.find((x) => x.id === id);
+        if (it && state.filter !== "all" && it.category !== state.filter) {
+          setFilter(it.category);
+        }
+        const card = app.querySelector('.b-card[data-id="' + id + '"]');
+        if (card) card.scrollIntoView({ block: "center", behavior: behavior });
+        return;
+      }
+      if (isStudio && origin === "card") {
+        const mk = app.querySelector('.mk[data-id="' + id + '"]');
+        if (mk) mk.scrollIntoView({ block: "center", behavior: behavior });
+        return;
+      }
       if (state.variant === "a") {
         if (origin === "mark") {
           const note = app.querySelector('.note[data-id="' + id + '"]');
@@ -902,15 +1086,6 @@
         } else if (origin === "note") {
           const mk = app.querySelector('.mk[data-id="' + id + '"]');
           if (mk) mk.scrollIntoView({ block: "nearest", behavior: behavior });
-        }
-      }
-      if (state.variant === "b") {
-        if (origin === "card") {
-          const mk = app.querySelector('.mk[data-id="' + id + '"]');
-          if (mk) mk.scrollIntoView({ block: "center", behavior: behavior });
-        } else {
-          const card = app.querySelector('.b-card[data-id="' + id + '"]');
-          if (card) card.scrollIntoView({ block: "nearest", behavior: behavior });
         }
       }
       if (state.variant === "c" && origin === "gloss") {
@@ -1008,6 +1183,29 @@
       }
     }
 
+    function syncStudioSummary() {
+      app.querySelectorAll(".b-summary").forEach((sum) => {
+        const text = sum.querySelector(".b-sumtext");
+        const btn = sum.querySelector(".b-sumtoggle");
+        if (!text || !btn) return;
+        const open = Boolean(state.summaryOpen);
+        sum.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", String(open));
+        btn.textContent = open ? "收起" : "展开";
+        if (open) {
+          btn.hidden = false;
+        } else {
+          btn.hidden = text.scrollHeight <= text.clientHeight + 1;
+        }
+      });
+    }
+
+    function toggleSummary() {
+      state.summaryOpen = !state.summaryOpen;
+      syncStudioSummary();
+      announce(state.summaryOpen ? "已展开本轮小结" : "已收起本轮小结");
+    }
+
     function setFilter(name) {
       state.filter = name;
       const root = app.querySelector(".vb");
@@ -1016,11 +1214,8 @@
       root.querySelectorAll('[data-act="filter"]').forEach((ch) => {
         ch.setAttribute("aria-pressed", String(ch.dataset.filter === name));
       });
-      const selCard = root.querySelector(".b-card.sel");
-      if (selCard && name !== "all" && selCard.dataset.cat !== name) {
-        state.selected = null;
-        syncSelection();
-      }
+      const list = root.querySelector(".b-list");
+      if (list) list.scrollTop = 0;
     }
 
     function switchVariant(dir) {
@@ -1034,6 +1229,7 @@
       state.filter = "all";
       state.selected = null;
       state.drawer = false;
+      state.summaryOpen = false;
       try {
         const url = new URL(window.location.href);
         url.searchParams.set("variant", v);
@@ -1052,6 +1248,7 @@
         if (a === "file") return doFile();
         if (a === "copy") return copyFix(act);
         if (a === "drawer") return toggleDrawer();
+        if (a === "summary-toggle") return toggleSummary();
         if (a === "filter") return setFilter(act.dataset.filter);
       }
       const mark = e.target.closest(".mk[data-id]");
@@ -1088,7 +1285,7 @@
 
     document.querySelector('#switcher [data-sw="prev"]').addEventListener("click", () => switchVariant(-1));
     document.querySelector('#switcher [data-sw="next"]').addEventListener("click", () => switchVariant(1));
-    window.addEventListener("resize", scheduleMarginalia);
+    window.addEventListener("resize", () => { scheduleMarginalia(); syncStudioSummary(); });
 
     /* ---------- init ---------- */
     computeOffsets();
@@ -1096,7 +1293,7 @@
     state.variant = VARIANTS[initVariant] ? initVariant : "a";
     render();
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(scheduleMarginalia);
+      document.fonts.ready.then(() => { scheduleMarginalia(); syncStudioSummary(); });
     }
   </script>
 </body>
