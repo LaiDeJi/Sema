@@ -41,6 +41,9 @@ scenarios.
 - `packages/shared`: types, Zod schemas, prompt templates, IPC contract.
   No Node/Electron APIs here — it must stay portable to web and React Native.
 - `packages/app`: `src/main` (all privileged work) and `src/renderer` (UI).
+- Renderer UI: Tailwind CSS + shadcn/ui (Radix primitives) for controls,
+  overlays, and forms only. Core writing/feedback surfaces stay hand-built;
+  all visual identity comes from project design tokens, never shadcn defaults.
 - LLM layer: AI SDK v7 (`ai` + `@ai-sdk/openai-compatible`), main process
   only. Pin the major version. One `createOpenAICompatible` instance per
   configured provider; `apiKey` passed as a function reading `safeStorage`.
@@ -84,7 +87,15 @@ categories, saved as practice documents).
 Drills reuse the user's real past sentences; topics are new prompts — keep
 the two features separate.
 
-## First task in this repo
+## Commands
 
-Scaffold the monorepo per this file: pnpm workspace, `packages/shared` +
-`packages/app` (electron-vite), then fill in this file's build/test commands.
+    pnpm install                     # workspace install (pnpm 12; packageManager pinned in package.json)
+    pnpm dev                         # Electron app via electron-vite (renderer HMR)
+    pnpm build                       # main, preload, renderer → packages/app/out
+    pnpm typecheck                   # tsc over every package
+    pnpm test                        # vitest — shared contract tests
+    pnpm --filter @sema/app package  # electron-builder --dir into packages/app/release
+
+Design tokens live in `packages/app/src/renderer/src/styles.css` (Paper — the
+settled theme). `packages/shared` is consumed as TypeScript source; electron-vite
+bundles it into main and preload, so there is no separate build step for it.
