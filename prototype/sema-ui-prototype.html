@@ -1,12 +1,16 @@
 <!doctype html>
 <!--
-  PROTOTYPE (throwaway) — Sema theme round.
+  PROTOTYPE (throwaway) — Sema studio round.
 
-  Layout settled: two-pane studio (writing left, review inspector right).
+  Layout: two-pane studio (writing left, review inspector right).
+  Modes: 写作 (default, pre-feedback) → 获取反馈 → 批改 (review).
+         ?mode=review deep-links to the review state.
   Three minimalist themes, switchable in-page:
     Paper      — cool exercise-paper light, ink navy, corrections in red only.
     Chalkboard — flat low-chroma board green, chalk ramp, one dusty accent.
     Manila     — flat warm manila, two-ink discipline (typewriter black + oxide red).
+  One type family in every theme (Inter + system CJK); hierarchy is
+  size, weight and leading only.
 
   Switch with the floating bar, ?theme=paper|chalk|manila, or ← / →.
   Mock feedback follows the packages/shared contract shape; fixes are copy-only.
@@ -20,14 +24,19 @@
   <title>Sema — Theme prototype (Paper / Chalkboard / Manila)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bitter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Sans:ital,wght@0,400..600;1,400..600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Nunito+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&display=swap">
   <style>
     /* ---------- base ---------- */
     *, *::before, *::after { box-sizing: border-box; }
     html { height: 100%; overscroll-behavior: none; }
+    :root {
+      /* One type family everywhere; CJK falls back to the system font. */
+      --font: "Inter", -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+      --prose-size: 19px; --prose-leading: 1.85;
+    }
     body {
       margin: 0; min-height: 100%;
-      font-family: "Instrument Sans", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+      font-family: var(--font);
       background: #C7CEC4; color: #1E2420;
       transition: background-color .25s ease;
       -webkit-font-smoothing: antialiased;
@@ -104,14 +113,14 @@
     .studio {
       position: relative; display: flex; flex-direction: column;
       height: 100%; background: var(--surface-desk); color: var(--text-ink);
-      font-family: var(--ui);
+      font-family: var(--font);
     }
     .s-bar {
       height: 54px; flex: 0 0 auto; display: flex; align-items: center; gap: 12px;
       padding: 0 18px; background: var(--surface-bar); border-bottom: 1px solid var(--line);
     }
     .s-crumb { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-    .s-logo { font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--text-ink); }
+    .s-logo { font-style: italic; font-size: 17px; color: var(--text-ink); }
     .s-slash { color: var(--text-3); opacity: .55; }
     .s-doc { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
     .s-tag { font-size: 10.5px; border: 1px solid var(--line-strong); color: var(--text-3); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
@@ -134,8 +143,11 @@
     .s-editor { overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; min-width: 0; min-height: 0; scrollbar-width: thin; }
     .s-page { max-width: 680px; margin: 0 auto; padding: 52px 44px 110px; }
     .s-kicker { font-size: 11.5px; color: var(--text-3); margin: 0 0 14px; letter-spacing: .02em; }
-    .s-title { font-family: var(--serif); font-weight: 500; font-size: 30px; letter-spacing: -.005em; margin: 0 0 22px; text-wrap: balance; }
-    .s-text { font-family: var(--serif); font-size: var(--prose-size); line-height: var(--prose-leading); margin: 0; text-wrap: pretty; }
+    .s-title { font-weight: 500; font-size: 30px; letter-spacing: -.005em; margin: 0 0 22px; text-wrap: balance; }
+    .s-topic { font-size: 12.5px; line-height: 1.7; color: var(--text-3); margin: -6px 0 26px; letter-spacing: .01em; }
+    .s-topic .lab { font-size: 10.5px; letter-spacing: .1em; margin-right: 7px; }
+    .s-topic span[lang="en"] { color: var(--text-2); font-style: italic; }
+    .s-text { font-size: var(--prose-size); line-height: var(--prose-leading); margin: 0; text-wrap: pretty; }
 
     .s-mark {
       display: inline; padding: 0; margin: 0; border: 0; background: transparent;
@@ -146,7 +158,7 @@
       text-decoration-color: var(--feedback);
       transition: background-color .15s ease;
     }
-    .s-mark sup { font-family: var(--ui); font-size: .56em; font-weight: 600; line-height: 1; margin-left: 2px; color: var(--feedback); }
+    .s-mark sup { font-size: .56em; font-weight: 600; line-height: 1; margin-left: 2px; color: var(--feedback); }
     .s-mark:hover { background: var(--feedback-soft); }
     .s-mark.sel { background: var(--feedback-soft); }
     .s-mark:focus-visible { outline: 2px solid var(--feedback); outline-offset: 2px; }
@@ -154,7 +166,7 @@
     .s-inspector { border-left: 1px solid var(--line); background: var(--surface-panel); display: flex; flex-direction: column; min-height: 0; }
     .s-head { position: relative; flex: 0 0 auto; padding: 18px 16px 12px; border-bottom: 1px solid var(--line); }
     .s-headrow { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .s-headrow h2 { font-family: var(--serif); font-weight: 500; font-size: 17px; margin: 0; }
+    .s-headrow h2 { font-weight: 500; font-size: 17px; margin: 0; }
     .s-summarybtn {
       appearance: none; margin-left: auto; font-size: 11px; color: var(--text-2);
       background: transparent; border: 1px solid var(--line-strong); border-radius: 999px;
@@ -164,7 +176,7 @@
     .s-summarybtn:hover { background: var(--surface-hover); color: var(--text-ink); }
     .s-summarybtn[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-ink); }
     .s-summarybtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .s-count { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .s-count { font-size: 10.5px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .s-filters { display: flex; flex-wrap: wrap; gap: 5px; }
     .chip {
       appearance: none; font-size: 11px; color: var(--chip-text); background: transparent;
@@ -193,7 +205,7 @@
     }
     .s-popclose:hover { background: var(--surface-hover); color: var(--text-ink); }
     .s-popclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .s-sumtext { font-family: var(--cn); font-size: 13.5px; line-height: 1.9; margin: 0 0 8px; color: var(--text-ink); }
+    .s-sumtext { font-size: 13.5px; line-height: 1.9; margin: 0 0 8px; color: var(--text-ink); }
     .s-sumlevel { font-size: 10.5px; color: var(--text-3); margin: 0; letter-spacing: .02em; }
 
     .s-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px 0 8px; scrollbar-width: thin; }
@@ -207,13 +219,13 @@
     .s-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .s-cardhead { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
     .s-cardhead .cat { font-size: 11px; color: var(--text-2); letter-spacing: .02em; }
-    .s-no { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-    .s-quote { font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--text-ink); margin: 0 0 5px; overflow-wrap: anywhere; }
-    .s-expl { font-family: var(--cn); font-size: 13.5px; line-height: 1.85; color: var(--text-2); margin: 0 0 8px; }
+    .s-no { margin-left: auto; font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .s-quote { font-style: italic; font-size: 13px; color: var(--text-ink); margin: 0 0 5px; overflow-wrap: anywhere; }
+    .s-expl { font-size: 13.5px; line-height: 1.85; color: var(--text-2); margin: 0 0 8px; }
     .s-fix { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
     .s-fixtag { font-size: 10.5px; color: var(--text-3); }
     .s-fix code {
-      font-family: var(--serif); font-style: italic; font-size: 13px; color: var(--text-ink);
+      font-style: italic; font-size: 13px; color: var(--text-ink);
       border: 0; border-bottom: 1px dotted var(--line-strong); border-radius: 0;
       background: none; padding: 0 0 1px; overflow-wrap: anywhere;
     }
@@ -228,12 +240,8 @@
 
     .s-foot { flex: 0 0 auto; padding: 13px 16px 15px; background: var(--surface-foot); border-top: 1px solid var(--line); }
     .s-hint { font-size: 10.5px; line-height: 1.6; color: var(--text-3); margin: 8px 0 0; }
-    .s-filedline { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--text-3); flex-wrap: wrap; }
-    .s-filedline .tick { color: var(--accent); font-weight: 600; }
-    .s-filedline .path { font-family: var(--mono); font-size: 10.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .s-filedline .dotsep { color: var(--text-3); }
     .s-viewlink {
-      appearance: none; margin-left: auto; border: 0; background: none; padding: 0;
+      appearance: none; border: 0; background: none; padding: 0;
       font: inherit; font-size: 11.5px; color: var(--accent); cursor: pointer;
       text-decoration: underline; text-underline-offset: 2px;
     }
@@ -241,7 +249,7 @@
     .s-viewlink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 
     .s-empty { margin: 20px 16px; padding: 32px 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius); text-align: center; }
-    .s-empty h3 { font-family: var(--serif); font-weight: 500; font-size: 15px; color: var(--text-2); margin: 0 0 6px; }
+    .s-empty h3 { font-weight: 500; font-size: 15px; color: var(--text-2); margin: 0 0 6px; }
     .s-empty p { font-size: 11.5px; line-height: 1.7; color: var(--text-3); margin: 0; }
 
     /* tooltip */
@@ -251,7 +259,7 @@
       position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
       background: var(--tip-bg); color: var(--tip-text); border: 1px solid var(--tip-line);
       padding: 6px 9px; border-radius: 6px; white-space: nowrap;
-      font: 500 11.5px/1.3 var(--ui);
+      font: 500 11.5px/1.3 var(--font);
       opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 40;
       box-shadow: 0 10px 26px rgba(0,0,0,.35);
     }
@@ -287,7 +295,7 @@
     }
     .studio.drawer-open .s-drawer { transform: none; visibility: visible; transition: transform .22s ease; }
     .s-drawerhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    .s-drawerhead h2 { font-family: var(--serif); font-weight: 500; font-size: 18px; margin: 0; }
+    .s-drawerhead h2 { font-weight: 500; font-size: 18px; margin: 0; }
     .s-drawerclose {
       appearance: none; border: 0; background: none; color: var(--text-3); cursor: pointer;
       font-size: 17px; line-height: 1; width: 30px; height: 30px; border-radius: 4px;
@@ -298,12 +306,12 @@
     .s-journal { list-style: none; margin: 0; padding: 0; }
     .s-journal li { padding: 11px 0 12px; border-top: 1px solid var(--line); }
     .s-jrow { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
-    .s-jno { font-family: var(--mono); font-size: 10px; color: var(--text-3); }
+    .s-jno { font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
     .s-jcat { font-size: 10.5px; color: var(--text-3); letter-spacing: .02em; }
-    .s-jquote { font-family: var(--serif); font-style: italic; font-size: 12.5px; margin: 0 0 3px; overflow-wrap: anywhere; }
+    .s-jquote { font-style: italic; font-size: 12.5px; margin: 0 0 3px; overflow-wrap: anywhere; }
     .s-jfix { font-size: 12px; color: var(--text-2); margin: 0; }
-    .s-jfix em { font-family: var(--serif); font-size: 13px; color: var(--text-ink); }
-    .s-emptytext { font-family: var(--cn); font-size: 12.5px; line-height: 1.8; color: var(--text-3); margin: 4px 0 0; }
+    .s-jfix em { font-size: 13px; color: var(--text-ink); }
+    .s-emptytext { font-size: 12.5px; line-height: 1.8; color: var(--text-3); margin: 4px 0 0; }
 
     .studio[data-filter="时态"] .s-card:not([data-cat="时态"]),
     .studio[data-filter="there be 结构"] .s-card:not([data-cat="there be 结构"]),
@@ -325,11 +333,7 @@
       --chip-line: #CBD0C5; --chip-text: #4A5248;
       --chip-on-bg: #232E36; --chip-on-line: #232E36; --chip-on-text: #F5F3EA;
       --tip-bg: #232E36; --tip-text: #F5F3EA; --tip-line: #3C4A50;
-      --ui: "Instrument Sans", "PingFang SC", sans-serif;
-      --serif: "Newsreader", "Iowan Old Style", "Songti SC", Georgia, serif;
-      --cn: "Songti SC", "Noto Serif SC", serif;
-      --mono: "IBM Plex Mono", "PingFang SC", ui-monospace, monospace;
-      --prose-size: 19px; --prose-leading: 1.85; --radius: 4px;
+      --radius: 4px;
       color-scheme: light; accent-color: var(--accent);
     }
     .theme-chalk {
@@ -342,11 +346,7 @@
       --chip-line: rgba(255,255,255,.14); --chip-text: #B9BCAE;
       --chip-on-bg: rgba(228,201,90,.16); --chip-on-line: rgba(228,201,90,.5); --chip-on-text: #EFD98F;
       --tip-bg: #121813; --tip-text: #EAE5D8; --tip-line: #3A463D;
-      --ui: "Nunito Sans", "PingFang SC", sans-serif;
-      --serif: "Bitter", "Songti SC", Georgia, serif;
-      --cn: "Kaiti SC", "STKaiti", "KaiTi", serif;
-      --mono: "IBM Plex Mono", "PingFang SC", ui-monospace, monospace;
-      --prose-size: 18px; --prose-leading: 1.9; --radius: 6px;
+      --radius: 6px;
       color-scheme: dark; accent-color: var(--accent);
       scrollbar-color: #3A463D #1C2521;
     }
@@ -360,23 +360,16 @@
       --chip-line: #D3C3A2; --chip-text: #4A3E30;
       --chip-on-bg: #1F1B16; --chip-on-line: #1F1B16; --chip-on-text: #F4EBD5;
       --tip-bg: #1F1B16; --tip-text: #F4EBD5; --tip-line: #4A3E30;
-      --ui: "IBM Plex Sans", "PingFang SC", sans-serif;
-      --serif: "Literata", "Songti SC", Georgia, serif;
-      --cn: "Songti SC", "Noto Serif SC", serif;
-      --mono: "IBM Plex Mono", "PingFang SC", ui-monospace, monospace;
-      --prose-size: 19px; --prose-leading: 1.85; --radius: 2px;
+      --radius: 2px;
       color-scheme: light; accent-color: var(--feedback);
     }
 
     /* theme-specific restraint */
     .theme-chalk .s-dot, .theme-manila .s-dot { display: none; }
-    .theme-manila .s-cardhead .cat { font-family: var(--mono); font-size: 10.5px; letter-spacing: .02em; }
     .theme-manila .s-summarybtn { border-radius: 2px; }
     .theme-manila .s-btn, .theme-manila .chip { border-radius: 2px; }
     .theme-chalk .s-btn, .theme-chalk .chip { border-radius: 6px; }
     .theme-chalk .s-btn.accent { font-weight: 600; }
-    .theme-chalk .s-expl { font-size: 14px; }
-    .theme-chalk .s-sumtext { font-size: 14px; }
 
     @media (max-width: 1100px) {
       .s-main { display: flex; flex-direction: column; }
@@ -593,11 +586,7 @@
         return '<button type="button" class="s-btn wide accent" data-act="file">存入错题本 · ' + ISSUES.length + ' 条</button>' +
           '<p class="s-hint">问题会追加到本地的错题记录，在「错题本」和「专项练习」里可以再用。</p>';
       }
-      return '<div class="s-filedline"><span class="tick" aria-hidden="true">✓</span>' +
-        '<span>已存入 ' + state.journal.length + ' 条</span>' +
-        '<span class="dotsep" aria-hidden="true">·</span>' +
-        '<span class="path">journal/events.jsonl</span>' +
-        '<button type="button" class="s-viewlink" data-act="drawer">查看</button></div>';
+      return '<button type="button" class="s-viewlink" data-act="drawer">查看错题本</button>';
     }
 
     function drawer() {
@@ -621,12 +610,14 @@
         '<header class="s-bar">' +
         '<div class="s-crumb"><span class="s-logo">Sema</span><span class="s-slash">/</span>' +
         '<span class="s-doc">A Late Latte</span><span class="s-tag">练习</span></div>' +
-        '<div class="s-actions"><span class="s-level">估算 B1 · 仅参考</span>' +
+        '<div class="s-actions"><span class="s-level">' + (state.revealed ? "估算 B1 · 仅参考" : "水平 B1") + '</span>' +
+        (state.revealed ? '<button type="button" class="s-btn" data-act="back">回到写作</button>' : "") +
         '<button type="button" class="s-btn' + (state.revealed ? "" : " accent") + '" data-act="reveal">' + (state.revealed ? "重新批改" : "获取反馈") + '</button></div></header>' +
         '<div class="s-main">' +
         '<section class="s-editor" aria-label="写作正文"><div class="s-page">' +
         '<p class="s-kicker">练习 · 日常记叙 · ' + wordCount() + ' 词</p>' +
         '<h1 class="s-title">A Late Latte</h1>' +
+        (state.revealed ? "" : '<p class="s-topic"><span class="lab">题目</span><span lang="en">Describe a weekend experience you remember well. (80–120 words)</span></p>') +
         '<p class="s-text" id="doc-text" lang="en" tabindex="-1">' + textHTML(state.revealed) + '</p>' +
         '</div></section>' +
         '<aside class="s-inspector" aria-label="批改报告">' + (state.revealed ? inspector() : emptyInspector()) + '</aside>' +
@@ -700,6 +691,7 @@
         state.loading = false;
         state.revealed = true;
         state.selected = null;
+        setURLParam("mode", "review");
         render();
         announce("批改完成：共 " + ISSUES.length + " 个问题");
       }, reduced() ? 120 : 850);
@@ -714,6 +706,18 @@
       render();
       announce("已存入错题本，共 " + ISSUES.length + " 条");
       showToast("已存入错题本 · " + ISSUES.length + " 条", true);
+    }
+
+    function doBack() {
+      state.revealed = false;
+      state.selected = null;
+      state.filter = "all";
+      state.summaryOpen = false;
+      state.drawerOpen = false;
+      document.removeEventListener("click", onDocSummaryClick);
+      setURLParam("mode", "writing");
+      render();
+      announce("回到写作");
     }
 
     function showToast(message, withAction) {
@@ -832,6 +836,15 @@
       }
     }
 
+    /* ---------- url ---------- */
+    function setURLParam(key, value) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set(key, value);
+        window.history.replaceState(null, "", url);
+      } catch (_) { /* file:// may refuse; in-session switching still works */ }
+    }
+
     /* ---------- theme switching ---------- */
     function setTheme(t) {
       if (!THEMES[t]) return;
@@ -841,11 +854,7 @@
       state.drawerOpen = false;
       state.summaryOpen = false;
       document.removeEventListener("click", onDocSummaryClick);
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set("theme", t);
-        window.history.replaceState(null, "", url);
-      } catch (_) { /* file:// may refuse; in-session switching still works */ }
+      setURLParam("theme", t);
       render();
       announce(THEMES[t].label);
     }
@@ -861,6 +870,7 @@
       if (act) {
         const a = act.dataset.act;
         if (a === "reveal") return doReveal();
+        if (a === "back") return doBack();
         if (a === "file") return doFile();
         if (a === "copy") return copyFix(act);
         if (a === "filter") return setFilter(act.dataset.filter);
@@ -905,8 +915,10 @@
 
     /* ---------- init ---------- */
     computeOffsets();
-    const initTheme = (new URLSearchParams(window.location.search).get("theme") || "paper").toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    const initTheme = (params.get("theme") || "paper").toLowerCase();
     state.theme = THEMES[initTheme] ? initTheme : "paper";
+    state.revealed = params.get("mode") === "review";
     render();
   </script>
 </body>
