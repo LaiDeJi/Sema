@@ -8,7 +8,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-accent bg-accent text-accent-ink hover:border-accent-hover hover:bg-accent-hover',
+        default:
+          'border-accent bg-accent text-accent-ink hover:border-accent-hover hover:bg-accent-hover',
         outline: 'border-line-strong bg-transparent text-ink hover:bg-hover',
         ghost: 'border-transparent bg-transparent text-ink hover:bg-hover'
       },
@@ -30,7 +31,8 @@ function Button({
   size,
   asChild = false,
   ...props
-}: ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }): JSX.Element {
+}: ComponentProps<'button'> &
+  VariantProps<typeof buttonVariants> & { asChild?: boolean }): JSX.Element {
   const Comp = asChild ? Slot : 'button'
   return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />
 }

@@ -6,12 +6,9 @@ import { IPC, type AppInfo } from '@sema/shared'
  * typed request/response shapes from packages/shared.
  */
 export function registerIpc(): void {
-  ipcMain.handle(
-    IPC.appInfo,
-    (): AppInfo => ({
-      version: app.getVersion(),
-      platform: process.platform,
-      electron: process.versions.electron
-    })
-  )
+  ipcMain.handle(IPC.appInfo, (): AppInfo => ({
+    version: app.getVersion(),
+    platform: process.platform,
+    electron: process.versions.electron
+  }))
 }

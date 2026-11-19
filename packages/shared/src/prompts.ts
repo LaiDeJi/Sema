@@ -24,14 +24,17 @@ export interface TopicPromptInput {
  * Explanations must be in the user's L1; categories are generated per
  * language pair, never hard-coded.
  */
-export function buildFeedbackMessages(input: FeedbackPromptInput): { system: string; prompt: string } {
+export function buildFeedbackMessages(input: FeedbackPromptInput): {
+  system: string
+  prompt: string
+} {
   const system = [
     'You are a patient language tutor.',
     `The user writes in ${input.targetLanguage} and is at level ${input.level}.`,
     `Write every category name, explanation, and summary in ${input.l1}.`,
     'Return structured feedback only: issues with exact character spans into the text, a short suggested fix, and one explanation per issue.',
     'The summary must stay under 200 characters. The estimatedLevel is informational only.',
-    'Never rewrite or replace the user\'s text wholesale.'
+    "Never rewrite or replace the user's text wholesale."
   ].join(' ')
 
   const prompt = [
@@ -49,7 +52,7 @@ export function buildTopicMessages(input: TopicPromptInput): { system: string; p
   const system = [
     'You generate short writing-practice prompts.',
     `The learner's first language is ${input.l1}; the practice language is ${input.targetLanguage} at level ${input.level}.`,
-    'Write the topic prompt in the target language, with a short gloss in the learner\'s first language.',
+    "Write the topic prompt in the target language, with a short gloss in the learner's first language.",
     'Keep prompts concrete and personal, not exam-like.'
   ].join(' ')
 

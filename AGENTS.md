@@ -94,7 +94,13 @@ the two features separate.
     pnpm build                       # main, preload, renderer → packages/app/out
     pnpm typecheck                   # tsc over every package
     pnpm test                        # vitest — shared contract tests
+    pnpm lint                        # ESLint (type-checked) + project invariants
+    pnpm format                      # Prettier write (format:check to verify)
     pnpm --filter @sema/app package  # electron-builder --dir into packages/app/release
+
+Lint enforces two of the rules above: `packages/shared` and the renderer may not
+import Node built-ins or `electron` (the renderer goes through typed IPC). Do not
+weaken those rules with disable comments — route the work through the main process.
 
 Design tokens live in `packages/app/src/renderer/src/styles.css` (Paper — the
 settled theme). `packages/shared` is consumed as TypeScript source; electron-vite

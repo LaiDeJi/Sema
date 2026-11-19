@@ -20,20 +20,20 @@ Design citations are pinned to the commit I read; the star-table links point to 
 
 **Metric:** GitHub stars on the official repository, then a relevance screen: the product's primary artifact must be a text document a person writes. Notes and daily journals count; a CMS framework does not. Stars are a proxy for popularity, not usage or quality. This admits note-taking and publishing tools that are commonly used for long-form writing (Joplin, Logseq, Ghost), and it excludes code editors, closed-source apps, and CMS frameworks.
 
-| Candidate | Official repo | Stars | Writing category | Verdict |
-|---|---|---:|---|---|
-| Mark Text | [marktext/marktext](https://github.com/marktext/marktext) | 64,147 | Markdown prose editor | **Selected** |
-| Joplin | [laurent22/joplin](https://github.com/laurent22/joplin) | 57,233 | Markdown notes / journal | **Selected** |
-| Ghost | [TryGhost/Ghost](https://github.com/TryGhost/Ghost) | 55,853 | Publishing / long-form prose | **Selected** |
-| Logseq | [logseq/logseq](https://github.com/logseq/logseq) | 45,651 | Outliner / daily journal / PKM | **Selected** |
-| Zettlr | [Zettlr/Zettlr](https://github.com/Zettlr/Zettlr) | 13,934 | Academic / markdown writing | **Selected** |
-| HedgeDoc | [hedgedoc/hedgedoc](https://github.com/hedgedoc/hedgedoc) | 7,516 | Collaborative markdown | Not selected |
-| Standard Notes | [standardnotes/app](https://github.com/standardnotes/app) | 6,726 | Encrypted notes | Not selected |
-| WriteFreely | [writefreely/writefreely](https://github.com/writefreely/writefreely) | 5,293 | Federated blogging | Not selected |
-| novelWriter | [saga-soft/novelWriter](https://github.com/saga-soft/novelWriter) | 3,240 | Novel writing | Not selected |
-| Manuskript | [olivierkes/manuskript](https://github.com/olivierkes/manuskript) | 2,483 | Novel planning / writing | Not selected |
-| FocusWriter | [gottcode/focuswriter](https://github.com/gottcode/focuswriter) | 723 | Distraction-free prose | Not selected |
-| Apostrophe | [GNOME GitLab](https://gitlab.gnome.org/World/apostrophe) | 113 (GitLab) | Distraction-free prose | Not selected |
+| Candidate      | Official repo                                                         |        Stars | Writing category               | Verdict      |
+| -------------- | --------------------------------------------------------------------- | -----------: | ------------------------------ | ------------ |
+| Mark Text      | [marktext/marktext](https://github.com/marktext/marktext)             |       64,147 | Markdown prose editor          | **Selected** |
+| Joplin         | [laurent22/joplin](https://github.com/laurent22/joplin)               |       57,233 | Markdown notes / journal       | **Selected** |
+| Ghost          | [TryGhost/Ghost](https://github.com/TryGhost/Ghost)                   |       55,853 | Publishing / long-form prose   | **Selected** |
+| Logseq         | [logseq/logseq](https://github.com/logseq/logseq)                     |       45,651 | Outliner / daily journal / PKM | **Selected** |
+| Zettlr         | [Zettlr/Zettlr](https://github.com/Zettlr/Zettlr)                     |       13,934 | Academic / markdown writing    | **Selected** |
+| HedgeDoc       | [hedgedoc/hedgedoc](https://github.com/hedgedoc/hedgedoc)             |        7,516 | Collaborative markdown         | Not selected |
+| Standard Notes | [standardnotes/app](https://github.com/standardnotes/app)             |        6,726 | Encrypted notes                | Not selected |
+| WriteFreely    | [writefreely/writefreely](https://github.com/writefreely/writefreely) |        5,293 | Federated blogging             | Not selected |
+| novelWriter    | [saga-soft/novelWriter](https://github.com/saga-soft/novelWriter)     |        3,240 | Novel writing                  | Not selected |
+| Manuskript     | [olivierkes/manuskript](https://github.com/olivierkes/manuskript)     |        2,483 | Novel planning / writing       | Not selected |
+| FocusWriter    | [gottcode/focuswriter](https://github.com/gottcode/focuswriter)       |          723 | Distraction-free prose         | Not selected |
+| Apostrophe     | [GNOME GitLab](https://gitlab.gnome.org/World/apostrophe)             | 113 (GitLab) | Distraction-free prose         | Not selected |
 
 Selection notes:
 
@@ -48,18 +48,18 @@ Commit snapshots: Mark Text `e4ed4cf`, Joplin `575cb74`, Ghost `62de01b`, Logseq
 
 ## 2. Design at a glance
 
-| | Mark Text | Joplin | Ghost | Logseq | Zettlr |
-|---|---|---|---|---|---|
-| License | MIT | AGPL-3.0-or-later | MIT | AGPL-3.0 | GPL-3.0 |
-| Surface | Electron desktop | Electron desktop | Web admin | Electron desktop | Electron desktop |
-| UI font | Open Sans | Roboto | Inter | Inter | system UI |
-| Prose default | Open Sans 16px | Avenir/Arial 15px | Georgia 20px | Inter 16px | System sans 16px |
-| Prose leading | 1.6 | ~1.6 | 1.6 | 1.5 | 1.4 |
-| Measure | 800px (750px source) | fluid; 600px recommended | 740px | 960px (1,440px wide) | fluid; 50px / 5–30vw margins |
-| Light ground / ink / accent | `#FFFFFF` / `#4D4D4D` / `#21B56F` | `#FFFFFF` / `#32373F` / `#155BDA` | `#FFFFFF` / `#0D0D0E` / none (black primary) | `#FFFFFF` / `#433F38` / `#106BA3` | `#FFFFFF` / `#50505A` / `#1CB27E` |
-| Dark ground / ink / accent | `#282828` / 70% white / `#409EFF` | `#1D2024` / `#DDDDDD` / `#A6A6FF` | `oklch(17.8% .002 255)` ≈ `#111112` / gray-200 / gray-200 | `#002B36` / `#A4B5B6` / `#8ABBBB` | `#2B2B2C` / `#F0F0F0` / `#1CB27E` |
-| Theme model | 32 alternate CSS files + custom CSS | 8 JS theme objects, 4 semantic token groups | one light/dark token pair, per-user | `data-theme` × 16 `data-color` palettes | 5 editor themes, each light/dark |
-| Focus tools | focus + typewriter + source | none found | auto-fading chrome | document + wide mode | distraction-free + typewriter |
+|                             | Mark Text                           | Joplin                                      | Ghost                                                     | Logseq                                  | Zettlr                            |
+| --------------------------- | ----------------------------------- | ------------------------------------------- | --------------------------------------------------------- | --------------------------------------- | --------------------------------- |
+| License                     | MIT                                 | AGPL-3.0-or-later                           | MIT                                                       | AGPL-3.0                                | GPL-3.0                           |
+| Surface                     | Electron desktop                    | Electron desktop                            | Web admin                                                 | Electron desktop                        | Electron desktop                  |
+| UI font                     | Open Sans                           | Roboto                                      | Inter                                                     | Inter                                   | system UI                         |
+| Prose default               | Open Sans 16px                      | Avenir/Arial 15px                           | Georgia 20px                                              | Inter 16px                              | System sans 16px                  |
+| Prose leading               | 1.6                                 | ~1.6                                        | 1.6                                                       | 1.5                                     | 1.4                               |
+| Measure                     | 800px (750px source)                | fluid; 600px recommended                    | 740px                                                     | 960px (1,440px wide)                    | fluid; 50px / 5–30vw margins      |
+| Light ground / ink / accent | `#FFFFFF` / `#4D4D4D` / `#21B56F`   | `#FFFFFF` / `#32373F` / `#155BDA`           | `#FFFFFF` / `#0D0D0E` / none (black primary)              | `#FFFFFF` / `#433F38` / `#106BA3`       | `#FFFFFF` / `#50505A` / `#1CB27E` |
+| Dark ground / ink / accent  | `#282828` / 70% white / `#409EFF`   | `#1D2024` / `#DDDDDD` / `#A6A6FF`           | `oklch(17.8% .002 255)` ≈ `#111112` / gray-200 / gray-200 | `#002B36` / `#A4B5B6` / `#8ABBBB`       | `#2B2B2C` / `#F0F0F0` / `#1CB27E` |
+| Theme model                 | 32 alternate CSS files + custom CSS | 8 JS theme objects, 4 semantic token groups | one light/dark token pair, per-user                       | `data-theme` × 16 `data-color` palettes | 5 editor themes, each light/dark  |
+| Focus tools                 | focus + typewriter + source         | none found                                  | auto-fading chrome                                        | document + wide mode                    | distraction-free + typewriter     |
 
 Two things stand out immediately:
 
@@ -74,15 +74,15 @@ Snapshot: 64,147 stars · MIT · `e4ed4cf` · [marktext.me](https://marktext.me)
 
 ### Visual language
 
-| Role | Light (default) | Dark |
-|---|---|---|
-| Ground | `#FFFFFF` | `#282828` |
-| Ink | `#4D4D4D` | `rgba(255,255,255,0.7)` |
-| Strong ink | `#333333` | 80% white |
-| Accent | `#21B56F` (green) | `#409EFF` (blue) |
-| Chrome / sidebar | `rgba(242,242,242,0.9)` | `#232323` |
-| Selection | `rgba(0,0,0,0.1)` | `rgba(102,177,255,0.3)` |
-| Error | `#FF6969` | accent (`#409EFF`) |
+| Role             | Light (default)         | Dark                    |
+| ---------------- | ----------------------- | ----------------------- |
+| Ground           | `#FFFFFF`               | `#282828`               |
+| Ink              | `#4D4D4D`               | `rgba(255,255,255,0.7)` |
+| Strong ink       | `#333333`               | 80% white               |
+| Accent           | `#21B56F` (green)       | `#409EFF` (blue)        |
+| Chrome / sidebar | `rgba(242,242,242,0.9)` | `#232323`               |
+| Selection        | `rgba(0,0,0,0.1)`       | `rgba(102,177,255,0.3)` |
+| Error            | `#FF6969`               | accent (`#409EFF`)      |
 
 Sources: [default light tokens](https://github.com/marktext/marktext/blob/e4ed4cf/packages/desktop/src/renderer/src/assets/styles/index.css#L17-L27), [sidebar tokens](https://github.com/marktext/marktext/blob/e4ed4cf/packages/desktop/src/renderer/src/assets/styles/index.css#L78-L83), [dark theme](https://github.com/marktext/marktext/blob/e4ed4cf/packages/desktop/src/renderer/src/assets/themes/dark.theme.css#L1-L28).
 
@@ -97,14 +97,14 @@ The light accent is a saturated mint green used for links, blockquote rules, cur
 
 ### Typography
 
-| Role | Value |
-|---|---|
-| UI | Open Sans, 16px base |
-| Prose | Open Sans, 16px |
-| Leading | 1.6 |
-| Measure | 800px (`.mu-container` default); 750px source-mode column |
-| Code | DejaVu Sans Mono, 14px |
-| User controls | family, size, line height, max width |
+| Role          | Value                                                     |
+| ------------- | --------------------------------------------------------- |
+| UI            | Open Sans, 16px base                                      |
+| Prose         | Open Sans, 16px                                           |
+| Leading       | 1.6                                                       |
+| Measure       | 800px (`.mu-container` default); 750px source-mode column |
+| Code          | DejaVu Sans Mono, 14px                                    |
+| User controls | family, size, line height, max width                      |
 
 Sources: [editor defaults](https://github.com/marktext/marktext/blob/e4ed4cf/packages/muya/src/assets/styles/blockSyntax.css#L1-L6), [column](https://github.com/marktext/marktext/blob/e4ed4cf/packages/muya/src/assets/styles/blockSyntax.css#L18-L25), [UI base](https://github.com/marktext/marktext/blob/e4ed4cf/packages/desktop/src/renderer/src/assets/styles/index.css#L226-L233), [preference defaults](https://github.com/marktext/marktext/blob/e4ed4cf/packages/desktop/src/renderer/src/store/preferences.ts#L165-L169).
 
@@ -128,16 +128,16 @@ Snapshot: 57,233 stars · AGPL-3.0-or-later · `575cb74` · [joplinapp.org](http
 
 ### Visual language
 
-| Role | Light | Dark |
-|---|---|---|
-| Ground | `#FFFFFF` | `#1D2024` |
-| Ink | `#32373F` | `#DDDDDD` |
-| Links | `#155BDA` | `rgb(166,166,255)` / `#A6A6FF` |
-| Sidebar | `#313640` with white text | `#181A1D` with white text |
-| Config surface | `#F4F5F6` | `#2E3138` |
-| Secondary button | white / `#2D5BE5` | `#1D2024` / `#789FE9` |
-| Error | `red` / `#D00707` destructive | `#FF4444` |
-| Selection | `#0096FF` | `#00AEFF` |
+| Role             | Light                         | Dark                           |
+| ---------------- | ----------------------------- | ------------------------------ |
+| Ground           | `#FFFFFF`                     | `#1D2024`                      |
+| Ink              | `#32373F`                     | `#DDDDDD`                      |
+| Links            | `#155BDA`                     | `rgb(166,166,255)` / `#A6A6FF` |
+| Sidebar          | `#313640` with white text     | `#181A1D` with white text      |
+| Config surface   | `#F4F5F6`                     | `#2E3138`                      |
+| Secondary button | white / `#2D5BE5`             | `#1D2024` / `#789FE9`          |
+| Error            | `red` / `#D00707` destructive | `#FF4444`                      |
+| Selection        | `#0096FF`                     | `#00AEFF`                      |
 
 Sources: [light.ts](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/themes/light.ts#L7-L45), [dark.ts](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/themes/dark.ts#L10-L28).
 
@@ -151,14 +151,14 @@ The defining move is structural: a Joplin theme is not a palette but **four sema
 
 ### Typography
 
-| Role | Value |
-|---|---|
-| UI | Roboto (12px base, 26px toolbar) |
-| Prose | Avenir Next → Avenir → Arial, proportional; user family |
-| Size | 15px default |
-| Leading | `1.6em` |
-| Measure | `0` = fill pane; docs recommend 600px |
-| Code | monospace |
+| Role    | Value                                                   |
+| ------- | ------------------------------------------------------- |
+| UI      | Roboto (12px base, 26px toolbar)                        |
+| Prose   | Avenir Next → Avenir → Arial, proportional; user family |
+| Size    | 15px default                                            |
+| Leading | `1.6em`                                                 |
+| Measure | `0` = fill pane; docs recommend 600px                   |
+| Code    | monospace                                               |
 
 Sources: [global UI style](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/theme.ts#L36-L50), [editor size](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/models/settings/builtInMetadata.ts#L1669-L1681), [font fallback](https://github.com/laurent22/joplin/blob/575cb74/packages/app-desktop/gui/StyleSheets/StyleSheetContainer.tsx#L29-L35), [max width](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/models/settings/builtInMetadata.ts#L1764).
 
@@ -185,14 +185,14 @@ Ghost is a web admin, so "window chrome" means browser chrome plus the admin lay
 
 ### Visual language
 
-| Role | Light | Dark |
-|---|---|---|
-| Ground | `#FFFFFF` | `oklch(17.8% 0.002 255)` ≈ `#111112` |
-| Ink | `oklch(16% 0.002 255)` ≈ `#0D0D0E` | gray-200 (≈ `#EFEFEF`) |
-| Primary action | near-black | gray-200 |
-| Accent | gray-100 (neutral) | gray-900 (neutral) |
-| Destructive | red-600 | red-500 |
-| Borders | gray-200 | translucent gray-900 |
+| Role           | Light                              | Dark                                 |
+| -------------- | ---------------------------------- | ------------------------------------ |
+| Ground         | `#FFFFFF`                          | `oklch(17.8% 0.002 255)` ≈ `#111112` |
+| Ink            | `oklch(16% 0.002 255)` ≈ `#0D0D0E` | gray-200 (≈ `#EFEFEF`)               |
+| Primary action | near-black                         | gray-200                             |
+| Accent         | gray-100 (neutral)                 | gray-900 (neutral)                   |
+| Destructive    | red-600                            | red-500                              |
+| Borders        | gray-200                           | translucent gray-900                 |
 
 Sources: [light semantic tokens](https://github.com/TryGhost/Ghost/blob/62de01b/apps/shade/theme-variables.css#L4-L46), [dark semantic tokens](https://github.com/TryGhost/Ghost/blob/62de01b/apps/shade/theme-variables.css#L421-L440), [palette definition](https://github.com/TryGhost/Ghost/blob/62de01b/apps/shade/tailwind.theme.css#L24-L44).
 
@@ -206,16 +206,16 @@ Ghost's admin has **no chromatic brand accent**. Primary buttons are near-black,
 
 ### Typography
 
-| Role | Value |
-|---|---|
-| UI | Inter (bundled variable font) |
-| Prose default | Georgia / Times, serif, 20px |
-| Prose leading | 1.6 |
-| Title | 48px, 1.18, 700 |
-| Measure | 740px |
-| Editor font options | serif (default), sans, mono — per user |
-| Sans option | Inter at 0.925 scale, 1.65 leading |
-| Mono option | system mono at 0.85 scale, 1.75 leading |
+| Role                | Value                                   |
+| ------------------- | --------------------------------------- |
+| UI                  | Inter (bundled variable font)           |
+| Prose default       | Georgia / Times, serif, 20px            |
+| Prose leading       | 1.6                                     |
+| Title               | 48px, 1.18, 700                         |
+| Measure             | 740px                                   |
+| Editor font options | serif (default), sans, mono — per user  |
+| Sans option         | Inter at 0.925 scale, 1.65 leading      |
+| Mono option         | system mono at 0.85 scale, 1.75 leading |
 
 Sources: [UI stack](https://github.com/TryGhost/Ghost/blob/62de01b/apps/shade/tailwind.theme.css#L127-L136), [bundled Inter](https://github.com/TryGhost/Ghost/blob/62de01b/apps/admin/src/assets/fonts/inter-admin/fonts.css#L1-L20), [body typography](https://github.com/TryGhost/Ghost/blob/62de01b/koenig/koenig-lexical/src/styles/components/kg-prose.css#L305-L318), [title](https://github.com/TryGhost/Ghost/blob/62de01b/apps/admin/src/editor/post-editor.tsx#L504-L508), [measure](https://github.com/TryGhost/Ghost/blob/62de01b/apps/admin/src/index.css#L291-L295), [font scaling](https://github.com/TryGhost/Ghost/blob/62de01b/apps/admin/src/index.css#L251-L289).
 
@@ -240,16 +240,16 @@ Snapshot: 45,651 stars · AGPL-3.0 · `8ab397f` · [logseq.com](https://logseq.c
 
 ### Visual language
 
-| Role | Light | Dark |
-|---|---|---|
-| Ground | `#FFFFFF` | `#002B36` |
+| Role             | Light     | Dark      |
+| ---------------- | --------- | --------- |
+| Ground           | `#FFFFFF` | `#002B36` |
 | Secondary ground | `#F7F7F7` | `#023643` |
-| Ink | `#433F38` | `#A4B5B6` |
-| Title ink | `#0F1419` | `#93A1A1` |
-| Links | `#106BA3` | `#8ABBBB` |
-| Active | `#0069B6` | `#8EC2C2` |
-| Border | `#CCCCCC` | `#0E5263` |
-| Selection | `#E4F2FF` | `#338FFF` |
+| Ink              | `#433F38` | `#A4B5B6` |
+| Title ink        | `#0F1419` | `#93A1A1` |
+| Links            | `#106BA3` | `#8ABBBB` |
+| Active           | `#0069B6` | `#8EC2C2` |
+| Border           | `#CCCCCC` | `#0E5263` |
+| Selection        | `#E4F2FF` | `#338FFF` |
 
 Sources: [light palette](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/shui/vars-classic.css#L42-L68), [dark palette](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/shui/vars-classic.css#L100-L120).
 
@@ -263,16 +263,16 @@ Logseq's default dark theme is **Solarized-derived teal**, not neutral charcoal.
 
 ### Typography
 
-| Role | Value |
-|---|---|
-| UI / default prose | Inter / Inter var |
-| Serif option | Lyon-Text → Georgia |
-| Mono option | iA Writer Mono → Nitti → Menlo |
-| Page text | `1em` (16px) |
-| Page title | 36px |
-| Leading | 1.5 |
-| Measure | 960px; 1,440px in wide mode |
-| Left sidebar | 246px |
+| Role               | Value                          |
+| ------------------ | ------------------------------ |
+| UI / default prose | Inter / Inter var              |
+| Serif option       | Lyon-Text → Georgia            |
+| Mono option        | iA Writer Mono → Nitti → Menlo |
+| Page text          | `1em` (16px)                   |
+| Page title         | 36px                           |
+| Leading            | 1.5                            |
+| Measure            | 960px; 1,440px in wide mode    |
+| Left sidebar       | 246px                          |
 
 Sources: [type and measure tokens](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/shui/vars-classic.css#L1-L15), [font stacks](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/components/theme.css#L248-L261), [body leading](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/common.css#L32-L38), [measure](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/components/container.css#L493-L508).
 
@@ -297,15 +297,15 @@ Snapshot: 13,934 stars · GPL-3.0 · `2ef0ba2` · [zettlr.com](https://www.zettl
 
 ### Visual language
 
-| Role | Light | Dark |
-|---|---|---|
-| Editor ground | `#FFFFFF` | `#2B2B2C` |
-| Ink | `#50505A` (`--grey-5`) | `#F0F0F0` (`--grey-0`) |
-| Accent / links | `#1CB27E` (green) | `#1CB27E` |
-| App chrome | `#F5F5F5` (non-vibrancy) | `#1E1E1E` |
-| Links (app chrome) | `rgb(60,88,201)` | `rgb(124,150,255)` |
-| Error | `var(--red-2)` `#C82828` | same role |
-| Alternate grounds | Bielefeld `#F3F3E8` beige; Bordeaux `#FFFFF8` | Bordeaux `#002B36` |
+| Role               | Light                                         | Dark                   |
+| ------------------ | --------------------------------------------- | ---------------------- |
+| Editor ground      | `#FFFFFF`                                     | `#2B2B2C`              |
+| Ink                | `#50505A` (`--grey-5`)                        | `#F0F0F0` (`--grey-0`) |
+| Accent / links     | `#1CB27E` (green)                             | `#1CB27E`              |
+| App chrome         | `#F5F5F5` (non-vibrancy)                      | `#1E1E1E`              |
+| Links (app chrome) | `rgb(60,88,201)`                              | `rgb(124,150,255)`     |
+| Error              | `var(--red-2)` `#C82828`                      | same role              |
+| Alternate grounds  | Bielefeld `#F3F3E8` beige; Bordeaux `#FFFFF8` | Bordeaux `#002B36`     |
 
 Sources: [editor defaults](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/common/modules/markdown-editor/theme/editor.ts#L98-L154), [grey ramp and chrome](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/common/vue/window/WindowChrome.vue#L204-L212), [dark chrome](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/common/vue/window/WindowChrome.vue#L268-L282), [Berlin theme](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/common/modules/markdown-editor/theme/themes/berlin.ts#L18-L33).
 
@@ -320,17 +320,17 @@ Zettlr's default Berlin theme uses a green that is close to Mark Text's mint, bu
 
 ### Typography
 
-| Role | Value |
-|---|---|
-| UI | `system-ui`, 16px root |
-| Prose default | System sans stack (Avenir Next, Helvetica, Segoe, …) |
-| Size / leading | `1em` / 1.4 |
-| Measure | Fluid: 50px padding normally; 5–30vw margins in fullscreen |
-| Berlin | sans, green accent |
-| Frankfurt | Crimson serif, blue accent |
-| Bielefeld | Liberation Mono, orange accent, beige ground |
-| Karl-Marx-Stadt | sans, red accent `#DC2D2D` |
-| Bordeaux | Inconsolata monospace, cyan `#1BD4E9` + red, Solarized ground |
+| Role            | Value                                                         |
+| --------------- | ------------------------------------------------------------- |
+| UI              | `system-ui`, 16px root                                        |
+| Prose default   | System sans stack (Avenir Next, Helvetica, Segoe, …)          |
+| Size / leading  | `1em` / 1.4                                                   |
+| Measure         | Fluid: 50px padding normally; 5–30vw margins in fullscreen    |
+| Berlin          | sans, green accent                                            |
+| Frankfurt       | Crimson serif, blue accent                                    |
+| Bielefeld       | Liberation Mono, orange accent, beige ground                  |
+| Karl-Marx-Stadt | sans, red accent `#DC2D2D`                                    |
+| Bordeaux        | Inconsolata monospace, cyan `#1BD4E9` + red, Solarized ground |
 
 Sources: [base theme](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/common/modules/markdown-editor/theme/editor.ts#L100-L113), [theme-specific fonts](https://github.com/Zettlr/Zettlr/tree/2ef0ba2/source/common/modules/markdown-editor/theme/themes), [measure](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/win-main/MainEditor.vue#L698-L716).
 
@@ -363,13 +363,13 @@ All five avoid pure black text. Light inks are `#4D4D4D`, `#32373F`, `#433F38`, 
 
 ### 8.2 One accent, used for state rather than decoration
 
-| App | Default accent | Where it appears | Contrast on light ground |
-|---|---|---|---|
-| Mark Text | `#21B56F` green | links, quotes, cursor, primary buttons | 2.66:1 (computed) |
-| Joplin | `#155BDA` blue | links, secondary buttons | 5.93:1 |
-| Ghost | none (near-black primary) | actions, focus | ~19:1 |
-| Logseq | `#106BA3` blue | links, active states | 5.75:1 |
-| Zettlr | `#1CB27E` green | syntax, links, tags, cursor | 2.72:1 |
+| App       | Default accent            | Where it appears                       | Contrast on light ground |
+| --------- | ------------------------- | -------------------------------------- | ------------------------ |
+| Mark Text | `#21B56F` green           | links, quotes, cursor, primary buttons | 2.66:1 (computed)        |
+| Joplin    | `#155BDA` blue            | links, secondary buttons               | 5.93:1                   |
+| Ghost     | none (near-black primary) | actions, focus                         | ~19:1                    |
+| Logseq    | `#106BA3` blue            | links, active states                   | 5.75:1                   |
+| Zettlr    | `#1CB27E` green           | syntax, links, tags, cursor            | 2.72:1                   |
 
 Accent usage is sourced from [Mark Text's light token map](https://github.com/marktext/marktext/blob/e4ed4cf/packages/desktop/src/renderer/src/assets/styles/index.css#L49-L72), [Joplin's link/button tokens](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/themes/light.ts#L20-L44), [Logseq's link tokens](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/shui/vars-classic.css#L58-L63), and [Zettlr's syntax theme](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/common/modules/markdown-editor/theme/editor.ts#L330-L390).
 
@@ -386,13 +386,13 @@ Ghost is the outlier: it removes brand color from the writing chrome entirely. C
 
 ### 8.4 Measure is a design decision, not a leftover
 
-| App | Measure | Character |
-|---|---|---|
-| Ghost | 740px fixed | book-like, prose-first |
-| Mark Text | 800px fixed (configurable) | editor-like, wider |
-| Logseq | 960px (1,440px wide) | outliner / database |
-| Joplin | fluid (0); 600px recommended | notes, user-controlled |
-| Zettlr | fluid (50px; 5–30vw fullscreen) | workbench, window-dependent |
+| App       | Measure                         | Character                   |
+| --------- | ------------------------------- | --------------------------- |
+| Ghost     | 740px fixed                     | book-like, prose-first      |
+| Mark Text | 800px fixed (configurable)      | editor-like, wider          |
+| Logseq    | 960px (1,440px wide)            | outliner / database         |
+| Joplin    | fluid (0); 600px recommended    | notes, user-controlled      |
+| Zettlr    | fluid (50px; 5–30vw fullscreen) | workbench, window-dependent |
 
 The prose-first app (Ghost) has the narrowest fixed measure. The outliner (Logseq) has the widest. Sema is prose-first with an inspector, so Ghost's 740px is a better starting point than Mark Text's 800px or Logseq's 960px. A 660–700px canvas at 18–19px is roughly a 65–75-character line.
 
@@ -410,13 +410,13 @@ The pattern is **reduce chrome, keep orientation**. None of the good examples hi
 
 ### 8.6 Theming is infrastructure, with an escape hatch
 
-| App | Mechanism | System-aware | User CSS |
-|---|---|---|---|
-| Mark Text | CSS variable bundles swapped at runtime | yes, separate light/dark choices | yes, `customCss` |
-| Joplin | JS theme objects → CSS variables, semantic groups | yes, preferred pair | yes, `userstyle.css` / `userchrome.css` |
-| Ghost | Shade semantic tokens + `html.dark` | yes, per-user `nightShift` | no admin CSS |
-| Logseq | `--ls-*` tokens + `data-theme` / `data-color` | yes | custom CSS via config |
-| Zettlr | CodeMirror theme objects, light/dark pairs | yes, schedule/auto | custom CSS |
+| App       | Mechanism                                         | System-aware                     | User CSS                                |
+| --------- | ------------------------------------------------- | -------------------------------- | --------------------------------------- |
+| Mark Text | CSS variable bundles swapped at runtime           | yes, separate light/dark choices | yes, `customCss`                        |
+| Joplin    | JS theme objects → CSS variables, semantic groups | yes, preferred pair              | yes, `userstyle.css` / `userchrome.css` |
+| Ghost     | Shade semantic tokens + `html.dark`               | yes, per-user `nightShift`       | no admin CSS                            |
+| Logseq    | `--ls-*` tokens + `data-theme` / `data-color`     | yes                              | custom CSS via config                   |
+| Zettlr    | CodeMirror theme objects, light/dark pairs        | yes, schedule/auto               | custom CSS                              |
 
 The mature pattern is: **semantic token names, light/dark pairs, system-follow with an explicit override, and a documented escape hatch**. All five expose a token layer strong enough to restyle the app without rewriting components, though the degree varies from Ghost's single semantic set to Joplin's four groups.
 
@@ -471,16 +471,16 @@ Sema's situation is different from all five: the writing surface is paired with 
 
 Concrete directions:
 
-| Role | Starting point | Note |
-|---|---|---|
-| Desk / chrome | `#E4E7DF` | Cool green-gray; keep chroma low so it does not read mint |
-| Paper | `#FCFBF6` | Warm-neutral; if you want "cool paper", shift toward `#F7F9F5` and test |
-| Ink | `#20272C` | 12.1:1 on `#E4E7DF`; consistent with the sample's softened inks |
-| Secondary ink | `#5F665D` | 4.74:1 on the desk tone |
-| UI accent | `#20272C` | Links: ink + underline; focus ring: ink |
-| Feedback red | `#A63D30` | 6.08:1 on `#FCFBF6`; passes for text |
-| Selected issue wash | `#F3E5DF` | `#8A2F24` on it = 6.80:1 |
-| Rule | `#DCDDD4` | Decorative; no contrast requirement |
+| Role                | Starting point | Note                                                                    |
+| ------------------- | -------------- | ----------------------------------------------------------------------- |
+| Desk / chrome       | `#E4E7DF`      | Cool green-gray; keep chroma low so it does not read mint               |
+| Paper               | `#FCFBF6`      | Warm-neutral; if you want "cool paper", shift toward `#F7F9F5` and test |
+| Ink                 | `#20272C`      | 12.1:1 on `#E4E7DF`; consistent with the sample's softened inks         |
+| Secondary ink       | `#5F665D`      | 4.74:1 on the desk tone                                                 |
+| UI accent           | `#20272C`      | Links: ink + underline; focus ring: ink                                 |
+| Feedback red        | `#A63D30`      | 6.08:1 on `#FCFBF6`; passes for text                                    |
+| Selected issue wash | `#F3E5DF`      | `#8A2F24` on it = 6.80:1                                                |
+| Rule                | `#DCDDD4`      | Decorative; no contrast requirement                                     |
 
 - Use red only for issue numbers, squiggles/underlines, margin ticks, and the selected issue's rule. Never for primary buttons, tabs, headings, or links.
 - Pair red with **shape**: a number in the margin and a dotted/solid underline. Color-blind users must still see where the issue is.
@@ -495,16 +495,16 @@ Concrete directions:
 
 Concrete directions:
 
-| Role | Starting point | Note |
-|---|---|---|
-| Ground | `#191917` or a green-shifted `#1A211D` | The prototype's `#191917` is warm-neutral, not green; shift hue slightly if you want chalkboard |
-| Panel | `#1E1D1A` | One tone step, no shadow |
-| Card | `#23221E` | Two steps; selected card adds a 1px accent rule |
-| Chalk ink | `#EAE4D6` | 13.89:1 on `#191917`; warmer than white |
-| Secondary | `#A8A192` | 6.86:1; quiet but readable |
-| Accent | `#D9A65B` | 8.01:1; the one chromatic accent |
-| Feedback red | `#E08A7E` | 6.80:1 on `#191917`; a chalk-pink, not a traffic red |
-| Rule | `rgba(255,255,255,0.10)` | Flat 1px separators |
+| Role         | Starting point                         | Note                                                                                            |
+| ------------ | -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Ground       | `#191917` or a green-shifted `#1A211D` | The prototype's `#191917` is warm-neutral, not green; shift hue slightly if you want chalkboard |
+| Panel        | `#1E1D1A`                              | One tone step, no shadow                                                                        |
+| Card         | `#23221E`                              | Two steps; selected card adds a 1px accent rule                                                 |
+| Chalk ink    | `#EAE4D6`                              | 13.89:1 on `#191917`; warmer than white                                                         |
+| Secondary    | `#A8A192`                              | 6.86:1; quiet but readable                                                                      |
+| Accent       | `#D9A65B`                              | 8.01:1; the one chromatic accent                                                                |
+| Feedback red | `#E08A7E`                              | 6.80:1 on `#191917`; a chalk-pink, not a traffic red                                            |
+| Rule         | `rgba(255,255,255,0.10)`               | Flat 1px separators                                                                             |
 
 - Make the green a **ground**, not a highlight. If everything is green-tinted, the accent stops working. Keep chroma under control (roughly C ≤ 0.02 in OKLCH terms) and let the chalk ramp carry hierarchy.
 - The single accent is the amber. Use it for caret, links, focus rings, selected issue rule, and key numbers. The feedback red is a semantic exception, not a second brand color; keep its area tiny.
@@ -520,16 +520,16 @@ Concrete directions:
 
 Concrete directions:
 
-| Role | Starting point | Note |
-|---|---|---|
-| Desk | `#DED0B2` | Darker manila step |
-| Paper | `#E8DCC0` | 5.03:1 for oxide; 12.58:1 for black |
-| Ink | `#1F1B16` | Typewriter black, warm not neutral |
-| Secondary ink | `#5A4A3A` | 6.23:1 on manila |
-| UI accent / links | `#1F1B16` | Links: ink + underline; no blue |
-| Feedback red | `#9C3B26` | 5.03:1; oxide, not scarlet |
-| Rule | `#C9B99A` | 1.42:1 — decorative only |
-| Selection | oxide at 12–15% | Keep text black |
+| Role              | Starting point  | Note                                |
+| ----------------- | --------------- | ----------------------------------- |
+| Desk              | `#DED0B2`       | Darker manila step                  |
+| Paper             | `#E8DCC0`       | 5.03:1 for oxide; 12.58:1 for black |
+| Ink               | `#1F1B16`       | Typewriter black, warm not neutral  |
+| Secondary ink     | `#5A4A3A`       | 6.23:1 on manila                    |
+| UI accent / links | `#1F1B16`       | Links: ink + underline; no blue     |
+| Feedback red      | `#9C3B26`       | 5.03:1; oxide, not scarlet          |
+| Rule              | `#C9B99A`       | 1.42:1 — decorative only            |
+| Selection         | oxide at 12–15% | Keep text black                     |
 
 - Set `accent-color: #9C3B26` for native controls so checkboxes/radios do not introduce a system blue.
 - Red area budget: issue numbers, margin rules, squiggles, selected-issue underline, maybe a thin top rule. No red buttons, no red headings, no red body text.
@@ -539,14 +539,14 @@ Concrete directions:
 
 ### 9.5 What Sema should not copy
 
-| Don't copy | Why | Source |
-|---|---|---|
-| Green link text on white | Mark Text 2.66:1, Zettlr 2.72:1 — below 3:1 | computed from palettes above |
-| Joplin's 12px chrome | Too dense for L1 explanations and issue metadata | [theme.ts](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/theme.ts#L36-L50) |
-| Logseq's outliner bullets for prose | Even Logseq needs a document mode to hide them | [block.cljs](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/components/block.cljs#L5220-L5223) |
-| Zettlr's fluid measure | A 4K window produces very long lines without a max-width | [MainEditor.vue](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/win-main/MainEditor.vue#L698-L739) |
-| Ghost's auto-hiding chrome for feedback | Issue status is the work, not decoration | [writing-focus.ts](https://github.com/TryGhost/Ghost/blob/62de01b/apps/admin/src/editor/writing-focus.ts#L1-L12) |
-| Red as a brand accent | It collapses "error" and "action" into one signal | prototype `#L408`; Joplin/Zettlr use red only for error/alternate |
+| Don't copy                              | Why                                                      | Source                                                                                                           |
+| --------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Green link text on white                | Mark Text 2.66:1, Zettlr 2.72:1 — below 3:1              | computed from palettes above                                                                                     |
+| Joplin's 12px chrome                    | Too dense for L1 explanations and issue metadata         | [theme.ts](https://github.com/laurent22/joplin/blob/575cb74/packages/lib/theme.ts#L36-L50)                       |
+| Logseq's outliner bullets for prose     | Even Logseq needs a document mode to hide them           | [block.cljs](https://github.com/logseq/logseq/blob/8ab397f/src/main/frontend/components/block.cljs#L5220-L5223)  |
+| Zettlr's fluid measure                  | A 4K window produces very long lines without a max-width | [MainEditor.vue](https://github.com/Zettlr/Zettlr/blob/2ef0ba2/source/win-main/MainEditor.vue#L698-L739)         |
+| Ghost's auto-hiding chrome for feedback | Issue status is the work, not decoration                 | [writing-focus.ts](https://github.com/TryGhost/Ghost/blob/62de01b/apps/admin/src/editor/writing-focus.ts#L1-L12) |
+| Red as a brand accent                   | It collapses "error" and "action" into one signal        | prototype `#L408`; Joplin/Zettlr use red only for error/alternate                                                |
 
 ---
 

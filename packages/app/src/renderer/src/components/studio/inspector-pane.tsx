@@ -12,7 +12,9 @@ export function InspectorPane(): JSX.Element {
       <div className="border-b border-line px-4 pb-3 pt-[18px] max-[760px]:px-3 max-[760px]:pb-2.5 max-[760px]:pt-3.5">
         <div className="flex items-center gap-2">
           <h2 className="text-[17px] font-medium">{t('inspector.title')}</h2>
-          <span className="ml-auto text-[10.5px] text-ink-3 tabular-nums">{t('inspector.waiting')}</span>
+          <span className="ml-auto text-[10.5px] text-ink-3 tabular-nums">
+            {t('inspector.waiting')}
+          </span>
         </div>
       </div>
 

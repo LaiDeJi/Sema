@@ -6,7 +6,8 @@
   shadcn/ui components consume these tokens through the Tailwind theme below.
 */
 :root {
-  --font: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --font:
+    'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
 
   --surface-desk: #f7f9f4;
   --surface-bar: #edf0e8;
