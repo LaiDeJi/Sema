@@ -1,0 +1,17 @@
+packages:
+  - packages/*
+
+# pnpm 12 gates very fresh releases; these pinned versions are intentional.
+minimumReleaseAgeExclude:
+  - '@ai-sdk/gateway@4.0.150'
+  - ai@7.0.177
+  - electron@45.4.1
+  - i18next@27.2.1
+  - react-i18next@18.0.3
+
+# Dependency build scripts are denied unless allowed here (pnpm 11+).
+allowBuilds:
+  electron: true
+  esbuild: true
+  # electron-builder's Windows helper; its install script only picks a 7z binary.
+  electron-winstaller: true

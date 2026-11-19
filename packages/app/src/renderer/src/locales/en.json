@@ -1,0 +1,23 @@
+{
+  "doc": {
+    "practice": "Practice"
+  },
+  "level": {
+    "self": "Level {{level}}"
+  },
+  "actions": {
+    "getFeedback": "Get feedback"
+  },
+  "editor": {
+    "label": "Writing",
+    "meta": "Practice · Daily journal · {{count}} words",
+    "topicLabel": "Topic"
+  },
+  "inspector": {
+    "label": "Review report",
+    "title": "Review report",
+    "waiting": "Waiting",
+    "emptyTitle": "No feedback yet",
+    "emptyBody": "Once you write, feedback will be listed here, matched to positions in the text."
+  }
+}

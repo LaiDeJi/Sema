@@ -1,0 +1,23 @@
+{
+  "doc": {
+    "practice": "练习"
+  },
+  "level": {
+    "self": "水平 {{level}}"
+  },
+  "actions": {
+    "getFeedback": "获取反馈"
+  },
+  "editor": {
+    "label": "写作正文",
+    "meta": "练习 · 日常记叙 · {{count}} 词",
+    "topicLabel": "题目"
+  },
+  "inspector": {
+    "label": "批改报告",
+    "title": "批改报告",
+    "waiting": "等待批改",
+    "emptyTitle": "还没有批改",
+    "emptyBody": "写作完成后，反馈会按位置列在这里。"
+  }
+}

@@ -1,0 +1,85 @@
+@import 'tailwindcss';
+
+/*
+  Paper — the settled theme (prototype/sema-ui-prototype.html).
+  One type family everywhere; hierarchy comes from size, weight and leading.
+  shadcn/ui components consume these tokens through the Tailwind theme below.
+*/
+:root {
+  --font: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+
+  --surface-desk: #f7f9f4;
+  --surface-bar: #edf0e8;
+  --surface-panel: #f1f3ee;
+  --surface-card: #fbfcf8;
+  --surface-foot: #edf0e9;
+  --surface-hover: rgba(32, 39, 44, 0.05);
+
+  --line: #d8dcd2;
+  --line-strong: #c4c9be;
+
+  --text-ink: #20272c;
+  --text-2: #4a5248;
+  --text-3: #5f665d;
+
+  --accent: #20272c;
+  --accent-ink: #f6f8f2;
+  --accent-hover: #2b3540;
+
+  --feedback: #a63d30;
+  --feedback-soft: #f3e5df;
+  --feedback-line: #c08a80;
+
+  --radius: 4px;
+  --prose-size: 19px;
+  --prose-leading: 1.85;
+}
+
+@theme inline {
+  --font-sans: var(--font);
+
+  --color-desk: var(--surface-desk);
+  --color-bar: var(--surface-bar);
+  --color-panel: var(--surface-panel);
+  --color-card: var(--surface-card);
+  --color-hover: var(--surface-hover);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-ink: var(--text-ink);
+  --color-ink-2: var(--text-2);
+  --color-ink-3: var(--text-3);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-hover: var(--accent-hover);
+
+  --color-feedback: var(--feedback);
+  --color-feedback-soft: var(--feedback-soft);
+  --color-feedback-line: var(--feedback-line);
+
+  --radius-token: var(--radius);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-desk);
+  color: var(--text-ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Hand-built core writing surface: no shadcn here, sizing from prose tokens. */
+.prose-doc {
+  font-size: var(--prose-size);
+  line-height: var(--prose-leading);
+  text-wrap: pretty;
+}
