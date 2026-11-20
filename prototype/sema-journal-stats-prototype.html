@@ -19,10 +19,17 @@
   (常错优先 from the header, 自己挑 + category from a row); the drill owns the
   range screen, set building and its own records. Drills never file journal events.
 
+  Follow-up amendments (2026-11-20): journal rows carry a quiet 练过 n 次
+  marker read from the drill round records; 标记为误判 runs one small
+  second-opinion call, then the user's tap excludes the event — append-only,
+  with a free local undo. Excluded records leave stats, top-category reads and
+  drill building, and stay visible in an 已排除 section.
+
   Scenes: browse · categories · filters · no results · empty profile (Mira) ·
-  missing original · level suggestion applied / ignored · 6-month stats ·
-  studio landing · drill handoff (常错优先 / 自己挑) · 陳 (Japanese target) ·
-  佐藤 (Japanese L1).
+  missing original · level suggestion applied / ignored · practice markers ·
+  false-positive review (agreed / insisted / failed) · excluded rows · 6-month
+  stats · studio landing · drill handoff (常错优先 / 自己挑) · 陳 (Japanese
+  target) · 佐藤 (Japanese L1).
   Use the bottom bar, ← / →, or ?scene=…; the rail's profile popover switches
   profiles. Everything is in memory; nothing here merges into the app.
 
@@ -287,6 +294,40 @@
     padding:11px 10px 11px 2px;border:0;background:none;text-align:left;cursor:pointer;min-width:0;
   }
   .ev-date{font-size:10.5px;color:var(--t3);font-variant-numeric:tabular-nums;padding-top:2px;line-height:1.5}
+  .ev-practice{font-size:9.5px;color:var(--t3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .excl-badge{
+    font-size:9.5px;color:var(--t3);border:1px solid var(--line-strong);border-radius:999px;
+    padding:0 6px;line-height:1.5;white-space:nowrap;background:var(--card);
+  }
+  .ev.excluded .ev-diff s{text-decoration-color:var(--line-strong)}
+  .ev.excluded .ev-diff .ev-fix{color:var(--t2)}
+  .excluded-sec{margin-top:32px;border-top:1px solid var(--line-strong);padding-top:14px}
+  .ex-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .ex-head h2{font-size:13px;font-weight:500;color:var(--t2);margin:0;letter-spacing:.01em}
+  .ex-head span{font-size:10.5px;color:var(--t3);font-variant-numeric:tabular-nums}
+  .ex-note{font-size:10.5px;line-height:1.7;color:var(--t3);margin:5px 0 0}
+  .ex-outcome{
+    font-size:11px;line-height:1.75;color:var(--t3);border-left:2px solid var(--line-strong);
+    padding-left:9px;margin:8px 0 10px;max-width:72ch;
+  }
+  .act.flag{margin-left:auto;color:var(--t3);text-decoration-color:var(--line-strong);font-size:10.5px}
+  .act.flag:hover{color:var(--ink)}
+  .opinion{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:11px 12px 10px;margin:11px 0 0;max-width:660px;
+  }
+  .opinion.pending{border-style:dashed}
+  .opinion.failed{border-color:var(--line-strong)}
+  .op-kicker{font-size:9.5px;color:var(--t3);letter-spacing:.03em;margin:0 0 4px}
+  .op-verdict{font-size:13px;line-height:1.5;color:var(--ink);margin:0 0 4px}
+  .op-verdict b{font-weight:500}
+  .op-reason{font-size:11.5px;line-height:1.75;color:var(--t2);margin:0 0 7px;max-width:66ch}
+  .op-q{font-size:11.5px;line-height:1.7;color:var(--ink);margin:0 0 8px}
+  .op-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .op-acts .btn{font-size:11.5px;padding:5px 10px}
+  .op-line{height:2px;background:var(--line);overflow:hidden;border-radius:2px;margin-top:9px;position:relative}
+  .op-line::after{content:"";display:block;height:100%;width:34%;background:var(--t3);animation:opslide 1.4s ease-in-out infinite}
+  @keyframes opslide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
   .ev-body{min-width:0}
   .ev-meta{display:flex;align-items:center;gap:7px;min-height:14px;font-size:10.5px;color:var(--t3);margin-bottom:2px}
   .ev-cat{color:var(--t2);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -541,6 +582,7 @@
   }
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}
+    .op-line::after{animation:none}
     html{scroll-behavior:auto}
   }
 </style>
@@ -930,6 +972,62 @@ const IMPRESSIONS = [
   { profileId: "sato", at: "2026-10-10T09:45:00", docId: "d-srain", versionId: "v1", framework: "CEFR", level: "A2" }
 ];
 
+/* Drill round records (#10) — one file per session under profiles/<id>/drills/.
+   Their sourceEventIds feed the read-only 练过 n 次 marker. */
+const DRILL_SESSIONS = [
+  { id: "drill-lin-1113", profileId: "lin", at: "2026-11-13T19:10:00", scope: "常错优先",
+    sourceEventIds: ["d-latte_v3_i1", "d-latte_v3_i2", "d-latte_v3_i3", "d-latte_v2_i1", "d-latte_v2_i2"] },
+  { id: "drill-lin-1117", profileId: "lin", at: "2026-11-17T08:40:00", scope: "自己挑 · 时态",
+    sourceEventIds: ["d-latte_v3_i1", "d-latte_v3_i7", "d-latte_v3_i2", "d-latte_v2_i1", "d-landlord_v1_i1", "d-kyoto_v1_i6"] },
+  { id: "drill-lin-1118", profileId: "lin", at: "2026-11-18T21:05:00", scope: "常错优先",
+    sourceEventIds: ["d-latte_v3_i8", "d-latte_v3_i9", "d-latte_v2_i6", "d-latte_v2_i7", "d-market_v1_i2", "d-cars_v1_i1"] },
+  { id: "drill-lin-1119", profileId: "lin", at: "2026-11-19T12:30:00", scope: "自己挑 · 介词",
+    sourceEventIds: ["d-latte_v3_i8", "d-latte_v3_i9", "d-latte_v2_i6", "d-latte_v2_i7", "d-market_v1_i2"] },
+  { id: "drill-chen-1114", profileId: "chen", at: "2026-11-14T20:00:00", scope: "常错优先",
+    sourceEventIds: ["d-jkyoto_v1_i1", "d-jkyoto_v1_i2", "d-jinterview_v1_i1", "d-jshopping_v1_i1", "d-jshopping_v1_i2"] },
+  { id: "drill-chen-1118", profileId: "chen", at: "2026-11-18T19:20:00", scope: "自己挑 · 句式",
+    sourceEventIds: ["d-jkyoto_v1_i3", "d-jkyoto_v1_i4", "d-jinterview_v1_i2", "d-jinterview_v1_i3", "d-jemail_v1_i1"] },
+  { id: "drill-sato-1113", profileId: "sato", at: "2026-11-13T18:15:00", scope: "全部错题",
+    sourceEventIds: ["d-smuseum_v1_i1", "d-smuseum_v1_i2", "d-scafe_v1_i1", "d-scafe_v1_i2", "d-srain_v1_i1", "d-srain_v1_i2"] }
+];
+const PRACTICE_COUNTS = (function () {
+  const m = new Map();
+  DRILL_SESSIONS.forEach(function (s) {
+    s.sourceEventIds.forEach(function (id) { m.set(id, (m.get(id) || 0) + 1); });
+  });
+  return m;
+})();
+
+/* Append-only exclusion decisions. The last decision per target wins;
+   undo is just another exclusion event, never a delete and never a model call. */
+const BASE_EXCLUSIONS = [
+  { id: "ex-lin-1", profileId: "lin", kind: "exclusion", target: "d-cars_v1_i2",
+    action: "exclude", outcome: "disagreed",
+    reasonL1: "这里 reduce them 指代不清，改 reduce their number 更准确。",
+    at: "2026-11-19T22:10:00" },
+  { id: "ex-lin-2", profileId: "lin", kind: "exclusion", target: "d-market_v1_i3",
+    action: "exclude", outcome: "agreed",
+    reasonL1: "famous with tourists 不如 popular with 常见，但不算明确错误。",
+    at: "2026-11-20T09:35:00" }
+];
+
+/* Scripted second-opinion answers for the prototype; the real call is one small
+   generateObject in the main process, answered in the profile's L1. */
+const FLAG_OPINIONS = {
+  "d-landlord_v1_i2": {
+    outcome: "agreed",
+    reasonL1: "“nobody answered me” 在口语里能成立，不算明确错误；改成 “nobody answered” 只是更简洁。"
+  },
+  "d-latte_v3_i7": {
+    outcome: "disagreed",
+    reasonL1: "现在完成时里 see 的过去分词是 seen；“I haven’t saw” 是明确错误。"
+  },
+  "d-latte_v3_i3": {
+    outcome: "disagreed",
+    reasonL1: "people 是复数，there be 要用 were；这条不是误判。"
+  }
+};
+
 const LEVEL_ORDER = {
   CEFR: ["A1", "A2", "B1", "B2", "C1", "C2"],
   JLPT: ["N5", "N4", "N3", "N2", "N1"],
@@ -1008,6 +1106,11 @@ function resetAll() {
     menu: null,
     levels: { lin: "auto", chen: "auto", sato: "auto", mira: "auto" },
     appliedFrom: {},
+    exclusionEvents: BASE_EXCLUSIONS.map(function (e) { return Object.assign({}, e); }),
+    exclusionSeq: 3,
+    opinion: null,
+    scrollToOpinion: false,
+    scrollToExcluded: false,
     studioKey: null,
     studioIssue: null,
     studioScrollCard: false,
@@ -1039,6 +1142,42 @@ function profile() { return PROFILES.find(function (p) { return p.id === state.p
 function byId(id) { return PROFILES.find(function (p) { return p.id === id; }); }
 function eventByKey(key) { return ALL_EVENTS.find(function (e) { return e.key === key; }); }
 function eventsFor(pid) { return ALL_EVENTS.filter(function (e) { return e.profileId === pid; }); }
+function exclusionInfo(key) {
+  let last = null;
+  state.exclusionEvents.forEach(function (ev) { if (ev.target === key) last = ev; });
+  return last && last.action === "exclude" ? last : null;
+}
+function isExcluded(key) { return Boolean(exclusionInfo(key)); }
+function includedEventsFor(pid) {
+  return eventsFor(pid).filter(function (e) { return !isExcluded(e.key); });
+}
+function excludedEventsFor(pid) {
+  return eventsFor(pid).filter(function (e) { return isExcluded(e.key); }).sort(function (a, b) {
+    const ia = exclusionInfo(a.key), ib = exclusionInfo(b.key);
+    if (!ia || !ib) return 0;
+    return ia.at < ib.at ? 1 : -1;
+  });
+}
+function practiceCount(key) { return PRACTICE_COUNTS.get(key) || 0; }
+function practiceHTML(e) {
+  const n = practiceCount(e.key);
+  if (!n) return "";
+  return '<span class="ev-practice" title="来自 ' + n + ' 轮专项练习 · 只记录练过几次">· 练过 ' + n + " 次</span>";
+}
+function outcomeLabel(outcome) {
+  if (outcome === "agreed") return "模型认同：不是错误";
+  if (outcome === "disagreed") return "模型坚持：有错";
+  return "未复核";
+}
+function outcomeShort(outcome) {
+  if (outcome === "agreed") return "模型认同";
+  if (outcome === "disagreed") return "模型坚持";
+  return "未复核";
+}
+function nextExclusionAt() {
+  const n = state.exclusionSeq++;
+  return "2026-11-20T18:" + pad2(30 + (n % 25)) + ":00";
+}
 function announce(msg) {
   live.textContent = "";
   window.setTimeout(function () { live.textContent = msg; }, 30);
@@ -1085,7 +1224,7 @@ function inRange(at, range) {
 }
 function eventsInRange(pid, range) {
   return ALL_EVENTS.filter(function (e) {
-    return e.profileId === pid && inRange(e.at, range);
+    return e.profileId === pid && !isExcluded(e.key) && inRange(e.at, range);
   });
 }
 function bucketsFor(range) {
@@ -1103,7 +1242,7 @@ function bucketsFor(range) {
   if (range === "6m") {
     start = new Date(2026, 5, 1);
   } else {
-    const evs = eventsFor(state.profileId);
+    const evs = includedEventsFor(state.profileId);
     let earliest = NOW;
     evs.forEach(function (e) { const d = new Date(e.at); if (d < earliest) earliest = d; });
     start = new Date(earliest.getFullYear(), earliest.getMonth(), 1);
@@ -1387,19 +1526,27 @@ function barsHTML(row, stats) {
 function statsBandHTML() {
   const p = profile();
   const stats = statsFor(p.id, state.range);
-  const any = eventsFor(p.id).length > 0;
+  const included = includedEventsFor(p.id);
+  const excludedInRange = excludedEventsFor(p.id).filter(function (e) { return inRange(e.at, state.range); }).length;
+  const any = included.length > 0;
 
   if (!any) {
+    const wasExcluded = excludedEventsFor(p.id).length > 0;
     return '<section class="band" aria-label="统计">' +
-      '<div class="band-left"><div class="band-head"><h2>常错类别</h2><span class="band-scope">还没有数据</span></div>' +
-      '<p class="band-empty">这个档案还没有错题。第一次批改之后，这里会出现常错类别和它们的走势。</p></div>' +
+      '<div class="band-left"><div class="band-head"><h2>常错类别</h2><span class="band-scope">' +
+      (wasExcluded ? "已全部排除" : "还没有数据") + "</span></div>" +
+      '<p class="band-empty">' + (wasExcluded
+        ? "这个档案的错题都已排除。它们仍然留在列表底部，可以随时撤销。"
+        : "这个档案还没有错题。第一次批改之后，这里会出现常错类别和它们的走势。") + "</p></div>" +
       '<div class="band-right">' + levelBoxHTML() + "</div></section>";
   }
 
   if (stats.evs.length === 0) {
     return '<section class="band" aria-label="统计">' +
-      '<div class="band-left"><div class="band-head"><h2>常错类别</h2><span class="band-scope">' + esc(rangeLabel(state.range)) + "</span></div>" +
-      '<p class="band-empty">这个范围里没有错题。' +
+      '<div class="band-left"><div class="band-head"><h2>常错类别</h2><span class="band-scope">' + esc(rangeLabel(state.range)) +
+      (excludedInRange ? " · 已排除 " + excludedInRange + " 条" : "") + "</span></div>" +
+      '<p class="band-empty">这个范围里没有计入统计的错题。' +
+      (excludedInRange ? "已排除的 " + excludedInRange + " 条在列表底部，可以撤销。" : "") +
       (state.range !== "all" ? ' <button type="button" class="link" data-range="all" data-focus="range:all">看全部时间</button>' : "") +
       "</p></div>" +
       '<div class="band-right">' + levelBoxHTML() + "</div></section>";
@@ -1414,7 +1561,8 @@ function statsBandHTML() {
   return '<section class="band" aria-label="统计">' +
     '<div class="band-left">' +
     '<div class="band-head"><h2>常错类别</h2><span class="band-scope">' + esc(rangeLabel(state.range)) +
-    " · " + stats.reviews + " 次批改 · 平均每篇 " + avg + " 条</span></div>" +
+    " · " + stats.reviews + " 次批改 · 平均每篇 " + avg + " 条" +
+    (excludedInRange ? " · 已排除 " + excludedInRange + " 条" : "") + "</span></div>" +
     '<div class="catrows">' +
     top.map(function (r) {
       const pressed = state.category === r.name;
@@ -1446,52 +1594,104 @@ function diffHTML(e) {
     '<span class="ev-arrow" aria-hidden="true">→</span>' +
     '<span class="ev-fix" lang="' + p.targetCode + '">' + esc(e.issue.suggestedFix) + "</span></span>";
 }
-function sourceHTML(e) {
+function sourceHTML(e, excluded) {
+  const undo = excluded
+    ? '<span class="sep">·</span><button type="button" class="ev-open" data-act="unexclude" data-key="' + esc(e.key) + '" data-focus="unexclude:' + esc(e.key) + '">撤销排除</button>'
+    : "";
   if (!e.available) {
     return '<div class="ev-source"><span class="ev-doc">' + esc(e.docTitle || "已删除的文档") + "</span>" +
-      '<span class="ev-srcmeta"><span class="ev-gone">原文已不可用</span><span class="sep">·</span><span>记录仍保留</span></span></div>';
+      '<span class="ev-srcmeta"><span class="ev-gone">原文已不可用</span><span class="sep">·</span><span>记录仍保留</span>' + undo + "</span></div>";
   }
   return '<div class="ev-source">' +
     '<span class="ev-doc">' + esc(e.docTitle) + "</span>" +
     '<span class="ev-srcmeta"><span>' + esc(e.kind) + '</span><span class="sep">·</span><span>' + esc(e.versionLabel) + "</span>" +
-    '<span class="sep">·</span><button type="button" class="ev-open" data-open="' + esc(e.key) + '" data-focus="open:' + esc(e.key) + '">打开原文</button></span>' +
+    '<span class="sep">·</span><button type="button" class="ev-open" data-open="' + esc(e.key) + '" data-focus="open:' + esc(e.key) + '">打开原文</button>' + undo + "</span>" +
     "</div>";
 }
-function detailHTML(e) {
+
+function opinionHTML(e) {
+  const op = state.opinion;
+  if (!op || op.key !== e.key) return "";
+  const l1 = profile().l1Code;
+  if (op.phase === "pending") {
+    return '<div class="opinion pending" data-opinion>' +
+      '<p class="op-kicker">误判复核</p>' +
+      '<p class="op-verdict">正在请模型复核这一条…</p>' +
+      '<p class="op-reason">只问一次；不影响当前页面，也不会自动改动。</p>' +
+      '<div class="op-line" aria-hidden="true"></div></div>';
+  }
+  if (op.phase === "failed") {
+    return '<div class="opinion failed" data-opinion>' +
+      '<p class="op-kicker">误判复核</p>' +
+      '<p class="op-verdict">这次没能复核</p>' +
+      '<p class="op-reason">可能是离线或请求失败。你可以照样标记；排除是本地记录，不会等模型。</p>' +
+      '<div class="op-acts"><button type="button" class="btn" data-act="flag-force">照样标记</button>' +
+      '<button type="button" class="link" data-act="flag-keep">取消</button></div>' +
+      '<p class="fine">拿不到模型意见，也不会挡住你。</p></div>';
+  }
+  const agreed = op.outcome === "agreed";
+  return '<div class="opinion" data-opinion>' +
+    '<p class="op-kicker">误判复核 · 只作参考</p>' +
+    '<p class="op-verdict"><b>' + (agreed ? "模型认同：不是错误" : "模型坚持：有错") + "</b></p>" +
+    '<p class="op-reason" lang="' + l1 + '">' + esc(op.reasonL1) + "</p>" +
+    '<p class="op-q">要排除这条吗？你的选择是最终决定。</p>' +
+    '<div class="op-acts"><button type="button" class="btn" data-act="flag-exclude">仍然排除</button>' +
+    '<button type="button" class="btn" data-act="flag-keep">保留这条</button></div>' +
+    '<p class="fine">排除会记入本机；统计、选题和练习不再使用它，可以随时撤销。</p></div>';
+}
+
+function detailHTML(e, excluded) {
   const p = profile();
+  const info = excluded ? exclusionInfo(e.key) : null;
   const openAction = e.available
     ? '<button type="button" class="act strong" data-open="' + esc(e.key) + '">打开原文 · ' + esc(e.versionLabel) + "</button>"
     : '<span class="act gone">原文已不可用</span>';
+  const exLine = info
+    ? '<p class="ex-outcome">已排除 · ' + esc(outcomeLabel(info.outcome)) +
+      (info.reasonL1 ? " · " + esc(info.reasonL1) : "") + "</p>"
+    : "";
+  const opinionOpen = !excluded && state.opinion && state.opinion.key === e.key;
+  const actions = excluded
+    ? openAction +
+      '<button type="button" class="act" data-act="copy" data-copy="' + esc(e.issue.suggestedFix) + '">复制改法</button>' +
+      '<button type="button" class="act strong" data-act="unexclude" data-key="' + esc(e.key) + '">撤销排除</button>'
+    : openAction +
+      '<button type="button" class="act" data-act="drill-cat" data-drill-cat="' + esc(e.issue.category) + '">练这一类</button>' +
+      '<button type="button" class="act" data-act="copy" data-copy="' + esc(e.issue.suggestedFix) + '">复制改法</button>' +
+      (opinionOpen ? "" : '<button type="button" class="act flag" data-act="flag" data-key="' + esc(e.key) + '">标记为误判</button>');
   return '<div class="ev-detail">' +
     '<p class="ev-expl" lang="' + p.l1Code + '">' + esc(e.issue.explanationL1) + "</p>" +
-    contextHTML(e) +
-    '<div class="ev-acts">' +
-    openAction +
-    '<button type="button" class="act" data-act="drill-cat" data-drill-cat="' + esc(e.issue.category) + '">练这一类</button>' +
-    '<button type="button" class="act" data-act="copy" data-copy="' + esc(e.issue.suggestedFix) + '">复制改法</button>' +
-    "</div></div>";
+    contextHTML(e) + exLine +
+    '<div class="ev-acts">' + actions + "</div>" +
+    (excluded ? "" : opinionHTML(e)) +
+    "</div>";
 }
+
 function eventHTML(e, opts) {
   const open = !!state.expanded[e.key];
   const p = profile();
   const showCat = !opts || opts.showCat !== false;
-  return '<li class="ev' + (open ? " open" : "") + '" data-ev="' + esc(e.key) + '">' +
+  const excluded = !!(opts && opts.excluded);
+  return '<li class="ev' + (open ? " open" : "") + (excluded ? " excluded" : "") + '" data-ev="' + esc(e.key) + '">' +
     '<div class="ev-row">' +
     '<button type="button" class="ev-main" data-expand="' + esc(e.key) + '" data-focus="ev:' + esc(e.key) + '" aria-expanded="' + open + '"' +
     ' aria-controls="d-' + esc(e.key) + '">' +
     '<span class="ev-date">' + dateMD(e.at) + "</span>" +
     '<span class="ev-body">' +
     '<span class="ev-meta">' +
+    (excluded ? '<span class="excl-badge">已排除</span>' : "") +
     (showCat ? '<span class="ev-cat" lang="' + p.l1Code + '">' + esc(e.issue.category) + "</span>" : "") +
+    practiceHTML(e) +
     '<span class="ev-chev" aria-hidden="true">' + (open ? "−" : "＋") + "</span>" +
     "</span>" +
     diffHTML(e) +
     "</span></button>" +
-    sourceHTML(e) +
+    sourceHTML(e, excluded) +
     "</div>" +
-    (open ? '<div id="d-' + esc(e.key) + '">' + detailHTML(e) + "</div>" : "") +
+    (open ? '<div id="d-' + esc(e.key) + '">' + detailHTML(e, excluded) + "</div>" : "") +
     "</li>";
 }
+
 function monthListHTML(evs) {
   return monthGroups(evs).map(function (g) {
     return '<div class="mhead"><span>' + esc(g.label) + '</span><span class="n">' + g.events.length + " 条</span></div>" +
@@ -1517,6 +1717,16 @@ function categoryListHTML(evs) {
       "</section>";
   }).join("");
 }
+function excludedSectionHTML() {
+  const evs = excludedEventsFor(profile().id);
+  if (!evs.length) return "";
+  return '<section class="excluded-sec" id="excluded-sec" aria-label="已排除的错题">' +
+    '<div class="ex-head"><h2>已排除</h2><span>' + evs.length + " 条 · 不计入统计、选题和专项练习</span></div>" +
+    '<p class="ex-note">排除是本地追加记录，可以撤销；原错题和它的第二意见都留着。</p>' +
+    '<ul class="evlist" style="list-style:none;margin:0;padding:0">' +
+    evs.map(function (e) { return eventHTML(e, { excluded: true }); }).join("") +
+    "</ul></section>";
+}
 function filterLineHTML() {
   const bits = [];
   if (state.category !== "all") bits.push('<span class="fchip">类别 <b lang="' + profile().l1Code + '">' + esc(state.category) + "</b></span>");
@@ -1531,28 +1741,35 @@ function resultLabel() {
 function journalListHTML() {
   const evs = filteredEvents();
   const p = profile();
+  const all = eventsFor(p.id);
+  const anyIncluded = includedEventsFor(p.id).length > 0;
+  let main;
   if (evs.length === 0) {
-    const any = eventsFor(p.id).length > 0;
-    if (!any) {
-      return '<div class="vacant"><h2>还没有错题</h2>' +
+    if (!all.length) {
+      main = '<div class="vacant"><h2>还没有错题</h2>' +
         '<p>写作并获取一次批改后，问题会自动记在这里。每条记录都会留下原句、改法和你的语言里的说明。</p>' +
         '<p class="fine">写作面见票 06 / 07；这个原型从错题本开始。</p></div>';
+    } else if (!anyIncluded) {
+      main = '<div class="vacant"><h2>错题都已排除</h2>' +
+        '<p>这个档案里计入统计的错题是 0 条。已排除的记录在下方，可以撤销。</p></div>';
+    } else {
+      main = '<div class="vacant"><h2>没有符合条件的错题</h2>' +
+        '<p>换一个类别、搜索词或时间范围试试。</p>' +
+        '<button type="button" class="btn" data-act="clear-filters">清除筛选</button></div>';
     }
-    return '<div class="vacant"><h2>没有符合条件的错题</h2>' +
-      '<p>换一个类别、搜索词或时间范围试试。</p>' +
-      '<button type="button" class="btn" data-act="clear-filters">清除筛选</button></div>';
+  } else {
+    main = state.grouping === "time" ? monthListHTML(evs) : categoryListHTML(evs);
   }
-  return state.grouping === "time" ? monthListHTML(evs) : categoryListHTML(evs);
+  return main + excludedSectionHTML();
 }
 function journalHTML() {
   const p = profile();
-  const total = eventsFor(p.id);
-  const evs = filteredEvents();
-  const any = total.length > 0;
+  const all = eventsFor(p.id);
+  const included = all.filter(function (e) { return !isExcluded(e.key); });
+  const excludedCount = all.length - included.length;
+  const any = all.length > 0;
   const cats = categoriesInRange();
-  const stats = statsFor(p.id, state.range);
   const reviewCount = IMPRESSIONS.filter(function (i) { return i.profileId === p.id; }).length;
-  const drillLabel = "开始专项练习";
   const catOptions = cats.map(function (c) {
     return '<option value="' + esc(c[0]) + '"' + (state.category === c[0] ? " selected" : "") + ">" +
       esc(c[0]) + " · " + c[1] + "</option>";
@@ -1561,13 +1778,14 @@ function journalHTML() {
   return '<div class="page">' +
     '<header class="phead">' +
     '<div><h1 tabindex="-1" data-focus="page-title">错题本</h1>' +
-    '<p class="psub">' + total.length + " 条错题 · " + reviewCount + " 次批改 · 全部保存在本机</p></div>" +
+    '<p class="psub">' + all.length + " 条记录" + (excludedCount ? " · " + excludedCount + " 条已排除" : "") +
+    " · " + reviewCount + " 次批改 · 全部保存在本机</p></div>" +
     '<div class="phead-side">' +
     (any ? '<div class="range"><span class="lab">范围</span><div class="seg" role="group" aria-label="时间范围">' +
       [["8w", "近 8 周"], ["6m", "近 6 个月"], ["all", "全部"]].map(function (r) {
         return '<button type="button" data-range="' + r[0] + '" data-focus="range:' + r[0] + '" aria-pressed="' + (state.range === r[0]) + '">' + r[1] + "</button>";
       }).join("") + "</div></div>" : "") +
-    (total.length ? '<button type="button" class="btn accent" id="drill-btn" data-act="drill" data-focus="drill-btn">' + esc(drillLabel) + "</button>" : "") +
+    (included.length ? '<button type="button" class="btn accent" id="drill-btn" data-act="drill" data-focus="drill-btn">开始专项练习</button>' : "") +
     "</div></header>" +
     statsBandHTML() +
     (any ? '<div class="tools">' +
@@ -1688,7 +1906,10 @@ function drillHTML() {
     '<div class="scope' + chosen("pick") + '"><span><span class="sname">自己挑</span><span class="sdesc">' + pickDesc + "</span></span>" + tag("pick") + "</div>" +
     "</div>" +
     '<p class="fine">按句子和类别去重，最多 6 题；同一句只练一次。具体取法、生成、作答、判定和结果由票 10 决定。</p>' +
-    '<p class="drill-note" style="border-top:0;padding-top:0;margin-top:6px">这份错题记录共 ' + eventsFor(p.id).length + " 条。这里只确认进入练习时带上的范围，练习页从票 10 的同一轮口径继续。</p>" +
+    '<p class="drill-note" style="border-top:0;padding-top:0;margin-top:6px">计入练习的 ' + includedEventsFor(p.id).length + " 条" +
+    (eventsFor(p.id).length - includedEventsFor(p.id).length
+      ? "（已排除的 " + (eventsFor(p.id).length - includedEventsFor(p.id).length) + " 条不参与）"
+      : "") + "。这里只确认进入练习时带上的范围，练习页从票 10 的同一轮口径继续。</p>" +
     "</div>" +
     '<p class="backline"><button type="button" class="link" data-act="back-journal">返回错题本</button></p>' +
     "</div>";
@@ -1809,6 +2030,16 @@ function afterRender() {
     if (row) { try { row.scrollIntoView({ block: "center", behavior: "auto" }); } catch (_) {} }
     state.scrollToKey = null;
   }
+  if (state.scrollToOpinion) {
+    const op = document.querySelector("[data-opinion]");
+    if (op) { try { op.scrollIntoView({ block: "nearest", behavior: "auto" }); } catch (_) {} }
+    state.scrollToOpinion = false;
+  }
+  if (state.scrollToExcluded) {
+    const sec = document.getElementById("excluded-sec");
+    if (sec) { try { sec.scrollIntoView({ block: "start", behavior: "auto" }); } catch (_) {} }
+    state.scrollToExcluded = false;
+  }
 }
 function refreshList() {
   const list = document.getElementById("journal-list");
@@ -1819,7 +2050,7 @@ function refreshList() {
   if (line) line.innerHTML = filterLineHTML();
   const btn = document.getElementById("drill-btn");
   if (btn) {
-    btn.hidden = !eventsFor(profile().id).length;
+    btn.hidden = !includedEventsFor(profile().id).length;
     btn.textContent = "开始专项练习";
   }
   const clear = document.querySelector('[data-act="clear-search"]');
@@ -1883,6 +2114,99 @@ function copyFix(text) {
   });
 }
 
+let opinionTimer = null;
+
+function defaultOpinion() {
+  const l1 = profile().l1Code;
+  if (l1 === "ja") return { outcome: "disagreed", reasonL1: "この箇所は明確な誤りです。もう一度確認してください。" };
+  if (l1 === "es") return { outcome: "disagreed", reasonL1: "Este fragmento sí necesita un cambio." };
+  return { outcome: "disagreed", reasonL1: "这条确实有需要改的地方。" };
+}
+
+function startOpinion(key) {
+  const e = eventByKey(key);
+  if (!e || isExcluded(key)) return;
+  if (opinionTimer) { window.clearTimeout(opinionTimer); opinionTimer = null; }
+  state.opinion = { key: key, phase: "pending", outcome: null, reasonL1: "" };
+  state.expanded[key] = true;
+  state.scrollMode = "preserve";
+  state.scrollToOpinion = true;
+  render();
+  opinionTimer = window.setTimeout(function () {
+    if (!state.opinion || state.opinion.key !== key || state.opinion.phase !== "pending") return;
+    const op = FLAG_OPINIONS[key] || defaultOpinion();
+    state.opinion.phase = "verdict";
+    state.opinion.outcome = op.outcome;
+    state.opinion.reasonL1 = op.reasonL1;
+    state.scrollMode = "preserve";
+    state.scrollToOpinion = true;
+    render();
+  }, 900);
+}
+
+function keepOpinion() {
+  const op = state.opinion;
+  if (!op) return;
+  const key = op.key;
+  state.opinion = null;
+  state.scrollMode = "preserve";
+  state.focusAfter = "ev:" + key;
+  render();
+  showToast("保留这条，没有排除");
+  announce("保留这条错题");
+}
+
+function confirmExclude() {
+  const op = state.opinion;
+  if (!op) return;
+  const key = op.key;
+  const outcome = op.phase === "failed" ? "unavailable" : op.outcome;
+  if (!outcome) return;
+  const seq = state.exclusionSeq++;
+  state.exclusionEvents.push({
+    id: "ex-" + state.profileId + "-" + seq,
+    profileId: state.profileId,
+    kind: "exclusion",
+    target: key,
+    action: "exclude",
+    outcome: outcome,
+    reasonL1: op.reasonL1 || "",
+    at: "2026-11-20T18:" + pad2(30 + (seq % 25)) + ":00"
+  });
+  state.opinion = null;
+  state.expanded[key] = true;
+  state.scrollMode = "preserve";
+  state.scrollToExcluded = true;
+  state.focusAfter = "ev:" + key;
+  render();
+  showToast("已排除 · 不计入统计、选题和练习");
+  announce("已排除这条错题，可以撤销");
+}
+
+function unexclude(key) {
+  const e = eventByKey(key);
+  if (!e) return;
+  const seq = state.exclusionSeq++;
+  state.exclusionEvents.push({
+    id: "ex-" + state.profileId + "-" + seq,
+    profileId: state.profileId,
+    kind: "exclusion",
+    target: key,
+    action: "undo",
+    outcome: null,
+    reasonL1: "",
+    at: "2026-11-20T18:" + pad2(30 + (seq % 25)) + ":00"
+  });
+  state.opinion = null;
+  state.expanded[key] = true;
+  state.scrollMode = "preserve";
+  state.scrollToKey = key;
+  state.focusAfter = "ev:" + key;
+  render();
+  showToast("已恢复 · 重新计入统计、选题和练习");
+  announce("已撤销排除");
+}
+
 function setMenu(menu) {
   state.menu = state.menu === menu ? null : menu;
   if (state.menu) state.focusAfter = "profile-pop";
@@ -1916,6 +2240,10 @@ function switchProfile(index) {
   state.query = "";
   state.expanded = {};
   state.openCats = {};
+  if (opinionTimer) { window.clearTimeout(opinionTimer); opinionTimer = null; }
+  state.opinion = null;
+  state.scrollToOpinion = false;
+  state.scrollToExcluded = false;
   state.scrollMode = "top";
   state.focusAfter = "page-title";
   render();
@@ -1995,8 +2323,8 @@ function backJournal() {
 }
 function openDrill(mode, category) {
   const p = profile();
-  if (!eventsFor(p.id).length) {
-    showToast("还没有可练习的错题。");
+  if (!includedEventsFor(p.id).length) {
+    showToast(eventsFor(p.id).length ? "错题都已排除，没有可练习的句子。" : "还没有可练习的错题。");
     announce("还没有可练习的错题");
     return;
   }
@@ -2084,6 +2412,36 @@ const SCENES = [
   { id: "ignored", group: "水平", label: "水平建议 · 已忽略", setup: function () {
     state.levels.lin = "ignored";
   } },
+  { id: "flag", group: "标记", label: "误判复核 · 模型认同", setup: function () {
+    const key = "d-landlord_v1_i2";
+    state.expanded[key] = true;
+    state.scrollToKey = key;
+  } },
+  { id: "flagDisagree", group: "标记", label: "误判复核 · 模型坚持", setup: function () {
+    const key = "d-latte_v3_i7";
+    state.expanded[key] = true;
+    state.opinion = { key: key, phase: "verdict", outcome: "disagreed", reasonL1: FLAG_OPINIONS[key].reasonL1 };
+    state.scrollToKey = key;
+    state.scrollToOpinion = true;
+  } },
+  { id: "flagOffline", group: "标记", label: "误判复核 · 复核失败", setup: function () {
+    const key = "d-latte_v3_i3";
+    state.expanded[key] = true;
+    state.opinion = { key: key, phase: "failed", outcome: "unavailable", reasonL1: "" };
+    state.scrollToKey = key;
+    state.scrollToOpinion = true;
+  } },
+  { id: "marked", group: "状态", label: "练习标记 · 练过 n 次", setup: function () {
+    state.category = "时态";
+    state.grouping = "time";
+    state.scrollToKey = "d-latte_v3_i1";
+  } },
+  { id: "excluded", group: "状态", label: "已排除 · 撤销", setup: function () {
+    state.range = "8w";
+    const ex = excludedEventsFor("lin");
+    if (ex[0]) state.expanded[ex[0].key] = true;
+    state.scrollToExcluded = true;
+  } },
   { id: "stats6m", group: "状态", label: "统计 · 近 6 个月", setup: function () {
     state.range = "6m";
   } },
@@ -2121,6 +2479,7 @@ function updateStageBar() {
 }
 function initScene(id) {
   const scene = SCENES.find(function (s) { return s.id === id; }) || SCENES[0];
+  if (opinionTimer) { window.clearTimeout(opinionTimer); opinionTimer = null; }
   resetAll();
   state.scene = scene.id;
   scene.setup();
@@ -2208,6 +2567,10 @@ app.addEventListener("click", function (e) {
     if (a === "stub") { state.menu = null; render(); showToast(act.getAttribute("data-msg") || "这个原型里没有这一页。"); return; }
     if (a === "drill") { openDrill("frequent", null); return; }
     if (a === "drill-cat") { openDrill("pick", act.getAttribute("data-drill-cat")); return; }
+    if (a === "flag") { startOpinion(act.getAttribute("data-key")); return; }
+    if (a === "flag-exclude" || a === "flag-force") { confirmExclude(); return; }
+    if (a === "flag-keep") { keepOpinion(); return; }
+    if (a === "unexclude") { unexclude(act.getAttribute("data-key")); return; }
     if (a === "back-journal") { backJournal(); return; }
     if (a === "copy") { copyFix(act.getAttribute("data-copy")); return; }
     if (a === "clear-filters") { clearFilters(); return; }
@@ -2259,6 +2622,7 @@ app.addEventListener("keydown", function (e) {
 window.addEventListener("keydown", function (e) {
   if (e.key === "Escape") {
     if (state.menu) { closeMenu(); return; }
+    if (state.opinion) { state.opinion = null; render(); return; }
     if (state.surface !== "journal") { backJournal(); return; }
     return;
   }
