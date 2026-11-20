@@ -1905,7 +1905,7 @@ function drillHTML() {
     '<div class="scope' + chosen("all") + '"><span><span class="sname">全部错题</span><span class="sdesc">按最近出现的顺序取。</span></span>' + tag("all") + "</div>" +
     '<div class="scope' + chosen("pick") + '"><span><span class="sname">自己挑</span><span class="sdesc">' + pickDesc + "</span></span>" + tag("pick") + "</div>" +
     "</div>" +
-    '<p class="fine">按句子和类别去重，最多 6 题；同一句只练一次。具体取法、生成、作答、判定和结果由票 10 决定。</p>' +
+    '<p class="fine">按句子和类别去重；题量在范围页选 3 / 6 / 12（默认 6，按可用句子数封顶），同一句只练一次。具体取法、生成、作答、判定和结果由票 10 决定。</p>' +
     '<p class="drill-note" style="border-top:0;padding-top:0;margin-top:6px">计入练习的 ' + includedEventsFor(p.id).length + " 条" +
     (eventsFor(p.id).length - includedEventsFor(p.id).length
       ? "（已排除的 " + (eventsFor(p.id).length - includedEventsFor(p.id).length) + " 条不参与）"
