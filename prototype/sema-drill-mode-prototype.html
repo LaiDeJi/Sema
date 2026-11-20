@@ -10,9 +10,9 @@
   Settled in this round:
   · Scope: a session is built from the journal, deduped by sentence. Three
     scopes — 常错优先 (the journal's top categories, filled with other errors),
-    全部错题, 自己挑 (strict category filter). Six exercises max; fewer when the
-    journal has fewer distinct sentences. Entry from the journal's header or a
-    category row.
+    全部错题, 自己挑 (strict category filter). Session length is chosen on the
+    range screen: 3 / 6 / 12, default 6, always capped by the number of
+    distinct sentences. Entry from the journal's header or a category row.
   · One exercise = one journal sentence + one target span. The original
     sentence stays visible with the target under one red mark; the input is
     prefilled with that sentence so the task is editing, not retyping. The L1
@@ -25,14 +25,19 @@
     意思变了), failed (answer kept, retry or skip), skipped (reference and
     explanation revealed). An unchanged answer is caught locally and never
     judged.
-  · Session flow: scope → 出题 (one generation call, count-only, cancel) →
-    six exercises → 小结. No timer, no streak, no percentage.
+  · Session flow: scope + length → 出题 (one generation call, count-only,
+    cancel) → 3/6/12 exercises → 小结. No timer, no streak, no percentage.
   · Results land in one session record under the profile
-    (profiles/<id>/drills/<sessionId>.json), written at the end: scope, each
-    source event, answer, verdict, hint use, timestamps. They never touch a
-    document (no auto-apply, no save-to-document) and never become journal
-    events — the journal stays the append-only feedback record. The summary
-    says exactly what was saved and that nothing else changed.
+    (profiles/<id>/drills/<sessionId>.json), written at the end: scope, chosen
+    length, each source event, answer, verdict, hint use, timestamps. They
+    never touch a document (no auto-apply, no save-to-document) and never
+    become journal events — the journal stays the append-only feedback record.
+    The summary says exactly what was saved and that nothing else changed.
+  · Practice history is in v1 as its own view under 专项练习, reachable from
+    the range header and from the summary. It lists one row per round (date,
+    scope, chosen/actual length, four verdict counts, hint use) and opens the
+    round's summary read-only. A separate view, not a section on the start
+    screen: the list grows every round, and the range screen has one job.
   · Language: UI chrome follows the profile's UI language (zh-CN here);
     instructions, the original explanation, and judge notes follow the
     profile's L1. 林 is 中文 → English; 佐藤 is 日本語 → 中文, so the same UI
@@ -42,9 +47,9 @@
   Shell continuity: prototype/sema-ui-shell-prototype.html; the studio these
   drills begin after: prototype/sema-feedback-studio-prototype.html.
 
-  Scenes 01–14, switchable with the floating bar or ?scene=:
+  Scenes 01–18, switchable with the floating bar or ?scene=:
     start, empty, prep, prepfail, answer, unchanged, judging, solved, partial,
-    off, skipped, failed, summary, ja.
+    off, skipped, failed, summary, ja, history, round, history-empty, start12.
   Controls work end-to-end; judging is simulated locally in the prototype
   (the real shape is one model call); nothing persists; nothing merges into
   the app.
@@ -262,11 +267,23 @@
   .scopenote b{font-weight:500;color:var(--t2)}
   .setline{
     display:flex;flex-wrap:wrap;align-items:baseline;gap:7px;
-    margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line);
+    margin:12px 0 0;padding-top:0;border-top:0;
     font-size:11.5px;color:var(--t3);
   }
   .setline b{font-weight:500;font-size:13px;color:var(--ink)}
   .dotsep{color:var(--line-strong)}
+  .lengthrow{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line);
+  }
+  .lengthlabel{font-size:10.5px;letter-spacing:.03em;color:var(--t3)}
+  .segq{margin:0}
+  .segq button{padding:4px 10px;font-size:11.5px}
+  .lengthnote{font-size:10.5px;line-height:1.55;color:var(--t3)}
+  .hcount{
+    display:inline-block;margin-left:5px;font-size:10.5px;font-weight:400;
+    color:var(--t3);font-variant-numeric:tabular-nums;
+  }
   .startfoot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:14px}
   .startnote{margin:0;max-width:420px;font-size:10.5px;line-height:1.65;color:var(--t3)}
   .steps{
@@ -491,7 +508,43 @@
   .savebox summary{width:max-content;cursor:pointer;color:var(--t3)}
   .savebox summary:hover{color:var(--t2)}
   .savebox ul{margin:6px 0 0;padding-left:16px;line-height:1.75}
+  .savehistory{display:inline-block;margin-top:9px}
   .sumactions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:640px}
+
+  /* ---------- practice history ---------- */
+  .pagecrumbs{
+    display:flex;align-items:baseline;gap:7px;max-width:640px;margin:0 0 14px;
+    font-size:11px;color:var(--t3);
+  }
+  .pagecrumbs .sep{color:var(--line-strong)}
+  .historycard{
+    max-width:700px;background:var(--card);border:1px solid var(--line);
+    border-radius:var(--radius);overflow:hidden;
+  }
+  .historyhead{
+    display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+    padding:12px 18px;border-bottom:1px solid var(--line);
+    font-size:10.5px;letter-spacing:.02em;color:var(--t3);
+  }
+  .roundrow{
+    display:grid;grid-template-columns:118px minmax(0,1fr) 18px;gap:5px 12px;
+    width:100%;padding:13px 18px;border:0;border-bottom:1px solid var(--line);
+    background:none;text-align:left;color:var(--ink);cursor:pointer;font:inherit;
+    transition:background-color .12s ease;
+  }
+  .roundrow:last-of-type{border-bottom:0}
+  .roundrow:hover{background:var(--hover)}
+  .rwhen{grid-column:1;grid-row:1;font-size:11px;color:var(--t3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rscope{grid-column:2;grid-row:1;font-size:13px;line-height:1.5;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+  .rlen{margin-left:6px;font-size:10.5px;color:var(--t3);white-space:nowrap}
+  .rchev{grid-column:3;grid-row:1 / span 2;align-self:center;text-align:right;font-size:13px;color:var(--t3)}
+  .rline2{
+    grid-column:2 / span 2;grid-row:2;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
+    font-size:10.5px;color:var(--t3);
+  }
+  .rcount b{font-weight:500;color:var(--t2);font-variant-numeric:tabular-nums}
+  .rcount.zero{opacity:.55}
+  .rhint{margin-left:auto;font-size:10px;color:var(--t3);white-space:nowrap}
 
   /* ---------- journal entry ---------- */
   .entrycard{
@@ -756,19 +809,87 @@ var VERDICT_LABEL = {
 var PROVIDER = "DeepSeek";
 
 /* =========================================================================
+   PRACTICE RECORDS — mock rounds on disk
+   profiles/<id>/drills/<sessionId>.json, one record per ended round.
+   The prototype keeps these read-only; live rounds are added in memory.
+   ========================================================================= */
+var BASE_ROUNDS = {
+  lin: [
+    {
+      id: "lin-2026-11-19", when: "11 月 19 日 20:41",
+      label: "全部错题", scopeMode: "all", picked: null, lengthChoice: 12,
+      items: [
+        { exId: "lin-1", verdict: "solved", answer: "Last weekend I went to the new coffee shop near my apartment.", hintUsed: false },
+        { exId: "lin-2", verdict: "solved", answer: "We talked for two hours and we found that we both like hiking.", hintUsed: false },
+        { exId: "lin-3", verdict: "solved", answer: "In the shop, I met an old classmate who I haven’t saw for many years.", hintUsed: true },
+        { exId: "lin-7", verdict: "solved", answer: "It was opening on a rainy morning, so there were only a few people inside.", hintUsed: false },
+        { exId: "lin-4", verdict: "partial", answer: "We decided to go hiking in next month if the weather is good.", hintUsed: true },
+        { exId: "lin-5", verdict: "skipped", answer: "", hintUsed: false },
+        { exId: "lin-6", verdict: "solved", answer: "This coffee shop became my favorite place. I will definitely visit it again.", hintUsed: false }
+      ]
+    },
+    {
+      id: "lin-2026-11-17", when: "11 月 17 日 08:12",
+      label: "常错优先", scopeMode: "smart", picked: null, lengthChoice: 6,
+      items: [
+        { exId: "lin-1", verdict: "solved", answer: "Last weekend I went to the new coffee shop near my apartment.", hintUsed: false },
+        { exId: "lin-2", verdict: "solved", answer: "We talked for two hours and we found that we both like hiking.", hintUsed: false },
+        { exId: "lin-3", verdict: "solved", answer: "In the shop, I met an old classmate who I haven’t saw for many years.", hintUsed: true },
+        { exId: "lin-4", verdict: "partial", answer: "We decided to go hiking in next month if the weather is good.", hintUsed: true },
+        { exId: "lin-5", verdict: "skipped", answer: "", hintUsed: false },
+        { exId: "lin-6", verdict: "solved", answer: "This coffee shop became my favorite place. I will definitely visit it again.", hintUsed: false }
+      ]
+    },
+    {
+      id: "lin-2026-11-14", when: "11 月 14 日 21:05",
+      label: "自己挑 · 时态、介词、冠词", scopeMode: "pick", picked: ["时态", "介词", "冠词"], lengthChoice: 4,
+      items: [
+        { exId: "lin-1", verdict: "solved", answer: "Last weekend I went to the new coffee shop near my apartment.", hintUsed: false },
+        { exId: "lin-2", verdict: "solved", answer: "We talked for two hours and we found that we both like hiking.", hintUsed: false },
+        { exId: "lin-3", verdict: "solved", answer: "In the shop, I met an old classmate who I haven’t saw for many years.", hintUsed: false },
+        { exId: "lin-4", verdict: "partial", answer: "We decided to go hiking in next month if the weather is good.", hintUsed: true }
+      ]
+    }
+  ],
+  sato: [
+    {
+      id: "sato-2026-11-18", when: "11 月 18 日 19:10",
+      label: "常错优先", scopeMode: "smart", picked: null, lengthChoice: 3,
+      items: [
+        { exId: "sato-1", verdict: "solved", answer: "我昨天买了一本书。", hintUsed: false },
+        { exId: "sato-2", verdict: "solved", answer: "我在日本学习中文。", hintUsed: true },
+        { exId: "sato-3", verdict: "skipped", answer: "", hintUsed: false }
+      ]
+    },
+    {
+      id: "sato-2026-11-15", when: "11 月 15 日 09:30",
+      label: "自己挑 · 量詞、語順", scopeMode: "pick", picked: ["量詞", "語順"], lengthChoice: 2,
+      items: [
+        { exId: "sato-1", verdict: "solved", answer: "我昨天买了一本书。", hintUsed: false },
+        { exId: "sato-2", verdict: "partial", answer: "我学习中文在日本，已经一年了。", hintUsed: false }
+      ]
+    }
+  ]
+};
+
+/* =========================================================================
    STATE
    ========================================================================= */
 var state = {
   profileId: "lin",
   surface: "drill",       /* drill | journal | studio | topics | settings */
-  view: "start",          /* start | preparing | prepfail | session | summary */
+  view: "start",          /* start | preparing | prepfail | session | summary | history | round */
   scopeMode: "smart",     /* smart | all | pick */
   picked: null,           /* category names for pick */
+  lengthChoice: 6,        /* 3 | 6 | 12; actual set is capped by distinct sentences */
   emptyJournal: false,
+  emptyHistory: false,
   hintOpen: false,
   menuOpen: false,
   warning: false,
   session: null,
+  round: null,            /* a round opened from practice history */
+  liveRounds: {},         /* profileId -> rounds finished in this prototype session */
   prepCount: 0,
   prepFail: null,
   early: false,
@@ -819,7 +940,7 @@ function catCount(name) {
   var c = P().cats.find(function (x) { return x.name === name; });
   return c ? c.n : 0;
 }
-function buildSet() {
+function eligibleSet() {
   var p = P();
   var list = p.exercises.slice();
   if (state.scopeMode === "smart") {
@@ -835,13 +956,15 @@ function buildSet() {
     list = list.filter(function (ex) { return state.picked.indexOf(ex.cat) >= 0; });
   }
   var seen = {};
-  list = list.filter(function (ex) {
+  return list.filter(function (ex) {
     var key = norm(ex.sentence);
     if (seen[key]) return false;
     seen[key] = true;
     return true;
   });
-  return list.slice(0, 6);
+}
+function buildSet() {
+  return eligibleSet().slice(0, state.lengthChoice);
 }
 function scopeLabel() {
   if (state.scopeMode === "smart") return "常错优先";
@@ -850,7 +973,71 @@ function scopeLabel() {
   return "自己挑" + (picked.length ? " · " + picked.join("、") : "");
 }
 function scopeCount() { return buildSet().length; }
+function eligibleCount() { return eligibleSet().length; }
+function lengthNote() {
+  var avail = eligibleCount();
+  if (!avail) return "这个范围里没有可练的错句。";
+  if (state.lengthChoice > avail) {
+    return "这个范围只有 " + avail + " 句，这一轮封顶 " + avail + " 题。";
+  }
+  return "这一轮 " + Math.min(state.lengthChoice, avail) + " 题；当前范围可练 " + avail + " 句。";
+}
 function approxMinutes(n) { return Math.max(2, Math.round(n * 1.2)); }
+
+/* ---------- practice history ---------- */
+function historyRounds() {
+  var live = state.liveRounds[state.profileId] || [];
+  if (state.emptyHistory || state.emptyJournal) return live;
+  return live.concat(BASE_ROUNDS[state.profileId] || []);
+}
+function roundCounts(round) {
+  var c = { solved: 0, partial: 0, off: 0, skipped: 0 };
+  round.items.forEach(function (it) {
+    if (c[it.verdict] !== undefined) c[it.verdict] += 1;
+  });
+  return c;
+}
+function roundHints(round) {
+  return round.items.filter(function (it) { return it.hintUsed; }).length;
+}
+function roundToSession(round) {
+  var p = P();
+  var set = round.items
+    .map(function (it) { return p.exercises.find(function (ex) { return ex.id === it.exId; }); })
+    .filter(Boolean);
+  var out = {};
+  round.items.forEach(function (it) {
+    if (!it.exId) return;
+    out[it.exId] = {
+      verdict: it.verdict,
+      answer: it.answer || "",
+      hintUsed: Boolean(it.hintUsed)
+    };
+  });
+  return {
+    set: set,
+    index: Math.max(0, set.length - 1),
+    phase: "judged",
+    answer: "",
+    out: out,
+    label: round.label,
+    scopeMode: round.scopeMode,
+    picked: round.picked,
+    lengthChoice: round.lengthChoice,
+    startedAt: 0,
+    endedAt: round.when,
+    early: false,
+    recordSaved: true
+  };
+}
+function roundSub(round) {
+  var n = round.items.length;
+  var total = round.total || n;
+  var picked = round.lengthChoice && round.lengthChoice !== n
+    ? round.lengthChoice + " 选 · " + n + (total > n ? " / " + total : "") + " 题 · "
+    : n + " 题 · ";
+  return esc(round.label) + " · " + picked + esc(round.when);
+}
 
 /* =========================================================================
    SHARED FRAGMENTS
@@ -918,55 +1105,58 @@ function startCardHTML() {
     return '<button type="button" data-act="scope" data-v="' + m[0] + '" aria-pressed="' +
       (state.scopeMode === m[0]) + '">' + m[1] + '</button>';
   }).join("");
+  var lengthBtns = [3, 6, 12].map(function (size) {
+    return '<button type="button" data-act="length" data-v="' + size + '" aria-pressed="' +
+      (state.lengthChoice === size) + '">' + size + '</button>';
+  }).join("");
 
   return '<section class="card">' +
     '<p class="cardkick">本次范围</p>' +
     '<div class="seg" role="group" aria-label="练习范围">' + modeBtns + '</div>' +
     scopeBodyHTML() +
+    '<div class="lengthrow">' +
+    '<span class="lengthlabel">题量</span>' +
+    '<div class="seg segq" role="group" aria-label="每轮题量">' + lengthBtns + '</div>' +
+    '<span class="lengthnote">' + lengthNote() + '</span>' +
+    '</div>' +
     '<div class="setline">' +
     '<span><b>' + n + '</b> 题</span><span class="dotsep">·</span>' +
+    '<span>约 ' + approxMinutes(Math.max(n, 1)) + ' 分钟</span><span class="dotsep">·</span>' +
     '<span>同一句只出一题</span><span class="dotsep">·</span><span>优先没练过的</span>' +
     '</div>' +
     '<div class="startfoot">' +
     '<button type="button" class="btn accent" data-act="start"' + (n ? "" : " disabled") + '>' +
     (n ? "开始 " + n + " 题" : "没有可练的错句") + '</button>' +
-    '<p class="startnote">约 ' + approxMinutes(Math.max(n, 1)) + ' 分钟 · 随时可以结束。' +
-    '练习记录只写在本机，不改文档，也不改错题本。</p>' +
+    '<p class="startnote">随时可以结束。练习记录只写在本机，不改文档，也不改错题本。</p>' +
     '</div></section>';
 }
 
 function scopeBodyHTML() {
-  var total = P().exercises.length;
-  var shortSet = total <= 6;
+  var avail = eligibleCount();
   if (state.scopeMode === "smart") {
-    var smartTail = shortSet
-      ? "这一轮就 " + total + " 题。"
-      : "这一轮优先从这三类里取，最多 6 题；不足时用其他错题补足。";
     return '<p class="scopelead">错题本里最常错的 ' + topCats().length + ' 类</p>' +
       '<div class="cchips">' + topCats().map(function (c) {
         return '<span class="cchip">' + esc(c.name) + ' <b>' + c.n + '</b></span>';
       }).join("") + '</div>' +
       '<p class="scopenote">错题本 ' + P().journalCount + ' 条错误，按句子去重后共有 ' +
-      total + ' 句可练。' + smartTail + '</p>';
+      avail + ' 句可练。这一轮优先从这三类里取，不足时用其他错题补足。</p>';
   }
   if (state.scopeMode === "all") {
-    var allTail = shortSet ? "这一轮就 " + total + " 题。" : "按最近程度取，最多 6 题。";
     return '<p class="scopelead">错题本里的全部 ' + P().journalCount + ' 条错误</p>' +
       '<div class="cchips">' + P().cats.map(function (c) {
         return '<span class="cchip">' + esc(c.name) + ' <b>' + c.n + '</b></span>';
       }).join("") + '</div>' +
-      '<p class="scopenote">' + allTail + '同一个错误只出一次，同一句也只出一题。</p>';
+      '<p class="scopenote">按最近程度取。同一个错误只出一次，同一句也只出一题。</p>';
   }
   ensurePicked();
   var chips = P().cats.map(function (c) {
     return '<button type="button" class="cchip" data-act="pick" data-v="' + esc(c.name) + '" aria-pressed="' +
       (state.picked.indexOf(c.name) >= 0) + '">' + esc(c.name) + ' <b>' + c.n + '</b></button>';
   }).join("");
-  var n = scopeCount();
   return '<p class="scopelead">只从选中的类别里出题</p>' +
     '<div class="cchips">' + chips + '</div>' +
     '<p class="scopenote">' + (state.picked.length
-      ? "选中 " + state.picked.length + " 类 · 按句去重后 <b>" + n + "</b> 句可练（最多 6 题）。"
+      ? "选中 " + state.picked.length + " 类 · 按句去重后 " + avail + " 句可练。"
       : "至少选一个类别，才能组成这一轮。") + '</p>';
 }
 
@@ -990,8 +1180,11 @@ function renderStart() {
   var sub = state.emptyJournal
     ? "错题本还是空的 · 专项练习只用你写过的句子"
     : "用你写过的句子做改写 · 题目只来自错题本，不改动你的文档";
+  var rounds = historyRounds().length;
   return '<div class="page">' +
-    headHTML("专项练习", sub) +
+    '<header class="pagehead"><div><h1>专项练习</h1><p class="pagesub">' + sub + '</p></div>' +
+    '<button type="button" class="btn" data-act="go-history">练习记录' +
+    (rounds ? ' <span class="hcount">' + rounds + '</span>' : '') + '</button></header>' +
     (state.emptyJournal ? emptyStartHTML() : startCardHTML() + stepsHTML()) +
     '</div>';
 }
@@ -1004,7 +1197,7 @@ function renderPrep() {
   var fail = state.view === "prepfail";
   return '<div class="page">' +
     '<div class="prepcard">' +
-    '<p class="cardkick">' + esc(scopeLabel()) + '</p>' +
+    '<p class="cardkick">' + esc(scopeLabel()) + ' · ' + n + ' 题</p>' +
     '<h1>' + (fail ? "没能出题" : "正在出题…") + '</h1>' +
     '<p class="prepsub">' + (fail
       ? "题没有生成出来，所以还没有开始这一轮。错题还在，重试一次就行。"
@@ -1227,19 +1420,18 @@ function summaryRowsHTML(entries) {
   }).join("");
 }
 
-function renderSummary() {
-  var s = state.session;
-  if (!s) return renderStart();
+function summaryPageHTML(s, opts) {
+  opts = opts || {};
   var entries = s.set
     .filter(function (ex) { return Boolean(s.out[ex.id]); })
     .map(function (ex) { return { ex: ex, out: s.out[ex.id] }; });
-
-  var sub = esc(s.label) + " · " + s.set.length + " 题" +
-    (state.early && entries.length < s.set.length ? " · 提前结束，已记录 " + entries.length + " 题" : "");
+  var sub = opts.sub || (esc(s.label) + " · " + s.set.length + " 题" +
+    (state.early && entries.length < s.set.length ? " · 提前结束，已记录 " + entries.length + " 题" : ""));
+  var title = opts.title || (state.early ? "本轮结束" : "本轮完成");
 
   if (!entries.length) {
     return '<div class="page">' +
-      headHTML("本轮结束", sub) +
+      headHTML(title, sub) +
       '<div class="dashed"><h3>这一轮没有记录</h3>' +
       '<p>还没有判断过题目，也没有看过答案。没有写入任何练习记录，文档和错题本也没有被改动。</p>' +
       '<button type="button" class="btn accent" data-act="again">重新开始</button></div></div>';
@@ -1247,12 +1439,38 @@ function renderSummary() {
 
   var counts = summaryCounts(entries);
   var hintUses = entries.filter(function (e) { return e.out.hintUsed; }).length;
-  var saved = state.early
-    ? "已存入本机练习记录 · " + entries.length + " 条；未做的 " + (s.set.length - entries.length) + " 题没有记录。"
-    : "已存入本机练习记录 · " + entries.length + " 条。";
+  var savebox;
+
+  if (opts.readOnly) {
+    savebox = '<div class="savebox"><span class="savedot" aria-hidden="true"></span><div>' +
+      '<p>本轮记录 · 只读</p>' +
+      '<p class="ssub">从本机练习记录读取；文档和错题本没有被改动。</p>' +
+      '</div></div>';
+  } else {
+    var saved = state.early
+      ? "已存入本机练习记录 · " + entries.length + " 条；未做的 " + (s.set.length - entries.length) + " 题没有记录。"
+      : "已存入本机练习记录 · " + entries.length + " 条。";
+    savebox = '<div class="savebox"><span class="savedot" aria-hidden="true"></span><div>' +
+      '<p>' + saved + '</p>' +
+      '<p class="ssub">文档和错题本都没有被改动；练习记录只在这台电脑上。</p>' +
+      '<details><summary>这份记录里有什么</summary><ul>' +
+      '<li>范围：' + esc(s.label) + (s.lengthChoice && s.lengthChoice !== s.set.length ? "（选 " + s.lengthChoice + " 题，封顶 " + s.set.length + " 题）" : "") + '</li>' +
+      '<li>每题：原句、你的改写、判定、是否看过解释</li>' +
+      '<li>时间：本轮开始与结束</li>' +
+      '</ul></details>' +
+      '<button type="button" class="link savehistory" data-act="go-history">查看练习记录</button>' +
+      '</div></div>';
+  }
+
+  var actions = opts.actions || (opts.readOnly
+    ? '<button type="button" class="btn accent" data-act="go-history">返回练习记录</button>' +
+      '<button type="button" class="btn" data-act="drill-start">回到专项练习</button>'
+    : '<button type="button" class="btn accent" data-act="again">再练一轮</button>' +
+      '<button type="button" class="btn" data-act="go-journal">回到错题本</button>');
 
   return '<div class="page">' +
-    headHTML(state.early ? "本轮结束" : "本轮完成", sub) +
+    (opts.crumbs || '') +
+    headHTML(title, sub) +
     pipsHTML(s, "sumpips", true) +
     '<div class="counts">' +
     '<div class="count"><b>' + counts.solved + '</b><span>改对了</span></div>' +
@@ -1263,21 +1481,74 @@ function renderSummary() {
     '<p class="sumline" lang="' + P().l1Lang + '">' + esc(takeaway(entries, counts)) + '</p>' +
     (hintUses ? '<p class="hintline">这一轮有 ' + hintUses + ' 题看过当时的解释；不影响判定，只在记录里留一笔。</p>'
       : '<p class="hintline">这一轮没有看过解释。</p>') +
-    '<div class="savebox"><span class="savedot" aria-hidden="true"></span><div>' +
-    '<p>' + saved + '</p>' +
-    '<p class="ssub">文档和错题本都没有被改动；练习记录只在这台电脑上。</p>' +
-    '<details><summary>这份记录里有什么</summary><ul>' +
-    '<li>范围：' + esc(s.label) + '</li>' +
-    '<li>每题：原句、你的改写、判定、是否看过解释</li>' +
-    '<li>时间：本轮开始与结束</li>' +
-    '</ul></details></div></div>' +
-    '<div class="sumactions">' +
-    '<button type="button" class="btn accent" data-act="again">再练一轮</button>' +
-    '<button type="button" class="btn" data-act="go-journal">回到错题本</button>' +
-    '</div>' +
+    savebox +
+    '<div class="sumactions">' + actions + '</div>' +
     '<p class="sumsection">逐题记录</p>' +
     '<div class="sumlist">' + summaryRowsHTML(entries) + '</div>' +
     '</div>';
+}
+
+function renderSummary() {
+  var s = state.session;
+  if (!s) return renderStart();
+  return summaryPageHTML(s, {});
+}
+
+function renderRound() {
+  var round = state.round;
+  if (!round) return renderHistory();
+  return summaryPageHTML(roundToSession(round), {
+    title: "本轮记录",
+    sub: roundSub(round),
+    readOnly: true,
+    crumbs: '<div class="pagecrumbs"><button type="button" class="link" data-act="go-history">练习记录</button>' +
+      '<span class="sep">/</span><span>' + esc(round.when) + '</span></div>'
+  });
+}
+
+function roundRowHTML(round) {
+  var c = roundCounts(round);
+  var h = roundHints(round);
+  var n = round.items.length;
+  var total = round.total || n;
+  var length = round.lengthChoice && round.lengthChoice !== n
+    ? round.lengthChoice + " 选 · " + n + (total > n ? " / " + total : "") + " 题"
+    : n + " 题";
+  return '<button type="button" class="roundrow" data-act="open-round" data-v="' + esc(round.id) + '">' +
+    '<span class="rwhen">' + esc(round.when) + '</span>' +
+    '<span class="rscope">' + esc(round.label) + ' <span class="rlen">' + length + '</span></span>' +
+    '<span class="rchev" aria-hidden="true">›</span>' +
+    '<span class="rline2">' +
+    '<span class="rcount' + (c.solved ? "" : " zero") + '"><b>' + c.solved + '</b> 改对了</span>' +
+    '<span class="rcount' + (c.partial ? "" : " zero") + '"><b>' + c.partial + '</b> 还差一点</span>' +
+    '<span class="rcount' + (c.off ? "" : " zero") + '"><b>' + c.off + '</b> 意思变了</span>' +
+    '<span class="rcount' + (c.skipped ? "" : " zero") + '"><b>' + c.skipped + '</b> 跳过</span>' +
+    '<span class="rhint">' + h + ' 次提示</span>' +
+    '</span>' +
+    '</button>';
+}
+
+function renderHistory() {
+  var rounds = historyRounds();
+  var head = '<header class="pagehead"><div><h1>练习记录</h1>' +
+    '<p class="pagesub">每轮一份本机记录 · 只读 · ' + rounds.length +
+    ' 轮 · 不按分数排序</p></div>' +
+    '<button type="button" class="btn" data-act="drill-start">返回专项练习</button></header>';
+
+  if (!rounds.length) {
+    return '<div class="page">' + head +
+      '<div class="dashed"><h3>还没有练习记录</h3>' +
+      '<p>每轮结束会在这里留下一份本机记录：日期、范围、题量、四种判定和提示使用。还没有开始过任何一轮。</p>' +
+      '<button type="button" class="btn accent" data-act="drill-start">开始一轮</button></div></div>';
+  }
+
+  return '<div class="page">' + head +
+    '<div class="historycard">' +
+    '<div class="historyhead"><span>按时间倒序</span><span>' + rounds.length + ' 份记录</span></div>' +
+    rounds.map(roundRowHTML).join("") +
+    '<p class="entrynote">每行来自本机 drills/ 下的一轮记录；打开是只读小结，不会改动文档或错题本。' +
+    '判定计数按每轮最后的判定算。</p>' +
+    '</div></div>';
 }
 
 /* =========================================================================
@@ -1343,6 +1614,8 @@ function render() {
     if (state.view === "start") body = renderStart();
     else if (state.view === "preparing" || state.view === "prepfail") body = renderPrep();
     else if (state.view === "session") body = renderSession();
+    else if (state.view === "history") body = renderHistory();
+    else if (state.view === "round") body = renderRound();
     else body = renderSummary();
   } else if (state.surface === "journal") {
     body = renderJournal();
@@ -1418,8 +1691,10 @@ function startSession() {
     label: scopeLabel(),
     scopeMode: state.scopeMode,
     picked: state.picked ? state.picked.slice() : null,
+    lengthChoice: state.lengthChoice,
     startedAt: Date.now(),
-    failReason: ""
+    failReason: "",
+    recordSaved: false
   };
   state.view = "session";
   state.hintOpen = false;
@@ -1517,6 +1792,34 @@ function skipExercise() {
   announce("已跳过，显示当时的建议");
 }
 
+function saveCurrentSession() {
+  var s = state.session;
+  if (!s || s.recordSaved) return;
+  var entries = s.set.filter(function (ex) { return Boolean(s.out[ex.id]); });
+  if (!entries.length) return;
+  s.recordSaved = true;
+  var round = {
+    id: "live-" + Date.now(),
+    when: "刚刚",
+    label: s.label,
+    scopeMode: s.scopeMode,
+    picked: s.picked ? s.picked.slice() : null,
+    lengthChoice: s.lengthChoice,
+    total: s.set.length,
+    items: entries.map(function (ex) {
+      var out = s.out[ex.id];
+      return {
+        exId: ex.id,
+        verdict: out.verdict,
+        answer: out.answer,
+        hintUsed: Boolean(out.hintUsed)
+      };
+    })
+  };
+  if (!state.liveRounds[state.profileId]) state.liveRounds[state.profileId] = [];
+  state.liveRounds[state.profileId].unshift(round);
+}
+
 function nextExercise() {
   var s = state.session;
   if (!s) return;
@@ -1533,6 +1836,7 @@ function nextExercise() {
     render();
     announce("第 " + (s.index + 1) + " 题，共 " + s.set.length + " 题");
   } else {
+    saveCurrentSession();
     state.view = "summary";
     forceTop = true;
     render();
@@ -1544,6 +1848,7 @@ function quitSession() {
   var s = state.session;
   if (!s) { state.view = "start"; render(); return; }
   clearTimers();
+  saveCurrentSession();
   state.early = true;
   state.view = "summary";
   forceTop = true;
@@ -1556,6 +1861,7 @@ function startAgain() {
   if (s) {
     state.scopeMode = s.scopeMode;
     state.picked = s.picked ? s.picked.slice() : null;
+    state.lengthChoice = s.lengthChoice || state.lengthChoice;
   }
   state.session = null;
   beginPreparing();
@@ -1581,7 +1887,10 @@ function switchProfile(id) {
   state.view = "start";
   state.scopeMode = "smart";
   state.picked = null;
+  state.lengthChoice = 6;
   state.emptyJournal = false;
+  state.emptyHistory = false;
+  state.round = null;
   state.session = null;
   state.hintOpen = false;
   state.warning = false;
@@ -1603,7 +1912,8 @@ function demoSession(profileId, mode, picked) {
     set: set, index: 0, phase: "answer", answer: set[0].sentence, out: {},
     label: scopeLabel(), scopeMode: state.scopeMode,
     picked: state.picked ? state.picked.slice() : null,
-    startedAt: Date.now(), failReason: ""
+    lengthChoice: state.lengthChoice,
+    startedAt: Date.now(), failReason: "", recordSaved: true
   };
   state.view = "session";
   state.hintOpen = false;
@@ -1621,7 +1931,7 @@ function setOut(s, index, verdict, answer, hintUsed) {
 
 var SCENES = [
   { id: "start", n: "01 起点 · 范围与题量",
-    legend: "范围三选一（常错优先 / 全部错题 / 自己挑），题量由去重后的句子决定，最多 6。开始前就说明记录只写本机、不改文档和错题本。" },
+    legend: "范围三选一（常错优先 / 全部错题 / 自己挑）；题量 3 / 6 / 12，默认 6，按不重复的句子封顶。开始前就说明记录只写本机、不改文档和错题本。" },
   { id: "empty", n: "02 起点 · 错题本为空",
     legend: "错题本为空就不出题，也不编新句子。唯一出口是先去写作并获取反馈；进入的是写作占位页。" },
   { id: "prep", n: "03 出题中 · 只报状态",
@@ -1645,9 +1955,17 @@ var SCENES = [
   { id: "failed", n: "12 判断失败 · 答案还在",
     legend: "调用失败时不写判定记录，答案留在输入框；重试，或跳过这一题（跳过会记录）。" },
   { id: "summary", n: "13 本轮小结",
-    legend: "小结只记结果、答案和提示使用，不给分数。结果存入本机练习记录，文档和错题本不动。逐条可展开。" },
+    legend: "小结只记结果、答案和提示使用，不给分数。结果存入本机练习记录，文档和错题本不动。从「查看练习记录」可以回看。" },
   { id: "ja", n: "14 另一个档案 · 母语日本語",
-    legend: "同一个界面，题目、解释、判断换成档案的母语（日本語），目标是中文。界面语言是这位档案自己选的，和母语分开。" }
+    legend: "同一个界面，题目、解释、判断换成档案的母语（日本語），目标是中文。界面语言是这位档案自己选的，和母语分开。" },
+  { id: "history", n: "15 练习记录 · 每轮一行",
+    legend: "练习记录：每轮一行，日期、范围、题量、四种判定和提示次数；打开是只读小结。记录来自本机 drills/，不按分数排序。" },
+  { id: "round", n: "16 练习记录 · 打开一轮（只读）",
+    legend: "从练习记录打开的一轮小结：计数、提示和逐题记录都在；只读，不能再判或编辑，也不改文档和错题本。" },
+  { id: "history-empty", n: "17 练习记录 · 还没有记录",
+    legend: "还没有练习记录：不伪造历史；先开始一轮，结束后才有第一行。" },
+  { id: "start12", n: "18 起点 · 题量 12（封顶 7）",
+    legend: "题量选 12：这个档案去重后只有 7 句，所以这一轮封顶 7 题；默认仍是 6。" }
 ];
 
 var LEGEND = {};
@@ -1663,7 +1981,11 @@ function setScene(id) {
   state.view = "start";
   state.scopeMode = "smart";
   state.picked = null;
+  state.lengthChoice = 6;
   state.emptyJournal = false;
+  state.emptyHistory = false;
+  state.round = null;
+  state.liveRounds = {};
   state.session = null;
   state.prepCount = 0;
   state.prepFail = null;
@@ -1742,6 +2064,16 @@ function setScene(id) {
     var sjp = state.session;
     setOut(sjp, 0, "solved", "我昨天买了一本书。", true);
     state.hintOpen = true;
+  } else if (id === "start12") {
+    state.lengthChoice = 12;
+  } else if (id === "history") {
+    state.view = "history";
+  } else if (id === "history-empty") {
+    state.view = "history";
+    state.emptyHistory = true;
+  } else if (id === "round") {
+    state.view = "round";
+    state.round = BASE_ROUNDS.lin[0];
   }
 
   forceTop = true;
@@ -1811,6 +2143,37 @@ app.addEventListener("click", function (e) {
       if (v === "pick") ensurePicked();
       state.warning = false;
       render();
+      return;
+    case "length":
+      state.lengthChoice = parseInt(v, 10) || 6;
+      state.warning = false;
+      render();
+      announce("题量：" + state.lengthChoice + " 题");
+      return;
+    case "go-history":
+      state.surface = "drill";
+      state.view = "history";
+      forceTop = true;
+      render();
+      return;
+    case "drill-start":
+      state.surface = "drill";
+      state.view = "start";
+      state.scopeMode = "smart";
+      state.picked = null;
+      state.lengthChoice = 6;
+      forceTop = true;
+      render();
+      return;
+    case "open-round":
+      var chosenRound = historyRounds().find(function (r) { return r.id === v; });
+      if (chosenRound) {
+        state.round = chosenRound;
+        state.view = "round";
+        forceTop = true;
+        render();
+        announce("打开 " + chosenRound.when + " 的练习记录");
+      }
       return;
     case "pick":
       ensurePicked();
@@ -1883,6 +2246,9 @@ app.addEventListener("click", function (e) {
       return;
     case "journal-start":
       state.scopeMode = "smart";
+      state.picked = null;
+      state.lengthChoice = 6;
+      state.emptyHistory = false;
       state.surface = "drill";
       state.view = "start";
       forceTop = true;
@@ -1891,6 +2257,8 @@ app.addEventListener("click", function (e) {
     case "journal-cat":
       state.scopeMode = "pick";
       state.picked = [v];
+      state.lengthChoice = 6;
+      state.emptyHistory = false;
       state.surface = "drill";
       state.view = "start";
       forceTop = true;
