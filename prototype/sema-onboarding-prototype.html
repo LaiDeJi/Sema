@@ -1,0 +1,1705 @@
+<!doctype html>
+<!--
+  PROTOTYPE (throwaway) — Sema onboarding round.
+
+  Question (wayfinder ticket 02): what is the first-run experience? The settled
+  answer separates two things that run at different frequencies. The model
+  connection is app-level setup — one active OpenAI-compatible provider with
+  the user's own key (preset, editable base URL, models from /v1/models, manual
+  model-ID fallback, key in safeStorage), configured once and shared by every
+  profile. Creating a profile (name, first language, target language, UI
+  language, level, writing scenarios) is frequent and cheap, so it never asks
+  for the connection again. The provider form is designed once so Settings
+  (ticket 11) can reuse it. Levels follow the target language (HSK / JLPT /
+  TOPIK / CEFR fallback); every picker is the same popover list.
+
+  First run is two screens inside the one 480px pre-shell column: 连接模型
+  (the gate, with its own 界面语言 list because no profile exists yet),
+  then 建档. Add-profile skips screen one entirely.
+
+  Demo states via 场景 in the switcher or ?scene=fresh|invalid|fetching|auth|
+  unreachable|empty|loaded|v1fix|saved|profile|add|handoff. The form is live:
+  type, fetch mock models, fail with endpoints containing 401 / offline / empty,
+  save, continue, and start. Saving with an empty 模型 runs the probe itself and
+  takes the first model. Finish (开始写作) hands off into the settled rail shell
+  from ticket 01.
+
+  Paper only — the settled theme (prototype/sema-ui-prototype.html).
+  All state is in memory; nothing persists and nothing here merges into the app.
+  Bilingual copy (简体中文 / English) follows the profile's UI-language control;
+  every language is selectable, and one without its own copy runs in English
+  until the translation lands. Before the profile exists, screen one carries the
+  same list as a compact control in its corner.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#C7CEC4">
+  <title>Sema — Onboarding prototype (connection, then profile)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&display=swap">
+  <style>
+    /* ---------- base ---------- */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { height: 100%; overscroll-behavior: none; }
+    :root {
+      --font: "Inter", -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+
+      --surface-desk: #F7F9F4; --surface-bar: #EDF0E8; --surface-panel: #F1F3EE;
+      --surface-card: #FBFCF8; --surface-foot: #EDF0E9; --surface-hover: rgba(32,39,44,.05);
+      --line: #D8DCD2; --line-strong: #C4C9BE;
+      --text-ink: #20272C; --text-2: #4A5248; --text-3: #5F665D;
+      --accent: #20272C; --accent-ink: #F6F8F2; --accent-hover: #2B3540;
+      --feedback: #A63D30; --feedback-soft: #F3E5DF; --feedback-line: #C08A80;
+      --tip-bg: #232E36; --tip-text: #F5F3EA;
+
+      --radius: 4px;
+    }
+    body {
+      margin: 0; padding: 20px 20px 64px; min-height: 100%;
+      font-family: var(--font);
+      background: #C7CEC4; color: var(--text-ink);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button { font: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, input:focus-visible, select:focus-visible,
+    [tabindex]:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+    .skip-link {
+      position: fixed; left: 16px; top: 12px; z-index: 200;
+      background: #101210; color: #F3F1E8; padding: 8px 12px; border-radius: 6px;
+      font-size: 13px; text-decoration: none; transform: translateY(-160%);
+      transition: transform .15s ease;
+    }
+    .skip-link:focus-visible { transform: translateY(0); outline: 2px solid #D9A65B; outline-offset: 2px; }
+
+    /* ---------- desktop window frame ---------- */
+    #window {
+      position: relative; max-width: 1480px; margin: 0 auto;
+      height: min(860px, calc(100vh - 84px)); min-height: 600px;
+      display: flex; flex-direction: column; overflow: hidden;
+      border-radius: 12px; background: var(--surface-desk);
+      box-shadow:
+        0 1px 0 rgba(255,255,255,.35) inset,
+        0 2px 6px rgba(10,15,10,.18),
+        0 34px 90px -24px rgba(10,15,10,.5);
+    }
+    #titlebar {
+      height: 42px; flex: 0 0 auto; position: relative; z-index: 3;
+      display: flex; align-items: center; gap: 10px; padding: 0 14px;
+      background: #E4E7DF; border-bottom: 1px solid rgba(20,25,20,.08);
+      color: #6C7268; user-select: none;
+    }
+    #titlebar .lights { display: flex; gap: 8px; flex: 0 0 auto; }
+    .light { width: 11px; height: 11px; border-radius: 50%; }
+    .light.red { background: #E5867C; } .light.yellow { background: #E8C27A; } .light.green { background: #8FBF8A; }
+    #titlebar .win-title { position: absolute; left: 0; right: 0; text-align: center; font-size: 12px; letter-spacing: .02em; pointer-events: none; }
+    #titlebar .proto-hint { margin-left: auto; font-size: 11px; letter-spacing: .01em; white-space: nowrap; }
+    #app { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+    @media (max-width: 760px) {
+      body { padding: 0 0 56px; }
+      #window { height: calc(100vh - 56px); min-height: 620px; border-radius: 0; box-shadow: none; }
+      #titlebar .proto-hint { display: none; }
+    }
+
+    /* ---------- floating prototype switcher ---------- */
+    #switcher {
+      position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 2px; padding: 5px;
+      background: #101210; color: #F3F1E8; border-radius: 999px;
+      box-shadow: 0 10px 34px rgba(0,0,0,.4); z-index: 100; font-size: 12px;
+      max-width: calc(100vw - 20px);
+    }
+    .sw-scene { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; font-size: 11px; color: #8E9288; white-space: nowrap; }
+    .sw-scene select {
+      appearance: none; background: #1A1E19; color: #F3F1E8;
+      border: 1px solid #343830; border-radius: 999px;
+      font: inherit; font-size: 11.5px; padding: 5px 10px; cursor: pointer;
+    }
+    .sw-hint { color: #8E9288; font-size: 10.5px; letter-spacing: .02em; padding: 0 12px 0 6px; white-space: nowrap; }
+    @media (max-width: 860px) { .sw-hint { display: none; } }
+    @media (max-width: 620px) { .sw-scene > span { display: none; } }
+
+    /* ---------- shared controls ---------- */
+    .btn {
+      appearance: none; font-size: 13px; padding: 7px 13px; border-radius: var(--radius);
+      cursor: pointer; border: 1px solid var(--line-strong); background: transparent;
+      color: var(--text-ink); white-space: nowrap;
+      transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .btn:hover { background: var(--surface-hover); }
+    .btn.accent { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 500; }
+    .btn.accent:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn.wide { width: 100%; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .link {
+      appearance: none; border: 0; background: none; padding: 0;
+      font: inherit; font-size: 11.5px; color: var(--accent); cursor: pointer;
+      text-decoration: underline; text-underline-offset: 2px;
+    }
+    .link:hover { opacity: .78; }
+
+    /* ---------- onboarding column ---------- */
+    .ob-wrap { height: 100%; overflow: auto; background: var(--surface-desk); scrollbar-width: thin; }
+    .ob { width: min(480px, calc(100% - 48px)); margin: 0 auto; padding: 36px 0 60px; }
+    .ob-mark { font-style: italic; font-size: 18px; margin: 0 0 22px; color: var(--text-ink); }
+    .ob-headrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 22px; }
+    .ob-headrow .ob-mark { margin: 0; }
+    .combo-head { position: relative; flex: 0 0 auto; }
+    .combo-head .fbox { width: auto; }
+    .combo-head .combo-mini { padding: 5px 9px; font-size: 11.5px; gap: 7px; }
+    .combo-head .combo-pop { left: auto; right: 0; width: 288px; max-width: calc(100vw - 48px); }
+    .ui-hint { margin: -14px 0 18px; }
+    .ob-back { display: inline-block; margin: 0 0 16px; }
+    .ob h1 { font-weight: 500; font-size: 25px; letter-spacing: -.01em; margin: 0 0 8px; }
+    .ob-sub { font-size: 12.5px; line-height: 1.8; color: var(--text-3); margin: 0 0 22px; text-wrap: pretty; }
+    .ob-steps { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-3); margin: 0 0 24px; }
+    .ob-steps .cur { color: var(--text-ink); font-weight: 500; }
+    .step-sep { width: 22px; height: 1px; background: var(--line-strong); }
+
+    .fgroup { margin-bottom: 13px; position: relative; }
+    .flabel { display: block; font-size: 10.5px; color: var(--text-3); letter-spacing: .02em; margin: 0 0 5px; }
+    .flabel .opt { color: var(--text-3); opacity: .75; }
+    .fbox {
+      width: 100%; padding: 9px 11px; font: inherit; font-size: 14px; color: var(--text-ink);
+      background: var(--surface-card); border: 1px solid var(--line-strong); border-radius: var(--radius);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+    input.fbox { display: block; }
+    .fbox::placeholder { color: var(--text-3); opacity: .75; }
+    .fbox.err { border-color: var(--feedback-line); background: var(--feedback-soft); }
+    .fhint { font-size: 10.5px; line-height: 1.65; color: var(--text-3); margin: 6px 0 0; text-wrap: pretty; }
+    .ferr { font-size: 11px; line-height: 1.6; color: var(--feedback); margin: 5px 0 0; }
+    .frow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .frow2 .fgroup { margin-bottom: 14px; }
+    .chev { color: var(--text-3); font-size: 10px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      appearance: none; border: 1px solid var(--line-strong); background: var(--surface-card);
+      color: var(--text-2); border-radius: 999px; padding: 4px 10px; font-size: 12px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .chip .x { font-size: 10px; opacity: .72; }
+    .chip-add { margin-top: 8px; font-size: 12.5px; }
+    .sameerr { margin: -6px 0 12px; }
+
+    /* language combobox */
+    .combo .combo-btn { text-align: left; cursor: pointer; }
+    .combo-pop {
+      position: absolute; z-index: 25; left: 0; right: 0; top: calc(100% + 4px);
+      background: var(--surface-card); border: 1px solid var(--line-strong);
+      border-radius: calc(var(--radius) + 1px); padding: 6px;
+      box-shadow: 0 14px 34px rgba(10,15,10,.18);
+      display: flex; flex-direction: column; max-height: 250px;
+    }
+    .combo-pop.combo-wide { width: 288px; right: auto; }
+    @media (max-width: 640px) { .combo-pop.combo-wide { width: 100%; } }
+    .combo-search {
+      margin: 0 0 4px; padding: 7px 9px; font: inherit; font-size: 12.5px;
+      border: 1px solid var(--line); border-radius: var(--radius);
+      background: var(--surface-panel); color: var(--text-ink);
+    }
+    .combo-list { list-style: none; margin: 0; padding: 0; overflow: auto; scrollbar-width: thin; }
+    .combo-opt {
+      display: flex; align-items: baseline; gap: 8px; width: 100%;
+      padding: 6px 8px; border: 0; border-radius: 4px; background: none;
+      font-size: 13px; color: var(--text-ink); cursor: pointer; text-align: left;
+    }
+    .combo-opt > span:first-child, .combo-opt .combo-en { white-space: nowrap; }
+    .combo-opt:hover { background: var(--surface-hover); }
+    .combo-opt[disabled] { opacity: .55; cursor: default; }
+    .combo-opt[disabled]:hover { background: none; }
+    .blocked {
+      margin-left: auto; font-size: 9.5px; color: var(--text-3);
+      border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; white-space: nowrap;
+    }
+    .combo-opt .combo-en { font-size: 10.5px; color: var(--text-3); }
+    .combo-opt .check { margin-left: auto; font-size: 11px; color: var(--text-2); }
+    .combo-opt[aria-selected="true"] { font-weight: 500; }
+
+    /* connection block */
+    .provsummary {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin-top: 12px; padding: 10px 12px;
+      background: var(--surface-card); border: 1px solid var(--line);
+      border-radius: var(--radius); font-size: 12.5px; color: var(--text-2);
+    }
+    .provsummary .link { margin-left: auto; font-size: 11.5px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
+    .dot.off { background: none; border: 1px solid var(--line-strong); }
+    .pill {
+      font-size: 10.5px; color: var(--text-3); border: 1px solid var(--line-strong);
+      border-radius: 999px; padding: 1px 8px; white-space: nowrap;
+    }
+    .provcard {
+      margin-top: 12px; padding: 14px 14px 5px;
+      background: var(--surface-panel); border: 1px solid var(--line);
+      border-radius: calc(var(--radius) + 1px);
+    }
+    .provcard .fgroup:last-of-type { margin-bottom: 10px; }
+    .fetchrow { display: flex; align-items: center; gap: 10px; margin: 2px 0 0; flex-wrap: wrap; }
+    .statusline { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-3); }
+    .spin {
+      width: 11px; height: 11px; border: 1.5px solid var(--line-strong);
+      border-top-color: var(--text-2); border-radius: 50%;
+      display: inline-block; animation: rot .8s linear infinite;
+    }
+    @keyframes rot { to { transform: rotate(360deg); } }
+    .provfoot { display: flex; align-items: center; gap: 12px; margin: 14px 0 9px; flex-wrap: wrap; }
+    .provfoot .link { margin-left: auto; }
+    .ob-cta { margin-top: 22px; }
+    .ob-footrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 26px; }
+    .ob-note { font-size: 10.5px; color: var(--text-3); text-align: center; margin: 10px 0 0; }
+
+    /* ---------- handoff: settled rail shell (ticket 01, trimmed) ---------- */
+    .shell { display: flex; height: 100%; position: relative; background: var(--surface-desk); }
+    .a-rail {
+      width: 208px; flex: 0 0 auto; display: flex; flex-direction: column;
+      padding: 16px 10px 12px; background: var(--surface-bar);
+      border-right: 1px solid var(--line);
+    }
+    .a-logo { padding: 0 10px 16px; }
+    .wordmark { font-style: italic; font-size: 17px; }
+    .a-nav { display: flex; flex-direction: column; gap: 1px; }
+    .a-item {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 8px 10px 8px 8px; border: 0; border-radius: var(--radius);
+      background: none; color: var(--text-2); font-size: 13px; text-align: left; cursor: pointer;
+      transition: background-color .15s ease, color .15s ease;
+    }
+    .a-item::before { content: ""; width: 2px; height: 14px; border-radius: 1px; background: transparent; flex: 0 0 auto; }
+    .a-item:hover { background: var(--surface-hover); color: var(--text-ink); }
+    .a-item[aria-current="page"] { color: var(--text-ink); font-weight: 500; background: var(--surface-hover); }
+    .a-item[aria-current="page"]::before { background: var(--accent); }
+    .a-count { margin-left: auto; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .a-spacer { flex: 1; }
+    .a-profile { position: relative; border-top: 1px solid var(--line); padding-top: 10px; }
+    .a-profilebtn {
+      display: flex; align-items: center; gap: 9px; width: 100%;
+      padding: 6px 8px; border: 0; border-radius: var(--radius); background: none;
+      text-align: left; cursor: pointer; color: var(--text-ink);
+    }
+    .a-profilebtn:hover { background: var(--surface-hover); }
+    .disc {
+      width: 26px; height: 26px; border-radius: 50%; background: var(--accent);
+      color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; flex: 0 0 auto;
+    }
+    .a-pmeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .a-pname { font-size: 13px; }
+    .a-psub { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+    .a-provider {
+      display: flex; align-items: center; gap: 6px;
+      margin: 3px 8px 0; padding-left: 35px;
+      font-size: 10.5px; color: var(--text-3); white-space: nowrap;
+    }
+    .pop {
+      position: absolute; z-index: 30; min-width: 232px;
+      background: var(--surface-card); border: 1px solid var(--line-strong);
+      border-radius: calc(var(--radius) + 2px); padding: 6px;
+      box-shadow: 0 16px 40px rgba(10,15,10,.2);
+    }
+    .a-pop { left: 8px; right: auto; width: 248px; bottom: calc(100% + 8px); min-width: 0; }
+    .pop-title { font-size: 10.5px; color: var(--text-3); letter-spacing: .04em; padding: 6px 8px 4px; margin: 0; }
+    .poprow {
+      display: flex; align-items: center; gap: 9px; width: 100%;
+      padding: 7px 8px; border: 0; border-radius: 4px; background: none;
+      text-align: left; font-size: 13px; color: var(--text-ink); cursor: pointer;
+    }
+    .poprow:hover { background: var(--surface-hover); }
+    .poprow .sub { display: block; font-size: 10.5px; color: var(--text-3); margin-top: 2px; }
+    .poprow .disc { width: 22px; height: 22px; font-size: 10px; }
+    .poprow .check { margin-left: auto; font-size: 11px; color: var(--text-2); }
+    .popsep { height: 1px; background: var(--line); margin: 5px 6px; }
+    .handoff { flex: 1; display: flex; align-items: center; justify-content: center; padding: 44px; min-width: 0; }
+    .se-card { max-width: 400px; text-align: center; }
+    .se-kicker { font-size: 10.5px; letter-spacing: .08em; color: var(--text-3); margin: 0 0 12px; }
+    .se-card h1 { font-size: 27px; font-weight: 500; letter-spacing: -.01em; margin: 0 0 10px; }
+    .se-card p { font-size: 13px; line-height: 1.8; color: var(--text-3); margin: 0 0 24px; text-wrap: pretty; }
+    .se-actions { display: flex; gap: 10px; justify-content: center; }
+    .toast {
+      position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40;
+      background: var(--tip-bg); color: var(--tip-text); font-size: 12px;
+      padding: 8px 15px; border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 640px) {
+      .frow2 { grid-template-columns: 1fr; gap: 0; }
+      .ob { padding-top: 32px; }
+      .a-rail { width: 76px; padding: 14px 6px 10px; }
+      .a-logo { padding: 0 0 14px; text-align: center; }
+      .a-logo .wordmark { font-size: 14px; }
+      .a-item { justify-content: center; padding: 9px 4px; gap: 4px; }
+      .a-item::before { display: none; }
+      .a-item .a-count { display: none; }
+      .a-profilebtn { justify-content: center; padding: 6px 0; }
+      .a-pmeta, .a-provider { display: none; }
+      .a-pop { left: 8px; right: auto; width: 240px; }
+      .handoff { padding: 24px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+      .spin { animation: none; border-top-color: var(--line-strong); }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#app">跳到主区域</a>
+
+  <div id="window">
+    <div id="titlebar">
+      <div class="lights" aria-hidden="true">
+        <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+      </div>
+      <div class="win-title">Sema</div>
+      <div class="proto-hint">引导原型 · 内存 · 刷新即清空</div>
+    </div>
+    <main id="app"></main>
+  </div>
+
+  <div id="switcher" role="group" aria-label="原型场景">
+    <label class="sw-scene">
+      <span>场景</span>
+      <select id="scene" aria-label="演示场景"></select>
+    </label>
+    <span class="sw-hint" aria-hidden="true">页面内可直接操作</span>
+  </div>
+
+  <div id="live" class="sr-only" aria-live="polite"></div>
+  <noscript><p style="padding:20px;font-size:14px">这个原型需要 JavaScript 才能运行。</p></noscript>
+
+  <script>
+    "use strict";
+
+    /* ---------- mock data ---------- */
+    /* Presets: curated from Hermes' provider profiles and models.dev (opencode) —
+       only OpenAI-compatible, API-key endpoints; OAuth, coding-plan gateways and
+       the full catalogs are deliberately not mirrored. Production presets carry
+       name + base URL + docs link, never models; these lists feed the simulated
+       /models probe. */
+    const PRESETS = {
+      deepseek: { label: "DeepSeek", name: "DeepSeek", url: "https://api.deepseek.com/v1", models: ["deepseek-chat", "deepseek-reasoner"] },
+      glm: { label: "GLM", name: "GLM", url: "https://open.bigmodel.cn/api/paas/v4", models: ["glm-4.6", "glm-4-flash"] },
+      qwen: { label: "Qwen", name: "Qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", models: ["qwen-max", "qwen-plus", "qwen-turbo"] },
+      kimi: { label: "Kimi", name: "Kimi", url: "https://api.moonshot.cn/v1", models: ["kimi-k2-0905-preview", "moonshot-v1-32k"] },
+      openai: { label: "OpenAI", name: "OpenAI", url: "https://api.openai.com/v1", models: ["gpt-5", "gpt-5-mini"] },
+      openrouter: { label: "OpenRouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1", models: ["openrouter/auto"] },
+      siliconflow: { label: "SiliconFlow", name: "SiliconFlow", url: "https://api.siliconflow.cn/v1", models: ["deepseek-ai/DeepSeek-V3"] },
+      groq: { label: "Groq", name: "Groq", url: "https://api.groq.com/openai/v1", models: ["llama-3.3-70b-versatile"] },
+      fireworks: { label: "Fireworks", name: "Fireworks", url: "https://api.fireworks.ai/inference/v1", models: ["llama-v3p3-70b-instruct"] },
+      deepinfra: { label: "DeepInfra", name: "DeepInfra", url: "https://api.deepinfra.com/v1/openai", models: ["Llama-3.3-70B-Instruct"] },
+      together: { label: "Together", name: "Together", url: "https://api.together.xyz/v1", models: ["Llama-3.3-70B-Instruct-Turbo"] },
+      mistral: { label: "Mistral", name: "Mistral", url: "https://api.mistral.ai/v1", models: ["mistral-large-latest"] },
+      xai: { label: "xAI", name: "xAI", url: "https://api.x.ai/v1", models: ["grok-4.3", "grok-3-mini"] },
+      cerebras: { label: "Cerebras", name: "Cerebras", url: "https://api.cerebras.ai/v1", models: ["qwen-3.8-27b", "gpt-oss-120b"] },
+      nvidia: { label: "NVIDIA NIM", name: "NVIDIA NIM", url: "https://integrate.api.nvidia.com/v1", models: ["meta/llama-3.2-11b-vision-instruct", "mistralai/mistral-medium-3-instruct"] },
+      novita: { label: "Novita", name: "Novita", url: "https://api.novita.ai/openai/v1", models: ["minimax/minimax-m3", "deepseek/deepseek-v3-0324"] },
+      upstage: { label: "Upstage", name: "Upstage Solar", url: "https://api.upstage.ai/v1", models: ["solar-pro4", "solar-mini4"] },
+      ollama: { label: "Ollama", name: "Ollama", url: "http://localhost:11434/v1", models: ["llama3.2:3b", "qwen3:8b"], local: true },
+      lmstudio: { label: "LM Studio", name: "LM Studio", url: "http://127.0.0.1:1234/v1", models: ["local-model"], local: true },
+      custom: { label: "自定义…", name: "", url: "", models: [] }
+    };
+
+    const LANGS = [
+      ["zh-hans", "简体中文", "Chinese (Simplified)"], ["zh-hant", "繁體中文", "Chinese (Traditional)"],
+      ["en", "English", "English"], ["ja", "日本語", "Japanese"],
+      ["ko", "한국어", "Korean"], ["fr", "Français", "French"], ["de", "Deutsch", "German"],
+      ["es", "Español", "Spanish"], ["pt", "Português", "Portuguese"], ["it", "Italiano", "Italian"],
+      ["ru", "Русский", "Russian"], ["ar", "العربية", "Arabic"], ["hi", "हिन्दी", "Hindi"],
+      ["th", "ไทย", "Thai"], ["vi", "Tiếng Việt", "Vietnamese"], ["tr", "Türkçe", "Turkish"],
+      ["nl", "Nederlands", "Dutch"], ["pl", "Polski", "Polish"], ["sv", "Svenska", "Swedish"],
+      ["id", "Bahasa Indonesia", "Indonesian"], ["uk", "Українська", "Ukrainian"]
+    ];
+
+    const SCEN = [
+      ["s:daily", "日常记叙", "Everyday story"],
+      ["s:email", "工作邮件", "Work email"],
+      ["s:opinion", "观点议论", "Opinion essay"],
+      ["s:travel", "旅行随笔", "Travel notes"],
+      ["s:story", "故事创作", "Short story"],
+      ["s:chart", "图表描述", "Chart description"]
+    ];
+
+    /* Level scales follow the target language; CEFR is the fallback. */
+    const FRAMEWORKS = {
+      cefr: {
+        name: "CEFR", def: "B1",
+        levels: [
+          { id: "A1", zh: "入门", en: "Beginner" },
+          { id: "A2", zh: "基础", en: "Elementary" },
+          { id: "B1", zh: "中级", en: "Intermediate" },
+          { id: "B2", zh: "中高级", en: "Upper-int." },
+          { id: "C1", zh: "高级", en: "Advanced" },
+          { id: "C2", zh: "精通", en: "Mastery" }
+        ]
+      },
+      hsk: {
+        name: "HSK", def: "5",
+        levels: [
+          { id: "1", zh: "入门", en: "Beginner" },
+          { id: "2", zh: "基础", en: "Basic" },
+          { id: "3", zh: "初级", en: "Elementary" },
+          { id: "4", zh: "中级", en: "Intermediate" },
+          { id: "5", zh: "中高级", en: "Upper-int." },
+          { id: "6", zh: "高级", en: "Advanced" },
+          { id: "7-9", zh: "精通", en: "Mastery" }
+        ]
+      },
+      jlpt: {
+        name: "JLPT", def: "N3",
+        levels: [
+          { id: "N5", zh: "入门", en: "Beginner" },
+          { id: "N4", zh: "基础", en: "Basic" },
+          { id: "N3", zh: "中级", en: "Intermediate" },
+          { id: "N2", zh: "中高级", en: "Upper-int." },
+          { id: "N1", zh: "高级", en: "Advanced" }
+        ]
+      },
+      topik: {
+        name: "TOPIK", def: "3",
+        levels: [
+          { id: "1", zh: "入门", en: "Beginner" },
+          { id: "2", zh: "基础", en: "Basic" },
+          { id: "3", zh: "中级", en: "Intermediate" },
+          { id: "4", zh: "中高级", en: "Upper-int." },
+          { id: "5", zh: "高级", en: "Advanced" },
+          { id: "6", zh: "精通", en: "Mastery" }
+        ]
+      }
+    };
+
+    function frameFor(target) {
+      if (target === "zh-hans" || target === "zh-hant") return FRAMEWORKS.hsk;
+      if (target === "ja") return FRAMEWORKS.jlpt;
+      if (target === "ko") return FRAMEWORKS.topik;
+      return FRAMEWORKS.cefr;
+    }
+    function levelDefault(target) {
+      return frameFor(target).def;
+    }
+    function levelFor(target, id) {
+      const f = frameFor(target);
+      return f.levels.find((l) => l.id === id) || f.levels.find((l) => l.id === f.def) || f.levels[0];
+    }
+    function levelCode(id) {
+      return id === "7-9" ? "7–9" : id;
+    }
+    function levelLabelFor(target, id) {
+      const f = frameFor(target);
+      const l = levelFor(target, id);
+      return f === FRAMEWORKS.cefr ? l.id : f.name + " " + levelCode(l.id);
+    }
+
+    const SCENES = {
+      fresh: "全新 · 连接空表",
+      invalid: "档案校验错误",
+      fetching: "抓取模型…",
+      auth: "401 拒绝",
+      unreachable: "连不上",
+      empty: "空模型列表",
+      loaded: "模型已取回",
+      v1fix: "补全 /v1",
+      saved: "连接已保存",
+      profile: "建档（第 2 步）",
+      add: "再建一个档案",
+      handoff: "交班进壳"
+    };
+
+    const T = {
+      zh: {
+        firstTitle: "先建一个档案",
+        addTitle: "再建一个档案",
+        sub: "档案保存你的语言、水平和练习记录。全部保存在这台电脑上，不需要账号。",
+        addSub: "新档案有自己的语言、水平和错题本，和现有档案互不影响。",
+        backToApp: "返回写作",
+        name: "档案名字",
+        namePh: "比如：林",
+        l1: "母语",
+        target: "练习语言",
+        alreadyL1: "母语",
+        alreadyTarget: "练习语言",
+        uiLang: "界面语言",
+        uiFallback: "这个界面的翻译还没有完成，先显示英文。",
+        level: "水平",
+        scenarios: "练习题材",
+        optional: "可选",
+        customSc: "＋ 自定义题材，回车添加",
+        scenariosHint: "选题时用这些题材出题。可多选，之后可以改。",
+        next: "下一步",
+        back: "返回",
+        start: "开始写作",
+        note: "之后可以随时在设置里修改。",
+        stepsAria: "建档步骤",
+        stepProfile: "档案",
+        stepModel: "模型",
+        provTitle: "先连接模型",
+        provSub: "写作批改由一个模型完成。用你自己的 OpenAI 兼容服务；密钥只保存在系统钥匙串，不会写进档案文件。",
+        preset: "预设",
+        provName: "显示名称",
+        provNamePh: "这个连接的名称",
+        baseUrl: "Base URL",
+        apiKey: "API 密钥",
+        apiKeyPh: "sk-…",
+        apiKeyPhSaved: "已保存 · 留空沿用",
+        apiKeyPhChanged: "端点已更改 · 请重新填写",
+        apiKeyHint: "只写入系统钥匙串。",
+        keyLocalHint: "本地服务可以不填密钥。",
+        keyOriginHint: "旧端点的密钥不会发送到新地址。",
+        verified: "已验证",
+        unverified: "未验证",
+        unverifiedNote: "连接已保存，但还没验证通过；批改可能失败。可以稍后在设置里重试。",
+        resolvedAt: "实际端点：",
+        errUrlPath: "Base URL 应该是服务根地址，不能以 /models 或 /chat/completions 结尾。",
+        fetch: "获取模型列表",
+        fetching: "获取中…",
+        retry: "重试",
+        model: "模型",
+        modelPick: "选择一个模型",
+        manual: "手动填写模型 ID",
+        manualPh: "例如 deepseek-chat",
+        fromList: "从列表选择",
+        save: "保存连接",
+        saving: "连接中…",
+        cancel: "取消",
+        change: "更换",
+        savedNote: "连接已保存；之后可以在设置里修改。",
+        keySavedPill: "密钥已保存",
+        noKeyPill: "无需密钥",
+        search: "搜索语言",
+        emptyNote: "端点没有返回模型。手动填写模型 ID。",
+        modelsCount: "个模型",
+        errName: "写一个名字，1–24 个字。",
+        errSame: "母语和练习语言不能相同。",
+        errUrl: "Base URL 需要以 http:// 或 https:// 开头。",
+        errKey: "先填写 API 密钥。",
+        errAuth: "密钥被拒绝（401）。检查密钥，或确认端点地址。",
+        errUnreach: "连不上这个端点。检查 Base URL，或确认本地服务已经启动。",
+        errModel: "选一个模型，或手动填写模型 ID。",
+        nav: ["写作", "错题本", "专项练习", "选题", "设置"],
+        navAria: "主导航",
+        profilesTitle: "档案",
+        newProfile: "＋ 新建档案…",
+        modelsConn: "模型与连接…",
+        switchAnn: "已切换档案：",
+        toastSaved: "档案已保存 · 全部保存在本机",
+        toastStub: "原型占位：",
+        seKicker: "写作",
+        seTitle: "开始第一篇",
+        seSub: "写下你的第一篇，或从选题生成一个练习题目。",
+        seNew: "新建文档",
+        seTopics: "去选题",
+        scenLabels: ["日常记叙", "工作邮件", "观点议论", "旅行随笔", "故事创作", "图表描述"]
+      },
+      en: {
+        firstTitle: "Create your first profile",
+        addTitle: "Add another profile",
+        sub: "A profile holds your languages, level and writing history. Everything stays on this computer — no account.",
+        addSub: "A new profile gets its own languages, level and mistake journal, independent of your other profiles.",
+        backToApp: "Back to writing",
+        name: "Profile name",
+        namePh: "e.g. Lin",
+        l1: "First language",
+        target: "Target language",
+        alreadyL1: "L1",
+        alreadyTarget: "Target",
+        uiLang: "Interface language",
+        uiFallback: "This interface isn't translated yet, so it shows in English for now.",
+        level: "Level",
+        scenarios: "Writing scenarios",
+        optional: "optional",
+        customSc: "+ Custom scenario, press Enter",
+        scenariosHint: "Topics draw on these scenarios. Pick any; you can change them later.",
+        next: "Next",
+        back: "Back",
+        start: "Start writing",
+        note: "You can change this later in Settings.",
+        stepsAria: "Profile setup steps",
+        stepProfile: "Profile",
+        stepModel: "Model",
+        provTitle: "Connect your model",
+        provSub: "Feedback is written by a model. Use your own OpenAI-compatible service; the key stays in the system keychain, never in profile files.",
+        preset: "Preset",
+        provName: "Display name",
+        provNamePh: "Name this connection",
+        baseUrl: "Base URL",
+        apiKey: "API key",
+        apiKeyPh: "sk-…",
+        apiKeyPhSaved: "Saved · leave blank to keep",
+        apiKeyPhChanged: "Endpoint changed · enter the key again",
+        apiKeyHint: "Stored only in the system keychain.",
+        keyLocalHint: "A local server can run without a key.",
+        keyOriginHint: "The previous endpoint's key is never sent to the new address.",
+        verified: "Verified",
+        unverified: "Unverified",
+        unverifiedNote: "Saved but not verified; feedback may fail. You can retry later in Settings.",
+        resolvedAt: "Resolved endpoint: ",
+        errUrlPath: "Base URL must be the service root, not end in /models or /chat/completions.",
+        fetch: "Fetch models",
+        fetching: "Fetching…",
+        retry: "Retry",
+        model: "Model",
+        modelPick: "Choose a model",
+        manual: "Enter the model ID manually",
+        manualPh: "e.g. deepseek-chat",
+        fromList: "Pick from the list",
+        save: "Save connection",
+        saving: "Connecting…",
+        cancel: "Cancel",
+        change: "Change",
+        savedNote: "Connection saved. You can change it later in Settings.",
+        keySavedPill: "Key saved",
+        noKeyPill: "No key needed",
+        search: "Search languages",
+        emptyNote: "The endpoint returned no models. Enter a model ID manually.",
+        modelsCount: "models",
+        errName: "Add a name, 1–24 characters.",
+        errSame: "First and target language must differ.",
+        errUrl: "Base URL must start with http:// or https://.",
+        errKey: "Enter your API key.",
+        errAuth: "The key was rejected (401). Check the key or the endpoint.",
+        errUnreach: "Could not reach this endpoint. Check the base URL, or start the local server.",
+        errModel: "Choose a model or enter a model ID.",
+        nav: ["Studio", "Journal", "Drills", "Topics", "Settings"],
+        navAria: "Main navigation",
+        profilesTitle: "Profiles",
+        newProfile: "＋ New profile…",
+        modelsConn: "Models & connection…",
+        switchAnn: "Switched profile: ",
+        toastSaved: "Profile saved · all local",
+        toastStub: "Prototype placeholder: ",
+        seKicker: "Studio",
+        seTitle: "Start your first piece",
+        seSub: "Write your first piece, or generate a practice topic.",
+        seNew: "New document",
+        seTopics: "Browse topics",
+        scenLabels: ["Everyday story", "Work email", "Opinion essay", "Travel notes", "Short story", "Chart description"]
+      }
+    };
+
+    /* ---------- state ---------- */
+    const state = {
+      view: "onboarding",       // 'onboarding' | 'app'
+      scene: "fresh",
+      step: 1,                  // first run: 1 连接模型, 2 建档
+      ui: "zh-hans",
+      picker: null,             // 'l1' | 'target' | null
+      menu: null,               // 'profile' | null
+      attempted: false,
+      provAttempted: false,
+      pendingSave: false,
+      providerOpen: false,
+      editFromSaved: false,
+      addMode: false,
+      profile: null,
+      provider: null,
+      profiles: [],
+      active: 0,
+      toast: null
+    };
+
+    function defaultProfile() {
+      return { name: "", l1: "zh-hans", target: "en", level: "B1", scenarios: [] };
+    }
+    function defaultProvider() {
+      return {
+        preset: "deepseek", name: "DeepSeek", baseUrl: PRESETS.deepseek.url,
+        key: "", keySaved: false, keyError: false, urlError: false, urlErrorKind: "",
+        modelError: false, status: "idle", error: "", models: [], modelId: "", manual: false,
+        verifiedAt: null, resolvedBaseUrl: "", probeNote: "", keyOrigin: "", originChanged: false,
+        saved: false, savedSnapshot: null
+      };
+    }
+    state.profile = defaultProfile();
+    state.provider = defaultProvider();
+
+    const app = document.getElementById("app");
+    const live = document.getElementById("live");
+    const sceneSel = document.getElementById("scene");
+
+    const esc = (s) => String(s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const copy = () => (state.ui === "zh-hans" ? "zh" : "en");
+    const t = () => T[copy()];
+    const langLabel = (id) => (LANGS.find((l) => l[0] === id) || [id, id])[1];
+    const isLocal = (url) => /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/i.test(String(url).trim());
+    const originOf = (url) => {
+      try { return new URL(String(url).trim()).origin; } catch (_) { return ""; }
+    };
+    const nowStamp = () => new Date().toISOString();
+
+    function announce(msg) {
+      live.textContent = "";
+      window.setTimeout(() => { live.textContent = msg; }, 30);
+    }
+
+    /* ---------- render ---------- */
+    const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function render() {
+      const prev = app.querySelector(".ob-wrap");
+      const keepTop = prev ? prev.scrollTop : 0;
+      document.documentElement.lang = state.ui === "zh-hans" ? "zh-CN" : state.ui;
+      app.innerHTML = state.view === "app" ? appHTML() : onboardingHTML();
+      const next = app.querySelector(".ob-wrap");
+      if (next) next.scrollTop = keepTop;
+      if (sceneSel.value !== state.scene) sceneSel.value = state.scene;
+      syncURL();
+      if (state.picker) {
+        const s = app.querySelector(".combo-search");
+        if (s) s.focus({ preventScroll: true });
+      }
+    }
+
+    function scrollTop() {
+      const w = app.querySelector(".ob-wrap");
+      if (w) w.scrollTop = 0;
+    }
+
+    function scrollToSel(sel, block) {
+      const el = app.querySelector(sel);
+      if (el) el.scrollIntoView({ block: block || "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    }
+
+    function focusFirstError() {
+      const el = app.querySelector(".fbox.err");
+      if (el) {
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+      }
+    }
+
+    /* ---------- onboarding ---------- */
+    function onboardingHTML() {
+      const c = t();
+      const mark =
+        '<div class="ob-headrow"><p class="ob-mark">Sema</p>' +
+        (!state.addMode && state.step === 1 ? uiPickerHTML({ compact: true }) : "") +
+        "</div>";
+
+      if (state.addMode) {
+        return wrap(mark +
+          '<button type="button" class="link ob-back" data-act="back-app">← ' + esc(c.backToApp) + "</button>" +
+          "<h1>" + esc(c.addTitle) + "</h1>" +
+          '<p class="ob-sub">' + esc(c.addSub) + "</p>" +
+          profileFieldsHTML() +
+          '<div class="ob-cta"><button type="button" class="btn accent wide" data-act="start">' + esc(c.start) + "</button></div>" +
+          '<p class="ob-note">' + esc(c.note) + "</p>");
+      }
+
+      const steps =
+        '<div class="ob-steps" aria-label="' + esc(c.stepsAria) + '">' +
+        '<span class="' + (state.step === 1 ? "cur" : "") + '">1 ' + esc(c.stepModel) + "</span>" +
+        '<span class="step-sep" aria-hidden="true"></span>' +
+        '<span class="' + (state.step === 2 ? "cur" : "") + '">2 ' + esc(c.stepProfile) + "</span></div>";
+
+      if (state.step === 1) {
+        const fallback = copy() === "en" && state.ui !== "en"
+          ? '<p class="fhint ui-hint">' + esc(c.uiFallback) + "</p>" : "";
+        return wrap(mark + fallback +
+          "<h1>" + esc(c.provTitle) + "</h1>" +
+          '<p class="ob-sub">' + esc(c.provSub) + "</p>" +
+          steps + connectionHTML());
+      }
+
+      return wrap(mark +
+        "<h1>" + esc(c.firstTitle) + "</h1>" +
+        '<p class="ob-sub">' + esc(c.sub) + "</p>" +
+        steps + profileFieldsHTML() +
+        '<div class="ob-footrow">' +
+        '<button type="button" class="btn" data-act="back">' + esc(c.back) + "</button>" +
+        '<button type="button" class="btn accent" data-act="start">' + esc(c.start) + "</button></div>" +
+        '<p class="ob-note">' + esc(c.note) + "</p>");
+    }
+
+    function wrap(inner) {
+      return '<div class="ob-wrap"><div class="ob" id="ob">' + inner + "</div></div>";
+    }
+
+    function profileFieldsHTML() {
+      const c = t();
+      const p = state.profile;
+      const nameErr = state.attempted && !nameOK();
+      const sameErr = state.attempted && p.l1 === p.target;
+
+      return (
+        '<div class="fgroup">' +
+        '<label class="flabel" for="pf-name">' + esc(c.name) + "</label>" +
+        '<input id="pf-name" class="fbox ' + (nameErr ? "err" : "") + '" data-pf="name" value="' + esc(p.name) + '" placeholder="' + esc(c.namePh) + '" maxlength="24" autocomplete="off"' + (nameErr ? ' aria-invalid="true"' : "") + ">" +
+        (nameErr ? '<p class="ferr">' + esc(c.errName) + "</p>" : "") +
+        "</div>" +
+        '<div class="frow2">' + comboHTML("l1", c.l1) + comboHTML("target", c.target) + "</div>" +
+        (sameErr ? '<p class="ferr sameerr">' + esc(c.errSame) + "</p>" : "") +
+        uiPickerHTML() +
+        levelPickerHTML() +
+        '<div class="fgroup"><span class="flabel">' + esc(c.scenarios) + ' <span class="opt">' + esc(c.optional) + "</span></span>" +
+        '<div class="chips">' +
+        SCEN.map((s, i) =>
+          '<button type="button" class="chip" data-sc="' + s[0] + '" aria-pressed="' + p.scenarios.includes(s[0]) + '">' +
+          esc(copy() === "zh" ? s[1] : s[2]) + "</button>"
+        ).join("") +
+        p.scenarios.filter((id) => id.startsWith("c:")).map((id) =>
+          '<button type="button" class="chip" data-xsc="' + esc(id.slice(2)) + '" aria-pressed="true">' +
+          esc(id.slice(2)) + '<span class="x" aria-hidden="true">×</span></button>'
+        ).join("") +
+        "</div>" +
+        '<input class="fbox chip-add" data-customsc placeholder="' + esc(c.customSc) + '" aria-label="' + esc(c.customSc) + '" autocomplete="off">' +
+        '<p class="fhint">' + esc(c.scenariosHint) + "</p>" +
+        "</div>"
+      );
+    }
+
+    function uiPickerHTML(opts) {
+      const c = t();
+      const cur = LANGS.find((l) => l[0] === state.ui) || LANGS[0];
+      const onFallback = copy() === "en" && state.ui !== "en";
+      const compact = Boolean(opts && opts.compact);
+      return pickerHTML({
+        key: "ui",
+        label: c.uiLang,
+        display: cur[1],
+        hint: onFallback && !compact ? c.uiFallback : "",
+        compact,
+        rows: LANGS.map((l) => ({
+          value: l[0],
+          label: l[1],
+          sub: l[2],
+          selected: l[0] === state.ui
+        }))
+      });
+    }
+
+    function levelPickerHTML() {
+      const c = t();
+      const p = state.profile;
+      const f = frameFor(p.target);
+      const cur = levelFor(p.target, p.level);
+      return pickerHTML({
+        key: "level",
+        label: c.level + " · " + f.name,
+        display: levelCode(cur.id) + " · " + (copy() === "zh" ? cur.zh : cur.en),
+        rows: f.levels.map((l) => ({
+          value: l.id,
+          label: levelCode(l.id),
+          sub: copy() === "zh" ? l.zh : l.en,
+          selected: l.id === cur.id
+        }))
+      });
+    }
+
+    function pickerHTML(o) {
+      const c = t();
+      const open = state.picker === o.key;
+      const rows = o.rows.map((r) =>
+        '<li><button type="button" class="combo-opt" role="option" aria-selected="' + Boolean(r.selected) + '" data-setkey="' + o.key + '" data-setval="' + esc(r.value) + '"' + (r.disabled ? ' disabled aria-disabled="true"' : "") + ">" +
+        "<span>" + esc(r.label) + "</span>" +
+        (r.sub ? '<span class="combo-en">' + esc(r.sub) + "</span>" : "") +
+        (r.disabled && r.note ? '<span class="blocked">' + esc(r.note) + "</span>" : "") +
+        (!r.disabled && r.selected ? '<span class="check">✓</span>' : "") +
+        "</button></li>"
+      ).join("");
+      const pop = open
+        ? '<div class="combo-pop' + (o.wide ? " combo-wide" : "") + '" role="listbox" aria-label="' + esc(o.label) + '">' +
+          (o.search
+            ? '<input class="combo-search" type="text" data-search="' + o.key + '" placeholder="' + esc(c.search) + '" aria-label="' + esc(c.search) + '">'
+            : "") +
+          '<ul class="combo-list">' + rows + "</ul></div>"
+        : "";
+      if (o.compact) {
+        return '<div class="combo combo-head">' +
+          '<button type="button" class="fbox combo-btn combo-mini" data-pick="' + o.key + '" aria-haspopup="listbox" aria-expanded="' + open + '" aria-label="' + esc(o.label) + '">' +
+          "<span>" + esc(o.display) + '</span><span class="chev" aria-hidden="true">▾</span></button>' +
+          pop + "</div>";
+      }
+      return (
+        '<div class="fgroup combo">' +
+        '<label class="flabel" id="lbl-' + o.key + '">' + esc(o.label) + "</label>" +
+        '<button type="button" class="fbox combo-btn" data-pick="' + o.key + '" aria-haspopup="listbox" aria-expanded="' + open + '" aria-labelledby="lbl-' + o.key + '">' +
+        "<span>" + esc(o.display) + '</span><span class="chev" aria-hidden="true">▾</span></button>' +
+        pop +
+        (o.hint ? '<p class="fhint">' + esc(o.hint) + "</p>" : "") +
+        "</div>"
+      );
+    }
+
+    function comboHTML(field, label) {
+      const c = t();
+      const val = field === "l1" ? state.profile.l1 : state.profile.target;
+      const other = field === "l1" ? state.profile.target : state.profile.l1;
+      const cur = LANGS.find((l) => l[0] === val) || LANGS[0];
+      return pickerHTML({
+        key: field,
+        label,
+        display: cur[1],
+        search: true,
+        wide: true,
+        rows: LANGS.map((l) => ({
+          value: l[0],
+          label: l[1],
+          sub: l[2],
+          selected: l[0] === val,
+          disabled: l[0] === other,
+          note: l[0] === other ? (field === "l1" ? c.alreadyTarget : c.alreadyL1) : ""
+        }))
+      });
+    }
+
+    function connectionHTML() {
+      const c = t();
+      const p = state.provider;
+      if (p.saved && !state.providerOpen) {
+        return providerSummaryHTML() +
+          '<div class="ob-cta"><button type="button" class="btn accent wide" data-act="conn-next">' + esc(c.next) + "</button></div>";
+      }
+      return providerFormHTML();
+    }
+
+    function providerSummaryHTML() {
+      const c = t();
+      const p = state.provider;
+      const verified = Boolean(p.verifiedAt);
+      return (
+        '<div class="provsummary"><span class="dot' + (verified ? "" : " off") + '"></span>' +
+        '<span class="psum">' + esc(p.name || p.preset) + " · " + esc(p.modelId) + "</span>" +
+        '<span class="pill">' + esc(verified ? c.verified : c.unverified) + "</span>" +
+        '<span class="pill">' + esc(p.keySaved ? c.keySavedPill : c.noKeyPill) + "</span>" +
+        '<button type="button" class="link" data-act="edit-provider">' + esc(c.change) + "</button></div>" +
+        '<p class="fhint">' + esc(verified ? c.savedNote : c.unverifiedNote) + "</p>" +
+        (p.resolvedBaseUrl ? '<p class="fhint">' + esc(c.resolvedAt) + esc(p.resolvedBaseUrl) + "</p>" : "")
+      );
+    }
+
+    function providerFormHTML() {
+      const c = t();
+      const p = state.provider;
+      const local = isLocal(p.baseUrl);
+      const urlErr = p.urlError;
+      const keyErr = p.keyError;
+      const modelErr = state.provAttempted && p.modelError;
+      const showSelect = p.status === "ok" && p.models.length > 0 && !p.manual;
+      const showManual = p.manual || p.status === "empty" || p.status === "error" || modelErr;
+
+      return (
+        '<div class="provcard">' +
+        '<div class="frow2">' +
+        pickerHTML({
+          key: "preset",
+          label: c.preset,
+          display: (PRESETS[p.preset] || PRESETS.deepseek).label,
+          rows: Object.keys(PRESETS).map((k) => ({ value: k, label: PRESETS[k].label, selected: p.preset === k }))
+        }) +
+        '<div class="fgroup"><label class="flabel" for="pv-name">' + esc(c.provName) + "</label>" +
+        '<input id="pv-name" class="fbox" data-pv="name" value="' + esc(p.name) + '" placeholder="' + esc(c.provNamePh) + '" autocomplete="off"></div>' +
+        "</div>" +
+        '<div class="fgroup"><label class="flabel" for="pv-url">' + esc(c.baseUrl) + "</label>" +
+        '<input id="pv-url" class="fbox ' + (urlErr ? "err" : "") + '" data-pv="baseUrl" value="' + esc(p.baseUrl) + '" placeholder="https://…" spellcheck="false" autocapitalize="off" autocomplete="off"' + (urlErr ? ' aria-invalid="true"' : "") + ">" +
+        (urlErr ? '<p class="ferr">' + esc(p.urlErrorKind === "path" ? c.errUrlPath : c.errUrl) + "</p>" : "") +
+        "</div>" +
+        '<div class="fgroup"><label class="flabel" for="pv-key">' + esc(c.apiKey) + "</label>" +
+        '<input id="pv-key" class="fbox ' + (keyErr ? "err" : "") + '" data-pv="key" type="password" value="' + esc(p.key) + '" placeholder="' + esc(p.originChanged ? c.apiKeyPhChanged : p.keySaved ? c.apiKeyPhSaved : c.apiKeyPh) + '" autocomplete="new-password" spellcheck="false"' + (keyErr ? ' aria-invalid="true"' : "") + ">" +
+        '<p class="fhint">' + esc(p.originChanged ? c.keyOriginHint : local ? c.keyLocalHint : c.apiKeyHint) + "</p>" +
+        (keyErr ? '<p class="ferr">' + esc(c.errKey) + "</p>" : "") +
+        "</div>" +
+        '<div class="fetchrow">' +
+        '<button type="button" class="btn" data-act="fetch"' + (p.status === "fetching" ? " disabled" : "") + ">" +
+        (p.status === "fetching"
+          ? '<span class="spin" aria-hidden="true"></span> ' + esc(c.fetching)
+          : esc(p.status === "error" ? c.retry : c.fetch)) +
+        "</button>" +
+        (p.status === "ok"
+          ? '<span class="statusline">✓ ' + p.models.length + " " + esc(c.modelsCount) + (p.verifiedAt ? " · " + esc(c.verified) : "") + "</span>"
+          : "") +
+        "</div>" +
+        (p.resolvedBaseUrl ? '<p class="fhint">' + esc(c.resolvedAt) + esc(p.resolvedBaseUrl) + "</p>" : "") +
+        (p.error ? '<p class="ferr">' + esc(p.error === "auth" ? c.errAuth : c.errUnreach) + "</p>" : "") +
+        (p.status === "empty" ? '<p class="fhint">' + esc(c.emptyNote) + "</p>" : "") +
+        (showSelect
+          ? pickerHTML({
+              key: "model",
+              label: c.model,
+              display: p.modelId || c.modelPick,
+              rows: [{ value: "", label: c.modelPick, selected: !p.modelId }].concat(
+                p.models.map((m) => ({ value: m, label: m, selected: p.modelId === m }))
+              )
+            })
+          : "") +
+        (showManual
+          ? '<div class="fgroup" style="margin-top:12px"><label class="flabel" for="pv-modelid">' + esc(c.manual) + "</label>" +
+            '<input id="pv-modelid" class="fbox ' + (modelErr ? "err" : "") + '" data-pv="modelId" value="' + esc(p.modelId) + '" placeholder="' + esc(c.manualPh) + '" spellcheck="false" autocomplete="off"' + (modelErr ? ' aria-invalid="true"' : "") + ">" +
+            (modelErr ? '<p class="ferr">' + esc(c.errModel) + "</p>" : "") +
+            "</div>"
+          : "") +
+        (modelErr && !showManual ? '<p class="ferr">' + esc(c.errModel) + "</p>" : "") +
+        (p.status === "ok" && p.models.length
+          ? '<button type="button" class="link" data-act="manual">' + esc(p.manual ? c.fromList : c.manual) + "</button>"
+          : "") +
+        '<div class="provfoot">' +
+        '<button type="button" class="btn accent" data-act="save-provider"' + (p.status === "fetching" ? " disabled" : "") + ">" +
+        esc(state.pendingSave && p.status === "fetching" ? c.saving : c.save) + "</button>" +
+        (state.editFromSaved ? '<button type="button" class="link" data-act="cancel-provider">' + esc(c.cancel) + "</button>" : "") +
+        "</div></div>"
+      );
+    }
+
+    /* ---------- handoff (settled rail shell) ---------- */
+    function appHTML() {
+      const c = t();
+      const p = state.profiles[state.active] || {
+        name: "—", l1: "zh-hans", target: "en", level: "B1"
+      };
+      const prov = state.provider || {};
+      const initial = (p.name || "?").trim().slice(0, 1).toUpperCase();
+
+      return (
+        '<div class="shell">' +
+        '<aside class="a-rail" aria-label="' + esc(c.navAria) + '">' +
+        '<div class="a-logo"><span class="wordmark">Sema</span></div>' +
+        '<nav class="a-nav">' +
+        c.nav.map((n, i) =>
+          '<button type="button" class="a-item"' + (i === 0 ? ' aria-current="page"' : "") + ' data-act="nav-stub" data-surface="' + esc(n) + '">' +
+          esc(n) + (i === 1 ? '<span class="a-count">0</span>' : "") + "</button>"
+        ).join("") +
+        "</nav>" +
+        '<div class="a-spacer"></div>' +
+        '<div class="a-profile">' +
+        (state.menu === "profile" ? profilePopHTML() : "") +
+        '<button type="button" class="a-profilebtn" data-act="menu-profile" aria-expanded="' + (state.menu === "profile") + '" aria-haspopup="dialog">' +
+        '<span class="disc">' + esc(initial) + "</span>" +
+        '<span class="a-pmeta"><span class="a-pname">' + esc(p.name) + "</span>" +
+        '<span class="a-psub">' + esc(langLabel(p.l1)) + " → " + esc(langLabel(p.target)) + " · " + esc(levelLabelFor(p.target, p.level)) + "</span></span>" +
+        "</button>" +
+        '<p class="a-provider"><span class="dot' + (prov.saved && prov.verifiedAt ? "" : " off") + '"></span>' + esc(prov.name || "—") + " · " +
+        esc(prov.keySaved ? c.keySavedPill : c.noKeyPill) + "</p></div>" +
+        "</aside>" +
+        '<main class="handoff"><div class="se-card">' +
+        '<p class="se-kicker">' + esc(c.seKicker) + "</p>" +
+        "<h1>" + esc(c.seTitle) + "</h1>" +
+        "<p>" + esc(c.seSub) + "</p>" +
+        '<div class="se-actions">' +
+        '<button type="button" class="btn accent" data-act="nav-stub" data-surface="' + esc(c.seNew) + '">' + esc(c.seNew) + "</button>" +
+        '<button type="button" class="btn" data-act="nav-stub" data-surface="' + esc(c.seTopics) + '">' + esc(c.seTopics) + "</button>" +
+        "</div></div>" +
+        (state.toast ? '<div class="toast" role="status">' + esc(state.toast) + "</div>" : "") +
+        "</main></div>"
+      );
+    }
+
+    function profilePopHTML() {
+      const c = t();
+      return (
+        '<div class="pop a-pop" role="dialog" aria-label="' + esc(c.profilesTitle) + '" tabindex="-1">' +
+        '<p class="pop-title">' + esc(c.profilesTitle) + "</p>" +
+        state.profiles.map((pr, i) =>
+          '<button type="button" class="poprow" data-act="switch-profile" data-index="' + i + '"' + (i === state.active ? ' aria-current="true"' : "") + ">" +
+          '<span class="disc">' + esc((pr.name || "?").trim().slice(0, 1).toUpperCase()) + "</span>" +
+          "<span>" + esc(pr.name) + '<span class="sub">' + esc(langLabel(pr.l1)) + " → " + esc(langLabel(pr.target)) + " · " + esc(levelLabelFor(pr.target, pr.level)) + "</span></span>" +
+          (i === state.active ? '<span class="check">✓</span>' : "") +
+          "</button>"
+        ).join("") +
+        '<div class="popsep"></div>' +
+        '<button type="button" class="poprow" data-act="new-profile">' + esc(c.newProfile) + "</button>" +
+        '<button type="button" class="poprow" data-act="models-conn">' + esc(c.modelsConn) + "</button>" +
+        "</div>"
+      );
+    }
+
+    /* ---------- validation / flow ---------- */
+    function nameOK() {
+      const n = state.profile.name.trim();
+      return n.length >= 1 && n.length <= 24;
+    }
+    function profileValid() {
+      return nameOK() && state.profile.l1 !== state.profile.target;
+    }
+
+    function tryStart() {
+      state.attempted = true;
+      if (!profileValid()) { render(); focusFirstError(); return; }
+      finish();
+    }
+
+    function finish() {
+      const c = t();
+      const prof = {
+        name: state.profile.name.trim(),
+        l1: state.profile.l1,
+        target: state.profile.target,
+        level: state.profile.level,
+        ui: state.ui
+      };
+      state.profiles.push(prof);
+      state.active = state.profiles.length - 1;
+      state.view = "app";
+      state.addMode = false;
+      state.menu = "profile";
+      state.picker = null;
+      state.toast = c.toastSaved;
+      state.scene = "handoff";
+      render();
+      window.setTimeout(() => {
+        if (state.view === "app" && state.toast === c.toastSaved) {
+          state.toast = null;
+          render();
+        }
+      }, 4200);
+      announce(c.toastSaved);
+    }
+
+    function fetchModels() {
+      const p = state.provider;
+      state.provAttempted = false;
+      let url = p.baseUrl.trim();
+      p.urlError = false;
+      p.urlErrorKind = "";
+      p.probeNote = "";
+      p.resolvedBaseUrl = "";
+      p.verifiedAt = null;
+      if (!/^https?:\/\/\S+$/i.test(url)) {
+        state.pendingSave = false;
+        p.urlError = true;
+        p.urlErrorKind = "scheme";
+        render();
+        return;
+      }
+      url = url.replace(/\/+$/, "");
+      if (/\/(chat\/completions|models)$/i.test(url)) {
+        state.pendingSave = false;
+        p.urlError = true;
+        p.urlErrorKind = "path";
+        render();
+        return;
+      }
+      const local = isLocal(url);
+      p.keyError = !local && !p.key.trim() && !p.keySaved;
+      if (p.keyError) {
+        state.pendingSave = false;
+        render();
+        return;
+      }
+      p.baseUrl = url;
+      p.status = "fetching";
+      p.error = "";
+      render();
+      window.setTimeout(() => {
+        if (p.status !== "fetching") return;
+        const settle = () => {
+          if (!state.pendingSave) { render(); return; }
+          state.pendingSave = false;
+          render();
+          const el = app.querySelector("#pv-modelid");
+          if (el) el.focus({ preventScroll: true });
+        };
+        if (/401|badkey/i.test(url)) {
+          p.status = "error"; p.error = "auth"; settle(); return;
+        }
+        if (/offline|unreachable/i.test(url)) {
+          p.status = "error"; p.error = "unreachable"; settle(); return;
+        }
+        if (/empty|no-models/i.test(url)) {
+          p.status = "empty"; p.models = []; p.modelId = ""; p.manual = true;
+          p.verifiedAt = nowStamp();
+          settle(); return;
+        }
+        const preset = PRESETS[p.preset];
+        if (/^https?:\/\/[^/]+$/i.test(url)) p.resolvedBaseUrl = url + "/v1";
+        p.status = "ok";
+        p.error = "";
+        p.models = preset && preset.models.length ? preset.models.slice() : ["my-model"];
+        if (!p.modelId) p.modelId = p.models[0];
+        p.verifiedAt = nowStamp();
+        if (state.pendingSave) { completeSave(); return; }
+        render();
+      }, 900);
+    }
+
+    function saveProvider() {
+      const p = state.provider;
+      state.provAttempted = true;
+      const url = p.baseUrl.trim().replace(/\/+$/, "");
+      p.baseUrl = url;
+      const pathBad = /\/(chat\/completions|models)\/?$/i.test(url);
+      p.urlError = !/^https?:\/\/\S+$/i.test(url) || pathBad;
+      p.urlErrorKind = pathBad ? "path" : p.urlError ? "scheme" : "";
+      p.keyError = !isLocal(url) && !p.key.trim() && !p.keySaved;
+      p.modelError = !p.modelId.trim();
+      if (p.urlError || p.keyError || p.status === "fetching") { render(); return; }
+      if (p.modelError) {
+        // A default provider should be one key and one click: save runs the probe.
+        state.pendingSave = true;
+        fetchModels();
+        return;
+      }
+      completeSave();
+    }
+
+    function completeSave() {
+      const p = state.provider;
+      p.saved = true;
+      p.keySaved = p.keySaved || Boolean(p.key.trim());
+      p.key = "";
+      p.keyOrigin = originOf(p.resolvedBaseUrl || p.baseUrl);
+      p.originChanged = false;
+      p.savedSnapshot = {
+        preset: p.preset, name: p.name, baseUrl: p.baseUrl, modelId: p.modelId,
+        models: p.models.slice(), manual: p.manual, verifiedAt: p.verifiedAt,
+        resolvedBaseUrl: p.resolvedBaseUrl, probeNote: p.probeNote, keyOrigin: p.keyOrigin
+      };
+      state.providerOpen = false;
+      state.editFromSaved = false;
+      state.provAttempted = false;
+      state.pendingSave = false;
+      announce(p.verifiedAt ? t().savedNote : t().unverifiedNote);
+      render();
+      scrollToSel(".provsummary", "center");
+    }
+
+    function cancelProvider() {
+      const p = state.provider;
+      const s = p.savedSnapshot;
+      if (s) {
+        p.preset = s.preset; p.name = s.name; p.baseUrl = s.baseUrl;
+        p.modelId = s.modelId; p.models = s.models.slice(); p.manual = s.manual;
+        p.verifiedAt = s.verifiedAt; p.resolvedBaseUrl = s.resolvedBaseUrl;
+        p.probeNote = s.probeNote; p.keyOrigin = s.keyOrigin;
+        p.status = s.verifiedAt ? "ok" : "idle"; p.error = ""; p.key = "";
+        p.saved = true;
+      }
+      state.providerOpen = false;
+      state.editFromSaved = false;
+      state.provAttempted = false;
+      state.pendingSave = false;
+      p.originChanged = false;
+      render();
+      scrollToSel(".provsummary", "center");
+    }
+
+    function setBaseUrl(value) {
+      const p = state.provider;
+      const nextOrigin = originOf(value);
+      state.pendingSave = false;
+      p.baseUrl = value;
+      p.saved = false;
+      p.urlError = false;
+      p.urlErrorKind = "";
+      p.keyError = false;
+      p.status = "idle";
+      p.error = "";
+      p.models = [];
+      p.modelId = "";
+      p.verifiedAt = null;
+      p.resolvedBaseUrl = "";
+      p.probeNote = "";
+      if (p.keySaved && p.keyOrigin && nextOrigin && nextOrigin !== p.keyOrigin) {
+        p.keySaved = false;
+        p.originChanged = true;
+      }
+    }
+
+    function applyPick(key, val) {
+      const p = state.profile;
+      if (key === "l1") {
+        p.l1 = val;
+      } else if (key === "target") {
+        p.target = val;
+        p.level = levelDefault(val);
+      } else if (key === "ui") {
+        if (LANGS.some((l) => l[0] === val)) state.ui = val;
+      } else if (key === "level") {
+        p.level = val;
+      } else if (key === "preset") {
+        state.picker = null;
+        applyPreset(val);
+        return;
+      } else if (key === "model") {
+        state.provider.modelId = val;
+        state.provider.saved = false;
+        state.pendingSave = false;
+      }
+      state.picker = null;
+      render();
+    }
+
+    function applyPreset(id) {
+      const pr = PRESETS[id];
+      if (!pr) return;
+      const p = state.provider;
+      state.pendingSave = false;
+      const newOrigin = originOf(pr.url);
+      if (p.keySaved && p.keyOrigin && (!newOrigin || newOrigin !== p.keyOrigin)) {
+        p.keySaved = false;
+        p.originChanged = true;
+      } else if (p.keySaved && p.keyOrigin && newOrigin === p.keyOrigin) {
+        p.originChanged = false;
+      }
+      p.preset = id;
+      p.name = pr.name;
+      p.baseUrl = pr.url;
+      p.models = [];
+      p.modelId = "";
+      p.status = "idle";
+      p.error = "";
+      p.manual = false;
+      p.saved = false;
+      p.urlError = false;
+      p.urlErrorKind = "";
+      p.keyError = false;
+      p.modelError = false;
+      p.verifiedAt = null;
+      p.resolvedBaseUrl = "";
+      p.probeNote = "";
+      render();
+    }
+
+    function toggleScenario(id) {
+      const list = state.profile.scenarios;
+      const i = list.indexOf(id);
+      if (i >= 0) list.splice(i, 1);
+      else list.push(id);
+      render();
+    }
+
+    function addCustomScenario(value) {
+      const v = value.trim().slice(0, 30);
+      if (!v) return;
+      const key = "c:" + v;
+      if (!state.profile.scenarios.includes(key)) state.profile.scenarios.push(key);
+      render();
+    }
+
+    function switchProfile(i) {
+      if (!state.profiles[i]) return;
+      state.active = i;
+      state.ui = state.profiles[i].ui;
+      state.menu = null;
+      render();
+      announce(t().switchAnn + state.profiles[i].name);
+    }
+
+    function startAddProfile() {
+      // Add-profile never touches the app-level connection.
+      state.addMode = state.profiles.length > 0;
+      state.view = "onboarding";
+      state.menu = null;
+      state.picker = null;
+      state.profile = defaultProfile();
+      state.step = state.addMode ? 2 : 1;
+      state.attempted = false;
+      state.provAttempted = false;
+      state.scene = state.addMode ? "add" : "fresh";
+      render();
+    }
+
+    function resetForm() {
+      state.profile = defaultProfile();
+      state.provider = defaultProvider();
+      state.providerOpen = false;
+      state.editFromSaved = false;
+      state.pendingSave = false;
+      state.step = 1;
+      state.attempted = false;
+      state.provAttempted = false;
+      state.picker = null;
+      state.menu = null;
+    }
+
+    /* ---------- scenes ---------- */
+    const DEMO_PROFILE = { name: "林", l1: "zh-hans", target: "en", level: "B1", ui: "zh-hans" };
+
+    function demoSavedConnection() {
+      const p = state.provider;
+      Object.assign(p, {
+        preset: "deepseek", name: "DeepSeek", baseUrl: PRESETS.deepseek.url,
+        status: "ok", models: PRESETS.deepseek.models.slice(), modelId: "deepseek-chat",
+        saved: true, keySaved: true, verifiedAt: nowStamp(),
+        keyOrigin: "https://api.deepseek.com"
+      });
+      p.savedSnapshot = {
+        preset: p.preset, name: p.name, baseUrl: p.baseUrl,
+        modelId: p.modelId, models: p.models.slice(), manual: false,
+        verifiedAt: p.verifiedAt, resolvedBaseUrl: "", probeNote: "",
+        keyOrigin: p.keyOrigin
+      };
+    }
+
+    function applyScene(id) {
+      const sc = SCENES[id] ? id : "fresh";
+      state.scene = sc;
+      state.view = "onboarding";
+      state.menu = null;
+      state.addMode = false;
+      state.toast = null;
+      resetForm();
+
+      const demoScen = ["s:daily", "s:opinion"];
+      const formScenes = ["fetching", "auth", "unreachable", "empty", "loaded", "v1fix"];
+
+      if (sc !== "fresh") {
+        state.profile.name = DEMO_PROFILE.name;
+        state.profile.scenarios = demoScen.slice();
+      }
+
+      if (formScenes.includes(sc)) {
+        Object.assign(state.provider, {
+          preset: "deepseek", name: "DeepSeek", baseUrl: PRESETS.deepseek.url,
+          key: "sk-demo-1234"
+        });
+      }
+      if (sc === "v1fix") {
+        Object.assign(state.provider, {
+          preset: "custom", name: "Example", baseUrl: "https://api.example.com",
+          key: "sk-demo-1234", keySaved: false
+        });
+      }
+      if (sc === "fetching") state.provider.status = "fetching";
+      if (sc === "auth") { state.provider.status = "error"; state.provider.error = "auth"; }
+      if (sc === "unreachable") { state.provider.status = "error"; state.provider.error = "unreachable"; }
+      if (sc === "empty") {
+        state.provider.status = "empty";
+        state.provider.manual = true;
+        state.provider.verifiedAt = nowStamp();
+      }
+      if (sc === "loaded") {
+        state.provider.status = "ok";
+        state.provider.models = PRESETS.deepseek.models.slice();
+        state.provider.modelId = state.provider.models[0];
+        state.provider.verifiedAt = nowStamp();
+      }
+      if (sc === "v1fix") {
+        state.provider.status = "ok";
+        state.provider.models = ["my-model"];
+        state.provider.modelId = "my-model";
+        state.provider.resolvedBaseUrl = "https://api.example.com/v1";
+        state.provider.verifiedAt = nowStamp();
+      }
+      if (sc === "saved" || sc === "add" || sc === "handoff") demoSavedConnection();
+      if (sc === "invalid") {
+        state.step = 2;
+        state.profile.name = "";
+        state.profile.target = "zh-hans";
+        state.profile.level = levelDefault("zh-hans");
+        state.attempted = true;
+      }
+      if (sc === "profile") state.step = 2;
+      if (sc === "add") {
+        if (!state.profiles.length) state.profiles.push({ ...DEMO_PROFILE });
+        state.addMode = true;
+        state.step = 2;
+        state.profile = defaultProfile();
+      }
+      if (sc === "handoff") {
+        if (!state.profiles.length) state.profiles.push({ ...DEMO_PROFILE });
+        state.active = 0;
+        state.ui = state.profiles[0].ui;
+        state.view = "app";
+        state.menu = "profile";
+        state.toast = t().toastSaved;
+      }
+
+      render();
+      if (formScenes.includes(sc)) {
+        const el = app.querySelector(".provcard");
+        if (el) el.scrollIntoView({ block: "start", behavior: "auto" });
+      }
+    }
+
+    /* ---------- events ---------- */
+    app.addEventListener("click", (e) => {
+      const actEl = e.target.closest("[data-act]");
+      if (actEl) {
+        const a = actEl.dataset.act;
+        if (a === "menu-profile") {
+          state.menu = state.menu === "profile" ? null : "profile";
+          render();
+          if (state.menu === "profile") {
+            const pop = app.querySelector(".pop");
+            if (pop) pop.focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (a === "switch-profile") return switchProfile(Number(actEl.dataset.index));
+        if (a === "new-profile") return startAddProfile();
+        if (a === "models-conn") {
+          state.menu = null;
+          render();
+          announce(t().toastStub + t().modelsConn.replace("…", ""));
+          return;
+        }
+        if (a === "edit-provider") {
+          state.providerOpen = true;
+          if (state.provider.saved) state.editFromSaved = true;
+          render();
+          scrollToSel(".provcard", "start");
+          return;
+        }
+        if (a === "cancel-provider") return cancelProvider();
+        if (a === "fetch") return fetchModels();
+        if (a === "save-provider") return saveProvider();
+        if (a === "manual") {
+          const p = state.provider;
+          p.manual = !p.manual;
+          if (!p.manual && p.models.length && !p.modelId) p.modelId = p.models[0];
+          render();
+          return;
+        }
+        if (a === "conn-next") {
+          state.step = 2;
+          render();
+          scrollTop();
+          return;
+        }
+        if (a === "back") {
+          state.step = 1;
+          render();
+          scrollTop();
+          return;
+        }
+        if (a === "back-app") {
+          state.view = "app";
+          state.addMode = false;
+          state.menu = null;
+          render();
+          return;
+        }
+        if (a === "start") return tryStart();
+        if (a === "nav-stub") {
+          announce(t().toastStub + actEl.dataset.surface);
+          return;
+        }
+      }
+
+      const pick = e.target.closest("[data-pick]");
+      if (pick) {
+        const f = pick.dataset.pick;
+        state.picker = state.picker === f ? null : f;
+        render();
+        return;
+      }
+
+      const setEl = e.target.closest("[data-setkey]");
+      if (setEl) return applyPick(setEl.dataset.setkey, setEl.dataset.setval);
+
+      const sc = e.target.closest("[data-sc]");
+      if (sc) return toggleScenario(sc.dataset.sc);
+
+      const xsc = e.target.closest("[data-xsc]");
+      if (xsc) {
+        state.profile.scenarios = state.profile.scenarios.filter((s) => s !== "c:" + xsc.dataset.xsc);
+        render();
+        return;
+      }
+
+      if (state.picker && !e.target.closest(".combo")) {
+        state.picker = null;
+        render();
+        return;
+      }
+      if (state.menu && !e.target.closest(".pop") && !e.target.closest(".a-profilebtn")) {
+        state.menu = null;
+        render();
+      }
+    });
+
+    app.addEventListener("input", (e) => {
+      const el = e.target;
+      if (el.dataset.pf === "name") { state.profile.name = el.value; return; }
+      if (el.dataset.pv === "name") { state.provider.name = el.value; state.provider.saved = false; return; }
+      if (el.dataset.pv === "baseUrl") { setBaseUrl(el.value); return; }
+      if (el.dataset.pv === "key") {
+        state.provider.key = el.value;
+        state.provider.saved = false;
+        state.provider.keyError = false;
+        state.provider.verifiedAt = null;
+        return;
+      }
+      if (el.dataset.pv === "modelId") {
+        state.provider.modelId = el.value;
+        state.provider.saved = false;
+        state.provider.modelError = false;
+        return;
+      }
+      if (el.dataset.search) {
+        const q = el.value.trim().toLowerCase();
+        el.parentElement.querySelectorAll(".combo-opt").forEach((btn) => {
+          btn.parentElement.hidden = Boolean(q) && !btn.textContent.toLowerCase().includes(q);
+        });
+      }
+    });
+
+    app.addEventListener("change", (e) => {
+      const el = e.target;
+      if (el.dataset.pv === "baseUrl") { setBaseUrl(el.value); render(); return; }
+      if (el.dataset.pf === "name") { state.profile.name = el.value; return; }
+      if (el.dataset.pv === "name") {
+        state.provider.name = el.value;
+        state.provider.saved = false;
+        return;
+      }
+      if (el.dataset.pv === "key") {
+        state.provider.key = el.value;
+        state.provider.saved = false;
+        state.provider.keyError = false;
+        state.provider.verifiedAt = null;
+        return;
+      }
+      if (el.dataset.pv === "modelId") {
+        state.provider.modelId = el.value;
+        state.provider.saved = false;
+        state.provider.modelError = false;
+      }
+    });
+
+    app.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.target.dataset.customsc !== undefined) {
+        e.preventDefault();
+        addCustomScenario(e.target.value);
+        return;
+      }
+      if (e.key === "Enter" && e.target.dataset.search) {
+        const first = e.target.parentElement.querySelector(".combo-list li:not([hidden]) .combo-opt");
+        if (first) { e.preventDefault(); first.click(); }
+        return;
+      }
+      if (e.key === "Escape") {
+        if (state.picker) { state.picker = null; render(); return; }
+        if (state.menu) { state.menu = null; render(); }
+      }
+    });
+
+    Object.entries(SCENES).forEach(([id, label]) => {
+      const o = document.createElement("option");
+      o.value = id;
+      o.textContent = label;
+      sceneSel.appendChild(o);
+    });
+    sceneSel.addEventListener("change", () => applyScene(sceneSel.value));
+
+    function syncURL() {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("scene", state.scene);
+        u.searchParams.set("ui", state.ui);
+        window.history.replaceState(null, "", u);
+      } catch (_) { /* file:// may refuse; in-session switching still works */ }
+    }
+
+    /* ---------- init ---------- */
+    const params = new URLSearchParams(window.location.search);
+    const initUi = params.get("ui");
+    if (initUi === "zh") state.ui = "zh-hans";
+    else if (LANGS.some((l) => l[0] === initUi)) state.ui = initUi;
+    applyScene((params.get("scene") || "fresh").toLowerCase());
+  </script>
+</body>
+</html>

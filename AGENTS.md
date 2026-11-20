@@ -105,3 +105,14 @@ weaken those rules with disable comments — route the work through the main pro
 Design tokens live in `packages/app/src/renderer/src/styles.css` (Paper — the
 settled theme). `packages/shared` is consumed as TypeScript source; electron-vite
 bundles it into main and preload, so there is no separate build step for it.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `LaiDeJi/Sema`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+
