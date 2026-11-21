@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type ConnectionView, type RunState, type SemaApi } from '@sema/shared'
+import {
+  IPC,
+  type ConnectionView,
+  type DrillGenerationState,
+  type RunState,
+  type SemaApi
+} from '@sema/shared'
 
 const api: SemaApi = {
   appInfo: () => ipcRenderer.invoke(IPC.appInfo),
@@ -53,6 +59,26 @@ const api: SemaApi = {
     count: (request) => ipcRenderer.invoke(IPC.journalCount, request),
     resolveSource: (request) => ipcRenderer.invoke(IPC.journalResolveSource, request),
     topCategories: (request) => ipcRenderer.invoke(IPC.journalTopCategories, request)
+  },
+  drills: {
+    preview: (request) => ipcRenderer.invoke(IPC.drillsPreview, request),
+    start: (request) => ipcRenderer.invoke(IPC.drillsStart, request),
+    cancel: (request) => ipcRenderer.invoke(IPC.drillsCancel, request),
+    onGenerationChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: DrillGenerationState): void =>
+        listener(state)
+      ipcRenderer.on(IPC.drillsChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.drillsChanged, handler)
+      }
+    },
+    judge: (request) => ipcRenderer.invoke(IPC.drillsJudge, request),
+    cancelJudge: (request) => ipcRenderer.invoke(IPC.drillsJudgeCancel, request),
+    skip: (request) => ipcRenderer.invoke(IPC.drillsSkip, request),
+    finish: (request) => ipcRenderer.invoke(IPC.drillsFinish, request),
+    abandon: (request) => ipcRenderer.invoke(IPC.drillsAbandon, request),
+    get: (request) => ipcRenderer.invoke(IPC.drillsGet, request),
+    history: (request) => ipcRenderer.invoke(IPC.drillsHistory, request)
   }
 }
 

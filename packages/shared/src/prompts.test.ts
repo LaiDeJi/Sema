@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildFeedbackMessages, buildTopicMessages } from './prompts'
+import {
+  buildDrillGenerationMessages,
+  buildDrillJudgeMessages,
+  buildFeedbackMessages,
+  buildTopicMessages
+} from './prompts'
 
 describe('feedback prompt', () => {
   const input = {
@@ -52,5 +57,82 @@ describe('topic prompt', () => {
     })
     expect(prompt).toContain('时态')
     expect(prompt).toContain('介词')
+  })
+})
+
+describe('drill generation prompt', () => {
+  const input = {
+    l1: '简体中文',
+    targetLanguage: 'English',
+    level: { framework: 'cefr', level: 'B1' } as const,
+    exercises: [
+      {
+        sourceEventId: 'e1',
+        category: '时态',
+        sentence: 'Yesterday I go to a coffee shop.',
+        targetStart: 12,
+        targetEnd: 14
+      },
+      {
+        sourceEventId: 'e2',
+        category: '冠词',
+        sentence: 'I saw a elephant.',
+        targetStart: 6,
+        targetEnd: 7
+      }
+    ]
+  }
+
+  it('names the L1, target language, and level', () => {
+    const { system } = buildDrillGenerationMessages(input)
+    expect(system).toContain('简体中文')
+    expect(system).toContain('English')
+    expect(system).toContain('CEFR B1')
+  })
+
+  it('asks for one instruction per selected event, in L1, with no fix', () => {
+    const { system, prompt } = buildDrillGenerationMessages(input)
+    expect(system).toMatch(/one (short )?instruction per/i)
+    expect(system).toMatch(/never (state|include|give).*(fix|replacement|correct)/i)
+    expect(prompt).toContain('e1')
+    expect(prompt).toContain('e2')
+    expect(prompt).toContain('时态')
+    expect(prompt).toContain('Yesterday I [[[go]]] to a coffee shop.')
+    expect(prompt).toContain('I saw [[[a]]] elephant.')
+  })
+})
+
+describe('drill judge prompt', () => {
+  const input = {
+    l1: '简体中文',
+    targetLanguage: 'English',
+    level: { framework: 'cefr', level: 'B1' } as const,
+    category: '时态',
+    sentence: 'Yesterday I go to a coffee shop.',
+    targetStart: 12,
+    targetEnd: 14,
+    answer: 'Yesterday I went to a coffee shop.',
+    suggestedFix: 'went'
+  }
+
+  it('states the two criteria and that other errors do not count', () => {
+    const { system } = buildDrillJudgeMessages(input)
+    expect(system).toContain('meaning')
+    expect(system).toMatch(/underlined|target span/i)
+    expect(system).toMatch(/other (errors|issues).*(do not|don't) count/i)
+    expect(system).toContain('solved')
+    expect(system).toContain('partial')
+    expect(system).toContain('offTarget')
+    expect(system).not.toContain('skipped')
+    expect(system).toMatch(/never rewrite|no rewrite/i)
+    expect(system).toContain('简体中文')
+  })
+
+  it('puts the immutable sentence, the span, and the answer in the prompt', () => {
+    const { prompt } = buildDrillJudgeMessages(input)
+    expect(prompt).toContain('[[[go]]]')
+    expect(prompt).toContain('Yesterday I went to a coffee shop.')
+    expect(prompt).toContain('went')
+    expect(prompt).toContain('时态')
   })
 })
