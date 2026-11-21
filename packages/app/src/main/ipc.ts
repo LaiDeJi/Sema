@@ -1,4 +1,4 @@
-import { app, ipcMain, safeStorage } from 'electron'
+import { app, BrowserWindow, ipcMain, safeStorage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -12,6 +12,7 @@ import {
   toConnectionView,
   type AppInfo,
   type ConnectionView,
+  type ConnectionVerifyResult,
   type ProbeResult,
   type ProfileList,
   type ProfileSettings
@@ -25,7 +26,15 @@ import {
   type ProbeEvidence
 } from './connection/save'
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
+import { applyVerification } from './connection/verify'
 import { createProfileStore } from './profile/profile-store'
+
+/** Keeps the rail dot and Settings in sync after a user-initiated change. */
+function broadcastConnection(view: ConnectionView): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(IPC.connectionChanged, view)
+  }
+}
 
 async function safeStorageAvailable(): Promise<boolean> {
   if (!(await safeStorage.isAsyncEncryptionAvailable())) return false
@@ -129,7 +138,9 @@ export function registerIpc(): void {
 
       lastProbe = null
       const hasKey = (await secretStore.read(record.credentialId)) !== null
-      return toConnectionView(record, hasKey)
+      const view = toConnectionView(record, hasKey)
+      broadcastConnection(view)
+      return view
     } catch (error) {
       if (error instanceof ConnectionSaveError) {
         // The renderer maps this stable code back to its field and copy.
@@ -137,6 +148,34 @@ export function registerIpc(): void {
       }
       throw error
     }
+  })
+
+  ipcMain.handle(IPC.connectionVerify, async (): Promise<ConnectionVerifyResult> => {
+    const { connection } = await connectionStore.load()
+    if (!connection) throw new Error('connection-missing')
+
+    const storedKey = await secretStore.read(connection.credentialId)
+    // A remote origin cannot be verified without its key; report it without a
+    // network call and leave the stored evidence untouched.
+    const probe: ProbeResult =
+      storedKey === null && !isLocalOrigin(connection.baseUrl)
+        ? { kind: 'missing-key' }
+        : await probeModels(
+            {
+              baseUrl: connection.baseUrl,
+              ...(storedKey !== null ? { apiKey: storedKey } : {}),
+              ...(connection.headers !== undefined ? { headers: connection.headers } : {})
+            },
+            { fetch: fetchImpl }
+          )
+
+    const update = applyVerification(connection, probe, new Date().toISOString())
+    if (update.changed) await connectionStore.save(update.record)
+
+    const hasKey = (await secretStore.read(update.record.credentialId)) !== null
+    const view = toConnectionView(update.record, hasKey)
+    broadcastConnection(view)
+    return { connection: view, probe }
   })
 
   ipcMain.handle(IPC.profileList, async (): Promise<ProfileList> => {
