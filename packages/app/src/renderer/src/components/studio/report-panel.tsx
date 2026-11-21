@@ -7,7 +7,7 @@ import {
   type LanguageId
 } from '@sema/shared'
 import { copyLanguageFor } from '../../lib/languages'
-import { orderIssues } from '../../lib/review'
+import { categoryCounts, filteredIssues, orderIssues, seenCountForIssue } from '../../lib/review'
 
 export type ActivationSource = 'card' | 'queue'
 
@@ -16,24 +16,41 @@ export interface ReportPanelProps {
   /** The reviewed text's first language, for the L1 summary/explanation. */
   l1: LanguageId
   activeIssueId: string | null
+  /** `全部` when null; a chip only narrows the card list, never the queue. */
+  categoryFilter: string | null
+  onCategoryFilter: (category: string | null) => void
+  /** Issue id → `见过 N 次` count from main; null until the read settles. */
+  seenCounts: Readonly<Record<string, number>> | null
+  /** Inspector foot's 全部标记: on shows the hairline layer, off keeps one mark. */
+  showAllMarks: boolean
+  onToggleMarks: () => void
   /** Increments when a mark asks its card to take focus and scroll. */
   focusCardToken: number
+  /** Increments when the queue or j/k asks the active card to scroll into view. */
+  scrollCardToken: number
   onActivate: (issueId: string, source: ActivationSource) => void
   onAnnounce: (message: string) => void
 }
 
 /**
  * The settled report, rendered once and complete
- * (docs/design/feedback-studio.md:54-126). Cards are in document order; exactly
- * the active one expands. Copy is the only action — there is no Accept and no
- * bulk apply. The `见过 N 次` chip is #21's; this component leaves the meta row
- * ready for it.
+ * (docs/design/feedback-studio.md:54-101). Cards are in document order and
+ * exactly the active one expands. Category chips are the run's exact strings
+ * with counts and only narrow this list. Copy is the only action — there is no
+ * Accept and no bulk apply. The `见过 N 次` chip is read from main and only
+ * rendered here.
  */
 export function ReportPanel({
   version,
   l1,
   activeIssueId,
+  categoryFilter,
+  onCategoryFilter,
+  seenCounts,
+  showAllMarks,
+  onToggleMarks,
   focusCardToken,
+  scrollCardToken,
   onActivate,
   onAnnounce
 }: ReportPanelProps): JSX.Element {
@@ -41,6 +58,9 @@ export function ReportPanel({
   const copyLanguage = copyLanguageFor(i18n.language)
   const labelLanguage = copyLanguage === 'zh-CN' ? 'zh' : 'en'
   const ordered = orderIssues(version.issues)
+  const visible = filteredIssues(version.issues, categoryFilter)
+  const chips = categoryCounts(version.issues)
+  const positions = new Map(ordered.map((issue, index) => [issue.id, index + 1]))
   const activeIndex = Math.max(
     0,
     ordered.findIndex((issue) => issue.id === activeIssueId)
@@ -52,15 +72,23 @@ export function ReportPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const copyTimer = useRef<number | null>(null)
   const lastFocusToken = useRef(focusCardToken)
+  const lastScrollCardToken = useRef(scrollCardToken)
 
   useEffect(() => {
     if (focusCardToken === lastFocusToken.current) return
     lastFocusToken.current = focusCardToken
     if (!activeIssueId) return
     const card = cardRefs.current.get(activeIssueId)
-    card?.focus()
+    card?.focus({ preventScroll: true })
     card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [activeIssueId, focusCardToken])
+
+  useEffect(() => {
+    if (scrollCardToken === lastScrollCardToken.current) return
+    lastScrollCardToken.current = scrollCardToken
+    if (!activeIssueId) return
+    cardRefs.current.get(activeIssueId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [activeIssueId, scrollCardToken])
 
   useEffect(() => {
     return () => {
@@ -94,7 +122,6 @@ export function ReportPanel({
     const next = ordered[activeIndex + delta]
     if (!next) return
     onActivate(next.id, 'queue')
-    cardRefs.current.get(next.id)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
   async function copy(issueId: string, fix: string): Promise<void> {
@@ -110,9 +137,46 @@ export function ReportPanel({
   }
 
   const estimate = estimatedLevelLabel(version.estimatedLevel, labelLanguage)
+  const chipBase =
+    'flex items-baseline gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  const chipOn = 'border-line-strong bg-card text-ink'
+  const chipOff = 'border-line text-ink-3 hover:border-line-strong hover:text-ink-2'
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {chips.length > 0 && (
+        <div
+          className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5"
+          role="group"
+          aria-label={t('feedback.categoriesLabel')}
+        >
+          <button
+            type="button"
+            aria-pressed={categoryFilter === null}
+            className={`${chipBase} ${categoryFilter === null ? chipOn : chipOff}`}
+            onClick={() => onCategoryFilter(null)}
+          >
+            {t('feedback.allCategories')}
+          </button>
+          {chips.map((chip) => (
+            <button
+              key={chip.category}
+              type="button"
+              aria-pressed={categoryFilter === chip.category}
+              aria-label={t('feedback.categoryChip', {
+                category: chip.category,
+                count: chip.count
+              })}
+              className={`${chipBase} ${categoryFilter === chip.category ? chipOn : chipOff}`}
+              onClick={() => onCategoryFilter(chip.category)}
+            >
+              <span>{chip.category}</span>
+              <span className="tabular-nums opacity-70">{chip.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto px-4">
         {version.issues.length === 0 ? (
           <div className="mt-4 rounded-token border border-dashed border-line-strong px-5 py-8 text-center">
@@ -120,9 +184,10 @@ export function ReportPanel({
           </div>
         ) : (
           <ol className="flex flex-col gap-2 py-3">
-            {ordered.map((issue, index) => {
+            {visible.map((issue) => {
               const active = issue.id === activeIssueId
               const explanationId = `issue-explanation-${version.id}-${issue.id}`
+              const seen = seenCountForIssue(seenCounts, issue.id)
               return (
                 <li
                   key={issue.id}
@@ -145,11 +210,18 @@ export function ReportPanel({
                       onClick={() => onActivate(issue.id, 'card')}
                     >
                       <span className="shrink-0 text-[10.5px] tabular-nums text-ink-3">
-                        {String(index + 1).padStart(2, '0')}
+                        {String(positions.get(issue.id) ?? 0).padStart(2, '0')}
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="text-[10.5px] tracking-[0.02em] text-ink-3">
-                          {issue.category}
+                        <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                          <span className="text-[10.5px] tracking-[0.02em] text-ink-3">
+                            {issue.category}
+                          </span>
+                          {seen !== null && (
+                            <span className="rounded-full border border-line px-1.5 py-px text-[9.5px] tabular-nums text-ink-3">
+                              {t('feedback.seenCount', { count: seen })}
+                            </span>
+                          )}
                         </span>
                         <span className="min-w-0 text-[12.5px] leading-[1.7] break-words">
                           <span className="text-ink-3 line-through decoration-feedback-line">
@@ -192,7 +264,7 @@ export function ReportPanel({
       </div>
 
       <div className="shrink-0 border-t border-line px-4 py-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <button
             ref={summaryTriggerRef}
             type="button"
@@ -202,6 +274,19 @@ export function ReportPanel({
             onClick={() => setSummaryOpen((open) => !open)}
           >
             {t('feedback.summary')}
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={showAllMarks}
+            className={
+              showAllMarks
+                ? 'rounded-full border border-line-strong bg-card px-2 py-0.5 text-[10.5px] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+                : 'rounded-full border border-dashed border-line px-2 py-0.5 text-[10.5px] text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+            }
+            onClick={onToggleMarks}
+          >
+            {t('feedback.allMarks')}
           </button>
 
           {ordered.length > 0 && (

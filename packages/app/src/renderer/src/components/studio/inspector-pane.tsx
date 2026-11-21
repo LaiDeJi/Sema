@@ -15,7 +15,13 @@ export interface InspectorPaneProps {
   /** First language for the report's summary and explanations. */
   l1: LanguageId
   activeIssueId: string | null
+  categoryFilter: string | null
+  onCategoryFilter: (category: string | null) => void
+  seenCounts: Readonly<Record<string, number>> | null
+  showAllMarks: boolean
+  onToggleMarks: () => void
   focusCardToken: number
+  scrollCardToken: number
   onActivate: (issueId: string, source: ActivationSource) => void
   onStart: () => void
   onCheckConnection: () => void
@@ -34,7 +40,13 @@ export function InspectorPane({
   version,
   l1,
   activeIssueId,
+  categoryFilter,
+  onCategoryFilter,
+  seenCounts,
+  showAllMarks,
+  onToggleMarks,
   focusCardToken,
+  scrollCardToken,
   onActivate,
   onStart,
   onCheckConnection
@@ -152,7 +164,13 @@ export function InspectorPane({
           version={version}
           l1={l1}
           activeIssueId={activeIssueId}
+          categoryFilter={categoryFilter}
+          onCategoryFilter={onCategoryFilter}
+          seenCounts={seenCounts}
+          showAllMarks={showAllMarks}
+          onToggleMarks={onToggleMarks}
           focusCardToken={focusCardToken}
+          scrollCardToken={scrollCardToken}
           onActivate={onActivate}
           onAnnounce={(text) => setCopied({ text, runId: run?.runId ?? null, nonce: Date.now() })}
         />

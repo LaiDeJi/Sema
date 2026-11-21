@@ -17,6 +17,122 @@ export function orderIssues(issues: readonly Issue[]): Issue[] {
   return issues.slice().sort((left, right) => left.start - right.start || left.end - right.end)
 }
 
+export interface VersionLabel {
+  id: string
+  /** 1-based document order: the oldest settled version is v1. */
+  number: number
+  label: string
+}
+
+/**
+ * `v3 ▾` numbers versions in document order, oldest first. The menu reverses
+ * this list for reading; the label itself never depends on the menu order.
+ */
+export function versionLabels(versions: readonly { id: string }[]): VersionLabel[] {
+  return versions.map((version, index) => ({
+    id: version.id,
+    number: index + 1,
+    label: `v${index + 1}`
+  }))
+}
+
+export function versionLabel(
+  versions: readonly { id: string }[],
+  versionId: string
+): string | null {
+  return versionLabels(versions).find((entry) => entry.id === versionId)?.label ?? null
+}
+
+/** `vN · word count · reviewedAt`: the menu's date, in the profile's UI language. */
+export function formatReviewedAt(iso: string, locale: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(date)
+}
+
+export interface CategoryCount {
+  /** The exact string the run returned; never trimmed, merged, or renamed. */
+  category: string
+  count: number
+}
+
+/** Filter chips: exact strings from this run, first appearance first. */
+export function categoryCounts(issues: readonly Issue[]): CategoryCount[] {
+  const counts = new Map<string, number>()
+  for (const issue of issues) {
+    counts.set(issue.category, (counts.get(issue.category) ?? 0) + 1)
+  }
+  return [...counts].map(([category, count]) => ({ category, count }))
+}
+
+/**
+ * The filter is a view of the card list only; the queue and counter keep using
+ * the version's full document order. A null filter means `全部`.
+ */
+export function filteredIssues(issues: readonly Issue[], category: string | null): Issue[] {
+  const ordered = orderIssues(issues)
+  if (category === null) return ordered
+  return ordered.filter((issue) => issue.category === category)
+}
+
+/** Selecting an issue outside the active filter snaps the filter back to `全部`. */
+export function categoryFilterAfterSelection(
+  filter: string | null,
+  issue: Pick<Issue, 'category'>
+): string | null {
+  return filter !== null && issue.category !== filter ? null : filter
+}
+
+export interface ReviewKeyEvent {
+  key: string
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+}
+
+export type ReviewKeyAction = 'next' | 'previous'
+
+function isFieldTarget(target: unknown): boolean {
+  if (typeof target !== 'object' || target === null) return false
+  const { tagName, isContentEditable } = target as {
+    tagName?: unknown
+    isContentEditable?: unknown
+  }
+  if (isContentEditable === true) return true
+  if (typeof tagName !== 'string') return false
+  const tag = tagName.toUpperCase()
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+/**
+ * `j` / `k` move the queue only when focus is outside a field. Modifier
+ * combinations stay with the OS and the app; the caret never moves here.
+ */
+export function reviewKeyAction(event: ReviewKeyEvent, target: unknown): ReviewKeyAction | null {
+  if (event.altKey || event.ctrlKey || event.metaKey) return null
+  if (isFieldTarget(target)) return null
+  if (event.key === 'j' || event.key === 'J') return 'next'
+  if (event.key === 'k' || event.key === 'K') return 'previous'
+  return null
+}
+
+/**
+ * `见过 N 次` appears at N ≥ 2. Main counts the profile journal (category AND
+ * normalized quote); the renderer only maps the current issue's id to a number.
+ */
+export function seenCountForIssue(
+  counts: Readonly<Record<string, number>> | null,
+  issueId: string
+): number | null {
+  const count = counts?.[issueId]
+  return typeof count === 'number' && Number.isInteger(count) && count >= 2 ? count : null
+}
+
 interface ClippedIssue {
   id: string
   start: number
