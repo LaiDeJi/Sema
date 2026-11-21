@@ -18,10 +18,10 @@ opencode now ships v2, where config moved from `provider` + `options` to `provid
 
 ## 1. What a "preset" is in each
 
-|          | Hermes Agent                                                                                                                         | opencode (v2)                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Where    | `~/.hermes/config.yaml`                                                                                                              | `opencode.jsonc`                                                                     |
-| Endpoint | `providers.<name>:` (legacy `custom_providers:` list still read)                                                                     | `providers.<id>:` record                                                             |
+|          | Hermes Agent                                                                                                                           | opencode (v2)                                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Where    | `~/.hermes/config.yaml`                                                                                                                | `opencode.jsonc`                                                                      |
+| Endpoint | `providers.<name>:` (legacy `custom_providers:` list still read)                                                                       | `providers.<id>:` record                                                              |
 | Fields   | `api`, `name`, `key_env`/`key_cmd`/`api_key`, `transport`, `default_model`, `models`, `discover_models`, `extra_body`, `extra_headers` | `name`, `env`, `package`, `canonical`, `compatibility`, `settings`, `headers`, `body` |
 
 Hermes' list is the documented contract (`website/docs/integrations/providers.md`, "Named Custom Providers"); `config.py:975` validates the legacy list against a field allowlist. opencode's is a schema (`packages/schema/src/config/provider.ts:113`) whose `Settings` has named fields plus **an open record of arbitrary JSON** (`provider.ts:91`), so provider-package options pass through untouched. Identity is the dict key: in Hermes it may shadow a built-in name; in opencode it is the literal prefix of every model reference.
@@ -32,7 +32,7 @@ Hermes' list is the documented contract (`website/docs/integrations/providers.md
 
 **Hermes** uses three stores: `config.yaml` for settings, `.env` for secrets (chmod 0600, `config.py:501`), `auth.json` for OAuth and the credential pool (`auth.py:4`). When Hermes writes a key, config gets only a reference: `model.api_key` becomes `${HERMES_MODEL_API_KEY}`.
 
-The failure mode is what Hermes does *not* do. An inline `api_key` still works: "Inline credentials already in config.yaml still work and are not migrated, but they are discouraged." The wrong-file mistake is stored, not rejected — a plaintext key in the file users most often back up, sync, or paste into an issue.
+The failure mode is what Hermes does _not_ do. An inline `api_key` still works: "Inline credentials already in config.yaml still work and are not migrated, but they are discouraged." The wrong-file mistake is stored, not rejected — a plaintext key in the file users most often back up, sync, or paste into an issue.
 
 **opencode** keys credentials by integration id, outside config: `~/.local/share/opencode/auth.json` in v1, migrated once into SQLite in v2 (`database/migration/20260805200742_import_legacy_credentials.ts:33`).
 
@@ -66,7 +66,7 @@ opencode uses `provider/model`, optionally `#variant`, parsed by `Model.Ref.pars
 
 ## 5. Validation and error UX
 
-**Hermes validates before saving and never blocks.** `_probe_custom_endpoint` prints one of three outcomes: verified with a model count, verified at a *different* URL than typed ("Saving the working base URL instead"), or:
+**Hermes validates before saving and never blocks.** `_probe_custom_endpoint` prints one of three outcomes: verified with a model count, verified at a _different_ URL than typed ("Saving the working base URL instead"), or:
 
 > Warning: could not verify this endpoint via {url}. Hermes will still save it.
 
