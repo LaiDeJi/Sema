@@ -137,19 +137,26 @@ export function TopicsPage({
   }, [profile.id, start])
 
   // `已开始 · N 词` / `继续写` read the same document summaries the studio
-  // uses. The page remounts after a creation, so this read is the refresh.
+  // uses. A creation navigates away and remounts this page; a focus refresh
+  // also covers a document that appeared while the batch stayed on screen.
   useEffect(() => {
     let active = true
-    void window.sema.documents
-      .list(profile.id)
-      .then((documents) => {
-        if (active) setStarted(startedTopicDocuments(documents))
-      })
-      .catch(() => {
-        if (active) setStarted(new Map())
-      })
+    const refresh = (): void => {
+      void window.sema.documents
+        .list(profile.id)
+        .then((documents) => {
+          if (active) setStarted(startedTopicDocuments(documents))
+        })
+        .catch(() => {
+          if (active) setStarted(new Map())
+        })
+    }
+
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
       active = false
+      window.removeEventListener('focus', refresh)
     }
   }, [profile.id])
 

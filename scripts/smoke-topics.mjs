@@ -983,6 +983,63 @@ check(
 )
 await screenshot('topics-handoff-reopen')
 
+// 13e. A candidate whose topic key already has a document shows
+// 已开始 · N 词 / 继续写 and opens that document, never a new one.
+await nav('选题')
+await waitFor(settledRows(3), 'a batch is visible for the started-row check')
+const startedBatch = await evaluate(
+  `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.batch ?? null)`
+)
+const startedDocs = await evaluate(`(() => {
+  const batch = ${JSON.stringify(startedBatch)};
+  const make = (candidate) =>
+    window.sema.documents.openOrCreateFromTopic('p1', {
+      title: candidate.title,
+      targetWords: candidate.targetWords,
+      candidate,
+      generatedAt: batch.createdAt
+    });
+  return make(batch.candidates[1])
+    .then(() => new Promise((resolve) => setTimeout(resolve, 25)))
+    .then(() => make(batch.candidates[2]))
+    .then(async (last) => ({
+      newestId: last.id,
+      titles: [batch.candidates[1].title, batch.candidates[2].title],
+      count: (await window.sema.documents.list('p1')).length
+    }));
+})()`)
+check(
+  startedDocs.count === 6,
+  'two started topics added two practice documents',
+  String(startedDocs.count)
+)
+await evaluate(`window.dispatchEvent(new Event('focus'))`)
+await waitFor(
+  `(() => {
+    const rows = [...document.querySelectorAll('main ol > li')];
+    return rows[1]?.innerText.includes('继续写') && rows[2]?.innerText.includes('继续写');
+  })()`,
+  'the started rows show 继续写 after the document list refreshes'
+)
+const startedRows = await readRows()
+check(
+  startedRows[1]?.text.includes('已开始 · 0 词') && startedRows[2]?.text.includes('已开始 · 0 词'),
+  'the started rows show 已开始 · N 词 with the live count',
+  JSON.stringify(startedRows.map((row) => row.buttons))
+)
+await clickRowButton(1, '继续写')
+await waitFor(
+  `document.querySelector('main h1')?.innerText === ${JSON.stringify(startedDocs.titles[0])}`,
+  '继续写 opens the started document, not the newest one'
+)
+check(
+  (await evaluate(`window.sema.documents.list('p1').then((list) => list.length)`)) ===
+    startedDocs.count,
+  '继续写 never duplicates the started topic',
+  String(startedDocs.count)
+)
+await screenshot('topics-started-row')
+
 // 14. Leaving 选题 cancels an in-flight run; returning starts fresh.
 await setMode('normal')
 await nav('选题')
