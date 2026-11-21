@@ -5,18 +5,17 @@ import {
   buildFeedbackMessages,
   countWritingUnits,
   extractTextFromTipTap,
-  toConnectionView,
   type ConnectionView,
   type JournalSeenCounts,
   type RunState
 } from '@sema/shared'
-import { applyRunVerification } from '../connection/verify'
 import type { ConnectionStore } from '../connection/connections-store'
 import type { SecretStore } from '../connection/save'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from '../journal/journal-store'
 import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
+import { createRunVerifier } from '../llm/verification'
 import { createFeedbackProvider } from './provider'
 import { createFeedbackRunController, type FeedbackRunSnapshot } from './run-controller'
 import { settleFeedbackRun } from './settle'
@@ -58,6 +57,11 @@ function broadcastRun(state: RunState): void {
 }
 
 export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
+  const applyVerification = createRunVerifier({
+    connectionStore: deps.connectionStore,
+    secretStore: deps.secretStore,
+    broadcastConnection: deps.broadcastConnection
+  })
   const controller = createFeedbackRunController({
     loadSnapshot: async ({ profileId, documentId }): Promise<FeedbackRunSnapshot> => {
       const { profiles } = await deps.profileStore.list()
@@ -142,28 +146,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
       if (record.failureKind !== null) await deps.logWriter.writeError(record)
     },
 
-    applyVerification: async (outcome, snapshot) => {
-      const { connection } = await deps.connectionStore.load()
-      if (!connection) return
-      // A Settings save during the run must not be verified by the old snapshot.
-      if (
-        connection.credentialId !== snapshot.connectionId ||
-        connection.modelId !== snapshot.modelId ||
-        connection.baseUrl !== snapshot.baseUrl
-      ) {
-        return
-      }
-      // A same-origin key rotation keeps the credential id; the run used the
-      // old key, so its evidence must not stamp the new one.
-      const currentKey = await deps.secretStore.read(connection.credentialId)
-      if (currentKey !== snapshot.apiKey) return
-
-      const update = applyRunVerification(connection, outcome, new Date().toISOString())
-      if (!update.changed) return
-      await deps.connectionStore.save(update.record)
-      const hasKey = (await deps.secretStore.read(update.record.credentialId)) !== null
-      deps.broadcastConnection(toConnectionView(update.record, hasKey))
-    },
+    applyVerification,
 
     onChanged: (state) => broadcastRun(state)
   })

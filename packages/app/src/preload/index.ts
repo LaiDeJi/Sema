@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type ConnectionView, type RunState, type SemaApi } from '@sema/shared'
+import {
+  IPC,
+  type ConnectionView,
+  type RunState,
+  type SemaApi,
+  type TopicRunState
+} from '@sema/shared'
 
 const api: SemaApi = {
   appInfo: () => ipcRenderer.invoke(IPC.appInfo),
@@ -53,6 +59,18 @@ const api: SemaApi = {
     count: (request) => ipcRenderer.invoke(IPC.journalCount, request),
     resolveSource: (request) => ipcRenderer.invoke(IPC.journalResolveSource, request),
     topCategories: (request) => ipcRenderer.invoke(IPC.journalTopCategories, request)
+  },
+  topics: {
+    generate: (request) => ipcRenderer.invoke(IPC.topicsGenerate, request),
+    cancel: (request) => ipcRenderer.invoke(IPC.topicsCancel, request),
+    state: (request) => ipcRenderer.invoke(IPC.topicsState, request),
+    onChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: TopicRunState): void => listener(state)
+      ipcRenderer.on(IPC.topicsChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.topicsChanged, handler)
+      }
+    }
   }
 }
 

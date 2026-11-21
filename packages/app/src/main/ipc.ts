@@ -40,6 +40,7 @@ import { registerJournalIpc } from './journal/register-journal'
 import { createLogWriter } from './logging/log-writer'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
+import { registerTopicsIpc } from './topics/register-topics'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
 function broadcastConnection(view: ConnectionView): void {
@@ -271,6 +272,16 @@ export function registerIpc(): void {
   })
 
   registerJournalIpc(journalReader)
+
+  registerTopicsIpc({
+    connectionStore,
+    secretStore,
+    profileStore,
+    documentStore,
+    journalReader,
+    logWriter,
+    broadcastConnection
+  })
 
   registerFeedbackIpc({
     connectionStore,
