@@ -16,6 +16,7 @@ export interface AppShellProps {
   journalCount?: number
   onNavigate: (surface: SurfaceId) => void
   onProfileSwitched: (profile: ProfileSettings) => void
+  onProfileUpdated: (profile: ProfileSettings) => void
   onAddProfile: () => void
   onOpenConnectionSettings: () => void
   onConnectionChanged: (connection: ConnectionView) => void
@@ -36,6 +37,7 @@ export function AppShell({
   journalCount = 0,
   onNavigate,
   onProfileSwitched,
+  onProfileUpdated,
   onAddProfile,
   onOpenConnectionSettings,
   onConnectionChanged,
@@ -79,11 +81,14 @@ export function AppShell({
       >
         <SurfaceView
           profile={profile}
+          connection={connection}
           surface={navigation.surface}
           settingsSection={navigation.settingsSection}
           settingsRequest={navigation.settingsRequest}
           onNavigate={onNavigate}
           onCheckConnection={onCheckConnection}
+          onProfileUpdated={onProfileUpdated}
+          onAddProfile={onAddProfile}
         />
       </main>
 

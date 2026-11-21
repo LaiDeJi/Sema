@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ProfileDraft } from '@sema/shared'
+import type { ProfileDraft, ProfileUpdateChanges } from '@sema/shared'
 import { createProfileStore } from './profile-store'
 
 const tempDirs: string[] = []
@@ -170,5 +170,81 @@ describe('profile store', () => {
     const list = await store.list()
     expect(list.activeId).toBe('p1')
     expect(list.profiles).toHaveLength(1)
+  })
+
+  it('updates one preference and leaves every other field untouched', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+
+    const updated = await store.update('p1', { name: '  林林  ' })
+
+    expect(updated).toEqual({ schemaVersion: 1, id: 'p1', ...draft, name: '林林' })
+    const raw = JSON.parse(
+      await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')
+    ) as Record<string, unknown>
+    expect(raw).toEqual(updated)
+    expect((await store.list()).profiles[0]).toEqual(updated)
+  })
+
+  it('merges several preference fields and keeps the language pair', async () => {
+    const { store } = await storeAtTemp()
+    await store.create(draft)
+
+    const updated = await store.update('p1', {
+      uiLanguage: 'ja',
+      level: { framework: 'cefr', level: 'C1' },
+      scenarios: [{ kind: 'preset', id: 'travel' }]
+    })
+
+    expect(updated.l1).toBe('zh-Hans')
+    expect(updated.targetLanguage).toBe('en')
+    expect(updated.uiLanguage).toBe('ja')
+    expect(updated.level).toEqual({ framework: 'cefr', level: 'C1' })
+    expect(updated.scenarios).toEqual([{ kind: 'preset', id: 'travel' }])
+  })
+
+  it('rejects the language pair, provider data, and unknown ids', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+    const before = await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')
+
+    for (const forbidden of [
+      { l1: 'ja' },
+      { targetLanguage: 'ja' },
+      { provider: { id: 'deepseek' } }
+    ]) {
+      await expect(
+        store.update('p1', forbidden as unknown as ProfileUpdateChanges)
+      ).rejects.toThrow()
+    }
+    await expect(store.update('missing', { name: '林林' })).rejects.toThrow('profile-not-found')
+
+    expect(await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')).toBe(before)
+  })
+
+  it('keeps the old file when a merged preference breaks the profile rules', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+    const before = await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')
+
+    // English targets use CEFR; HSK is rejected by the full profile schema.
+    await expect(store.update('p1', { level: { framework: 'hsk', level: '4' } })).rejects.toThrow()
+    expect(await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')).toBe(before)
+  })
+
+  it('serializes rapid updates so neither is lost', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+
+    await Promise.all([
+      store.update('p1', { name: '林林' }),
+      store.update('p1', { uiLanguage: 'ja' })
+    ])
+
+    const raw = JSON.parse(
+      await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')
+    ) as Record<string, unknown>
+    expect(raw['name']).toBe('林林')
+    expect(raw['uiLanguage']).toBe('ja')
   })
 })

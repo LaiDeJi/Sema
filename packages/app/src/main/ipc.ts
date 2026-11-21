@@ -7,6 +7,7 @@ import {
   IPC,
   ProbeRequestSchema,
   ProfileDraftSchema,
+  ProfileUpdatePayloadSchema,
   TipTapDocumentSchema,
   isLocalOrigin,
   normalizeBaseUrl,
@@ -35,6 +36,7 @@ import { createDocumentStore } from './documents/document-store'
 import { registerFeedbackIpc } from './feedback/register-feedback'
 import { createJournalStore } from './journal/journal-store'
 import { createLogWriter } from './logging/log-writer'
+import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
@@ -81,10 +83,12 @@ export function registerIpc(): void {
   )
   const documentStore = createDocumentStore(join(userData, 'profiles'))
   const journalStore = createJournalStore(join(userData, 'profiles'))
+  const logsDir = join(userData, 'logs')
   const logWriter = createLogWriter({
-    dir: join(userData, 'logs'),
+    dir: logsDir,
     appVersion: app.getVersion()
   })
+  registerLogsIpc({ logWriter, dir: logsDir })
   const fetchImpl: FetchLike = (url, init) => fetch(url, init)
 
   /** Evidence from the last successful probe, never a stamp on its own. */
@@ -206,6 +210,13 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.profileSetActive, async (_event, raw: unknown): Promise<ProfileSettings> => {
     if (typeof raw !== 'string' || raw.length === 0) throw new Error('profile-id-invalid')
     return profileStore.setActive(raw)
+  })
+
+  ipcMain.handle(IPC.profileUpdate, async (_event, raw: unknown): Promise<ProfileSettings> => {
+    // The strict payload turns `l1`, `targetLanguage`, or `provider` into an
+    // error before the store reads a file.
+    const { id, ...changes } = ProfileUpdatePayloadSchema.parse(raw)
+    return profileStore.update(id, changes)
   })
 
   function requiredId(raw: unknown, code: string): string {
