@@ -20,6 +20,13 @@ const api: SemaApi = {
     list: () => ipcRenderer.invoke(IPC.profileList),
     create: (draft) => ipcRenderer.invoke(IPC.profileCreate, draft),
     setActive: (id) => ipcRenderer.invoke(IPC.profileSetActive, id)
+  },
+  documents: {
+    list: (profileId) => ipcRenderer.invoke(IPC.documentsList, profileId),
+    create: (profileId, draft) => ipcRenderer.invoke(IPC.documentsCreate, { profileId, draft }),
+    get: (profileId, documentId) => ipcRenderer.invoke(IPC.documentsGet, { profileId, documentId }),
+    saveWorking: (profileId, documentId, working) =>
+      ipcRenderer.invoke(IPC.documentsSaveWorking, { profileId, documentId, working })
   }
 }
 

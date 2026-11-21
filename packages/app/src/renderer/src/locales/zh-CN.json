@@ -1,6 +1,13 @@
 {
   "doc": {
-    "practice": "练习"
+    "practice": "练习",
+    "free": "自由写作",
+    "unit": {
+      "word_one": "词",
+      "word_other": "词",
+      "character_one": "字",
+      "character_other": "字"
+    }
   },
   "level": {
     "self": "水平 {{level}}"
@@ -11,15 +18,16 @@
   },
   "editor": {
     "label": "写作正文",
-    "meta": "练习 · 日常记叙 · {{count}} 词",
-    "topicLabel": "题目"
+    "target": "目标 {{target}} {{unit}}",
+    "count": "{{amount}} {{unit}}"
   },
   "inspector": {
     "label": "批改报告",
     "title": "批改报告",
     "waiting": "等待批改",
     "emptyTitle": "还没有批改",
-    "emptyBody": "写作完成后，反馈会按位置列在这里。"
+    "emptyBody": "写作完成后，反馈会按位置列在这里。",
+    "blocked": "先写满 {{target}} 个{{unit}}再获取反馈。还差 {{remaining}} 个。"
   },
   "journal": {
     "sub": "全部错误记录与常错类别",
@@ -147,5 +155,33 @@
     "switchFailed": "切换档案失败，请重试。",
     "toastSaved": "档案已保存 · 全部保存在本机",
     "comingSoon": "将在后续版本接入。"
+  },
+  "documents": {
+    "new": "＋新文档",
+    "newDocument": "新建文档",
+    "title": "新文档",
+    "titleLabel": "标题",
+    "optional": "可选",
+    "untitled": "无标题",
+    "type": "类型",
+    "free": "自由写作",
+    "practice": "练习",
+    "target": "字数目标",
+    "suggested": "建议 {{target}} · {{band}}",
+    "custom": "自定义",
+    "customTarget": "自定义字数目标",
+    "decrease": "减少字数目标",
+    "increase": "增加字数目标",
+    "range": "50–2000",
+    "start": "开始写作",
+    "creating": "正在创建…",
+    "createError": "创建文档时出错，请重试。",
+    "practiceNeedsTopic": "练习需要先选一个题目。",
+    "goToTopics": "去选题",
+    "loading": "正在打开文档…",
+    "loadError": "读取文档时出错。"
+  },
+  "studio": {
+    "startFirst": "开始第一篇"
   }
 }

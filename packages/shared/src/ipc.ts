@@ -1,4 +1,5 @@
 import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
+import type { Document, DocumentCreateDraft, DocumentSummary, TipTapDocument } from './documents'
 import type { ProfileDraft, ProfileList, ProfileSettings } from './profile'
 
 /**
@@ -15,7 +16,11 @@ export const IPC = {
   connectionChanged: 'connection:changed',
   profileList: 'profile:list',
   profileCreate: 'profile:create',
-  profileSetActive: 'profile:set-active'
+  profileSetActive: 'profile:set-active',
+  documentsList: 'documents:list',
+  documentsCreate: 'documents:create',
+  documentsGet: 'documents:get',
+  documentsSaveWorking: 'documents:save-working'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -54,9 +59,25 @@ export interface ProfileApi {
   setActive(id: string): Promise<ProfileSettings>
 }
 
+/**
+ * Document storage for one profile. Main owns the paths, ids, unit and
+ * timestamps; the renderer only sends the draft and the live working JSON.
+ * `openOrCreateFromTopic` is #26 and is deliberately absent here.
+ */
+export interface DocumentsApi {
+  /** Scans `profiles/<id>/documents/`, newest first. */
+  list(profileId: string): Promise<DocumentSummary[]>
+  /** One blank draft at the chosen target; empty title becomes 无标题. */
+  create(profileId: string, draft: DocumentCreateDraft): Promise<Document>
+  get(profileId: string, documentId: string): Promise<Document>
+  /** Autosave: replaces only `working` and bumps `updatedAt`. */
+  saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
+}
+
 /** Shape exposed on window.sema by the preload bridge. */
 export interface SemaApi {
   appInfo(): Promise<AppInfo>
   connection: ConnectionApi
   profiles: ProfileApi
+  documents: DocumentsApi
 }

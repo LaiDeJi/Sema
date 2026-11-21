@@ -1,6 +1,13 @@
 {
   "doc": {
-    "practice": "Practice"
+    "practice": "Practice",
+    "free": "Free writing",
+    "unit": {
+      "word_one": "word",
+      "word_other": "words",
+      "character_one": "character",
+      "character_other": "characters"
+    }
   },
   "level": {
     "self": "Level {{level}}"
@@ -11,15 +18,16 @@
   },
   "editor": {
     "label": "Writing",
-    "meta": "Practice · Daily journal · {{count}} words",
-    "topicLabel": "Topic"
+    "target": "Target {{target}} {{unit}}",
+    "count": "{{amount}} {{unit}}"
   },
   "inspector": {
     "label": "Review report",
     "title": "Review report",
     "waiting": "Waiting",
     "emptyTitle": "No feedback yet",
-    "emptyBody": "Once you write, feedback will be listed here, matched to positions in the text."
+    "emptyBody": "Once you write, feedback will be listed here, matched to positions in the text.",
+    "blocked": "Write at least {{target}} {{unit}} to get feedback. {{remaining}} to go."
   },
   "journal": {
     "sub": "All mistakes and your top categories",
@@ -147,5 +155,33 @@
     "switchFailed": "Could not switch profiles. Try again.",
     "toastSaved": "Profile saved · all local",
     "comingSoon": "Coming in a later build."
+  },
+  "documents": {
+    "new": "＋ New document",
+    "newDocument": "New document",
+    "title": "New document",
+    "titleLabel": "Title",
+    "optional": "optional",
+    "untitled": "Untitled",
+    "type": "Type",
+    "free": "Free writing",
+    "practice": "Practice",
+    "target": "Word target",
+    "suggested": "Suggested {{target}} · {{band}}",
+    "custom": "Custom",
+    "customTarget": "Custom word target",
+    "decrease": "Decrease target",
+    "increase": "Increase target",
+    "range": "50–2000",
+    "start": "Start writing",
+    "creating": "Creating…",
+    "createError": "Could not create the document. Try again.",
+    "practiceNeedsTopic": "A practice document needs a topic first.",
+    "goToTopics": "Choose a topic",
+    "loading": "Opening your document…",
+    "loadError": "Could not open the document."
+  },
+  "studio": {
+    "startFirst": "Start your first piece"
   }
 }

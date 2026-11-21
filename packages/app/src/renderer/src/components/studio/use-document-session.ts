@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  countWritingUnits,
+  extractTextFromTipTap,
+  type Document,
+  type DocumentCreateDraft,
+  type TipTapDocument
+} from '@sema/shared'
+
+/** Short debounce: the draft is small, and a surface switch flushes anyway. */
+export const AUTOSAVE_DEBOUNCE_MS = 600
+
+export type DocumentSessionStatus = 'loading' | 'ready' | 'error'
+
+export interface DocumentSessionState {
+  status: DocumentSessionStatus
+  document: Document | null
+  /** Live count against `document.meta.targetWords`, in its `unit`. */
+  wordCount: number
+}
+
+interface PendingSave {
+  profileId: string
+  documentId: string
+  working: TipTapDocument
+}
+
+interface SessionRef {
+  profileId: string
+  documentId: string | null
+  unit: Document['meta']['unit']
+}
+
+export interface DocumentSession extends DocumentSessionState {
+  create: (draft: DocumentCreateDraft) => Promise<Document>
+  /** Called from the editor's onUpdate; schedules an autosave. */
+  updateWorking: (working: TipTapDocument) => void
+  reload: () => void
+}
+
+function countFor(document: Document, working: TipTapDocument): number {
+  return countWritingUnits(extractTextFromTipTap(working), document.meta.unit)
+}
+
+/**
+ * The studio's document session. Main owns the only durable copy; this hook
+ * caches the open document, debounces `documents:saveWorking`, and flushes on
+ * profile change and unmount so a surface switch cannot drop keystrokes.
+ */
+export function useDocumentSession(profileId: string): DocumentSession {
+  const [internal, setInternal] = useState<DocumentSessionState & { profileId: string }>({
+    profileId,
+    status: 'loading',
+    document: null,
+    wordCount: 0
+  })
+  const [reloadToken, setReloadToken] = useState(0)
+  const sessionRef = useRef<SessionRef>({ profileId, documentId: null, unit: 'word' })
+  const pendingRef = useRef<PendingSave | null>(null)
+  const timerRef = useRef<number | null>(null)
+  const queueRef = useRef<Promise<void>>(Promise.resolve())
+  const mountedRef = useRef(true)
+  /** Invalidates an in-flight list/get when a create or reload wins the race. */
+  const loadTokenRef = useRef(0)
+
+  // A profile switch shows the loading state at once without an effect-driven
+  // setState; the load below replaces the state when the new profile answers.
+  const state: DocumentSessionState =
+    internal.profileId === profileId
+      ? internal
+      : { status: 'loading', document: null, wordCount: 0 }
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
+
+  /** Writes the newest pending draft, serialized behind any in-flight save. */
+  const persist = useCallback((): Promise<void> => {
+    clearTimer()
+    const pending = pendingRef.current
+    pendingRef.current = null
+    if (!pending) return queueRef.current
+
+    const run = queueRef.current.then(async () => {
+      try {
+        const saved = await window.sema.documents.saveWorking(
+          pending.profileId,
+          pending.documentId,
+          pending.working
+        )
+        const session = sessionRef.current
+        if (
+          mountedRef.current &&
+          session.profileId === pending.profileId &&
+          session.documentId === saved.id
+        ) {
+          setInternal((current) =>
+            current.document?.id === saved.id ? { ...current, document: saved } : current
+          )
+        }
+      } catch {
+        // Keep the text alive: the next autosave or flush retries unless a
+        // newer draft has already replaced this one.
+        if (pendingRef.current === null) pendingRef.current = pending
+      }
+    })
+    queueRef.current = run
+    return run
+  }, [clearTimer])
+
+  const schedule = useCallback(
+    (working: TipTapDocument) => {
+      const session = sessionRef.current
+      if (session.documentId === null) return
+
+      pendingRef.current = {
+        profileId: session.profileId,
+        documentId: session.documentId,
+        working
+      }
+      clearTimer()
+      timerRef.current = window.setTimeout(() => {
+        void persist()
+      }, AUTOSAVE_DEBOUNCE_MS)
+    },
+    [clearTimer, persist]
+  )
+
+  const updateWorking = useCallback(
+    (working: TipTapDocument) => {
+      const session = sessionRef.current
+      if (session.documentId === null) return
+
+      setInternal((current) =>
+        current.document
+          ? {
+              ...current,
+              wordCount: countWritingUnits(extractTextFromTipTap(working), session.unit)
+            }
+          : current
+      )
+      schedule(working)
+    },
+    [schedule]
+  )
+
+  const create = useCallback(
+    async (draft: DocumentCreateDraft): Promise<Document> => {
+      // Never leave an older document's last keystrokes for after the switch.
+      await persist()
+      const created = await window.sema.documents.create(profileId, draft)
+      loadTokenRef.current += 1
+      clearTimer()
+      sessionRef.current = {
+        profileId,
+        documentId: created.id,
+        unit: created.meta.unit
+      }
+      setInternal({ profileId, status: 'ready', document: created, wordCount: 0 })
+      return created
+    },
+    [clearTimer, persist, profileId]
+  )
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      void persist()
+    }
+  }, [persist])
+
+  useEffect(() => {
+    let active = true
+    const token = loadTokenRef.current + 1
+    loadTokenRef.current = token
+    sessionRef.current = { profileId, documentId: null, unit: 'word' }
+
+    void (async () => {
+      try {
+        // The only creation path in #19 has no document list, so reopening the
+        // newest draft after a restart is the way back to the last writing.
+        const documents = await window.sema.documents.list(profileId)
+        if (!active || token !== loadTokenRef.current) return
+        const newest = documents[0]
+        const document = newest ? await window.sema.documents.get(profileId, newest.id) : null
+        if (!active || token !== loadTokenRef.current) return
+
+        sessionRef.current = {
+          profileId,
+          documentId: document?.id ?? null,
+          unit: document?.meta.unit ?? 'word'
+        }
+        setInternal({
+          profileId,
+          status: 'ready',
+          document,
+          wordCount: document ? countFor(document, document.working) : 0
+        })
+      } catch {
+        if (active && token === loadTokenRef.current) {
+          setInternal({ profileId, status: 'error', document: null, wordCount: 0 })
+        }
+      }
+    })()
+
+    return () => {
+      active = false
+      clearTimer()
+      void persist()
+    }
+  }, [clearTimer, persist, profileId, reloadToken])
+
+  const reload = useCallback(() => {
+    setInternal({ profileId, status: 'loading', document: null, wordCount: 0 })
+    setReloadToken((token) => token + 1)
+  }, [profileId])
+
+  return { ...state, create, updateWorking, reload }
+}
