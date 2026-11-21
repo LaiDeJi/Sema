@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { drillPipStatuses, drillTakeaway, type DrillResultLike } from './drills'
+import {
+  drillLengthLine,
+  drillPipStatuses,
+  drillScopeLabel,
+  drillTakeaway,
+  type DrillResultLike
+} from './drills'
 
 function results(entries: [string, DrillResultLike][]): Map<string, DrillResultLike> {
   return new Map(entries)
@@ -28,6 +34,45 @@ describe('drillPipStatuses', () => {
       0
     )
     expect(pip).toEqual(['solved', 'future'])
+  })
+})
+
+describe('history display', () => {
+  it('uses the capped length form when the round used a shorter set', () => {
+    expect(
+      drillLengthLine({
+        chosenLength: 12,
+        actualLength: 7,
+        endedEarly: false,
+        counts: { recorded: 7 }
+      })
+    ).toEqual({
+      key: 'drills.summaryLength',
+      values: { chosen: 12, actual: 7 }
+    })
+  })
+
+  it('uses the early-ended form with the recorded count', () => {
+    expect(
+      drillLengthLine({
+        chosenLength: 12,
+        actualLength: 7,
+        endedEarly: true,
+        counts: { recorded: 1 }
+      })
+    ).toEqual({
+      key: 'drills.summaryLengthEarly',
+      values: { chosen: 12, recorded: 1, actual: 7 }
+    })
+  })
+
+  it('names the scope, including a picked category', () => {
+    const translate = (key: string): string => key
+    expect(drillScopeLabel({ mode: 'weak-first' }, translate)).toBe('drills.scopeWeak')
+    expect(drillScopeLabel({ mode: 'all' }, translate)).toBe('drills.scopeAll')
+    expect(drillScopeLabel({ mode: 'pick', category: '时态' }, translate)).toBe(
+      'drills.scopePick · 时态'
+    )
   })
 })
 

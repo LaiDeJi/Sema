@@ -231,17 +231,54 @@ describe('DrillSession', () => {
     ).toBe(false)
   })
 
-  it('summarizes the four verdict counts for history', () => {
-    const summary = drillSessionSummary(
-      session({ chosenLength: 12, actualLength: 7, endedEarly: true })
+  it('summarizes the four verdict counts and hint use for history', () => {
+    const early = DrillSessionSchema.parse(
+      session({
+        chosenLength: 12,
+        actualLength: 7,
+        endedEarly: true,
+        sourceEventIds: ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'],
+        attempts: [attempt({ hintUsed: true })]
+      })
     )
-    expect(summary).toMatchObject({
+    const summary = drillSessionSummary(early)
+    expect(summary).toEqual({
       id: 's1',
+      startedAt: '2026-11-18T04:00:00.000Z',
+      endedAt: '2026-11-18T04:05:00.000Z',
       scope: { mode: 'weak-first' },
       chosenLength: 12,
       actualLength: 7,
       endedEarly: true,
-      counts: { solved: 1, partial: 0, offTarget: 0, skipped: 0, hinted: 0, recorded: 1 }
+      counts: { solved: 1, partial: 0, offTarget: 0, skipped: 0, hinted: 1, recorded: 1 }
     })
+
+    // The detail view reads the same record: original, answer, reference, judgement.
+    expect(early.attempts[0]).toMatchObject({
+      sentence,
+      targetStart: 12,
+      targetEnd: 14,
+      answer: 'Yesterday I went to a coffee shop.',
+      suggestedFix: 'went',
+      status: 'judged',
+      verdict: 'solved',
+      noteL1: '改对了，意思没有变。'
+    })
+  })
+
+  it('keeps a capped round distinct from an early-ended one', () => {
+    const ids = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7']
+    const capped = drillSessionSummary(
+      DrillSessionSchema.parse(
+        session({
+          chosenLength: 12,
+          actualLength: 7,
+          endedEarly: false,
+          sourceEventIds: ids,
+          attempts: ids.map((sourceEventId) => attempt({ sourceEventId }))
+        })
+      )
+    )
+    expect(capped).toMatchObject({ chosenLength: 12, actualLength: 7, endedEarly: false })
   })
 })
