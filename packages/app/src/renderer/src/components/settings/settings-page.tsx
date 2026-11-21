@@ -1,27 +1,40 @@
-import { useEffect, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { ConnectionView, ProfileSettings } from '@sema/shared'
 import type { SettingsSection } from '../../lib/shell'
-import { SETTINGS_SECTIONS, settingsSectionId } from '../../lib/shell'
+import { settingsSectionId } from '../../lib/shell'
 import { PageHeader, PageSurface } from '../shell/page-shell'
+import { ConnectionSettingsSection } from './connection-settings'
+import { LogsSettingsSection } from './logs-settings'
+import { ProfileSettingsSection } from './profile-settings'
 
 export interface SettingsPageProps {
+  profile: ProfileSettings
+  connection: ConnectionView | null
   /** `模型与连接…` deep link; #27 consumes the section it names. */
   pendingSection: SettingsSection | null
   settingsRequest: number
-}
-
-const SECTION_LABEL_KEYS: Record<SettingsSection, string> = {
-  profile: 'settings.sectionProfile',
-  connection: 'settings.sectionConnection',
-  logs: 'settings.sectionLogs'
+  /** The shell's active profile and rail card follow a successful preference write. */
+  onProfileUpdated: (profile: ProfileSettings) => void
+  /** `＋新建档案…`: App returns to this Settings surface when the flow finishes. */
+  onAddProfile: () => void
 }
 
 /**
- * The Settings rail surface. #27 replaces the section bodies; the header is
- * already the documented exception with no page-level primary action.
+ * Settings is the documented exception to the page-header primary action:
+ * preferences save inline and the connection form (later, #30) owns its own
+ * save. One ~720px column, sections 当前档案 · 模型与连接 · 日志.
  */
-export function SettingsPage({ pendingSection, settingsRequest }: SettingsPageProps): JSX.Element {
+export function SettingsPage({
+  profile,
+  connection,
+  pendingSection,
+  settingsRequest,
+  onProfileUpdated,
+  onAddProfile
+}: SettingsPageProps): JSX.Element {
   const { t } = useTranslation()
+  const [version, setVersion] = useState<string | null>(null)
 
   useEffect(() => {
     if (!pendingSection) return
@@ -31,26 +44,36 @@ export function SettingsPage({ pendingSection, settingsRequest }: SettingsPagePr
     target.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
   }, [pendingSection, settingsRequest])
 
+  useEffect(() => {
+    let active = true
+    window.sema
+      .appInfo()
+      .then((info) => {
+        if (active) setVersion(info.version)
+      })
+      .catch(() => {
+        // The footer's local-data line stands on its own without a version.
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <PageSurface>
       <PageHeader title={t('shell.navSettings')} sub={t('settings.sub')} />
 
-      {SETTINGS_SECTIONS.map((section) => (
-        <section
-          key={section}
-          id={settingsSectionId(section)}
-          aria-labelledby={`${settingsSectionId(section)}-title`}
-          className="mb-8 scroll-mt-6 border-t border-line pt-4"
-        >
-          <h2
-            id={`${settingsSectionId(section)}-title`}
-            className="mb-2 text-[12px] font-medium tracking-[0.02em] text-ink-2"
-          >
-            {t(SECTION_LABEL_KEYS[section])}
-          </h2>
-          <p className="text-[11.5px] leading-[1.7] text-ink-3">{t('shell.comingSoon')}</p>
-        </section>
-      ))}
+      <ProfileSettingsSection
+        profile={profile}
+        onProfileUpdated={onProfileUpdated}
+        onAddProfile={onAddProfile}
+      />
+      <ConnectionSettingsSection connection={connection} />
+      <LogsSettingsSection />
+
+      <footer className="mt-10 border-t border-line pt-4 text-[10.5px] leading-[1.65] text-ink-3">
+        Sema{version ? ` ${version}` : ''} · {t('settings.footer')}
+      </footer>
     </PageSurface>
   )
 }

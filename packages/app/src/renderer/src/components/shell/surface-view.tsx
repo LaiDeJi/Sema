@@ -5,15 +5,18 @@ import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
 import type { SettingsSection, SurfaceId } from '../../lib/shell'
-import type { ProfileSettings } from '@sema/shared'
+import type { ConnectionView, ProfileSettings } from '@sema/shared'
 
 export interface SurfaceViewProps {
   profile: ProfileSettings
+  connection: ConnectionView | null
   surface: SurfaceId
   settingsSection: SettingsSection | null
   settingsRequest: number
   onNavigate: (surface: SurfaceId) => void
   onCheckConnection: () => void
+  onProfileUpdated: (profile: ProfileSettings) => void
+  onAddProfile: () => void
 }
 
 /**
@@ -22,11 +25,14 @@ export interface SurfaceViewProps {
  */
 export function SurfaceView({
   profile,
+  connection,
   surface,
   settingsSection,
   settingsRequest,
   onNavigate,
-  onCheckConnection
+  onCheckConnection,
+  onProfileUpdated,
+  onAddProfile
 }: SurfaceViewProps): JSX.Element {
   switch (surface) {
     case 'writing':
@@ -44,6 +50,15 @@ export function SurfaceView({
     case 'topics':
       return <TopicsPage />
     case 'settings':
-      return <SettingsPage pendingSection={settingsSection} settingsRequest={settingsRequest} />
+      return (
+        <SettingsPage
+          profile={profile}
+          connection={connection}
+          pendingSection={settingsSection}
+          settingsRequest={settingsRequest}
+          onProfileUpdated={onProfileUpdated}
+          onAddProfile={onAddProfile}
+        />
+      )
   }
 }
