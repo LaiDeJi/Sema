@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView, ProfileSettings } from '@sema/shared'
-import type { ShellNavigation, SurfaceId } from '../../lib/shell'
+import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
 import { Rail } from './rail'
 import { SurfaceView } from './surface-view'
 
@@ -12,9 +12,11 @@ export interface AppShellProps {
   navigation: ShellNavigation
   /** One-time handoff toast: 档案已保存 · 全部保存在本机. */
   toast: boolean
-  /** All-time non-excluded count; #22 wires the journal read. */
+  /** All-time non-excluded count; matches the journal page header. */
   journalCount?: number
   onNavigate: (surface: SurfaceId) => void
+  /** Journal handoffs: 常错优先 or 自己挑 + category (#24). */
+  onStartDrills: (intent: DrillIntent) => void
   onProfileSwitched: (profile: ProfileSettings) => void
   onProfileUpdated: (profile: ProfileSettings) => void
   onAddProfile: () => void
@@ -36,6 +38,7 @@ export function AppShell({
   toast,
   journalCount = 0,
   onNavigate,
+  onStartDrills,
   onProfileSwitched,
   onProfileUpdated,
   onAddProfile,
@@ -85,7 +88,10 @@ export function AppShell({
           surface={navigation.surface}
           settingsSection={navigation.settingsSection}
           settingsRequest={navigation.settingsRequest}
+          drillIntent={navigation.drillIntent}
+          drillRequest={navigation.drillRequest}
           onNavigate={onNavigate}
+          onStartDrills={onStartDrills}
           onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}
           onAddProfile={onAddProfile}

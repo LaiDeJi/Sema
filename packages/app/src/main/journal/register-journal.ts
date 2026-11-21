@@ -1,0 +1,81 @@
+import { ipcMain } from 'electron'
+import { IPC, isJournalRange, type JournalListRequest } from '@sema/shared'
+import type { JournalReader } from './journal-reader'
+
+/**
+ * The journal's typed IPC surface. Every handler validates its raw payload
+ * before the reader touches a file; the renderer never receives a path.
+ */
+function objectBody(raw: unknown, code: string): Record<string, unknown> {
+  if (typeof raw !== 'object' || raw === null) throw new Error(code)
+  return raw as Record<string, unknown>
+}
+
+function requiredString(value: unknown, code: string): string {
+  if (typeof value !== 'string' || value.length === 0) throw new Error(code)
+  return value
+}
+
+function optionalString(value: unknown, code: string): string | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') throw new Error(code)
+  return value
+}
+
+function listRequest(raw: unknown): JournalListRequest {
+  const body = objectBody(raw, 'journal-request-invalid')
+  const range = body['range']
+  if (!isJournalRange(range)) throw new Error('journal-range-invalid')
+  return {
+    profileId: requiredString(body['profileId'], 'profile-id-invalid'),
+    range,
+    category: optionalString(body['category'], 'journal-category-invalid'),
+    query: optionalString(body['query'], 'journal-query-invalid')
+  }
+}
+
+function profileRequest(raw: unknown): { profileId: string } {
+  const body = objectBody(raw, 'journal-request-invalid')
+  return { profileId: requiredString(body['profileId'], 'profile-id-invalid') }
+}
+
+export function registerJournalIpc(reader: JournalReader): void {
+  ipcMain.handle(IPC.journalList, (_event, raw: unknown) => reader.list(listRequest(raw)))
+
+  ipcMain.handle(IPC.journalStats, (_event, raw: unknown) => {
+    const body = objectBody(raw, 'journal-request-invalid')
+    const range = body['range']
+    if (!isJournalRange(range)) throw new Error('journal-range-invalid')
+    return reader.stats({
+      profileId: requiredString(body['profileId'], 'profile-id-invalid'),
+      range
+    })
+  })
+
+  ipcMain.handle(IPC.journalCount, (_event, raw: unknown) => reader.count(profileRequest(raw)))
+
+  ipcMain.handle(IPC.journalResolveSource, (_event, raw: unknown) => {
+    const body = objectBody(raw, 'journal-request-invalid')
+    return reader.resolveSource({
+      profileId: requiredString(body['profileId'], 'profile-id-invalid'),
+      documentId: requiredString(body['documentId'], 'document-id-invalid'),
+      documentVersionId: requiredString(body['documentVersionId'], 'document-version-id-invalid'),
+      issueId: requiredString(body['issueId'], 'issue-id-invalid')
+    })
+  })
+
+  ipcMain.handle(IPC.journalTopCategories, (_event, raw: unknown) => {
+    const body = objectBody(raw, 'journal-request-invalid')
+    const limit = body['limit']
+    if (
+      limit !== undefined &&
+      (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 0 || limit > 20)
+    ) {
+      throw new Error('journal-limit-invalid')
+    }
+    return reader.topCategories({
+      profileId: requiredString(body['profileId'], 'profile-id-invalid'),
+      ...(typeof limit === 'number' ? { limit } : {})
+    })
+  })
+}

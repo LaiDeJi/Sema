@@ -79,9 +79,50 @@ export const JournalLevelEventSchema = z.object({
 })
 export type JournalLevelEvent = z.infer<typeof JournalLevelEventSchema>
 
+/** The settled outcome of the one lightweight second-opinion run (#25). */
+export const JOURNAL_EXCLUSION_OUTCOMES = ['agreed', 'disagreed', 'unavailable'] as const
+export const JournalExclusionOutcomeSchema = z.enum(JOURNAL_EXCLUSION_OUTCOMES)
+export type JournalExclusionOutcome = z.infer<typeof JournalExclusionOutcomeSchema>
+
+/**
+ * A false-positive decision, append-only (#9, #25). The last event per target
+ * wins; `undo` appends its own event and deletes nothing. `outcome` belongs to
+ * `exclude` only: it records what the second-opinion run said, while the user's
+ * click is final. The journal UI treats an absent exclusion as not excluded.
+ */
+export const JournalExclusionEventSchema = z
+  .object({
+    ...JournalBaseFields,
+    kind: z.literal('exclusion'),
+    /** The `issue` event the decision is about. */
+    targetEventId: z.string().min(1),
+    action: z.enum(['exclude', 'undo']),
+    outcome: JournalExclusionOutcomeSchema.optional(),
+    reasonL1: z.string().optional(),
+    at: z.iso.datetime()
+  })
+  .superRefine((event, ctx) => {
+    if (event.action === 'exclude' && event.outcome === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'an exclusion needs its second-opinion outcome',
+        path: ['outcome']
+      })
+    }
+    if (event.action === 'undo' && event.outcome !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'an undo carries no outcome',
+        path: ['outcome']
+      })
+    }
+  })
+export type JournalExclusionEvent = z.infer<typeof JournalExclusionEventSchema>
+
 export const JournalEventSchema = z.discriminatedUnion('kind', [
   JournalIssueEventSchema,
-  JournalLevelEventSchema
+  JournalLevelEventSchema,
+  JournalExclusionEventSchema
 ])
 export type JournalEvent = z.infer<typeof JournalEventSchema>
 

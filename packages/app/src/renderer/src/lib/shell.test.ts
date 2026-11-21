@@ -5,6 +5,7 @@ import {
   SURFACE_DEFINITIONS,
   isSurfaceId,
   navigateTo,
+  openDrills,
   openSettingsSection,
   settingsSectionId
 } from './shell'
@@ -72,7 +73,9 @@ describe('shell navigation', () => {
     expect(INITIAL_NAVIGATION).toEqual({
       surface: 'writing',
       settingsSection: null,
-      settingsRequest: 0
+      settingsRequest: 0,
+      drillIntent: null,
+      drillRequest: 0
     })
   })
 
@@ -80,7 +83,13 @@ describe('shell navigation', () => {
     const opened = openSettingsSection(INITIAL_NAVIGATION, 'connection')
     const next = navigateTo(opened, 'journal')
 
-    expect(next).toEqual({ surface: 'journal', settingsSection: null, settingsRequest: 1 })
+    expect(next).toEqual({
+      surface: 'journal',
+      settingsSection: null,
+      settingsRequest: 1,
+      drillIntent: null,
+      drillRequest: 0
+    })
   })
 
   it('marks every deep link as a new settings request', () => {
@@ -91,7 +100,29 @@ describe('shell navigation', () => {
     expect(second).toEqual({
       surface: 'settings',
       settingsSection: 'connection',
-      settingsRequest: 2
+      settingsRequest: 2,
+      drillIntent: null,
+      drillRequest: 0
+    })
+  })
+
+  it('hands a drill intent to the drills surface and clears it on a rail click', () => {
+    const opened = openDrills(INITIAL_NAVIGATION, { mode: 'pick', category: '时态' })
+    expect(opened).toEqual({
+      surface: 'drills',
+      settingsSection: null,
+      settingsRequest: 0,
+      drillIntent: { mode: 'pick', category: '时态' },
+      drillRequest: 1
+    })
+
+    const next = navigateTo(opened, 'journal')
+    expect(next).toEqual({
+      surface: 'journal',
+      settingsSection: null,
+      settingsRequest: 0,
+      drillIntent: null,
+      drillRequest: 1
     })
   })
 

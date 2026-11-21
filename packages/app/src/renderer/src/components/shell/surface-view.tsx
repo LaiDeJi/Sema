@@ -4,7 +4,7 @@ import { JournalPage } from '../journal/journal-page'
 import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
-import type { SettingsSection, SurfaceId } from '../../lib/shell'
+import type { DrillIntent, SettingsSection, SurfaceId } from '../../lib/shell'
 import type { ConnectionView, ProfileSettings } from '@sema/shared'
 
 export interface SurfaceViewProps {
@@ -13,7 +13,11 @@ export interface SurfaceViewProps {
   surface: SurfaceId
   settingsSection: SettingsSection | null
   settingsRequest: number
+  /** Pending drill scope for #24; the journal's one handoff. */
+  drillIntent: DrillIntent | null
+  drillRequest: number
   onNavigate: (surface: SurfaceId) => void
+  onStartDrills: (intent: DrillIntent) => void
   onCheckConnection: () => void
   onProfileUpdated: (profile: ProfileSettings) => void
   onAddProfile: () => void
@@ -29,7 +33,10 @@ export function SurfaceView({
   surface,
   settingsSection,
   settingsRequest,
+  drillIntent,
+  drillRequest,
   onNavigate,
+  onStartDrills,
   onCheckConnection,
   onProfileUpdated,
   onAddProfile
@@ -44,9 +51,9 @@ export function SurfaceView({
         />
       )
     case 'journal':
-      return <JournalPage onStartDrills={() => onNavigate('drills')} />
+      return <JournalPage key={profile.id} profile={profile} onStartDrills={onStartDrills} />
     case 'drills':
-      return <DrillsPage />
+      return <DrillsPage intent={drillIntent} request={drillRequest} />
     case 'topics':
       return <TopicsPage />
     case 'settings':

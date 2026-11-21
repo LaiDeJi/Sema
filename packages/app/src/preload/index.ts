@@ -47,7 +47,12 @@ const api: SemaApi = {
     }
   },
   journal: {
-    seenCounts: (request) => ipcRenderer.invoke(IPC.journalSeenCounts, request)
+    seenCounts: (request) => ipcRenderer.invoke(IPC.journalSeenCounts, request),
+    list: (request) => ipcRenderer.invoke(IPC.journalList, request),
+    stats: (request) => ipcRenderer.invoke(IPC.journalStats, request),
+    count: (request) => ipcRenderer.invoke(IPC.journalCount, request),
+    resolveSource: (request) => ipcRenderer.invoke(IPC.journalResolveSource, request),
+    topCategories: (request) => ipcRenderer.invoke(IPC.journalTopCategories, request)
   }
 }
 

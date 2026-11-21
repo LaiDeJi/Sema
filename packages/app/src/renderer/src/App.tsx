@@ -14,7 +14,9 @@ import { applyUiLanguage } from './lib/languages'
 import {
   INITIAL_NAVIGATION,
   navigateTo,
+  openDrills,
   openSettingsSection,
+  type DrillIntent,
   type ShellNavigation,
   type SurfaceId
 } from './lib/shell'
@@ -47,7 +49,11 @@ export function App(): JSX.Element {
   const { t } = useTranslation()
   const [gate, setGate] = useState<GateState>({ status: 'loading' })
   const [reloadToken, setReloadToken] = useState(0)
+  const [journalCount, setJournalCount] = useState(0)
+  const [journalRefresh, setJournalRefresh] = useState(0)
   const shellUiLanguage = gate.status === 'shell' ? gate.profile.uiLanguage : null
+  const shellProfileId = gate.status === 'shell' ? gate.profile.id : null
+  const shellSurface = gate.status === 'shell' ? gate.navigation.surface : null
 
   // The active profile's UI language drives the whole chrome. Settings applies
   // it optimistically; this keeps every other update path on the same rule.
@@ -110,6 +116,35 @@ export function App(): JSX.Element {
           }
           return current
         })
+      }),
+    []
+  )
+
+  // The rail badge is the same all-time non-excluded count as the page header.
+  // It refreshes on mount, on a surface change, and after a settle — never by
+  // polling. The settle event is already broadcast by main to the studio.
+  useEffect(() => {
+    if (!shellProfileId) return
+    let active = true
+    void window.sema.journal
+      .count({ profileId: shellProfileId })
+      .then((totals) => {
+        if (active) setJournalCount(totals.issues)
+      })
+      .catch(() => {
+        if (active) setJournalCount(0)
+      })
+    return () => {
+      active = false
+    }
+  }, [shellProfileId, shellSurface, journalRefresh])
+
+  useEffect(
+    () =>
+      window.sema.feedback.onChanged((state) => {
+        if (state.status === 'settled' || state.status === 'settled-empty') {
+          setJournalRefresh((token) => token + 1)
+        }
       }),
     []
   )
@@ -179,6 +214,15 @@ export function App(): JSX.Element {
 
   function setConnection(connection: ConnectionView): void {
     setGate((current) => (current.status === 'shell' ? { ...current, connection } : current))
+  }
+
+  /** `开始专项练习` and `练这一类` hand one scope to #24; never the journal's view. */
+  function startDrills(intent: DrillIntent): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: openDrills(current.navigation, intent) }
+        : current
+    )
   }
 
   /**
@@ -321,7 +365,9 @@ export function App(): JSX.Element {
       connection={gate.connection}
       navigation={gate.navigation}
       toast={gate.toast}
+      journalCount={journalCount}
       onNavigate={navigate}
+      onStartDrills={startDrills}
       onProfileSwitched={switchProfile}
       onProfileUpdated={updateProfile}
       onAddProfile={() => openAddProfile(gate)}
