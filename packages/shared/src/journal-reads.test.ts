@@ -177,6 +177,15 @@ describe('journal rows', () => {
     })
   })
 
+  it('keeps the practice count on an excluded row', () => {
+    const rows = journalRows(
+      [issueEvent('e1'), exclusionEvent('x1', 'e1', 'exclude', { outcome: 'agreed' })],
+      { e1: 3 }
+    )
+
+    expect(rows[0]).toMatchObject({ excluded: true, practiceCount: 3 })
+  })
+
   it('counts non-excluded issues, excluded records, and settled reviews all-time', () => {
     const events: JournalEvent[] = [
       issueEvent('e1'),
