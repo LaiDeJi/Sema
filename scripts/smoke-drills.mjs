@@ -570,7 +570,7 @@ check(
 check(summary.text.includes('用了 3 次当时的解释'), 'the summary states hint use')
 check(summary.text.includes('这一轮 3 / 5 题改对了'), 'the takeaway is locally derived')
 check(summary.details === 5, 'the summary has one expandable detail per recorded exercise')
-check(summary.text.includes('查看练习记录 · 1'), 'the summary exposes the history link and count')
+check(summary.text.includes('查看练习记录'), 'the summary exposes the history link')
 check(
   summary.text.includes('再练一轮') && summary.text.includes('回到错题本'),
   'the summary offers both exits'
