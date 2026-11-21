@@ -75,6 +75,7 @@ export function ProviderForm({
   const [saving, setSaving] = useState(false)
   const modelInputRef = useRef<HTMLInputElement>(null)
   const focusManualRef = useRef(false)
+  const typedKeyOriginRef = useRef<string | null>(null)
   const nameId = useId()
   const baseUrlId = useId()
   const keyId = useId()
@@ -106,10 +107,13 @@ export function ProviderForm({
   }
 
   function updateBaseUrl(next: string): void {
-    const previousOrigin = originOf(baseUrl)
+    const nextOrigin = originOf(next) ?? 'invalid'
     setBaseUrl(next)
     resetProbe()
-    if (previousOrigin && originOf(next) !== previousOrigin) setApiKey('')
+    if (apiKey && typedKeyOriginRef.current !== null && typedKeyOriginRef.current !== nextOrigin) {
+      setApiKey('')
+      typedKeyOriginRef.current = null
+    }
   }
 
   function choosePreset(id: string): void {
@@ -247,6 +251,7 @@ export function ProviderForm({
     try {
       const saved = await window.sema.connection.save(draft)
       setApiKey('')
+      typedKeyOriginRef.current = null
       onSaved(saved)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -388,7 +393,9 @@ export function ProviderForm({
           spellCheck={false}
           aria-invalid={keyError || keyUnavailable}
           onChange={(event) => {
-            setApiKey(event.target.value)
+            const nextKey = event.target.value
+            setApiKey(nextKey)
+            typedKeyOriginRef.current = nextKey ? (originOf(baseUrl) ?? 'invalid') : null
             setKeyError(false)
             setKeyUnavailable(false)
           }}
