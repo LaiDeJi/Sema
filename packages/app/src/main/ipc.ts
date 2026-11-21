@@ -1,14 +1,133 @@
-import { app, ipcMain } from 'electron'
-import { IPC, type AppInfo } from '@sema/shared'
+import { app, ipcMain, safeStorage } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import {
+  ConnectionDraftSchema,
+  IPC,
+  ProbeRequestSchema,
+  isLocalOrigin,
+  normalizeBaseUrl,
+  originOf,
+  toConnectionView,
+  type AppInfo,
+  type ConnectionView,
+  type ProbeResult
+} from '@sema/shared'
+import { createConnectionStore } from './connection/connections-store'
+import { probeModels, type FetchLike } from './connection/probe'
+import {
+  ConnectionSaveError,
+  fingerprintSecret,
+  saveConnection,
+  type ProbeEvidence
+} from './connection/save'
+import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
+
+async function safeStorageAvailable(): Promise<boolean> {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return false
+  if (process.platform === 'linux') {
+    try {
+      return safeStorage.getSelectedStorageBackend() !== 'basic_text'
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+function createAdapter(): SafeStorageAdapter {
+  return {
+    isAvailable: safeStorageAvailable,
+    encryptString: (value) => safeStorage.encryptStringAsync(value),
+    decryptString: async (value) => (await safeStorage.decryptStringAsync(value)).result
+  }
+}
 
 /**
  * All privileged work is registered here. The renderer only ever sees
  * typed request/response shapes from packages/shared.
  */
 export function registerIpc(): void {
+  const userData = app.getPath('userData')
+  const connectionStore = createConnectionStore(join(userData, 'connections.json'))
+  const secretStore = createSafeStorageSecretStore(
+    join(userData, 'connection-secrets.json'),
+    createAdapter()
+  )
+  const fetchImpl: FetchLike = (url, init) => fetch(url, init)
+
+  /** Evidence from the last successful probe, never a stamp on its own. */
+  let lastProbe: ProbeEvidence | null = null
+
   ipcMain.handle(IPC.appInfo, (): AppInfo => ({
     version: app.getVersion(),
     platform: process.platform,
     electron: process.versions.electron
   }))
+
+  ipcMain.handle(IPC.connectionGet, async (): Promise<ConnectionView | null> => {
+    const { connection } = await connectionStore.load()
+    if (!connection) return null
+    const hasKey = (await secretStore.read(connection.credentialId)) !== null
+    return toConnectionView(connection, hasKey)
+  })
+
+  ipcMain.handle(IPC.connectionProbe, async (_event, raw: unknown): Promise<ProbeResult> => {
+    const request = ProbeRequestSchema.parse(raw)
+    const normalized = normalizeBaseUrl(request.baseUrl)
+    if (!normalized.ok) return { kind: 'invalid-url', reason: normalized.kind }
+    const baseUrl = normalized.baseUrl
+
+    let apiKey = request.apiKey?.trim() || undefined
+    if (!apiKey && request.useStoredKey) {
+      const { connection } = await connectionStore.load()
+      // Only a credential whose origin matches may answer; the old secret is
+      // never sent to a new origin.
+      if (connection && originOf(connection.baseUrl) === originOf(baseUrl)) {
+        apiKey = (await secretStore.read(connection.credentialId)) ?? undefined
+      }
+    }
+    if (!apiKey && !isLocalOrigin(baseUrl)) return { kind: 'missing-key' }
+
+    const result = await probeModels(
+      { baseUrl, apiKey, headers: request.headers },
+      { fetch: fetchImpl }
+    )
+
+    if (result.kind === 'ok') {
+      lastProbe = {
+        baseUrl,
+        keyFingerprint: apiKey ? fingerprintSecret(apiKey) : null,
+        resolvedBaseUrl: result.resolvedBaseUrl,
+        modelCount: result.models.length
+      }
+    }
+
+    return result
+  })
+
+  ipcMain.handle(IPC.connectionSave, async (_event, raw: unknown): Promise<ConnectionView> => {
+    const draft = ConnectionDraftSchema.parse(raw)
+
+    try {
+      const record = await saveConnection(draft, {
+        loadRecord: async () => (await connectionStore.load()).connection,
+        writeRecord: (next) => connectionStore.save(next),
+        secrets: secretStore,
+        newCredentialId: () => randomUUID(),
+        now: () => new Date().toISOString(),
+        probeEvidence: (baseUrl) => (lastProbe?.baseUrl === baseUrl ? lastProbe : null)
+      })
+
+      lastProbe = null
+      const hasKey = (await secretStore.read(record.credentialId)) !== null
+      return toConnectionView(record, hasKey)
+    } catch (error) {
+      if (error instanceof ConnectionSaveError) {
+        // The renderer maps this stable code back to its field and copy.
+        throw new Error(error.code, { cause: error })
+      }
+      throw error
+    }
+  })
 }
