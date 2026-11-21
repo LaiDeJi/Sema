@@ -1,41 +1,83 @@
 import type { DocumentCreateDraft, ProfileSettings } from '@sema/shared'
-import { useState, type JSX } from 'react'
+import { useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
 import { documentGate } from '../../lib/documents'
+import { orderIssues } from '../../lib/review'
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
 import { InspectorPane } from './inspector-pane'
 import { NewDocumentPanel, type NewDocumentPrefill } from './new-document-panel'
+import { ReviewPane } from './review-pane'
 import { TopBar } from './top-bar'
 import { useDocumentSession } from './use-document-session'
+import { useFeedbackRun } from './use-feedback-run'
 
 export interface StudioSurfaceProps {
   profile: ProfileSettings
   onNavigate: (surface: SurfaceId) => void
-  /** #20 wires the run; #19 only enables the action once the target is met. */
-  onGetFeedback?: () => void
+  /** `检查连接` → Settings › 模型与连接. */
+  onCheckConnection?: () => void
 }
 
 /**
  * The writing surface: its own 54px document bar above the two panes. Main is
  * the only durable copy of the document; a surface switch unmounts this tree,
- * so the session flushes the working draft on the way out.
+ * so the session flushes the working draft on the way out. A feedback run
+ * belongs to main's per-document registry, so switching surfaces or profiles
+ * never cancels it — this tree rehydrates on the way back.
  */
 export function StudioSurface({
   profile,
   onNavigate,
-  onGetFeedback
+  onCheckConnection
 }: StudioSurfaceProps): JSX.Element {
   const { t } = useTranslation()
   const session = useDocumentSession(profile.id)
+  const runSession = useFeedbackRun(profile.id, session.document?.id ?? null, () => {
+    void session.refresh()
+  })
+  const run = runSession.run
+  const running = run?.status === 'running'
+
   const [panelOpen, setPanelOpen] = useState(false)
   const [prefill, setPrefill] = useState<NewDocumentPrefill | null>(null)
   const [autoFocusId, setAutoFocusId] = useState<string | null>(null)
+  const [reviewOverride, setReviewOverride] = useState<{
+    documentId: string
+    versionId: string
+  } | null>(null)
+  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null)
+  const [activeIssueId, setActiveIssueId] = useState<string | null>(null)
+  const [focusCardToken, setFocusCardToken] = useState(0)
+  const [scrollMarkToken, setScrollMarkToken] = useState(0)
+  const previousReviewId = useRef<string | null>(null)
 
+  const documentId = session.document?.id ?? null
   const gate = session.document
     ? documentGate(session.document.meta.targetWords, session.wordCount)
     : null
+
+  // Review opens from the settled run itself, so returning to this surface
+  // shows the report without a second round of state. 回到写作 dismisses only
+  // this run; an explicit restore (cancel of a re-run) wins over it.
+  const settledVersionId =
+    run &&
+    (run.status === 'settled' || run.status === 'settled-empty') &&
+    run.runId !== dismissedRunId
+      ? run.documentVersionId
+      : null
+  const overrideVersionId =
+    reviewOverride && reviewOverride.documentId === documentId ? reviewOverride.versionId : null
+  const reviewVersionId = overrideVersionId ?? settledVersionId
+  const reviewVersion =
+    session.document?.versions.find((version) => version.id === reviewVersionId) ?? null
+  const reviewing = reviewVersion !== null && !running
+  const defaultIssueId = reviewVersion ? (orderIssues(reviewVersion.issues)[0]?.id ?? null) : null
+  const effectiveActiveIssueId =
+    activeIssueId && reviewVersion?.issues.some((issue) => issue.id === activeIssueId)
+      ? activeIssueId
+      : defaultIssueId
 
   function openNewDocument(next: NewDocumentPrefill | null = null): void {
     setPrefill(next)
@@ -49,13 +91,56 @@ export function StudioSurface({
     setPrefill(null)
   }
 
+  async function startRun(): Promise<void> {
+    if (!session.document) return
+    previousReviewId.current = reviewVersion?.id ?? null
+    setReviewOverride(null)
+    setDismissedRunId(null)
+    setActiveIssueId(null)
+    // Main reviews its persisted copy, so the last keystroke must land first.
+    await session.flush()
+    await runSession.start()
+  }
+
+  async function cancelRun(): Promise<void> {
+    await runSession.cancel()
+    const previous = previousReviewId.current
+    if (
+      previous &&
+      documentId &&
+      session.document?.versions.some((version) => version.id === previous)
+    ) {
+      setReviewOverride({ documentId, versionId: previous })
+      setActiveIssueId(null)
+    }
+  }
+
+  function backToWriting(): void {
+    setDismissedRunId(run?.runId ?? null)
+    setReviewOverride(null)
+    setActiveIssueId(null)
+    previousReviewId.current = null
+  }
+
+  function activate(issueId: string, source: 'mark' | 'card' | 'queue'): void {
+    setActiveIssueId(issueId)
+    if (source === 'mark') setFocusCardToken((token) => token + 1)
+    else setScrollMarkToken((token) => token + 1)
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <TopBar
         document={session.document}
         gate={gate}
         onNewDocument={() => openNewDocument()}
-        {...(onGetFeedback ? { onGetFeedback } : {})}
+        running={running}
+        reviewing={reviewing}
+        phase={run?.status ?? 'idle'}
+        hasReport={(session.document?.versions.length ?? 0) > 0}
+        onStart={() => void startRun()}
+        onCancel={() => void cancelRun()}
+        onBackToWriting={backToWriting}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden max-[1100px]:flex-col">
@@ -76,13 +161,25 @@ export function StudioSurface({
           </div>
         )}
 
-        {session.status === 'ready' && session.document && (
+        {session.status === 'ready' && session.document && reviewing && reviewVersion && (
+          <ReviewPane
+            document={session.document}
+            version={reviewVersion}
+            profile={profile}
+            activeIssueId={effectiveActiveIssueId}
+            scrollMarkToken={scrollMarkToken}
+            onActivate={(issueId) => activate(issueId, 'mark')}
+          />
+        )}
+
+        {session.status === 'ready' && session.document && !reviewing && (
           <EditorPane
             key={`${profile.id}:${session.document.id}`}
             document={session.document}
             profile={profile}
             wordCount={session.wordCount}
             autoFocus={autoFocusId === session.document.id}
+            readOnly={running}
             onChange={session.updateWorking}
           />
         )}
@@ -110,7 +207,18 @@ export function StudioSurface({
           </section>
         )}
 
-        <InspectorPane document={session.document} wordCount={session.wordCount} />
+        <InspectorPane
+          document={session.document}
+          wordCount={session.wordCount}
+          run={run}
+          version={reviewVersion}
+          l1={profile.l1}
+          activeIssueId={effectiveActiveIssueId}
+          focusCardToken={focusCardToken}
+          onActivate={(issueId, source) => activate(issueId, source)}
+          onStart={() => void startRun()}
+          onCheckConnection={() => onCheckConnection?.()}
+        />
       </div>
 
       {panelOpen && (

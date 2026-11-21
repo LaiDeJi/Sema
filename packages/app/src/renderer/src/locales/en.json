@@ -183,5 +183,37 @@
   },
   "studio": {
     "startFirst": "Start your first piece"
+  },
+  "feedback": {
+    "reviewing": "Reviewing…",
+    "reviewingCount": "Reviewing… · {{count}} issues so far",
+    "issueCount_one": "{{count}} issue",
+    "issueCount_other": "{{count}} issues",
+    "noIssues": "No issues found",
+    "cancelled": "Cancelled",
+    "failed": "Review failed",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "reviewAgain": "Review again",
+    "checkConnection": "Check connection",
+    "slow": "Taking longer than usual… you can keep waiting, or cancel.",
+    "readOnlyPill": "Reviewing · Text is read-only",
+    "summary": "This review",
+    "estimate": "Estimated {{level}} · for reference only",
+    "filedCount_one": "Automatically added to your mistake journal · {{count}} entry",
+    "filedCount_other": "Automatically added to your mistake journal · {{count}} entries",
+    "copy": "Copy",
+    "copied": "Copied",
+    "previous": "Previous issue",
+    "next": "Next issue",
+    "reportLabel": "Review report (read-only)",
+    "close": "Close",
+    "statusWaiting": "Waiting",
+    "announceSettled_one": "Review complete, {{count}} issue.",
+    "announceSettled_other": "Review complete, {{count}} issues.",
+    "announceEmpty": "Review complete, no issues found.",
+    "announceFailed": "Review failed: {{headline}}",
+    "announceCancelled": "Review cancelled.",
+    "markLabel": "Issue {{index}}, {{category}}: {{quote}}"
   }
 }

@@ -1,4 +1,4 @@
-import type { Document } from '@sema/shared'
+import type { Document, RunStatus } from '@sema/shared'
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentGate } from '../../lib/documents'
@@ -9,11 +9,16 @@ export interface TopBarProps {
   /** Null while no document is open; the gate drives `获取反馈` only. */
   gate: DocumentGate | null
   onNewDocument: () => void
-  /** #20 supplies the run starter; #19 only enables the action at the target. */
-  onGetFeedback?: () => void
-  /** Review mode adds `回到写作`; #21 supplies the review state. */
-  reviewing?: boolean
-  onBackToWriting?: () => void
+  /** The run is streaming: the only exit is 取消 and the text is read-only. */
+  running: boolean
+  /** A settled report is open; `回到写作` returns to the live draft. */
+  reviewing: boolean
+  phase: RunStatus
+  /** Any settled version exists, so the action reads 重新批改. */
+  hasReport: boolean
+  onStart: () => void
+  onCancel: () => void
+  onBackToWriting: () => void
 }
 
 /**
@@ -24,8 +29,12 @@ export function TopBar({
   document,
   gate,
   onNewDocument,
-  onGetFeedback,
-  reviewing = false,
+  running,
+  reviewing,
+  phase,
+  hasReport,
+  onStart,
+  onCancel,
   onBackToWriting
 }: TopBarProps): JSX.Element {
   const { t } = useTranslation()
@@ -34,6 +43,12 @@ export function TopBar({
       ? t('doc.practice')
       : t('doc.free')
     : null
+  const settledBefore = phase === 'settled' || phase === 'settled-empty' || hasReport
+  const primaryLabel = running
+    ? t('feedback.cancel')
+    : settledBefore
+      ? t('feedback.reviewAgain')
+      : t('actions.getFeedback')
 
   return (
     <header className="flex h-[54px] shrink-0 items-center gap-3 border-b border-line bg-bar px-[18px] max-[760px]:gap-2 max-[760px]:px-3">
@@ -50,6 +65,11 @@ export function TopBar({
             <span className="shrink-0 rounded-full border border-line-strong px-2 py-[2px] text-[10.5px] text-ink-3 max-[760px]:hidden">
               {kindLabel}
             </span>
+            {running && (
+              <span className="shrink-0 rounded-full border border-line-strong px-2 py-[2px] text-[10.5px] text-ink-3">
+                {t('feedback.readOnlyPill')}
+              </span>
+            )}
           </>
         ) : (
           <span className="text-[13px] text-ink-2">{t('shell.navWriting')}</span>
@@ -65,8 +85,11 @@ export function TopBar({
         <Button variant="outline" size="sm" onClick={onNewDocument}>
           {t('documents.new')}
         </Button>
-        <Button disabled={gate === null || !gate.met} onClick={onGetFeedback}>
-          {t('actions.getFeedback')}
+        <Button
+          disabled={!running && (gate === null || !gate.met)}
+          onClick={running ? onCancel : onStart}
+        >
+          {primaryLabel}
         </Button>
       </div>
     </header>

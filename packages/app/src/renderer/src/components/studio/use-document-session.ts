@@ -36,6 +36,10 @@ export interface DocumentSession extends DocumentSessionState {
   /** Called from the editor's onUpdate; schedules an autosave. */
   updateWorking: (working: TipTapDocument) => void
   reload: () => void
+  /** Writes the pending draft now; a feedback run must review the saved text. */
+  flush: () => Promise<void>
+  /** Re-reads the open document after a settle to pick up the new version. */
+  refresh: () => Promise<Document | null>
 }
 
 function countFor(document: Document, working: TipTapDocument): number {
@@ -219,5 +223,37 @@ export function useDocumentSession(profileId: string): DocumentSession {
     setReloadToken((token) => token + 1)
   }, [profileId])
 
-  return { ...state, create, updateWorking, reload }
+  const flush = useCallback(async (): Promise<void> => {
+    await persist()
+  }, [persist])
+
+  const refresh = useCallback(async (): Promise<Document | null> => {
+    await persist()
+    const session = sessionRef.current
+    if (session.profileId !== profileId || session.documentId === null) return null
+
+    try {
+      const fresh = await window.sema.documents.get(profileId, session.documentId)
+      if (sessionRef.current.documentId !== fresh.id) return fresh
+      sessionRef.current = {
+        profileId,
+        documentId: fresh.id,
+        unit: fresh.meta.unit
+      }
+      setInternal((current) =>
+        current.document?.id === fresh.id
+          ? {
+              ...current,
+              document: fresh,
+              wordCount: countFor(fresh, fresh.working)
+            }
+          : current
+      )
+      return fresh
+    } catch {
+      return null
+    }
+  }, [persist, profileId])
+
+  return { ...state, create, updateWorking, reload, flush, refresh }
 }
