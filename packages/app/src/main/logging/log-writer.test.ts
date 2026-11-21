@@ -1,8 +1,12 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  CALL_LOG_MAX_BYTES,
+  CALL_LOG_ROTATED,
+  ERROR_LOG_MAX_BYTES,
+  ERROR_LOG_ROTATED,
   collapseProviderMessage,
   createLogWriter,
   redactProviderMessage,
@@ -186,6 +190,73 @@ describe('rotation', () => {
     const { dir, writer } = await writerAtTemp({ callMaxBytes: 20 })
     await writer.writeCall({ ...record, providerMessage: 'long '.repeat(100) })
     expect(await readLines(dir)).toHaveLength(1)
+  })
+})
+
+describe('log row: info and clear', () => {
+  it('reports both families, their limits, and the total size on disk', async () => {
+    const { dir, writer } = await writerAtTemp()
+    await writer.writeCall(record)
+    await writer.writeError({ ...record, failureKind: 'auth' })
+
+    const info = await writer.info()
+
+    expect(info.files.map((file) => [file.id, file.name, file.maxBytes, file.rotated])).toEqual([
+      ['calls', 'llm-calls.jsonl', CALL_LOG_MAX_BYTES, CALL_LOG_ROTATED],
+      ['errors', 'llm-errors.jsonl', ERROR_LOG_MAX_BYTES, ERROR_LOG_ROTATED]
+    ])
+    const callBytes = (await stat(join(dir, 'llm-calls.jsonl'))).size
+    const errorBytes = (await stat(join(dir, 'llm-errors.jsonl'))).size
+    expect(info.files[0]?.totalBytes).toBe(callBytes)
+    expect(info.files[1]?.totalBytes).toBe(errorBytes)
+    expect(info.totalBytes).toBe(callBytes + errorBytes)
+  })
+
+  it('counts rotated segments in the family size', async () => {
+    const { dir, writer } = await writerAtTemp({ callMaxBytes: 120 })
+    for (let index = 0; index < 6; index += 1) {
+      await writer.writeCall({ ...record, elapsedMs: index })
+    }
+
+    const names = (await readdir(dir)).filter((name) => /^llm-calls(\.\d+)?\.jsonl$/.test(name))
+    const expected = (
+      await Promise.all(names.map(async (name) => (await stat(join(dir, name))).size))
+    ).reduce((sum, size) => sum + size, 0)
+    const info = await writer.info()
+
+    expect(names.length).toBeGreaterThan(1)
+    expect(info.files[0]?.totalBytes).toBe(expected)
+  })
+
+  it('clears active and rotated segments, then appends normally again', async () => {
+    const { dir, writer } = await writerAtTemp({ callMaxBytes: 120, errorMaxBytes: 120 })
+    for (let index = 0; index < 12; index += 1) {
+      await writer.writeCall({ ...record, elapsedMs: index })
+      await writer.writeError({ ...record, failureKind: 'auth', elapsedMs: index })
+    }
+    await writeFile(join(dir, 'notes.txt'), 'keep me', 'utf8')
+
+    await writer.clear()
+
+    expect((await readdir(dir)).sort()).toEqual(['notes.txt'])
+    expect(await writer.info()).toMatchObject({ totalBytes: 0 })
+
+    await writer.writeCall({ ...record, elapsedMs: 99 })
+    await writer.writeError({ ...record, failureKind: 'server', elapsedMs: 99 })
+    expect((await readLines(dir)).map((line) => line.elapsedMs)).toEqual([99])
+    expect((await readLines(dir, 'llm-errors.jsonl')).map((line) => line.elapsedMs)).toEqual([99])
+    expect((await writer.info()).totalBytes).toBeGreaterThan(0)
+  })
+
+  it('waits for a queued write before clearing, so no line lands in a deleted file', async () => {
+    const { dir, writer } = await writerAtTemp()
+    const pending = writer.writeCall(record)
+
+    await writer.clear()
+    await pending
+
+    expect(await writer.info()).toMatchObject({ totalBytes: 0 })
+    expect((await readdir(dir)).filter((name) => name.startsWith('llm-'))).toEqual([])
   })
 })
 

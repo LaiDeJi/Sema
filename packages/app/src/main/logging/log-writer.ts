@@ -1,6 +1,6 @@
 import { appendFile, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { RunFailureKind } from '@sema/shared'
+import type { LogFileInfo, LogsInfo, RunFailureKind } from '@sema/shared'
 
 /**
  * One `O_APPEND` log writer in main (docs/design/llm-call-states.md:157-171).
@@ -32,6 +32,10 @@ export interface LogRecord {
 export interface LogWriter {
   writeCall(record: LogRecord): Promise<void>
   writeError(record: LogRecord): Promise<void>
+  /** Active + rotated sizes for the Settings log row. */
+  info(): Promise<LogsInfo>
+  /** Removes every segment; future appends recreate the files. */
+  clear(): Promise<void>
 }
 
 export interface LogWriterOptions {
@@ -169,10 +173,45 @@ export function createLogWriter(options: LogWriterOptions): LogWriter {
   }
 
   function enqueue(task: () => Promise<void>): Promise<void> {
-    queue = queue.then(task).catch((error: unknown) => {
+    return enqueueStrict(task).catch((error: unknown) => {
       onWarning(`log line dropped: ${(error as Error).message}`)
     })
-    return queue
+  }
+
+  /**
+   * Strict tasks share the write queue but surface their errors: a failed
+   * clear must reach the renderer, unlike a dropped line. The queue itself
+   * always recovers so one failure does not stop later appends.
+   */
+  function enqueueStrict<T>(task: () => Promise<T>): Promise<T> {
+    const result = queue.then(task)
+    queue = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
+  }
+
+  async function familyInfo(
+    id: LogFileInfo['id'],
+    name: string,
+    maxBytes: number,
+    rotated: number
+  ): Promise<LogFileInfo> {
+    const totalBytes = (
+      await Promise.all(
+        fileLines(name, rotated).map(async (segment) => {
+          try {
+            return (await stat(join(options.dir, segment))).size
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+            throw error
+          }
+        })
+      )
+    ).reduce((sum, size) => sum + size, 0)
+
+    return { id, name, maxBytes, rotated, totalBytes }
   }
 
   return {
@@ -181,6 +220,28 @@ export function createLogWriter(options: LogWriterOptions): LogWriter {
     },
     writeError(record) {
       return enqueue(() => writeLine(ERROR_LOG_NAME, ERROR_LOG_ROTATED, errorMaxBytes, record))
+    },
+    info() {
+      return enqueueStrict(async () => {
+        const files = [
+          await familyInfo('calls', CALL_LOG_NAME, callMaxBytes, CALL_LOG_ROTATED),
+          await familyInfo('errors', ERROR_LOG_NAME, errorMaxBytes, ERROR_LOG_ROTATED)
+        ]
+        return { files, totalBytes: files.reduce((sum, file) => sum + file.totalBytes, 0) }
+      })
+    },
+    clear() {
+      return enqueueStrict(async () => {
+        // This writer appends with O_APPEND per line, so it holds no long-lived
+        // handle that could keep writing into a deleted inode. Waiting for the
+        // queue and deleting every segment is the safe equivalent of closing,
+        // deleting, and reopening; the next line recreates its file.
+        const segments = [
+          ...fileLines(CALL_LOG_NAME, CALL_LOG_ROTATED),
+          ...fileLines(ERROR_LOG_NAME, ERROR_LOG_ROTATED)
+        ]
+        await Promise.all(segments.map((name) => rm(join(options.dir, name), { force: true })))
+      })
     }
   }
 }
