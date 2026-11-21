@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
  * driver can switch between normal, short, empty, failure, and slow runs and
  * inspect exactly what main sent.
  */
-const port = Number(process.env.PORT ?? process.argv[2] ?? 11435)
+const port = Number(process.env.PORT ?? process.argv[2] ?? 11437)
 
 let mode = 'normal'
 let requests = 0

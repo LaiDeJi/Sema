@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
-const mock = process.env.MOCK ?? 'http://127.0.0.1:11435'
+const mock = process.env.MOCK ?? 'http://127.0.0.1:11437'
 const outDir =
   process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t23-shots'
 await mkdir(outDir, { recursive: true })
