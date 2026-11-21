@@ -1,4 +1,5 @@
 import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
+import type { ProfileDraft, ProfileList, ProfileSettings } from './profile'
 
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
@@ -8,7 +9,10 @@ export const IPC = {
   appInfo: 'app:info',
   connectionGet: 'connection:get',
   connectionProbe: 'connection:probe',
-  connectionSave: 'connection:save'
+  connectionSave: 'connection:save',
+  profileList: 'profile:list',
+  profileCreate: 'profile:create',
+  profileSetActive: 'profile:set-active'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -28,8 +32,18 @@ export interface ConnectionApi {
   save(draft: ConnectionDraft): Promise<ConnectionView>
 }
 
+export interface ProfileApi {
+  /** Scans the profile directory and reads the persisted active pointer. */
+  list(): Promise<ProfileList>
+  /** Writes one profile atomically and makes it active. */
+  create(draft: ProfileDraft): Promise<ProfileSettings>
+  /** Persists the active profile across restarts; returns that profile. */
+  setActive(id: string): Promise<ProfileSettings>
+}
+
 /** Shape exposed on window.sema by the preload bridge. */
 export interface SemaApi {
   appInfo(): Promise<AppInfo>
   connection: ConnectionApi
+  profiles: ProfileApi
 }

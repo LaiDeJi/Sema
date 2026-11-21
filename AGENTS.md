@@ -60,6 +60,7 @@ scenarios.
       documents/*.json      # TipTap doc + metadata (kind: free|practice, scenario, timestamps)
       journal/events.jsonl  # append-only error events
     connections.json       # one app-level model connection, no secret
+    profiles.json          # active profile id + profile order, no secrets
     index.db               # better-sqlite3, derived and rebuildable
 
 ## Provider model
