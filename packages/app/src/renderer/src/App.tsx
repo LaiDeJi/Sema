@@ -47,6 +47,13 @@ export function App(): JSX.Element {
   const { t } = useTranslation()
   const [gate, setGate] = useState<GateState>({ status: 'loading' })
   const [reloadToken, setReloadToken] = useState(0)
+  const shellUiLanguage = gate.status === 'shell' ? gate.profile.uiLanguage : null
+
+  // The active profile's UI language drives the whole chrome. Settings applies
+  // it optimistically; this keeps every other update path on the same rule.
+  useEffect(() => {
+    if (shellUiLanguage) applyUiLanguage(shellUiLanguage)
+  }, [shellUiLanguage])
 
   useEffect(() => {
     let active = true
@@ -174,6 +181,36 @@ export function App(): JSX.Element {
     setGate((current) => (current.status === 'shell' ? { ...current, connection } : current))
   }
 
+  /**
+   * One path for `profile:update`: the active profile and the profile list both
+   * refresh, so the rail card, its popover, and the next generation inputs see
+   * the new name, level, UI language, or scenarios immediately.
+   */
+  function updateProfile(updated: ProfileSettings): void {
+    setGate((state) => {
+      if (state.status === 'shell' && state.profile.id === updated.id) {
+        return {
+          ...state,
+          profile: updated,
+          profiles: upsertProfile(state.profiles, updated)
+        }
+      }
+      // A save can settle while add-profile is open; keep the snapshot that
+      // Settings will return to in sync with what was just written.
+      if (state.status === 'add-profile' && state.previous.profile.id === updated.id) {
+        return {
+          ...state,
+          previous: {
+            ...state.previous,
+            profile: updated,
+            profiles: upsertProfile(state.previous.profiles, updated)
+          }
+        }
+      }
+      return state
+    })
+  }
+
   function openConnectionSettings(): void {
     setGate((current) =>
       current.status === 'shell'
@@ -286,6 +323,7 @@ export function App(): JSX.Element {
       toast={gate.toast}
       onNavigate={navigate}
       onProfileSwitched={switchProfile}
+      onProfileUpdated={updateProfile}
       onAddProfile={() => openAddProfile(gate)}
       onOpenConnectionSettings={openConnectionSettings}
       onConnectionChanged={setConnection}

@@ -1,0 +1,456 @@
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  PROFILE_NAME_MAX,
+  PROFILE_SCENARIO_CUSTOM_MAX,
+  ProfileNameSchema,
+  SCENARIOS,
+  frameworkForLanguage,
+  languageById,
+  type ProfileScenario,
+  type ProfileSettings,
+  type ProfileUpdateChanges,
+  type ScenarioId
+} from '@sema/shared'
+import {
+  UI_LANGUAGE_OPTIONS,
+  applyUiLanguage,
+  copyLanguageFor,
+  uiLanguageOption,
+  usesFallbackCopy
+} from '../../lib/languages'
+import { settingsSectionId } from '../../lib/shell'
+import { Picker, type PickerOption } from '../ui/picker'
+
+export interface ProfileSettingsSectionProps {
+  profile: ProfileSettings
+  onProfileUpdated: (profile: ProfileSettings) => void
+  /** `＋新建档案…`: App snapshots the current Settings surface and returns to it. */
+  onAddProfile: () => void
+}
+
+type PreferenceError = 'name' | 'save' | null
+
+const FIELD_CLASS =
+  'w-full rounded-token border bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+const CHIP_CLASS =
+  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+const ROW_LABEL_CLASS = 'mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3'
+const HINT_CLASS = 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
+
+/**
+ * One preference save queue for the whole section. The main store already
+ * serializes writes, but queuing here keeps this page's optimistic state and
+ * the replies in the same order, so two quick chip changes cannot lose one.
+ */
+function useProfilePreferences(
+  profile: ProfileSettings,
+  onProfileUpdated: (profile: ProfileSettings) => void
+): {
+  draft: ProfileSettings
+  nameDraft: string
+  error: PreferenceError
+  changeName: (value: string) => void
+  commitName: () => void
+  chooseUiLanguage: (code: string) => void
+  chooseLevel: (code: string) => void
+  togglePreset: (id: ScenarioId) => void
+  addCustomScenario: (text: string) => boolean
+  removeCustomScenario: (text: string) => void
+} {
+  const [draftState, setDraftState] = useState(profile)
+  const [nameDraft, setNameDraft] = useState(profile.name)
+  const [error, setError] = useState<PreferenceError>(null)
+  const draftRef = useRef(profile)
+  const savedRef = useRef(profile)
+  const activeIdRef = useRef(profile.id)
+  const pendingRef = useRef(0)
+  const queueRef = useRef<Promise<void>>(Promise.resolve())
+  const nameDirtyRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  const setDraft = useCallback((next: ProfileSettings) => {
+    draftRef.current = next
+    setDraftState(next)
+  }, [])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // A profile switch swaps only 当前档案; drop the old draft and its identity.
+  useEffect(() => {
+    if (profile.id === activeIdRef.current) return
+    activeIdRef.current = profile.id
+    savedRef.current = profile
+    pendingRef.current = 0
+    nameDirtyRef.current = false
+    setDraft(profile)
+    setNameDraft(profile.name)
+    setError(null)
+  }, [profile, setDraft])
+
+  // Our own final reply and any external update reconcile the optimistic draft.
+  useEffect(() => {
+    if (profile.id !== activeIdRef.current || pendingRef.current !== 0) return
+    savedRef.current = profile
+    setDraft(profile)
+    if (!nameDirtyRef.current) setNameDraft(profile.name)
+  }, [profile, setDraft])
+
+  const enqueue = useCallback(
+    (patch: ProfileUpdateChanges, revert: () => void): void => {
+      const profileId = activeIdRef.current
+      pendingRef.current += 1
+      const run = queueRef.current.then(async () => {
+        try {
+          const updated = await window.sema.profiles.update(profileId, patch)
+          // A stale reply belongs to a profile that is no longer open here.
+          if (activeIdRef.current !== profileId) return
+          savedRef.current = updated
+          onProfileUpdated(updated)
+          if (mountedRef.current) setError(null)
+        } catch {
+          if (activeIdRef.current !== profileId) return
+          revert()
+          if (mountedRef.current) setError('save')
+        } finally {
+          pendingRef.current = Math.max(0, pendingRef.current - 1)
+        }
+      })
+      queueRef.current = run.then(
+        () => undefined,
+        () => undefined
+      )
+    },
+    [onProfileUpdated]
+  )
+
+  function changeName(value: string): void {
+    setNameDraft(value)
+    nameDirtyRef.current = value !== savedRef.current.name
+    if (error === 'name') setError(null)
+  }
+
+  function commitName(): void {
+    const trimmed = nameDraft.trim()
+    const current = draftRef.current
+    nameDirtyRef.current = false
+
+    if (trimmed === current.name) {
+      setNameDraft(trimmed)
+      setError(null)
+      return
+    }
+    if (!ProfileNameSchema.safeParse(trimmed).success) {
+      setNameDraft(current.name)
+      setError('name')
+      return
+    }
+
+    setError(null)
+    setDraft({ ...current, name: trimmed })
+    setNameDraft(trimmed)
+    enqueue({ name: trimmed }, () => {
+      if (draftRef.current.name === trimmed) {
+        setDraft({ ...draftRef.current, name: savedRef.current.name })
+      }
+      setNameDraft((value) => (value === trimmed ? savedRef.current.name : value))
+    })
+  }
+
+  function chooseUiLanguage(code: string): void {
+    if (code === draftRef.current.uiLanguage) return
+    // Applied immediately; a failure puts the previous copy back.
+    applyUiLanguage(code)
+    setError(null)
+    setDraft({ ...draftRef.current, uiLanguage: code })
+    enqueue({ uiLanguage: code }, () => {
+      if (draftRef.current.uiLanguage !== code) return
+      applyUiLanguage(savedRef.current.uiLanguage)
+      setDraft({ ...draftRef.current, uiLanguage: savedRef.current.uiLanguage })
+    })
+  }
+
+  function chooseLevel(code: string): void {
+    const framework = frameworkForLanguage(draftRef.current.targetLanguage)
+    const level = { framework: framework.id, level: code }
+    const current = draftRef.current.level
+    if (current.framework === level.framework && current.level === level.level) return
+
+    setError(null)
+    setDraft({ ...draftRef.current, level })
+    enqueue({ level }, () => {
+      if (
+        draftRef.current.level.framework === level.framework &&
+        draftRef.current.level.level === level.level
+      ) {
+        setDraft({ ...draftRef.current, level: savedRef.current.level })
+      }
+    })
+  }
+
+  function saveScenarios(next: ProfileScenario[]): void {
+    setError(null)
+    setDraft({ ...draftRef.current, scenarios: next })
+    enqueue({ scenarios: next }, () => {
+      // A newer scenario edit is already queued; leave its optimistic value.
+      if (draftRef.current.scenarios === next) {
+        setDraft({ ...draftRef.current, scenarios: savedRef.current.scenarios })
+      }
+    })
+  }
+
+  function togglePreset(id: ScenarioId): void {
+    const scenarios = draftRef.current.scenarios
+    const without = scenarios.filter(
+      (scenario) => !(scenario.kind === 'preset' && scenario.id === id)
+    )
+    const selected = without.length !== scenarios.length
+    saveScenarios(selected ? without : [...scenarios, { kind: 'preset', id }])
+  }
+
+  function addCustomScenario(text: string): boolean {
+    const trimmed = text.trim().slice(0, PROFILE_SCENARIO_CUSTOM_MAX)
+    if (!trimmed) return false
+    const scenarios = draftRef.current.scenarios
+    if (scenarios.some((scenario) => scenario.kind === 'custom' && scenario.text === trimmed)) {
+      return true
+    }
+    saveScenarios([...scenarios, { kind: 'custom', text: trimmed }])
+    return true
+  }
+
+  function removeCustomScenario(text: string): void {
+    saveScenarios(
+      draftRef.current.scenarios.filter(
+        (scenario) => !(scenario.kind === 'custom' && scenario.text === text)
+      )
+    )
+  }
+
+  return {
+    draft: draftState,
+    nameDraft,
+    error,
+    changeName,
+    commitName,
+    chooseUiLanguage,
+    chooseLevel,
+    togglePreset,
+    addCustomScenario,
+    removeCustomScenario
+  }
+}
+
+/**
+ * 当前档案: name, the fixed language pair, level, UI language and scenarios.
+ * Every preference writes through `profile:update`; there is no save button,
+ * and a failed write keeps the old value with an inline `--feedback` line.
+ */
+export function ProfileSettingsSection({
+  profile,
+  onProfileUpdated,
+  onAddProfile
+}: ProfileSettingsSectionProps): JSX.Element {
+  const { t } = useTranslation()
+  const {
+    draft,
+    nameDraft,
+    error,
+    changeName,
+    commitName,
+    chooseUiLanguage,
+    chooseLevel,
+    togglePreset,
+    addCustomScenario,
+    removeCustomScenario
+  } = useProfilePreferences(profile, onProfileUpdated)
+  const [customScenario, setCustomScenario] = useState('')
+
+  const copy = copyLanguageFor(draft.uiLanguage)
+  const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
+  const framework = frameworkForLanguage(draft.targetLanguage)
+  const currentLevel = framework.levels.find((level) => level.code === draft.level.level)
+  const l1 = languageById(draft.l1)
+  const target = languageById(draft.targetLanguage)
+
+  const levelOptions: PickerOption[] = framework.levels.map((level) => ({
+    value: level.code,
+    label: level.label[labelLanguage],
+    sub: level.descriptor[labelLanguage]
+  }))
+
+  const uiOptions: PickerOption[] = UI_LANGUAGE_OPTIONS.map((option) => ({
+    value: option.code,
+    label: option.label,
+    sub: option.english
+  }))
+
+  const customScenarios = draft.scenarios.filter(
+    (scenario): scenario is Extract<ProfileScenario, { kind: 'custom' }> =>
+      scenario.kind === 'custom'
+  )
+
+  function submitCustomScenario(): void {
+    if (addCustomScenario(customScenario)) setCustomScenario('')
+  }
+
+  const sectionId = settingsSectionId('profile')
+  const nameErrorId = `${sectionId}-name-error`
+
+  return (
+    <section id={sectionId} aria-labelledby={`${sectionId}-title`} className="mb-9 scroll-mt-6">
+      <h2 id={`${sectionId}-title`} className="text-[13px] font-medium tracking-[0.01em]">
+        {t('settings.sectionProfile')}
+      </h2>
+      <p className={HINT_CLASS}>{t('settings.profileHint')}</p>
+
+      <div className="mt-4 space-y-4 border-t border-line pt-4">
+        <div>
+          <label htmlFor={`${sectionId}-name`} className={ROW_LABEL_CLASS}>
+            {t('settings.name')}
+          </label>
+          <input
+            id={`${sectionId}-name`}
+            className={`${FIELD_CLASS} max-w-[360px] ${
+              error === 'name' ? 'border-feedback-line bg-feedback-soft' : 'border-line-strong'
+            }`}
+            value={nameDraft}
+            maxLength={PROFILE_NAME_MAX}
+            autoComplete="off"
+            aria-invalid={error === 'name' || undefined}
+            aria-describedby={error === 'name' ? nameErrorId : undefined}
+            onChange={(event) => changeName(event.target.value)}
+            onBlur={commitName}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                event.currentTarget.blur()
+              }
+            }}
+          />
+          {error === 'name' && (
+            <p id={nameErrorId} className="mt-[5px] text-[11px] leading-[1.6] text-feedback">
+              {t('profile.errorName')}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <p className={ROW_LABEL_CLASS}>{t('settings.languagePair')}</p>
+          <p className="text-[14px] text-ink">
+            <span title={l1.englishName}>{l1.endonym}</span>
+            <span className="mx-1.5 text-ink-3" aria-hidden="true">
+              →
+            </span>
+            <span title={target.englishName}>{target.endonym}</span>
+          </p>
+          <p className={HINT_CLASS}>{t('settings.languagePairHint')}</p>
+          <button
+            type="button"
+            className="mt-1.5 text-[11.5px] text-ink-2 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            onClick={onAddProfile}
+          >
+            {t('settings.newProfile')}
+          </button>
+        </div>
+
+        <Picker
+          label={t('profile.levelWithFramework', { framework: framework.name })}
+          value={draft.level.level}
+          options={levelOptions}
+          selectedLabel={
+            currentLevel
+              ? `${currentLevel.label[labelLanguage]} · ${currentLevel.descriptor[labelLanguage]}`
+              : undefined
+          }
+          onChange={chooseLevel}
+        />
+
+        <div>
+          <Picker
+            label={t('settings.uiLanguage')}
+            value={draft.uiLanguage}
+            options={uiOptions}
+            selectedLabel={uiLanguageOption(draft.uiLanguage).label}
+            onChange={chooseUiLanguage}
+          />
+          {usesFallbackCopy(draft.uiLanguage) && (
+            <p className={HINT_CLASS}>{t('onboarding.uiFallback')}</p>
+          )}
+        </div>
+
+        <div>
+          <p className={ROW_LABEL_CLASS}>
+            {t('settings.scenarios')}{' '}
+            <span className="text-ink-3 opacity-75">{t('profile.optional')}</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {SCENARIOS.map((scenario) => {
+              const selected = draft.scenarios.some(
+                (entry) => entry.kind === 'preset' && entry.id === scenario.id
+              )
+              return (
+                <button
+                  key={scenario.id}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`${CHIP_CLASS} ${
+                    selected
+                      ? 'border-accent bg-accent text-accent-ink'
+                      : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                  }`}
+                  onClick={() => togglePreset(scenario.id)}
+                >
+                  {scenario.label[labelLanguage]}
+                </button>
+              )
+            })}
+            {customScenarios.map((scenario) => (
+              <button
+                key={`custom:${scenario.text}`}
+                type="button"
+                className={`${CHIP_CLASS} border-accent bg-accent text-accent-ink`}
+                aria-label={t('settings.removeScenario', { text: scenario.text })}
+                onClick={() => removeCustomScenario(scenario.text)}
+              >
+                {scenario.text}
+                <span className="text-[10px] opacity-75" aria-hidden="true">
+                  ×
+                </span>
+              </button>
+            ))}
+          </div>
+          <input
+            className={`${FIELD_CLASS} mt-2 border-line-strong text-[12.5px]`}
+            value={customScenario}
+            maxLength={PROFILE_SCENARIO_CUSTOM_MAX}
+            placeholder={t('settings.customScenario')}
+            aria-label={t('settings.customScenario')}
+            autoComplete="off"
+            onChange={(event) => setCustomScenario(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                submitCustomScenario()
+              }
+            }}
+          />
+          <p className={HINT_CLASS}>{t('settings.scenariosHint')}</p>
+        </div>
+
+        {error === 'save' && (
+          <p role="alert" className="text-[11px] leading-[1.6] text-feedback">
+            {t('settings.saveFailed')}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}

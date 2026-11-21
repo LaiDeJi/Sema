@@ -19,7 +19,13 @@ const api: SemaApi = {
   profiles: {
     list: () => ipcRenderer.invoke(IPC.profileList),
     create: (draft) => ipcRenderer.invoke(IPC.profileCreate, draft),
-    setActive: (id) => ipcRenderer.invoke(IPC.profileSetActive, id)
+    setActive: (id) => ipcRenderer.invoke(IPC.profileSetActive, id),
+    update: (id, changes) => ipcRenderer.invoke(IPC.profileUpdate, { ...changes, id })
+  },
+  logs: {
+    info: () => ipcRenderer.invoke(IPC.logsInfo),
+    clear: () => ipcRenderer.invoke(IPC.logsClear),
+    openFolder: () => ipcRenderer.invoke(IPC.logsOpenFolder)
   },
   documents: {
     list: (profileId) => ipcRenderer.invoke(IPC.documentsList, profileId),

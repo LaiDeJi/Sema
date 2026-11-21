@@ -6,8 +6,10 @@ import {
   PROFILE_SCHEMA_VERSION,
   ProfileDraftSchema,
   ProfileSettingsSchema,
+  ProfileUpdateChangesSchema,
   type ProfileDraft,
-  type ProfileSettings
+  type ProfileSettings,
+  type ProfileUpdateChanges
 } from '@sema/shared'
 import { writeFileAtomic } from '../connection/atomic-write'
 
@@ -31,6 +33,8 @@ export interface ProfileStore {
   list(): Promise<ProfileStoreList>
   create(draft: ProfileDraft): Promise<ProfileSettings>
   setActive(id: string): Promise<ProfileSettings>
+  /** Partial preference update; language pair and provider data are not writable. */
+  update(id: string, changes: ProfileUpdateChanges): Promise<ProfileSettings>
 }
 
 export interface ProfileStoreOptions {
@@ -96,6 +100,21 @@ export function createProfileStore(
 ): ProfileStore {
   const newId = options.newId ?? (() => randomUUID())
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
+  /**
+   * Preference saves arrive one field at a time and must not race: each update
+   * reads the file, merges, and writes atomically, so two in flight would lose
+   * the first. One promise chain serializes them.
+   */
+  let updateQueue: Promise<void> = Promise.resolve()
+
+  function enqueueUpdate<T>(task: () => Promise<T>): Promise<T> {
+    const result = updateQueue.then(task)
+    updateQueue = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
+  }
 
   async function readPointer(warnings: string[]): Promise<ProfilePointer> {
     let text: string
@@ -284,6 +303,27 @@ export function createProfileStore(
         id
       )
       return profile
+    },
+
+    async update(id, changes) {
+      // Fail fast on forbidden fields before joining the write queue.
+      const parsedChanges = ProfileUpdateChangesSchema.parse(changes)
+
+      return enqueueUpdate(async () => {
+        const { profiles } = await readProfiles()
+        const current = profiles.get(id)
+        if (!current) throw new Error('profile-not-found')
+
+        // Merge over the stored profile, then validate the whole thing: the
+        // language pair stays fixed and a level must match its framework.
+        // A failed parse throws before the write, so the old file survives.
+        const next = ProfileSettingsSchema.parse({ ...current, ...parsedChanges })
+        await writeFileAtomic(
+          join(profilesDir, id, 'settings.json'),
+          `${JSON.stringify(next, null, 2)}\n`
+        )
+        return next
+      })
     }
   }
 }

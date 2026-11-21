@@ -113,6 +113,37 @@ export const ProfileSettingsSchema = z
   .superRefine(checkProfileFields)
 export type ProfileSettings = z.infer<typeof ProfileSettingsSchema>
 
+/**
+ * `profile:update` is the one partial-update channel (docs/design/settings.md).
+ * The allowlist is deliberately narrow: the language pair is fixed at creation,
+ * the connection is app-level, and id/version are owned by main. A strict
+ * object makes `l1`, `targetLanguage`, or `provider` a typed error instead of a
+ * silently ignored key.
+ */
+const ProfileUpdateFieldsShape = {
+  name: ProfileNameSchema.optional(),
+  uiLanguage: UiLanguageSchema.optional(),
+  level: LevelRefSchema.optional(),
+  scenarios: z.array(ProfileScenarioSchema).optional()
+}
+
+export const ProfileUpdateChangesSchema = z.strictObject(ProfileUpdateFieldsShape)
+export type ProfileUpdateChanges = z.infer<typeof ProfileUpdateChangesSchema>
+
+export const ProfileUpdatePayloadSchema = z
+  .strictObject({
+    id: z.string().min(1),
+    ...ProfileUpdateFieldsShape
+  })
+  .refine(
+    (value) => Object.entries(value).some(([key, entry]) => key !== 'id' && entry !== undefined),
+    {
+      message: 'Send at least one profile preference',
+      path: []
+    }
+  )
+export type ProfileUpdatePayload = z.infer<typeof ProfileUpdatePayloadSchema>
+
 /** `profiles:list` result: the active profile plus every stored profile. */
 export interface ProfileList {
   activeId: string | null
