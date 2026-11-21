@@ -1,4 +1,4 @@
-import type { DocumentCreateDraft, ProfileSettings } from '@sema/shared'
+import type { ProfileSettings } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
@@ -13,7 +13,11 @@ import {
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
 import { InspectorPane } from './inspector-pane'
-import { NewDocumentPanel, type NewDocumentPrefill } from './new-document-panel'
+import {
+  NewDocumentPanel,
+  type NewDocumentPrefill,
+  type NewDocumentSubmission
+} from './new-document-panel'
 import { ReviewPane } from './review-pane'
 import { TopBar } from './top-bar'
 import { useDocumentSession } from './use-document-session'
@@ -40,6 +44,8 @@ export interface StudioSurfaceProps {
  */
 export function StudioSurface({
   profile,
+  pendingTopic = null,
+  onTopicHandoffHandled,
   onNavigate,
   onCheckConnection
 }: StudioSurfaceProps): JSX.Element {
@@ -68,9 +74,14 @@ export function StudioSurface({
   const [scrollCardToken, setScrollCardToken] = useState(0)
   const [scrollMarkToken, setScrollMarkToken] = useState(0)
   const previousReviewId = useRef<string | null>(null)
+  /** The handoff object already consumed; App keeps it until the panel closes. */
+  const handledTopicRef = useRef<TopicHandoff | null>(null)
+  /** A dismissed handoff stays closed even before App clears the prop. */
+  const [dismissedTopic, setDismissedTopic] = useState<TopicHandoff | null>(null)
   const announceNonce = useRef(0)
 
   const documentId = session.document?.id ?? null
+  const openDocument = session.open
   const ui = useReviewUi(documentId)
   const {
     activeIssueId,
@@ -117,15 +128,48 @@ export function StudioSurface({
   }, [])
 
   function openNewDocument(next: NewDocumentPrefill | null = null): void {
+    setDismissedTopic(pendingTopic)
     setPrefill(next)
     setPanelOpen(true)
   }
 
-  async function createDocument(draft: DocumentCreateDraft): Promise<void> {
-    const created = await session.create(draft)
-    setAutoFocusId(created.id)
+  // A topic handoff that is not started yet renders the prefilled panel
+  // directly from the prop, so no effect has to copy it into local state.
+  const pendingPrefill =
+    pendingTopic && !pendingTopic.existingDocumentId && pendingTopic !== dismissedTopic
+      ? pendingTopic.prefill
+      : null
+  const panelPrefill = panelOpen ? prefill : pendingPrefill
+  const panelVisible = panelOpen || pendingPrefill !== null
+
+  // `继续写` opens the started document directly; App keeps the handoff until
+  // this runs once, then clears it above.
+  useEffect(() => {
+    if (!pendingTopic?.existingDocumentId) return
+    if (handledTopicRef.current === pendingTopic) return
+    handledTopicRef.current = pendingTopic
+    void openDocument(pendingTopic.existingDocumentId)
+    onTopicHandoffHandled?.()
+  }, [onTopicHandoffHandled, openDocument, pendingTopic])
+
+  function closePanel(): void {
+    setDismissedTopic(pendingTopic)
     setPanelOpen(false)
     setPrefill(null)
+    onTopicHandoffHandled?.()
+  }
+
+  async function createDocument(submission: NewDocumentSubmission): Promise<void> {
+    const created = submission.topic
+      ? await session.openOrCreateFromTopic({
+          title: submission.draft.title,
+          targetWords: submission.draft.targetWords,
+          candidate: submission.topic.candidate,
+          generatedAt: submission.topic.generatedAt
+        })
+      : await session.create(submission.draft)
+    setAutoFocusId(created.id)
+    closePanel()
   }
 
   async function startRun(): Promise<void> {
@@ -301,6 +345,7 @@ export function StudioSurface({
             profile={profile}
             wordCount={session.wordCount}
             autoFocus={autoFocusId === session.document.id}
+            topicExpanded={autoFocusId === session.document.id}
             readOnly={running}
             onChange={session.updateWorking}
           />
@@ -349,17 +394,13 @@ export function StudioSurface({
         />
       </div>
 
-      {panelOpen && (
+      {panelVisible && (
         <NewDocumentPanel
           profile={profile}
-          prefill={prefill}
-          onClose={() => {
-            setPanelOpen(false)
-            setPrefill(null)
-          }}
+          prefill={panelPrefill}
+          onClose={closePanel}
           onGoToTopics={() => {
-            setPanelOpen(false)
-            setPrefill(null)
+            closePanel()
             onNavigate('topics')
           }}
           onCreate={createDocument}

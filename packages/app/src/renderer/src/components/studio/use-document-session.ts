@@ -4,6 +4,7 @@ import {
   extractTextFromTipTap,
   type Document,
   type DocumentCreateDraft,
+  type DocumentFromTopicDraft,
   type TipTapDocument
 } from '@sema/shared'
 
@@ -33,6 +34,10 @@ interface SessionRef {
 
 export interface DocumentSession extends DocumentSessionState {
   create: (draft: DocumentCreateDraft) => Promise<Document>
+  /** `用这篇` / `继续写`: main returns the one document for this topic key. */
+  openOrCreateFromTopic: (draft: DocumentFromTopicDraft) => Promise<Document>
+  /** `继续写`: opens one existing document instead of the newest draft. */
+  open: (documentId: string) => Promise<Document | null>
   /** Called from the editor's onUpdate; schedules an autosave. */
   updateWorking: (working: TipTapDocument) => void
   reload: () => void
@@ -151,22 +156,62 @@ export function useDocumentSession(profileId: string): DocumentSession {
     [schedule]
   )
 
+  /** Switches the session to one document main just returned. */
+  const adopt = useCallback(
+    (document: Document): void => {
+      loadTokenRef.current += 1
+      clearTimer()
+      sessionRef.current = {
+        profileId,
+        documentId: document.id,
+        unit: document.meta.unit
+      }
+      setInternal({
+        profileId,
+        status: 'ready',
+        document,
+        wordCount: countFor(document, document.working)
+      })
+    },
+    [clearTimer, profileId]
+  )
+
   const create = useCallback(
     async (draft: DocumentCreateDraft): Promise<Document> => {
       // Never leave an older document's last keystrokes for after the switch.
       await persist()
       const created = await window.sema.documents.create(profileId, draft)
-      loadTokenRef.current += 1
-      clearTimer()
-      sessionRef.current = {
-        profileId,
-        documentId: created.id,
-        unit: created.meta.unit
-      }
-      setInternal({ profileId, status: 'ready', document: created, wordCount: 0 })
+      adopt(created)
       return created
     },
-    [clearTimer, persist, profileId]
+    [adopt, persist, profileId]
+  )
+
+  const openOrCreateFromTopic = useCallback(
+    async (draft: DocumentFromTopicDraft): Promise<Document> => {
+      await persist()
+      const document = await window.sema.documents.openOrCreateFromTopic(profileId, draft)
+      adopt(document)
+      return document
+    },
+    [adopt, persist, profileId]
+  )
+
+  const open = useCallback(
+    async (documentId: string): Promise<Document | null> => {
+      await persist()
+      try {
+        const document = await window.sema.documents.get(profileId, documentId)
+        adopt(document)
+        return document
+      } catch {
+        if (mountedRef.current) {
+          setInternal({ profileId, status: 'error', document: null, wordCount: 0 })
+        }
+        return null
+      }
+    },
+    [adopt, persist, profileId]
   )
 
   useEffect(() => {
@@ -255,5 +300,14 @@ export function useDocumentSession(profileId: string): DocumentSession {
     }
   }, [persist, profileId])
 
-  return { ...state, create, updateWorking, reload, flush, refresh }
+  return {
+    ...state,
+    create,
+    openOrCreateFromTopic,
+    open,
+    updateWorking,
+    reload,
+    flush,
+    refresh
+  }
 }

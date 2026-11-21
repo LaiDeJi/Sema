@@ -10,7 +10,8 @@ import {
   type DocumentCreateDraft,
   type DocumentKind,
   type ProfileSettings,
-  type ScenarioId
+  type ScenarioId,
+  type TopicCandidate
 } from '@sema/shared'
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,13 +20,26 @@ import { Button } from '../ui/button'
 import { cn } from '../../lib/utils'
 
 /**
- * What a topic handoff (#26) may prefill. Topic prompt/why/starter remain
- * topic metadata and do not belong to this panel's draft contract yet.
+ * What a topic handoff (#26) may prefill. The candidate and batch time travel
+ * beside the draft, never inside it; main writes them as `meta.topic`.
  */
 export interface NewDocumentPrefill {
   title?: string
   targetWords?: number
   scenarioId?: ScenarioId
+  topic?: {
+    candidate: TopicCandidate
+    generatedAt: string
+  }
+}
+
+/** One form submission; a topic prefill adds the block main stores as metadata. */
+export interface NewDocumentSubmission {
+  draft: DocumentCreateDraft
+  topic?: {
+    candidate: TopicCandidate
+    generatedAt: string
+  }
 }
 
 export interface NewDocumentPanelProps {
@@ -34,7 +48,7 @@ export interface NewDocumentPanelProps {
   prefill?: NewDocumentPrefill | null
   onClose: () => void
   onGoToTopics: () => void
-  onCreate: (draft: DocumentCreateDraft) => Promise<void>
+  onCreate: (submission: NewDocumentSubmission) => Promise<void>
 }
 
 const FIELD_CLASS =
@@ -69,8 +83,8 @@ export function NewDocumentPanel({
   const copy = copyLanguageFor(i18n.language)
   const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
   const unit = targetUnit(profile.targetLanguage)
-  const hasTopic = prefill !== null
-
+  const topic = prefill?.topic ?? null
+  const hasTopic = topic !== null
   const [title, setTitle] = useState(prefill?.title ?? '')
   const [kind, setKind] = useState<DocumentKind>(hasTopic ? 'practice' : 'free')
   const [custom, setCustom] = useState(
@@ -115,12 +129,15 @@ export function NewDocumentPanel({
     setCreateError(false)
     try {
       await onCreate({
-        title: title.trim() || t('documents.untitled'),
-        kind,
-        targetWords,
-        ...(kind === 'practice' && prefill?.scenarioId !== undefined
-          ? { scenarioId: prefill.scenarioId }
-          : {})
+        draft: {
+          title: title.trim() || t('documents.untitled'),
+          kind,
+          targetWords,
+          ...(kind === 'practice' && prefill?.scenarioId !== undefined
+            ? { scenarioId: prefill.scenarioId }
+            : {})
+        },
+        ...(kind === 'practice' && topic ? { topic } : {})
       })
     } catch {
       creatingRef.current = false
@@ -204,6 +221,26 @@ export function NewDocumentPanel({
               </div>
             )}
           </div>
+
+          {kind === 'practice' && topic && (
+            <section
+              aria-label={t('documents.topicBlock')}
+              className="mb-[18px] rounded-token border border-line bg-panel px-3.5 py-3"
+            >
+              <p className="mb-1.5 text-[10.5px] tracking-[0.02em] text-ink-3">
+                {t('documents.topicBlock')}
+              </p>
+              <p lang={profile.targetLanguage} className="text-[13px] leading-[1.8] text-ink">
+                {topic.candidate.prompt}
+              </p>
+              <p
+                lang={profile.l1}
+                className="mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
+              >
+                {topic.candidate.whyL1}
+              </p>
+            </section>
+          )}
 
           <div className="mb-[18px]">
             <div className="mb-[5px] flex items-center gap-2">

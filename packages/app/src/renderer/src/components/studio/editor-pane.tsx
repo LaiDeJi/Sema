@@ -10,6 +10,7 @@ import {
 import { useEffect, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
+import { TopicBrief } from './topic-brief'
 
 export interface EditorPaneProps {
   document: Document
@@ -17,6 +18,8 @@ export interface EditorPaneProps {
   wordCount: number
   /** Only a freshly created draft takes the caret; reopening never steals it. */
   autoFocus?: boolean
+  /** #26: the 题目 block starts open only for a document created just now. */
+  topicExpanded?: boolean
   /** While a feedback run streams: selection and copy still work, typing does not. */
   readOnly?: boolean
   onChange: (working: TipTapDocument) => void
@@ -32,6 +35,7 @@ export function EditorPane({
   profile,
   wordCount,
   autoFocus = false,
+  topicExpanded = false,
   readOnly = false,
   onChange
 }: EditorPaneProps): JSX.Element {
@@ -42,6 +46,9 @@ export function EditorPane({
   const scenario = document.meta.scenarioId
     ? SCENARIOS.find((entry) => entry.id === document.meta.scenarioId)
     : undefined
+  const scenarioLabel = scenario
+    ? scenario.label[labelLanguage]
+    : (document.meta.topic?.scenarioLabel ?? null)
 
   const editor = useEditor({
     extensions: [StarterKit],
@@ -76,7 +83,7 @@ export function EditorPane({
         <p className="mb-3.5 text-[11.5px] tracking-[0.02em] text-ink-3">
           <span>
             {document.meta.kind === 'practice' ? t('doc.practice') : t('doc.free')}
-            {scenario ? ` · ${scenario.label[labelLanguage]}` : ''}
+            {scenarioLabel ? ` · ${scenarioLabel}` : ''}
           </span>
           <span aria-hidden="true"> · </span>
           <span className="tabular-nums">
@@ -95,6 +102,15 @@ export function EditorPane({
             })}
           </span>
         </p>
+
+        {document.meta.topic && (
+          <TopicBrief
+            topic={document.meta.topic}
+            targetLanguage={profile.targetLanguage}
+            l1={profile.l1}
+            defaultOpen={topicExpanded}
+          />
+        )}
 
         <h1
           {...attributes}
