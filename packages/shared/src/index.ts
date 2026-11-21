@@ -1,4 +1,6 @@
 export * from './profile'
+export * from './connection'
+export * from './presets'
 export * from './languages'
 export * from './levels'
 export * from './scenarios'
