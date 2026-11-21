@@ -190,6 +190,43 @@ export function buildDrillJudgeMessages(input: DrillJudgePromptInput): {
   return { system, prompt }
 }
 
+export interface SecondOpinionPromptInput {
+  /** The immutable sentence snapshot from the journal event. */
+  sentence: string
+  /** The issue's target span inside that sentence, exactly as stored. */
+  target: string
+  /** The profile's first language; the reason is written in it. */
+  l1: string
+}
+
+/**
+ * The second opinion's whole snapshot (#25): one stored sentence, its marked
+ * span, and the profile's L1. The document, category, fix, explanation, and
+ * target-language config are deliberately absent.
+ */
+export function buildSecondOpinionMessages(input: SecondOpinionPromptInput): {
+  system: string
+  prompt: string
+} {
+  const system = [
+    'You give a second opinion on one marked span in one sentence written by a language learner.',
+    `The learner's first language is ${languageName(input.l1)}.`,
+    'Decide only whether the marked span is actually an error in this sentence.',
+    'Set agrees to true when it is NOT an error (a false positive); set agrees to false when it is an error.',
+    `When you disagree, write one short reason in ${languageName(input.l1)}, under 120 characters. Leave the reason empty when you agree.`,
+    'Do not rewrite the sentence, do not add other issues, and do not comment on anything outside the marked span.'
+  ].join(' ')
+
+  const prompt = [
+    'Sentence:',
+    input.sentence,
+    `Marked span: "${input.target}"`,
+    'Is the marked span an error?'
+  ].join('\n')
+
+  return { system, prompt }
+}
+
 export function buildTopicMessages(input: TopicPromptInput): { system: string; prompt: string } {
   const system = [
     'You generate short writing-practice prompts.',

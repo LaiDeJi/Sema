@@ -473,7 +473,7 @@ await writeFile(
       schemaVersion: 1,
       connection: {
         name: 'Local',
-        baseUrl: 'http://127.0.0.1:11434',
+        baseUrl: 'http://127.0.0.1:11435',
         resolvedBaseUrl: null,
         modelId: 'test-model',
         credentialId: 'cred-1',

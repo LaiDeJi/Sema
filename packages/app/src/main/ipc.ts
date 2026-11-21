@@ -19,6 +19,7 @@ import {
   type Document,
   type DocumentSummary,
   type DrillGenerationState,
+  type JournalChanged,
   type ProbeResult,
   type ProfileList,
   type ProfileSettings
@@ -39,12 +40,14 @@ import { createDrillStore } from './drills/drill-store'
 import { createDrillProvider } from './drills/provider'
 import { registerDrillsIpc } from './drills/register-drills'
 import { registerFeedbackIpc } from './feedback/register-feedback'
+import { createJournalDecisions } from './journal/journal-decisions'
 import { createJournalReader } from './journal/journal-reader'
 import { createJournalStore } from './journal/journal-store'
 import { registerJournalIpc } from './journal/register-journal'
 import { createLogWriter } from './logging/log-writer'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
+import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
 function broadcastConnection(view: ConnectionView): void {
@@ -57,6 +60,13 @@ function broadcastConnection(view: ConnectionView): void {
 function broadcastDrillGeneration(state: DrillGenerationState): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.drillsChanged, state)
+  }
+}
+
+/** The page header, band, list, and rail badge share this refresh signal. */
+function broadcastJournal(change: JournalChanged): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(IPC.journalChanged, change)
   }
 }
 
@@ -285,7 +295,20 @@ export function registerIpc(): void {
     )
   })
 
-  registerJournalIpc(journalReader)
+  registerJournalIpc({
+    reader: journalReader,
+    decisions: createJournalDecisions({ journal: journalStore }),
+    onChanged: broadcastJournal
+  })
+
+  registerSecondOpinionIpc({
+    profileStore,
+    connectionStore,
+    secretStore,
+    journalStore,
+    logWriter,
+    broadcastConnection
+  })
 
   const drillService = createDrillService({
     journal: journalStore,

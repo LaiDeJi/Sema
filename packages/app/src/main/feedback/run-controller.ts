@@ -184,8 +184,9 @@ function retryAfterSeconds(headers: Record<string, string> | undefined): number 
 /**
  * Seven kinds, reasons only. Raw provider text is returned separately for the
  * log; it is never part of `RunFailure`, so it cannot reach the renderer.
+ * `baseUrl` is the only snapshot fact the mapping needs (local vs remote copy).
  */
-export function mapRunFailure(error: unknown, snapshot: { baseUrl: string }): MappedFailure {
+export function mapRunFailure(error: unknown, context: { baseUrl: string }): MappedFailure {
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
     // The adapter wraps transport failures (socket closed, DNS, TLS) in an
@@ -200,7 +201,7 @@ export function mapRunFailure(error: unknown, snapshot: { baseUrl: string }): Ma
       return {
         failure: {
           kind: 'network',
-          scope: isLocalOrigin(snapshot.baseUrl) ? 'local' : 'remote'
+          scope: isLocalOrigin(context.baseUrl) ? 'local' : 'remote'
         },
         httpStatus: null,
         providerMessage: error.cause instanceof Error ? error.cause.message : error.message
@@ -257,7 +258,7 @@ export function mapRunFailure(error: unknown, snapshot: { baseUrl: string }): Ma
     return {
       failure: {
         kind: 'network',
-        scope: isLocalOrigin(snapshot.baseUrl) ? 'local' : 'remote'
+        scope: isLocalOrigin(context.baseUrl) ? 'local' : 'remote'
       },
       httpStatus: null,
       providerMessage: error instanceof Error ? error.message : String(error)

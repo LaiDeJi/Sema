@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { JournalEventSchema, type JournalIssueEvent } from './journal'
+import { JournalEventSchema, buildExclusionJournalEvent, type JournalIssueEvent } from './journal'
 import { sentenceForSpan } from './journal'
 
 const issue = {
@@ -119,6 +119,63 @@ describe('journal event union', () => {
     expect(JournalEventSchema.safeParse(noOutcome).success).toBe(false)
     const undoWithOutcome = { ...excluded, action: 'undo' }
     expect(JournalEventSchema.safeParse(undoWithOutcome).success).toBe(false)
+  })
+})
+
+describe('buildExclusionJournalEvent', () => {
+  const common = {
+    id: 'x1',
+    profileId: 'p1',
+    documentId: 'd1',
+    targetEventId: 'evt-1',
+    filedAt,
+    at: filedAt
+  }
+
+  it('builds an exclude event with its outcome and trimmed L1 reason', () => {
+    const event = buildExclusionJournalEvent({
+      ...common,
+      action: 'exclude',
+      outcome: 'disagreed',
+      reasonL1: '  这里用过去式也对。  '
+    })
+
+    expect(event).toEqual({
+      v: 1,
+      id: 'x1',
+      kind: 'exclusion',
+      profileId: 'p1',
+      documentId: 'd1',
+      filedAt,
+      source: 'feedback',
+      targetEventId: 'evt-1',
+      action: 'exclude',
+      outcome: 'disagreed',
+      reasonL1: '这里用过去式也对。',
+      at: filedAt
+    })
+    expect(JournalEventSchema.parse(event).kind).toBe('exclusion')
+  })
+
+  it('omits an empty reason and keeps an unavailable decision honest', () => {
+    const event = buildExclusionJournalEvent({
+      ...common,
+      action: 'exclude',
+      outcome: 'unavailable',
+      reasonL1: '   '
+    })
+
+    expect(event).not.toHaveProperty('reasonL1')
+    expect(event).toMatchObject({ outcome: 'unavailable' })
+  })
+
+  it('builds an undo without an outcome, so it cannot claim a second opinion', () => {
+    const event = buildExclusionJournalEvent({ ...common, id: 'x2', action: 'undo' })
+
+    expect(event).toMatchObject({ action: 'undo', targetEventId: 'evt-1' })
+    expect(event).not.toHaveProperty('outcome')
+    expect(event).not.toHaveProperty('reasonL1')
+    expect(JournalEventSchema.safeParse(event).success).toBe(true)
   })
 })
 

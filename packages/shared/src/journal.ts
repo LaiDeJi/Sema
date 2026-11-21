@@ -119,6 +119,52 @@ export const JournalExclusionEventSchema = z
   })
 export type JournalExclusionEvent = z.infer<typeof JournalExclusionEventSchema>
 
+interface ExclusionEventCommon {
+  id: string
+  profileId: string
+  /** The target issue event's document, carried by the base event fields. */
+  documentId: string
+  targetEventId: string
+  filedAt: DocumentTimestamp
+  at: DocumentTimestamp
+}
+
+export type ExclusionEventInput = ExclusionEventCommon &
+  (
+    | {
+        action: 'exclude'
+        outcome: JournalExclusionOutcome
+        reasonL1?: string
+      }
+    | { action: 'undo' }
+  )
+
+/**
+ * Builds one append-only decision event (#9, #25). The caller keeps the target
+ * snapshot untouched: undo is a new event, never a rewrite of the exclusion.
+ */
+export function buildExclusionJournalEvent(input: ExclusionEventInput): JournalExclusionEvent {
+  const reason = input.action === 'exclude' ? input.reasonL1?.trim() : undefined
+  return {
+    v: JOURNAL_SCHEMA_VERSION,
+    id: input.id,
+    kind: 'exclusion',
+    profileId: input.profileId,
+    documentId: input.documentId,
+    filedAt: input.filedAt,
+    source: 'feedback',
+    targetEventId: input.targetEventId,
+    action: input.action,
+    ...(input.action === 'exclude'
+      ? {
+          outcome: input.outcome,
+          ...(reason !== undefined && reason.length > 0 ? { reasonL1: reason } : {})
+        }
+      : {}),
+    at: input.at
+  }
+}
+
 export const JournalEventSchema = z.discriminatedUnion('kind', [
   JournalIssueEventSchema,
   JournalLevelEventSchema,

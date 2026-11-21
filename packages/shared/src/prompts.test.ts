@@ -3,6 +3,7 @@ import {
   buildDrillGenerationMessages,
   buildDrillJudgeMessages,
   buildFeedbackMessages,
+  buildSecondOpinionMessages,
   buildTopicMessages
 } from './prompts'
 
@@ -134,5 +135,32 @@ describe('drill judge prompt', () => {
     expect(prompt).toContain('Yesterday I went to a coffee shop.')
     expect(prompt).toContain('went')
     expect(prompt).toContain('时态')
+  })
+})
+
+describe('second-opinion prompt', () => {
+  const input = {
+    sentence: 'Last weekend I go to a coffee shop.',
+    target: 'go',
+    l1: '简体中文'
+  }
+
+  it('sends only the stored sentence, its marked span, and the L1', () => {
+    const { system, prompt } = buildSecondOpinionMessages(input)
+    expect(system).toContain('简体中文')
+    expect(prompt).toContain(input.sentence)
+    expect(prompt).toContain('go')
+    // The snapshot is deliberately only this much: no document, category,
+    // suggested fix, or explanation is sent with the second opinion.
+    expect(prompt).not.toContain('时态')
+    expect(prompt).not.toContain('went')
+  })
+
+  it('asks for a false-positive verdict and an L1 reason only on disagreement', () => {
+    const { system } = buildSecondOpinionMessages(input)
+    expect(system).toMatch(/not an error|false positive/i)
+    expect(system).toMatch(/reason/i)
+    expect(system).toMatch(/agrees/i)
+    expect(system).toContain('简体中文')
   })
 })

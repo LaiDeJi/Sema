@@ -1,5 +1,6 @@
 import {
   groupJournalRows,
+  type JournalExclusionOutcome,
   type JournalGrouping,
   type JournalIssueRow,
   type JournalListResult,
@@ -7,9 +8,10 @@ import {
   type JournalSourceResolution,
   type JournalStats,
   type JournalTotals,
-  type ProfileSettings
+  type ProfileSettings,
+  type SecondOpinionState
 } from '@sema/shared'
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { monthGroupLabel } from '../../lib/journal'
 import { copyLanguageFor } from '../../lib/languages'
@@ -20,6 +22,36 @@ import { JournalRow } from './journal-row'
 import { StatsBand } from './stats-band'
 
 type ResolvedSource = Extract<JournalSourceResolution, { available: true }>
+
+/**
+ * A run's `start` response and its broadcast can cross in flight: the settle
+ * may arrive first, then the older `running` snapshot resolves. A run id is
+ * monotonic in one direction only, so a terminal state is never replaced by a
+ * stale running one, and a cancel-after-settle cannot undo a settle.
+ */
+function mergeOpinion(
+  current: Record<string, SecondOpinionState>,
+  next: SecondOpinionState
+): Record<string, SecondOpinionState> {
+  const existing = current[next.eventId]
+  if (
+    existing !== undefined &&
+    existing.runId === next.runId &&
+    existing.status !== 'running' &&
+    next.status === 'running'
+  ) {
+    return current
+  }
+  if (
+    existing !== undefined &&
+    existing.runId === next.runId &&
+    existing.status === 'settled' &&
+    next.status === 'cancelled'
+  ) {
+    return current
+  }
+  return { ...current, [next.eventId]: next }
+}
 
 export interface JournalPageProps {
   profile: ProfileSettings
@@ -54,6 +86,9 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
   const [missingRowId, setMissingRowId] = useState<string | null>(null)
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState<{ text: string; nonce: number } | null>(null)
+  const [opinions, setOpinions] = useState<Record<string, SecondOpinionState>>({})
+  const [startingOpinionId, setStartingOpinionId] = useState<string | null>(null)
+  const [decisionBusyId, setDecisionBusyId] = useState<string | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const savedScrollRef = useRef<number | null>(null)
@@ -62,7 +97,11 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
   const categoryEntryRef = useRef(false)
 
   const rows = list?.rows ?? []
-  const groups = groupJournalRows(rows, grouping)
+  // An excluded record leaves the ledger's groups and moves to its own section;
+  // it stays visible, filterable, and expandable there.
+  const activeRows = rows.filter((row) => !row.excluded)
+  const excludedRows = rows.filter((row) => row.excluded)
+  const groups = groupJournalRows(activeRows, grouping)
   const groupSignature = groups.map((group) => group.key).join('\u0000')
   const rangeLabel = t(`journal.range${range === '8w' ? '8w' : range === '6m' ? '6m' : 'All'}`)
   const activeFilter = category !== null || query.trim().length > 0
@@ -73,10 +112,10 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
       ? t('journal.headerExcluded', { count: totals.issues, excluded: excludedText })
       : t('journal.header', { count: totals?.issues ?? 0, reviews: reviewsText })
 
-  function announce(text: string): void {
+  const announce = useCallback((text: string): void => {
     announceNonceRef.current += 1
     setAnnouncement({ text, nonce: announceNonceRef.current })
-  }
+  }, [])
 
   // A run can settle while 错题本 is open (feedback survives navigation). Main
   // broadcasts that settle, so the header, band, and list refresh without
@@ -90,6 +129,60 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
       }),
     []
   )
+
+  // An exclusion or undo appends one event. Main answers with the new all-time
+  // counts; the list/band reload without touching filters, grouping, the
+  // expanded row, or the scroll container.
+  useEffect(
+    () =>
+      window.sema.journal.onChanged((change) => {
+        if (change.profileId !== profile.id) return
+        setTotals(change.totals)
+        setReloadToken((token) => token + 1)
+      }),
+    [profile.id]
+  )
+
+  // One run per event: main owns the state, so collapsing a row or navigating
+  // away does not cancel it. The page announces exactly one settle/cancel.
+  useEffect(
+    () =>
+      window.sema.journal.secondOpinion.onChanged((state) => {
+        if (state.profileId !== profile.id) return
+        setOpinions((current) => mergeOpinion(current, state))
+        if (state.status === 'settled') {
+          announce(
+            state.outcome === 'agreed'
+              ? t('journal.modelAgreed')
+              : state.outcome === 'disagreed'
+                ? t('journal.modelDisagreed')
+                : t('journal.modelUnavailable')
+          )
+        } else if (state.status === 'cancelled') {
+          announce(t('feedback.cancelled'))
+        }
+      }),
+    [announce, profile.id, t]
+  )
+
+  // Rehydrate the expanded row's state after a remount or a collapse; main
+  // remains the source of truth for a run started earlier in the session.
+  useEffect(() => {
+    if (expandedRowId === null) return
+    let active = true
+    void window.sema.journal.secondOpinion
+      .state({ profileId: profile.id, eventId: expandedRowId })
+      .then((state) => {
+        if (!active || state === null) return
+        setOpinions((current) => mergeOpinion(current, state))
+      })
+      .catch(() => {
+        // A missing run state is simply no state; the row offers the action.
+      })
+    return () => {
+      active = false
+    }
+  }, [expandedRowId, profile.id])
 
   // Header/totals are all-time, so they must not wait on a filter or a range.
   useEffect(() => {
@@ -262,6 +355,93 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
     }
   }
 
+  async function startSecondOpinion(row: JournalIssueRow): Promise<void> {
+    if (startingOpinionId !== null) return
+    setStartingOpinionId(row.eventId)
+    try {
+      // The renderer sends ids only; main reads the stored sentence and span.
+      const state = await window.sema.journal.secondOpinion.start({
+        profileId: profile.id,
+        eventId: row.eventId
+      })
+      setOpinions((current) => mergeOpinion(current, state))
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setStartingOpinionId(null)
+    }
+  }
+
+  async function cancelSecondOpinion(row: JournalIssueRow): Promise<void> {
+    const state = opinions[row.eventId]
+    if (!state) return
+    try {
+      const next = await window.sema.journal.secondOpinion.cancel({
+        profileId: profile.id,
+        eventId: row.eventId,
+        runId: state.runId
+      })
+      setOpinions((current) => mergeOpinion(current, next))
+    } catch {
+      // A run that is already gone is a no-op from this row's point of view.
+    }
+  }
+
+  function keepRow(row: JournalIssueRow): void {
+    setOpinions((current) => {
+      const next = { ...current }
+      delete next[row.eventId]
+      return next
+    })
+    announce(t('journal.announceKept'))
+  }
+
+  async function excludeRow(row: JournalIssueRow, outcome: JournalExclusionOutcome): Promise<void> {
+    if (decisionBusyId !== null) return
+    setDecisionBusyId(row.eventId)
+    const reason = opinions[row.eventId]?.reasonL1
+    try {
+      const result = await window.sema.journal.exclude({
+        profileId: profile.id,
+        eventId: row.eventId,
+        outcome,
+        ...(outcome === 'disagreed' && reason !== null && reason !== undefined
+          ? { reasonL1: reason }
+          : {})
+      })
+      setTotals(result.totals)
+      setOpinions((current) => {
+        const next = { ...current }
+        delete next[row.eventId]
+        return next
+      })
+      setReloadToken((token) => token + 1)
+      announce(t('journal.announceExcluded'))
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setDecisionBusyId(null)
+    }
+  }
+
+  async function unexcludeRow(row: JournalIssueRow): Promise<void> {
+    if (decisionBusyId !== null) return
+    setDecisionBusyId(row.eventId)
+    try {
+      const result = await window.sema.journal.unexclude({
+        profileId: profile.id,
+        eventId: row.eventId
+      })
+      setTotals(result.totals)
+      setReloadToken((token) => token + 1)
+      announce(t('journal.announceUnexcluded'))
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setDecisionBusyId(null)
+    }
+  }
+
   function rowElement(row: JournalIssueRow): JSX.Element {
     return (
       <JournalRow
@@ -273,12 +453,19 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
         sourceMissing={missingRowId === row.eventId}
         openingSource={openingRowId === row.eventId}
         copied={copiedRowId === row.eventId}
+        secondOpinion={opinions[row.eventId] ?? null}
+        decisionBusy={decisionBusyId === row.eventId || startingOpinionId === row.eventId}
         onToggle={() =>
           setExpandedRowId((current) => (current === row.eventId ? null : row.eventId))
         }
         onOpenSource={() => void openSource(row)}
         onPracticeCategory={() => onStartDrills({ mode: 'pick', category: row.category })}
         onCopyFix={() => void copyFix(row)}
+        onStartSecondOpinion={() => void startSecondOpinion(row)}
+        onCancelSecondOpinion={() => void cancelSecondOpinion(row)}
+        onExclude={(outcome) => void excludeRow(row, outcome)}
+        onKeep={() => keepRow(row)}
+        onUnexclude={() => void unexcludeRow(row)}
       />
     )
   }
@@ -446,7 +633,7 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
         </p>
 
         <div className="max-w-[760px]">
-          {groups.length === 0 ? (
+          {rows.length === 0 ? (
             <div className="rounded-token border border-dashed border-line-strong px-6 py-10 text-center">
               <p className="text-[12.5px] leading-[1.8] text-ink-2">
                 {noIssueRecords ? t('journal.emptyJournal') : t('journal.noResults')}
@@ -462,42 +649,62 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
               )}
             </div>
           ) : (
-            groups.map((group) => {
-              if (group.kind === 'month') {
+            <>
+              {groups.map((group) => {
+                if (group.kind === 'month') {
+                  return (
+                    <section key={group.key} className="mb-6">
+                      <h2 className="mb-2 flex items-baseline gap-2 text-[11.5px] font-medium text-ink-2">
+                        <span>{monthGroupLabel(group.year, group.month, locale)}</span>
+                        <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
+                          {t('journal.groupCount', { count: group.count })}
+                        </span>
+                      </h2>
+                      <ul className="flex flex-col gap-2">{group.rows.map(rowElement)}</ul>
+                    </section>
+                  )
+                }
+
+                const open = openCategoryGroups.has(group.key)
                 return (
-                  <section key={group.key} className="mb-6">
-                    <h2 className="mb-2 flex items-baseline gap-2 text-[11.5px] font-medium text-ink-2">
-                      <span>{monthGroupLabel(group.year, group.month, locale)}</span>
+                  <section key={group.key} className="mb-3">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      className="mb-2 flex w-full items-baseline gap-2 rounded-token px-1 py-1 text-start text-[11.5px] font-medium text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                      onClick={() => toggleCategoryGroup(group.key)}
+                    >
+                      <span aria-hidden="true" className="w-3 text-ink-3">
+                        {open ? '▾' : '▸'}
+                      </span>
+                      <span className="min-w-0 truncate">{group.category}</span>
                       <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
                         {t('journal.groupCount', { count: group.count })}
                       </span>
-                    </h2>
-                    <ul className="flex flex-col gap-2">{group.rows.map(rowElement)}</ul>
+                    </button>
+                    {open && <ul className="flex flex-col gap-2">{group.rows.map(rowElement)}</ul>}
                   </section>
                 )
-              }
+              })}
 
-              const open = openCategoryGroups.has(group.key)
-              return (
-                <section key={group.key} className="mb-3">
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    className="mb-2 flex w-full items-baseline gap-2 rounded-token px-1 py-1 text-start text-[11.5px] font-medium text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                    onClick={() => toggleCategoryGroup(group.key)}
+              {excludedRows.length > 0 && (
+                <section
+                  aria-labelledby="journal-excluded-heading"
+                  className="mt-7 border-t border-line pt-4"
+                >
+                  <h2
+                    id="journal-excluded-heading"
+                    className="mb-2 flex items-baseline gap-2 text-[11.5px] font-medium text-ink-2"
                   >
-                    <span aria-hidden="true" className="w-3 text-ink-3">
-                      {open ? '▾' : '▸'}
-                    </span>
-                    <span className="min-w-0 truncate">{group.category}</span>
+                    <span>{t('journal.excluded')}</span>
                     <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
-                      {t('journal.groupCount', { count: group.count })}
+                      {t('journal.groupCount', { count: excludedRows.length })}
                     </span>
-                  </button>
-                  {open && <ul className="flex flex-col gap-2">{group.rows.map(rowElement)}</ul>}
+                  </h2>
+                  <ul className="flex flex-col gap-2">{excludedRows.map(rowElement)}</ul>
                 </section>
-              )
-            })
+              )}
+            </>
           )}
         </div>
       </div>
