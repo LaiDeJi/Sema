@@ -1,4 +1,10 @@
-import { proseAttributes, type JournalIssueRow, type LanguageId } from '@sema/shared'
+import {
+  proseAttributes,
+  type JournalExclusionOutcome,
+  type JournalIssueRow,
+  type LanguageId,
+  type SecondOpinionState
+} from '@sema/shared'
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { journalDate, shortVersionId } from '../../lib/journal'
@@ -13,17 +19,33 @@ export interface JournalRowProps {
   sourceMissing: boolean
   openingSource: boolean
   copied: boolean
+  /** This session's state for the row's one lightweight run, if any. */
+  secondOpinion: SecondOpinionState | null
+  /** A run is starting, or an exclusion/undo is being appended. */
+  decisionBusy: boolean
   onToggle: () => void
   onOpenSource: () => void
   onPracticeCategory: () => void
   onCopyFix: () => void
+  onStartSecondOpinion: () => void
+  onCancelSecondOpinion: () => void
+  /** `仍然排除` / `照样标记`; the outcome comes from the settled run. */
+  onExclude: (outcome: JournalExclusionOutcome) => void
+  /** `保留这条`: closes the prompt and writes nothing. */
+  onKeep: () => void
+  /** `撤销排除`: one append-only undo, no call and no re-ask. */
+  onUnexclude: () => void
 }
 
 /**
  * One ledger row. Collapsed: date · category · struck quote → fix · source
  * document/kind/version with 打开原文. Expanded adds the L1 explanation, the
  * immutable source sentence with the error span marked, 练这一类 and 复制改法.
- * Excluded rows stay visible with a quiet badge; their actions arrive with #25.
+ *
+ * A false-positive decision starts one status-only second opinion in the same
+ * row (#25). The user's 仍然排除 / 保留这条 is final; an unavailable run offers
+ * 照样标记 and never blocks the row. Excluded rows stay visible with their
+ * badge, recorded opinion, and 撤销排除.
  */
 export function JournalRow({
   row,
@@ -33,10 +55,17 @@ export function JournalRow({
   sourceMissing,
   openingSource,
   copied,
+  secondOpinion,
+  decisionBusy,
   onToggle,
   onOpenSource,
   onPracticeCategory,
-  onCopyFix
+  onCopyFix,
+  onStartSecondOpinion,
+  onCancelSecondOpinion,
+  onExclude,
+  onKeep,
+  onUnexclude
 }: JournalRowProps): JSX.Element {
   const { t } = useTranslation()
   const kind = row.documentKind === 'practice' ? t('doc.practice') : t('doc.free')
@@ -46,6 +75,140 @@ export function JournalRow({
   const before = row.sentence.slice(0, row.targetStart)
   const marked = row.sentence.slice(row.targetStart, row.targetEnd)
   const after = row.sentence.slice(row.targetEnd)
+
+  const outcomeText =
+    secondOpinion?.outcome === 'agreed'
+      ? t('journal.modelAgreed')
+      : secondOpinion?.outcome === 'disagreed'
+        ? t('journal.modelDisagreed')
+        : secondOpinion?.outcome === 'unavailable'
+          ? t('journal.modelUnavailable')
+          : null
+
+  function opinionActions(outcome: JournalExclusionOutcome): JSX.Element {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={decisionBusy}
+          onClick={() => onExclude(outcome)}
+        >
+          {outcome === 'unavailable' ? t('journal.excludeUnavailable') : t('journal.excludeAnyway')}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={decisionBusy} onClick={onKeep}>
+          {t('journal.keepRecord')}
+        </Button>
+      </div>
+    )
+  }
+
+  function secondOpinionPanel(): JSX.Element | null {
+    if (row.excluded || !expanded) return null
+
+    if (secondOpinion === null) {
+      return (
+        <div className="mt-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={decisionBusy}
+            onClick={onStartSecondOpinion}
+          >
+            {t('journal.flagFalsePositive')}
+          </Button>
+        </div>
+      )
+    }
+
+    if (secondOpinion.status === 'running') {
+      return (
+        <div className="mt-3 border-t border-dashed border-line-strong pt-2.5">
+          <p className="text-[11.5px] text-ink-2">{t('journal.secondOpinionRunning')}</p>
+          {secondOpinion.slow && (
+            <p className="mt-1 text-[10.5px] text-ink-3">{t('feedback.slow')}</p>
+          )}
+          <span aria-hidden="true" className="mt-2 block h-0.5 w-full bg-line-strong" />
+          <div className="mt-2">
+            <Button variant="ghost" size="sm" onClick={onCancelSecondOpinion}>
+              {t('feedback.cancel')}
+            </Button>
+          </div>
+        </div>
+      )
+    }
+
+    if (secondOpinion.status === 'cancelled') {
+      return (
+        <div className="mt-3 border-t border-dashed border-line-strong pt-2.5">
+          <p className="text-[11.5px] text-ink-3">{t('feedback.cancelled')}</p>
+          <div className="mt-2">
+            <Button variant="outline" size="sm" onClick={onStartSecondOpinion}>
+              {t('journal.flagFalsePositive')}
+            </Button>
+          </div>
+        </div>
+      )
+    }
+
+    if (secondOpinion.outcome === 'unavailable') {
+      return (
+        <div className="mt-3 border-s-2 border-feedback ps-2.5">
+          <p className="text-[11.5px] leading-[1.7] text-feedback">
+            {t('journal.modelUnavailable')}
+          </p>
+          {opinionActions('unavailable')}
+          <button
+            type="button"
+            className="mt-2 rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            onClick={onStartSecondOpinion}
+          >
+            {t('feedback.retry')}
+          </button>
+        </div>
+      )
+    }
+
+    return (
+      <div className="mt-3 border-s-2 border-line-strong ps-2.5">
+        <p className="text-[11.5px] leading-[1.7] text-ink">{outcomeText}</p>
+        {secondOpinion.outcome === 'disagreed' && secondOpinion.reasonL1 !== null && (
+          <p
+            {...proseAttributes(l1)}
+            className="prose-script mt-1 text-[11.5px] leading-[1.75] text-ink-3"
+          >
+            {secondOpinion.reasonL1}
+          </p>
+        )}
+        {secondOpinion.outcome !== null && opinionActions(secondOpinion.outcome)}
+      </div>
+    )
+  }
+
+  function recordedOpinion(): JSX.Element | null {
+    if (!row.excluded || row.exclusion === null) return null
+    const { outcome, reasonL1 } = row.exclusion
+    const text =
+      outcome === 'agreed'
+        ? t('journal.modelAgreed')
+        : outcome === 'disagreed'
+          ? t('journal.modelDisagreed')
+          : t('journal.modelUnavailable')
+
+    return (
+      <span className="mt-1 block text-[10.5px] leading-[1.7] text-ink-3">
+        <span className={outcome === 'unavailable' ? 'text-feedback' : undefined}>{text}</span>
+        {outcome === 'disagreed' && reasonL1 !== null && (
+          <>
+            {' '}
+            <span {...proseAttributes(l1)} className="prose-script">
+              {reasonL1}
+            </span>
+          </>
+        )}
+      </span>
+    )
+  }
 
   return (
     <li
@@ -93,15 +256,29 @@ export function JournalRow({
         <span>{kind}</span>
         <span aria-hidden="true">·</span>
         <span className="tabular-nums">{version}</span>
-        <button
-          type="button"
-          disabled={openingSource}
-          className="ms-auto rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
-          onClick={onOpenSource}
-        >
-          {openingSource ? t('journal.openingSource') : t('journal.openSource')}
-        </button>
+        <span className="ms-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={openingSource}
+            className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
+            onClick={onOpenSource}
+          >
+            {openingSource ? t('journal.openingSource') : t('journal.openSource')}
+          </button>
+          {row.excluded && (
+            <button
+              type="button"
+              disabled={decisionBusy}
+              className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
+              onClick={onUnexclude}
+            >
+              {t('journal.undoExclusion')}
+            </button>
+          )}
+        </span>
       </p>
+
+      {recordedOpinion()}
 
       {sourceMissing && (
         <p className="mt-1.5 border-s-2 border-line-strong ps-2 text-[10.5px] text-ink-3">
@@ -132,6 +309,7 @@ export function JournalRow({
               {copied ? t('journal.copied') : t('journal.copyFix')}
             </Button>
           </div>
+          {secondOpinionPanel()}
         </div>
       )}
     </li>

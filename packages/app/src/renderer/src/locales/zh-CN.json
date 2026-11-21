@@ -94,7 +94,20 @@
     "groupCount_one": "{{count}} 条",
     "groupCount_other": "{{count}} 条",
     "announceCopied": "已复制改法。",
-    "announceSourceMissing": "原文已不可用，记录仍保留。"
+    "announceSourceMissing": "原文已不可用，记录仍保留。",
+    "flagFalsePositive": "标记为误判",
+    "secondOpinionRunning": "正在请模型复核…",
+    "modelAgreed": "模型认同：不是错误",
+    "modelDisagreed": "模型坚持：有错",
+    "modelUnavailable": "这次没能复核",
+    "excludeAnyway": "仍然排除",
+    "excludeUnavailable": "照样标记",
+    "keepRecord": "保留这条",
+    "undoExclusion": "撤销排除",
+    "actionFailed": "没有完成，请重试。",
+    "announceExcluded": "已排除这条记录。",
+    "announceUnexcluded": "已撤销排除。",
+    "announceKept": "已保留这条记录。"
   },
   "drills": {
     "sub": "用你写过的句子做改写练习",
