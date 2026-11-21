@@ -1,11 +1,16 @@
 import { z } from 'zod'
-import { CEFR_LEVELS } from './profile'
 
 /**
  * Structured feedback contract (packages/shared).
  * Categories are free-form because the LLM derives them per language pair —
  * never hard-code an English-grammar taxonomy here.
+ *
+ * `estimatedLevel` is still CEFR-only on this branch; #20 reshapes it to the
+ * framework-scoped `{ framework, level }` reference.
  */
+export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const
+export type CefrLevel = (typeof CEFR_LEVELS)[number]
+
 export const IssueSchema = z.object({
   id: z.string(),
   /** The exact text the issue covers; used for display and revision drills. */

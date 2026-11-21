@@ -83,11 +83,41 @@
     "errorKeyUnavailable": "系统钥匙串不可用，无法保存远程密钥。",
     "errorSave": "保存连接时出错，请重试。"
   },
-  "nextStep": {
-    "kicker": "写作",
-    "title": "连接已就绪",
-    "sub": "档案功能正在准备中。你可以先打开写作工作台。",
-    "openStudio": "打开写作工作台",
-    "changeConnection": "更换连接"
+  "profile": {
+    "firstTitle": "先建一个档案",
+    "addTitle": "再建一个档案",
+    "sub": "档案保存你的语言、水平和练习记录。全部保存在这台电脑上，不需要账号。",
+    "addSub": "新档案有自己的语言、水平和错题本，和现有档案互不影响。",
+    "backToApp": "返回写作",
+    "back": "返回",
+    "name": "档案名字",
+    "namePlaceholder": "比如：林",
+    "l1": "母语",
+    "target": "练习语言",
+    "uiLanguage": "界面语言",
+    "levelWithFramework": "水平 · {{framework}}",
+    "scenarios": "练习题材",
+    "optional": "可选",
+    "customScenario": "＋ 自定义题材，回车添加",
+    "scenariosHint": "选题时用这些题材出题。可多选，之后可以改。",
+    "searchLanguages": "搜索语言",
+    "alreadyL1": "母语",
+    "alreadyTarget": "练习语言",
+    "removeScenario": "移除题材：{{text}}",
+    "errorName": "写一个名字，1–24 个字。",
+    "errorSame": "母语和练习语言不能相同。",
+    "errorSave": "保存档案时出错，请重试。",
+    "start": "开始写作",
+    "note": "之后可以随时在设置里修改。"
+  },
+  "shell": {
+    "newProfile": "＋ 新建档案…",
+    "emptyKicker": "写作",
+    "emptyTitle": "开始第一篇",
+    "emptySub": "写下你的第一篇，或从选题生成一个练习题目。",
+    "emptyNew": "新建文档",
+    "emptyTopics": "去选题",
+    "toastSaved": "档案已保存 · 全部保存在本机",
+    "comingSoon": "将在后续版本接入。"
   }
 }

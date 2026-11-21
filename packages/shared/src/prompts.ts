@@ -1,4 +1,4 @@
-import type { CefrLevel } from './profile'
+import type { CefrLevel } from './feedback'
 
 export interface FeedbackPromptInput {
   text: string

@@ -5,13 +5,16 @@ import {
   ConnectionDraftSchema,
   IPC,
   ProbeRequestSchema,
+  ProfileDraftSchema,
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
   toConnectionView,
   type AppInfo,
   type ConnectionView,
-  type ProbeResult
+  type ProbeResult,
+  type ProfileList,
+  type ProfileSettings
 } from '@sema/shared'
 import { createConnectionStore } from './connection/connections-store'
 import { probeModels, type FetchLike } from './connection/probe'
@@ -22,6 +25,7 @@ import {
   type ProbeEvidence
 } from './connection/save'
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
+import { createProfileStore } from './profile/profile-store'
 
 async function safeStorageAvailable(): Promise<boolean> {
   if (!(await safeStorage.isAsyncEncryptionAvailable())) return false
@@ -53,6 +57,10 @@ export function registerIpc(): void {
   const secretStore = createSafeStorageSecretStore(
     join(userData, 'connection-secrets.json'),
     createAdapter()
+  )
+  const profileStore = createProfileStore(
+    join(userData, 'profiles'),
+    join(userData, 'profiles.json')
   )
   const fetchImpl: FetchLike = (url, init) => fetch(url, init)
 
@@ -129,5 +137,21 @@ export function registerIpc(): void {
       }
       throw error
     }
+  })
+
+  ipcMain.handle(IPC.profileList, async (): Promise<ProfileList> => {
+    const { activeId, profiles } = await profileStore.list()
+    // Warnings stay in main's log; the renderer only needs the usable list.
+    return { activeId, profiles }
+  })
+
+  ipcMain.handle(IPC.profileCreate, async (_event, raw: unknown): Promise<ProfileSettings> => {
+    const draft = ProfileDraftSchema.parse(raw)
+    return profileStore.create(draft)
+  })
+
+  ipcMain.handle(IPC.profileSetActive, async (_event, raw: unknown): Promise<ProfileSettings> => {
+    if (typeof raw !== 'string' || raw.length === 0) throw new Error('profile-id-invalid')
+    return profileStore.setActive(raw)
   })
 }
