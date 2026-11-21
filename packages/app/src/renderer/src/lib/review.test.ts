@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue } from '@sema/shared'
-import { reviewParagraphs } from './review'
+import {
+  categoryCounts,
+  categoryFilterAfterSelection,
+  filteredIssues,
+  reviewKeyAction,
+  reviewParagraphs,
+  seenCountForIssue,
+  versionLabel,
+  versionLabels
+} from './review'
 
 function issue(id: string, start: number, end: number): Issue {
   return {
@@ -13,6 +22,111 @@ function issue(id: string, start: number, end: number): Issue {
     explanationL1: '解释'
   }
 }
+
+describe('version labels', () => {
+  it('numbers versions from 1 in document order, oldest first', () => {
+    expect(versionLabels([{ id: 'a' }, { id: 'b' }, { id: 'c' }])).toEqual([
+      { id: 'a', number: 1, label: 'v1' },
+      { id: 'b', number: 2, label: 'v2' },
+      { id: 'c', number: 3, label: 'v3' }
+    ])
+  })
+
+  it('reads back one version label by id, and null for an unknown id', () => {
+    const versions = [{ id: 'a' }, { id: 'b' }]
+    expect(versionLabel(versions, 'b')).toBe('v2')
+    expect(versionLabel(versions, 'missing')).toBeNull()
+  })
+})
+
+describe('category filters', () => {
+  const issues = [
+    { ...issue('i3', 30, 33), category: '用词' },
+    { ...issue('i1', 0, 2), category: '时态' },
+    { ...issue('i2', 10, 12), category: '时态' },
+    { ...issue('i4', 40, 43), category: '时态 ' }
+  ]
+
+  it('counts exact category strings in first-appearance order', () => {
+    expect(categoryCounts(issues)).toEqual([
+      { category: '用词', count: 1 },
+      { category: '时态', count: 2 },
+      { category: '时态 ', count: 1 }
+    ])
+  })
+
+  it('narrows to one exact category in document order', () => {
+    expect(filteredIssues(issues, '时态').map((entry) => entry.id)).toEqual(['i1', 'i2'])
+    expect(filteredIssues(issues, '时态 ').map((entry) => entry.id)).toEqual(['i4'])
+  })
+
+  it('keeps every issue in document order when no filter is set', () => {
+    expect(filteredIssues(issues, null).map((entry) => entry.id)).toEqual(['i1', 'i2', 'i3', 'i4'])
+  })
+
+  it('resets the filter only when a selected issue is outside it', () => {
+    expect(categoryFilterAfterSelection('时态', { category: '用词' })).toBeNull()
+    expect(categoryFilterAfterSelection('时态', { category: '时态' })).toBe('时态')
+    expect(categoryFilterAfterSelection(null, { category: '用词' })).toBeNull()
+  })
+})
+
+describe('j / k gating', () => {
+  const plain = { tagName: 'BUTTON', isContentEditable: false }
+  const key = (
+    value: string,
+    modifiers: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey', boolean>> = {}
+  ) => ({
+    key: value,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    ...modifiers
+  })
+
+  it('maps j to next and k to previous outside fields', () => {
+    expect(reviewKeyAction(key('j'), plain)).toBe('next')
+    expect(reviewKeyAction(key('k'), plain)).toBe('previous')
+    expect(reviewKeyAction(key('J'), plain)).toBe('next')
+    expect(reviewKeyAction(key('K'), plain)).toBe('previous')
+  })
+
+  it('ignores other keys and keyboard shortcuts', () => {
+    expect(reviewKeyAction(key('a'), plain)).toBeNull()
+    expect(reviewKeyAction(key('j', { metaKey: true }), plain)).toBeNull()
+    expect(reviewKeyAction(key('k', { ctrlKey: true }), plain)).toBeNull()
+    expect(reviewKeyAction(key('j', { altKey: true }), plain)).toBeNull()
+  })
+
+  it('never moves the queue while focus is in an input, textarea, select, or editable', () => {
+    for (const target of [
+      { tagName: 'INPUT' },
+      { tagName: 'input' },
+      { tagName: 'TEXTAREA' },
+      { tagName: 'SELECT' },
+      { tagName: 'DIV', isContentEditable: true },
+      { tagName: 'SPAN', isContentEditable: true }
+    ]) {
+      expect(reviewKeyAction(key('j'), target)).toBeNull()
+      expect(reviewKeyAction(key('k'), target)).toBeNull()
+    }
+  })
+})
+
+describe('seen chips', () => {
+  it('shows a count only when the journal has seen the issue at least twice', () => {
+    const counts = { twice: 2, thrice: 3, once: 1 }
+    expect(seenCountForIssue(counts, 'twice')).toBe(2)
+    expect(seenCountForIssue(counts, 'thrice')).toBe(3)
+    expect(seenCountForIssue(counts, 'once')).toBeNull()
+    expect(seenCountForIssue(counts, 'missing')).toBeNull()
+  })
+
+  it('renders no chip before the read finishes or after it fails', () => {
+    expect(seenCountForIssue(null, 'twice')).toBeNull()
+    expect(seenCountForIssue({ twice: 7 }, 'twice')).toBe(7)
+  })
+})
 
 describe('review paragraphs', () => {
   it('splits the immutable text at newlines and keeps plain runs together', () => {
