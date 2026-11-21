@@ -2,7 +2,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const root = process.argv[2]
-if (!root) throw new Error('usage: seed.mjs <userDataDir>')
+if (!root) throw new Error('usage: seed.mjs <userDataDir> [mockBaseUrl]')
+const mockBaseUrl = process.argv[3] ?? 'http://127.0.0.1:11434'
 
 await rm(root, { recursive: true, force: true })
 await mkdir(join(root, 'profiles', 'p1', 'documents'), { recursive: true })
@@ -214,6 +215,58 @@ await writeFile(
   `${JSON.stringify(doc1, null, 2)}\n`
 )
 
+// Practice documents that already used a topic: #23 must exclude these keys
+// and show their titles as "do not repeat" to the generator.
+function usedTopicDocument(id, key, title, prompt, scenarioId, updatedAt) {
+  return {
+    schemaVersion: 1,
+    id,
+    meta: {
+      title,
+      kind: 'practice',
+      scenarioId,
+      targetWords: 100,
+      unit: 'word',
+      createdAt: updatedAt,
+      updatedAt,
+      topic: {
+        key,
+        title,
+        prompt,
+        whyL1: '这篇已经写过，不要重复。',
+        generatedAt: updatedAt
+      }
+    },
+    working: { type: 'doc', content: [{ type: 'paragraph' }] },
+    versions: []
+  }
+}
+
+const usedDoc1 = usedTopicDocument(
+  'doc-used-1',
+  'used-topic-1',
+  'A used market story',
+  'Describe the used market story in detail.',
+  'daily',
+  localIso(2026, 10, 21, 9)
+)
+const usedDoc2 = usedTopicDocument(
+  'doc-used-2',
+  'used-topic-2',
+  'A used email about a train',
+  'Write a used email about a delayed train.',
+  'email',
+  localIso(2026, 10, 22, 9)
+)
+await writeFile(
+  join(root, 'profiles', 'p1', 'documents', 'doc-used-1.json'),
+  `${JSON.stringify(usedDoc1, null, 2)}\n`
+)
+await writeFile(
+  join(root, 'profiles', 'p1', 'documents', 'doc-used-2.json'),
+  `${JSON.stringify(usedDoc2, null, 2)}\n`
+)
+
 const events = []
 let eventCounter = 0
 function buildIssueEvent({ documentId, versionId, title, kind, text, issue, filedAt }) {
@@ -370,7 +423,11 @@ const p1 = {
   targetLanguage: 'en',
   uiLanguage: 'zh-Hans',
   level: { framework: 'cefr', level: 'B1' },
-  scenarios: []
+  scenarios: [
+    { kind: 'preset', id: 'daily' },
+    { kind: 'preset', id: 'email' },
+    { kind: 'preset', id: 'travel' }
+  ]
 }
 const p2 = {
   schemaVersion: 1,
@@ -473,7 +530,7 @@ await writeFile(
       schemaVersion: 1,
       connection: {
         name: 'Local',
-        baseUrl: 'http://127.0.0.1:11434',
+        baseUrl: mockBaseUrl,
         resolvedBaseUrl: null,
         modelId: 'test-model',
         credentialId: 'cred-1',
