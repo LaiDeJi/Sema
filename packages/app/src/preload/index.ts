@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type ConnectionView, type RunState, type SemaApi } from '@sema/shared'
+import {
+  IPC,
+  type ConnectionView,
+  type JournalChanged,
+  type RunState,
+  type SecondOpinionState,
+  type SemaApi
+} from '@sema/shared'
 
 const api: SemaApi = {
   appInfo: () => ipcRenderer.invoke(IPC.appInfo),
@@ -52,7 +59,29 @@ const api: SemaApi = {
     stats: (request) => ipcRenderer.invoke(IPC.journalStats, request),
     count: (request) => ipcRenderer.invoke(IPC.journalCount, request),
     resolveSource: (request) => ipcRenderer.invoke(IPC.journalResolveSource, request),
-    topCategories: (request) => ipcRenderer.invoke(IPC.journalTopCategories, request)
+    topCategories: (request) => ipcRenderer.invoke(IPC.journalTopCategories, request),
+    exclude: (request) => ipcRenderer.invoke(IPC.journalExclude, request),
+    unexclude: (request) => ipcRenderer.invoke(IPC.journalUnexclude, request),
+    onChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, change: JournalChanged): void => listener(change)
+      ipcRenderer.on(IPC.journalChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.journalChanged, handler)
+      }
+    },
+    secondOpinion: {
+      start: (request) => ipcRenderer.invoke(IPC.journalSecondOpinion, request),
+      cancel: (request) => ipcRenderer.invoke(IPC.journalSecondOpinionCancel, request),
+      state: (request) => ipcRenderer.invoke(IPC.journalSecondOpinionState, request),
+      onChanged: (listener) => {
+        const handler = (_event: IpcRendererEvent, state: SecondOpinionState): void =>
+          listener(state)
+        ipcRenderer.on(IPC.journalSecondOpinionChanged, handler)
+        return () => {
+          ipcRenderer.removeListener(IPC.journalSecondOpinionChanged, handler)
+        }
+      }
+    }
   }
 }
 

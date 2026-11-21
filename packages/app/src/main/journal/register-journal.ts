@@ -1,6 +1,13 @@
 import { ipcMain } from 'electron'
-import { IPC, isJournalRange, type JournalListRequest } from '@sema/shared'
+import {
+  IPC,
+  JournalExclusionOutcomeSchema,
+  isJournalRange,
+  type JournalChanged,
+  type JournalListRequest
+} from '@sema/shared'
 import type { JournalReader } from './journal-reader'
+import type { JournalDecisions } from './journal-decisions'
 
 /**
  * The journal's typed IPC surface. Every handler validates its raw payload
@@ -39,7 +46,23 @@ function profileRequest(raw: unknown): { profileId: string } {
   return { profileId: requiredString(body['profileId'], 'profile-id-invalid') }
 }
 
-export function registerJournalIpc(reader: JournalReader): void {
+export interface JournalIpcDeps {
+  reader: JournalReader
+  decisions: JournalDecisions
+  /** Main → renderer; one profile's new all-time counts. */
+  onChanged: (change: JournalChanged) => void
+}
+
+function decisionRequest(raw: unknown): { profileId: string; eventId: string } {
+  const body = objectBody(raw, 'journal-request-invalid')
+  return {
+    profileId: requiredString(body['profileId'], 'profile-id-invalid'),
+    eventId: requiredString(body['eventId'], 'journal-event-id-invalid')
+  }
+}
+
+export function registerJournalIpc(deps: JournalIpcDeps): void {
+  const { reader, decisions } = deps
   ipcMain.handle(IPC.journalList, (_event, raw: unknown) => reader.list(listRequest(raw)))
 
   ipcMain.handle(IPC.journalStats, (_event, raw: unknown) => {
@@ -77,5 +100,28 @@ export function registerJournalIpc(reader: JournalReader): void {
       profileId: requiredString(body['profileId'], 'profile-id-invalid'),
       ...(typeof limit === 'number' ? { limit } : {})
     })
+  })
+
+  ipcMain.handle(IPC.journalExclude, async (_event, raw: unknown) => {
+    const request = decisionRequest(raw)
+    const body = objectBody(raw, 'journal-request-invalid')
+    const outcome = JournalExclusionOutcomeSchema.safeParse(body['outcome'])
+    if (!outcome.success) throw new Error('journal-exclusion-outcome-invalid')
+    const reasonL1 = optionalString(body['reasonL1'], 'journal-exclusion-reason-invalid')
+
+    const result = await decisions.exclude({
+      ...request,
+      outcome: outcome.data,
+      ...(reasonL1 !== null ? { reasonL1 } : {})
+    })
+    deps.onChanged({ profileId: request.profileId, totals: result.totals })
+    return result
+  })
+
+  ipcMain.handle(IPC.journalUnexclude, async (_event, raw: unknown) => {
+    const request = decisionRequest(raw)
+    const result = await decisions.unexclude(request)
+    deps.onChanged({ profileId: request.profileId, totals: result.totals })
+    return result
   })
 }
