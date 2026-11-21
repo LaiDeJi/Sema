@@ -53,7 +53,16 @@ export function SurfaceView({
     case 'journal':
       return <JournalPage key={profile.id} profile={profile} onStartDrills={onStartDrills} />
     case 'drills':
-      return <DrillsPage intent={drillIntent} request={drillRequest} />
+      return (
+        <DrillsPage
+          key={profile.id}
+          profile={profile}
+          intent={drillIntent}
+          request={drillRequest}
+          onNavigate={onNavigate}
+          onCheckConnection={onCheckConnection}
+        />
+      )
     case 'topics':
       return <TopicsPage />
     case 'settings':
