@@ -1,0 +1,291 @@
+# Onboarding and profiles
+
+Source: [#3](https://github.com/LaiDeJi/Sema/issues/3). Cross-references: #2
+(shell and popover placement), #4 (call states), #7 (studio empty state), #11
+(topics), #12 (Settings and the shared provider form's advanced options).
+
+## Scope
+
+Onboarding is a pre-shell state: no rail, no document bar. It creates the first
+profile and the one app-level model connection. It also owns add-profile,
+profile defaults, the framework-scoped level picker, optional writing
+scenarios, and the profile popover that switches profiles. The provider form is
+designed once here and reused by Settings (#3, #12); Settings' advanced options
+and connection editing are in [settings.md](settings.md).
+
+## First run: two screens
+
+One 480px column centred on `--surface-desk`; wordmark 18px italic; page title
+25px/500; sub 12.5px `--text-3`. There is no rail and no document bar (#3).
+
+1. **先连接模型** — the gate. Nothing in Sema works without a model, so screen 1
+   precedes the profile and has no skip (#3). It carries a compact 界面语言
+   picker in the top-right, using the same popover list over every language; the
+   profile's own 界面语言 takes over at handoff (#3). It ends with
+   `保存连接` → a saved summary row + `下一步` (#3).
+2. **先建一个档案** — a two-step indicator reads `1 模型 → 2 档案` (#3). Its
+   `返回` goes back to screen 1's summary; the connection stays saved (#3). It
+   ends with `开始写作` and the note
+   `之后可以随时在设置里修改。` (#3).
+
+`下一步` and `返回` open their screen at the top. Saving or cancelling the
+connection scrolls the summary back into view (#3).
+
+The add-profile entry point, **＋ 新建档案…** in the profile popover, skips
+screen 1 entirely: it reuses screen 2's column with the title `再建一个档案`
+and a `← 返回写作` link, then returns to the shell with the new profile active
+(#3). It shows no provider UI, and 开始写作 never checks the connection there
+(#3). Settings also carries a `＋新建档案…` link (#12); its return target is not
+specified (see Not decided here).
+
+## Pickers
+
+Every picker in the flow is one component: a field button that opens a popover
+list of rows (label, optional secondary line, ✓). It is used for 母语,
+练习语言, 界面语言, 水平, and the provider form's 预设 and 模型. Only the two
+language lists carry a search box (#3).
+
+The 界面语言 list offers every profile language, and every row is selectable.
+Copy resolves to 简体中文 for `zh-hans` and to English for every other locale
+until its own copy ships; while the selection runs on the fallback, the hint
+`这个界面的翻译还没有完成，先显示英文。` appears under the header on screen 1
+and under the field on screen 2. The choice re-renders the whole onboarding
+immediately; it is profile data and is applied at handoff. Adding a
+translation later is a copy-only change (#3, #12).
+
+## Profile fields and defaults
+
+| Field    | Settled behaviour                                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 档案名字 | Required; trim; 1–24 characters (#3, #12).                                                                                                                                               |
+| 母语     | Searchable picker over endonyms, with the English name as a secondary line. 简体中文 and 繁體中文 are separate entries; both use HSK (#3).                                               |
+| 练习语言 | Same picker. Each picker disables the row already chosen in the other field, carrying a 母语 or 练习语言 pill, so the two can never match; the submit check remains a backstop (#3).     |
+| 界面语言 | Same popover list over every language; every row selectable; fallback behaviour above (#3).                                                                                              |
+| 水平     | Framework-scoped; see below (#3).                                                                                                                                                        |
+| 练习题材 | Optional; six preset chips — 日常记叙, 工作邮件, 观点议论, 旅行随笔, 故事创作, 图表描述 — plus custom free-text chips (Enter adds, × removes). Nothing is selected by default (#3, #12). |
+
+Editable defaults (#3):
+
+- 母语 from the OS locale when supported, else 简体中文.
+- 练习语言 English unless 母语 is English, then 简体中文.
+- 界面语言 `zh-CN` when 母语 is Chinese, else `en`.
+
+**Level scales.** 水平 is scoped to the target language's scale: HSK 3.0 (1–6
+plus the combined 7–9 band) for both Chinese variants, JLPT N5–N1 for Japanese,
+TOPIK 1–6 for Korean, and CEFR A1–C2 as the fallback for every other target
+(English included). The field label names the scale, e.g. `水平 · HSK`. Switching
+练习语言 resets the level to that scale's middle band: HSK 5, N3, TOPIK 3, B1.
+The level is the user's self-selected band and is never overridden by estimates.
+The profile stores framework + level (e.g. `{ hsk, '4' }`); descriptors live in
+the catalog, not in `settings.json` (#3).
+
+## Validation
+
+Profile errors appear only after `开始写作`, inline under the field in 11px
+`--feedback`. The first invalid field is focused and scrolled into view. The
+CTA is never disabled. Copy (#3):
+
+- `写一个名字，1–24 个字。`
+- `母语和练习语言不能相同。`
+
+The failing field gets `aria-invalid`; submit makes an `aria-live`
+announcement. The profile is not written until `开始写作` succeeds. Screen 1
+cannot be passed until `保存连接` succeeds (#3).
+
+## Provider form (screen 1; reused by Settings)
+
+### One app-level connection
+
+One active connection serves every profile. Creating a profile never asks for
+it again. It lives outside the profile files: `userData/connections.json` holds
+one entry — display name, base URL, resolved base URL, model ID, credential id,
+verification stamp, never a secret — and the key sits in `safeStorage` under
+`connection:<credentialId>` (#3, #12). `模型与连接…` opens Settings; a change
+there applies to every profile at once (#3).
+
+### Fields and presets
+
+The form has 预设, 显示名称, Base URL, API 密钥, `获取模型列表`, a model picker
+or `手动填写模型 ID`, and `保存连接 / 取消` (#3, #12). Presets are constants
+carrying only a name, base URL, and docs link — no models, no catalog (#3, #12).
+The v1 set is curated from Hermes' model-provider profiles and models.dev
+(opencode): DeepSeek, GLM (Zhipu), Qwen (DashScope), Kimi (Moonshot), OpenAI,
+OpenRouter, SiliconFlow, Groq, Fireworks, DeepInfra, Together, Mistral, xAI,
+Cerebras, NVIDIA NIM, Novita, Upstage, Ollama, LM Studio, plus 自定义. Only
+OpenAI-compatible, API-key endpoints are listed; OAuth-only providers,
+non-chat wire protocols (Anthropic messages, Responses, Bedrock), coding-plan
+gateways, and resellers stay out. Presets fill 显示名称 and Base URL; both are
+editable (#3).
+
+### The probe
+
+`获取模型列表` is the only connection test (#3):
+
+- Trim and strip trailing slashes; reject a path ending in `/models` or
+  `/chat/completions` with `Base URL 应该是服务根地址…` (#3).
+- `GET {base}/models` with the key, 8 s timeout. On a 404, retry the `/v1`
+  alternate once; when the alternate answers, show `实际端点：…/v1` and keep
+  `resolvedBaseUrl` in the saved record (#3).
+- Success: `✓ N 个模型 · 已验证` and a model picker with the first model
+  preselected. 401/403: `密钥被拒绝（401）。…`. Network:
+  `连不上这个端点。…`. Empty list:
+  `端点没有返回模型。手动填写模型 ID。` The button becomes `重试` (#3).
+- The model list is a suggestion only: `modelId` is free text, and the manual
+  field stays available (#3).
+
+### Key handling
+
+A key is required unless the host is local (`localhost`, `127.0.0.1`,
+`0.0.0.0`; #12 adds `::1`). `API 密钥` is a password field, write-only: the hint
+says `只写入系统钥匙串。` After saving, the field is empty with
+`已保存 · 留空沿用` (#3).
+
+The credential is bound to the origin (scheme + host + port). Editing across
+origins clears the stored-key state; the placeholder becomes
+`端点已更改 · 请重新填写` and the hint says
+`旧端点的密钥不会发送到新地址。` The old secret is never sent to the new
+origin. Editing within the same origin keeps the key (#3, #12). The record has
+no `apiKey` field, so a key cannot be represented in the profile (#3).
+
+### Saving
+
+`保存连接` is never blocked by reachability — only a bad scheme/path or a
+missing key stop it (#3). A missing 模型 makes save run the probe itself:
+success fills the first model and saves `已验证` in the same click, so a
+default provider needs only a key. A 401, an unreachable endpoint, or an empty
+list opens the manual model field (focused), where an ID can be typed and saved
+`未验证`. With a model already chosen, save is instant; a 401 or network
+failure still saves, marked `未验证`. The manual field also appears whenever a
+model error renders, so no error state is a dead end (#3).
+
+The form then collapses to the summary row: dot · 显示名称 · model ID ·
+`已验证 / 未验证` · `密钥已保存 / 无需密钥` · `更换`, plus the saved note and,
+when applicable, `实际端点`, followed by `下一步` (#3). `未验证` reads
+`连接已保存，但还没验证通过；批改可能失败。可以稍后在设置里重试。`
+`更换` reopens the form prefilled; `取消` restores the last saved snapshot;
+editing any field marks the connection unsaved and drops back to the form, so
+`下一步` is unavailable until `保存连接` succeeds again (#3).
+
+**Verification.** `verifiedAt` is the last successful evidence: a `/models`
+probe returning at least one model, or a successful run (#4, #12). Unverified
+never blocks a call (#3, #4). #4 clears the stamp on auth (401/403) and
+model-not-found; network, 429, 5xx, timeout, and invalid output leave it. #12
+also clears it on a change to base URL, key, model, headers, requestBody,
+providerOptions, or quirks; a name-only change keeps it. The rail dot and
+Settings reflect the stamp (#4, #12).
+
+**Advanced options.** Onboarding keeps no advanced controls; a quirky endpoint
+can be saved unverified here and repaired in Settings (#3, #12). Settings adds
+the collapsed 高级选项 disclosure; see [settings.md](settings.md).
+
+## Handoff
+
+`开始写作` validates the profile, appends it, and opens the rail shell on 写作
+with the empty first-document state (`开始第一篇 · 新建文档 · 去选题`) and the
+one-time toast `档案已保存 · 全部保存在本机` (#3). The connection is already
+saved and may be `未验证`; screen 1 said feedback may fail, and #4 owns the call
+state. There is no skip on screen 1: feedback needs a model (#3). The prototype
+auto-opens the profile popover on arrival for review only; production does not
+(#3).
+
+## Profile popover
+
+The rail's foot card opens an anchored popover (#2, #3):
+
+- the profile list: avatar disc, name, `L1 → L2 · level`, a check on the active
+  one;
+- a divider;
+- **＋ 新建档案…** — the profile screen only; the app-level connection is
+  already set;
+- **模型与连接…** — Settings; the connection is app-level and a change applies
+  to every profile.
+
+Switching happens here only and swaps the active profile together with its UI
+language (#3). Profile deletion is not part of the v1 popover; if it is added
+later it belongs to Settings (#3, #12).
+
+## Data and contract implications
+
+Post-map work, as written in #3 and #12:
+
+- `connections.json` is
+  `{ schemaVersion: 1, connection: ConnectionRecord | null }` — one record, no
+  array, no `activeId`, no per-profile pointer (#12).
+- `ConnectionRecord` carries `name` (1–24), normalized `baseUrl`,
+  `resolvedBaseUrl` (nullable), `modelId`, `credentialId`, `verifiedAt`
+  (nullable), and optional `headers`, `requestBody`, `providerOptions`,
+  `quirks` (#12). It has no `apiKey`, `hasKey`, `presetId`, or `lastError`;
+  `hasKey` is derived, the preset is derived from the base URL, and the
+  connection `name` + `modelId` are the display strings (#12).
+- **Open conflict.** #3's post-map note lists an optional `modelLabel?`; #12
+  explicitly removes `modelLabel`. #3 also says `credentialId` is "generated
+  once", while #12 creates a new `credentialId` when the origin changes and
+  keeps it for same-origin key rotation. Do not treat either field as settled
+  until #3 or #12 is reopened; see [README.md](README.md#open-cross-check-items).
+- The key is stored only in `safeStorage` under `connection:<credentialId>`;
+  the secret is never returned to the renderer and never in
+  `connections.json` (#3, #12). If `safeStorage` is unavailable — including
+  Linux's `basic_text` backend — a remote key cannot be saved; there is no
+  plaintext fallback (#12).
+- Presets become `packages/shared` constants `{ id, name, baseUrl, docsUrl }`,
+  no models (#3, #12). App-level settings get `schemaVersion`; the loader drops
+  unknown keys with recorded warnings instead of failing (#3, #12).
+- `ProfileSettingsSchema.level` and `FeedbackSchema.estimatedLevel` become
+  framework-scoped (e.g. `{ framework, level }` and an estimate that names its
+  framework); the level catalog belongs in `packages/shared/src/levels.ts`
+  with framework id, target languages, and level codes with zh + en labels and
+  descriptors (#3, #9). `ProfileSettings.provider` is deleted; profile settings
+  gain `schemaVersion`; `scenarios` become a discriminated union of preset ids
+  and custom text; `uiLanguage` becomes a BCP-47 string with shipped copy
+  `en` + `zh-CN`, other values falling back to English (#12).
+- AGENTS.md's data layout moves "provider config" out of
+  `profiles/<id>/settings.json`; the provider line replaces
+  `transformRequestBody` with `requestBody` + `quirks` naming code in
+  `src/main`. These are post-map edits to AGENTS.md and are **not** applied by
+  this task (#3, #12).
+
+No service catalog, refresh host, fallback chains, `key_cmd`, or multi-wire
+adapters (#3).
+
+## Copy
+
+Settled Chinese copy is quoted throughout. English copy is settled for the
+provider form only where #3 or #12 supplies it; the rest of onboarding's
+English strings are still to be written.
+
+## Not decided here
+
+From #3, deferred and now specified elsewhere: Settings' provider editing and
+escape hatches (#12), topic generation (#11), and the studio's empty-state
+internals beyond the handoff placeholder (#7). This file does not reopen them.
+
+Still unspecified on this surface:
+
+- profile deletion (not v1; if added, Settings) (#3, #12);
+- the language catalog behind the 母语/练习语言/界面语言 pickers; the typography
+  policy names seven script rows (#8), and scripts outside them have no settled
+  stack or picker rule;
+- first run when `connections.json` already has a connection but no profile
+  exists (e.g. a partial reset): whether screen 1 is shown again is not stated;
+- the Settings `＋新建档案…` link's destination and whether it returns to
+  Settings or the shell (#12);
+- avatar initials generation for a profile name (only "initials" is stated);
+- whether a `zh-Hant` UI copy is planned; today every locale other than
+  `zh-hans` falls back to English (#3, #12);
+- the exact English copy for onboarding.
+
+## Coherence notes
+
+- #2's onboarding placeholder is superseded by #3's two-screen flow; #2
+  explicitly defers onboarding fields and validation.
+- **Open conflict:** #3 `modelLabel?` vs #12's explicit "no `modelLabel`"; #3
+  "credentialId generated once" vs #12's new id on origin change. Reopen #3
+  (or #12) as noted in the README.
+- **Refinement, not conflict:** #3 says save is blocked only by a bad
+  scheme/path or a missing key; #12 adds invalid advanced data and a missing
+  model after a failed probe for the Settings form. The onboarding form has no
+  advanced controls, so the #3 sentence remains the onboarding rule.
+- #3 says the credential is bound to the origin and the old secret is never
+  sent to a new origin; #12's new-credential-scope lifecycle is the detailed
+  implementation of that rule, but its `credentialId` wording conflicts with
+  #3's "generated once".

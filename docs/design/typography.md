@@ -1,0 +1,136 @@
+# Typography
+
+Source: [#8](https://github.com/LaiDeJi/Sema/issues/8), built on the script-pair
+research in [#6](https://github.com/LaiDeJi/Sema/issues/6). Cross-references:
+#3 (language pickers and profile L1/target), #7 (studio prose and cards), #9
+(journal prose and L1 explanations), #10 (drill sentences).
+
+## Scope
+
+This is the prose typography policy for the target language and for L1 feedback
+content. It covers per-script stacks, metrics, Han–Latin spacing, quotes and
+punctuation, and the RTL posture. UI chrome stays on the Inter family; the
+policy does not introduce a second UI typeface (#8).
+
+## Binding facts from the research
+
+- Chromium matches `font-family` per character, then falls back by platform
+  table. On Windows, Cyrillic and Greek fall back to Times New Roman and Hebrew
+  to David/Segoe UI. Every target script must therefore be named explicitly in
+  the stack (#6).
+- The current build imports only Inter's Latin subsets (`main.tsx`), so
+  Cyrillic/Greek prose is not Inter; importing the full weight files fixes it
+  (#6).
+- The current `'PingFang SC', 'Microsoft YaHei'` stack is a Traditional-Chinese
+  bug: `PingFang TC` / `Microsoft JhengHei` are the right names, and SC and TC
+  must never share a stack (#6).
+- Line-height is always unitless (#6, #8).
+- CJK needs `text-autospace: normal` (Chromium's shipping initial value is
+  `no-autospace`), `line-break: strict`, and `text-align: start`. Chromium does
+  not support `hanging-punctuation` (#6, #8).
+- Smart quotes are per-language, never one global toggle (#6, #8).
+- RTL as a target language is estimated at 8–12 dev-days (per-block direction,
+  bidi-caret QA, native review) versus 1–2 days for RTL only as an L1 display
+  language. The settled v1 posture is target-out / L1-display-in, while logical
+  CSS properties and profile-derived `lang`/`dir` land from day one (#6, #8).
+
+## Per-script stacks and metrics
+
+One stack and one metric set per target language; prose `lang` derives from the
+profile, never hard-coded (#8).
+
+| Script                   | Stack                                                                     | Size / leading |
+| ------------------------ | ------------------------------------------------------------------------- | -------------- |
+| Latin · Cyrillic · Greek | Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, Arial | 19 / 1.8       |
+| 简体中文                 | Inter, PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans SC       | 18 / 1.85      |
+| 繁體中文                 | Inter, PingFang TC, Microsoft JhengHei, Noto Sans TC                      | 18 / 1.85      |
+| 日本語                   | Inter, Hiragino Sans, Yu Gothic, Noto Sans JP                             | 18 / 1.85      |
+| 한국어                   | Inter, Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR                   | 18 / 1.85      |
+| العربية (L1 display)     | Inter, SF Arabic, Geeza Pro, Segoe UI, Tahoma, Noto Naskh Arabic          | 19 / 1.95      |
+| עברית (L1 display)       | Inter, SF Hebrew, Arial Hebrew, Segoe UI, David, Noto Sans Hebrew         | 19 / 1.85      |
+
+Inter is bundled with full subsets (400/500/600/400-italic) so Cyrillic/Greek
+prose is actually Inter; SC and TC never share a stack (#8).
+
+## Han–Latin spacing
+
+Explicit `text-autospace: normal` on the prose root (Chromium's shipping initial
+value is `no-autospace`); about 1/8 em at Han–Latin/digit boundaries, within
+CLREQ's 1/4 em ceiling; never manual spaces. `line-break: strict`,
+`text-align: start`, no `hanging-punctuation` (#8).
+
+## Quotes and punctuation
+
+No global smart-quote toggle. Marks come from a per-language table driven by the
+target language: Traditional/Japanese `「」`, Russian `«»`, Simplified curly
+quotes, each Latin target its own pair. Dash and ellipsis rewriting stays off
+for Chinese/Japanese (dash = two U+2014, ellipsis = two U+2026) (#8).
+
+The ticket gives these exemplars but does not enumerate every language's pair;
+the complete table is still to be written (see Not decided here).
+
+## RTL posture
+
+- Arabic/Hebrew as L1 display is in v1: `dir="auto"` feedback blocks with inline
+  isolation of Latin runs (1–2 days) (#8).
+- Arabic/Hebrew as writable target prose is out of v1 (8–12 dev-days:
+  per-block direction, bidi caret/selection QA, empty-block inheritance, native
+  review) (#8).
+- Logical CSS properties and profile-derived `lang`/`dir` land with the LTR
+  work, so the door stays open (#6, #8).
+
+## Implementation implications
+
+These are post-map changes; this task does not edit code (#1, #8):
+
+- per-script stacks and metrics in `packages/app/src/renderer/src/styles.css`;
+- full-subset Inter imports (400/500/600/400-italic) in `main.tsx`;
+- dropping the hard-coded `<html lang="zh-CN">` and deriving `lang`/`dir` from
+  the profile;
+- `text-autospace`, `line-break`, and `text-align` rules on the prose root;
+- keeping the existing Paper tokens and using no new colours.
+
+The current `--prose-size: 19px` / `--prose-leading: 1.85` and the single
+`--font` stack are pre-policy values. The table above supersedes them for prose;
+UI chrome stays on Inter. This is an implementation task, not a new decision
+(#8).
+
+## Cross-surface use
+
+- Studio prose, marks, and card text use the target script's stack/metrics; CJK
+  is never faux-italicised (#7, #9).
+- Journal quotes are target prose; categories and explanations are L1 content
+  and may be RTL as L1 display (#9).
+- Drill sentences are target prose at the prose size; the one red target span
+  does not change the stack (#10).
+- The interface-language fallback (English copy for untranslated UI) is an i18n
+  rule, not a typography rule (#3, #12).
+
+## Not decided here
+
+- The complete per-language quote/punctuation table. #8 gives the rule and the
+  `「」` / `«»` / Simplified examples, but not every Latin target's pair.
+- The language catalog behind the 母语/练习语言 pickers, and the stack/metrics
+  for scripts outside the seven rows above (e.g. Thai, Devanagari). Latin-script
+  languages such as Vietnamese use the Latin row even when not named. #3 does
+  not enumerate the catalog; #8 names the v1 script set. A picker entry without
+  a settled stack is an open gap.
+- The exact fallback emphasis for a suggested fix in CJK (see the conflict) and
+  for scripts where italic is not a native emphasis.
+- The full RTL UI layout (only L1 display blocks are in v1; target RTL is out).
+- Font licensing/packaging details and the exact full-subset files.
+- The English/Chinese UI type scale beyond the prose metrics; #2/#3/#12 give
+  individual sizes (wordmark, titles, labels) but no global type scale.
+
+## Coherence notes
+
+- **Open conflict:** #7 renders `suggestedFix` in ink italic; #9 and #10 forbid
+  faux-italic CJK. The typography policy makes the #9/#10 rule general. Reopen
+  #7 to define the CJK/non-italic fix treatment (or #8 to name a fallback
+  emphasis).
+- **Pre-policy code:** the current `styles.css` single stack and 19/1.85 prose
+  tokens, the Latin-only Inter import, and the hard-coded `<html lang="zh-CN">`
+  are the state #6/#8 correct post-map. They are not evidence against the
+  policy.
+- **Consistency:** the script table is the single source for prose stacks;
+  surface files should reference it rather than restating stack names.

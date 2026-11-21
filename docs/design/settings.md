@@ -1,0 +1,321 @@
+# Settings
+
+Source: [#12](https://github.com/LaiDeJi/Sema/issues/12). Cross-references: #2
+(shell page header), #3 (onboarding and the shared provider form), #4 (logs and
+call states), #9 (level suggestion and IPC).
+
+## Scope
+
+Settings is a full rail surface, not a modal. It owns the active profile's name,
+level, UI language and writing scenarios; the one app-level connection; and the
+call-log row. It does not own profile switching or creation (the rail popover),
+the L1/target pair (fixed at creation), profile deletion (not v1), theme,
+updates, export/import, or document settings (#12).
+
+The page is one column, max-width ~720px, with a page header at 22px/12px:
+`设置 · 语言、模型与连接 · 密钥存在系统钥匙串`. Sections in order:
+**当前档案 · 模型与连接 · 日志**; a quiet version footer ends the page. There is
+**no page-level primary action**: profile preferences save inline, and the
+connection form owns its own `保存连接 / 取消` (#12).
+
+The profile popover's `模型与连接…` opens Settings at the connection section. A
+failure's `检查连接` carries the failure kind: 401 opens the form with the key
+field focused, 404 opens it with the model field focused, other failures focus
+`测试连接`. Switching profiles while Settings is open swaps only 当前档案; the
+connection and log sections stay (#12).
+
+## 当前档案
+
+Rows (#12):
+
+| Row                              | Settled behaviour                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 名字                             | Inline text, 1–24 characters, saved on blur/Enter. Updates the rail card and popover immediately.                                     |
+| 母语 / 练习语言                  | Read-only values, with `语言对在创建档案时确定。要换语言，请新建档案。` and a `＋新建档案…` link.                                     |
+| 水平 · HSK / JLPT / TOPIK / CEFR | The same popover as onboarding, code + descriptor.                                                                                    |
+| 界面语言                         | The same list over every language, applied immediately, with `这个界面的翻译还没有完成，先显示英文。` when the selection has no copy. |
+| 练习题材                         | The six preset chips plus custom free-text chips; optional, nothing selected by default, hint `选题时用这些题材出题。可多选。`        |
+
+A quiet hint says `只影响这个档案。` Preferences write atomically on change;
+there is no save button. On failure the old value stays and an inline
+`--feedback` line appears. The level is the self-selected band: changing it
+shapes new prompts/topics and word-target recommendations, never past reports;
+a feedback estimate never changes it. Scenarios are stored as preset ids plus
+custom text, so their labels follow the UI language and do not freeze at
+creation; topics use them next time (#12).
+
+The `＋新建档案…` link's destination is not specified; #3's add-profile screen is
+the only defined profile-creation flow. See Not decided here.
+
+## 模型与连接
+
+One connection, app-level, shared by every profile; no list, no active pointer,
+no per-profile copy. The summary reads dot · name · `已验证 / 未验证` · key
+status, then model ID and effective endpoint (`resolvedBaseUrl ?? baseUrl`, with
+the typed URL muted when they differ), then `更换 · 测试连接` (or `重试` when
+unverified) · `高级选项` · `已设置` when any advanced field is set. The section
+hint says `所有档案共用这个连接。` (#12).
+
+`更换` replaces the summary with the onboarding form inline; `取消` restores the
+saved summary; `保存连接` commits and collapses. Leaving Settings with unsaved
+connection edits asks `放弃未保存的连接修改？` with `继续编辑 / 放弃` (#12).
+
+The form fields are the onboarding fields: 预设, 显示名称, Base URL, API 密钥,
+`获取模型列表`, the model picker / `手动填写模型 ID`, and `保存连接 / 取消`.
+The probe, presets, origin-scoped key rules, and 已验证/未验证 behaviour are
+specified in [onboarding-profiles.md](onboarding-profiles.md); Settings reuses
+that form. Settings adds (#12):
+
+- Save is blocked by a bad scheme/path, a missing key on a remote origin,
+  invalid advanced data, or a missing model after a failed probe. It is never
+  blocked by reachability.
+- A missing model makes save run the probe; success fills the first model and
+  saves `已验证`; 401, unreachable, or an empty list opens the manual model
+  field, where an ID can be typed and saved `未验证`.
+- With a model chosen, save is instant; a 401 or network failure still saves
+  `未验证`.
+- The save note says
+  `保存后，下一次批改生效；正在进行的批改不受影响。`
+- The unverified note says
+  `连接已保存，但还没验证通过；批改可能失败。` (the onboarding form adds
+  `可以稍后在设置里重试。`).
+
+## Origin, key, verification
+
+- The key is write-only, stored in a safeStorage-encrypted app-level store under
+  `connection:<credentialId>`; it is never returned and never in
+  `connections.json` (#12).
+- Key state derives from the draft's origin (`scheme + host + port`, default
+  ports normalized) against the saved record: same origin →
+  `已保存 · 留空沿用`; different origin → `端点已更改 · 请重新填写` and
+  `旧端点的密钥不会发送到新地址。`; returning to the saved origin before
+  saving restores the saved state (#12).
+- A remote origin requires a key; localhost / 127.0.0.1 / 0.0.0.0 / ::1 may run
+  keyless (#12).
+- A scheme/host/port change starts a new credential scope: write the new secret
+  under a new `credentialId`, commit the record, then delete the old secret; if
+  the commit fails, delete the new secret and keep the old record/key.
+  Same-origin key rotation keeps the `credentialId` and replaces the secret.
+  `credentialId` is generated by main, never from the URL, and never supplied by
+  the renderer (#12). **Open conflict:** #3 says the id is "generated once";
+  see the coherence notes.
+- If safeStorage is unavailable — including Linux's `basic_text` backend — a
+  remote key cannot be saved; there is no plaintext fallback. A missing secret
+  shows `密钥缺失` and opens the form at the key field; a remote keyless
+  connection is not allowed (#12).
+- `verifiedAt` is the last successful evidence: a `/models` probe returning at
+  least one model, or a successful run. Save persists the stamp; it never
+  invents one. A change to base URL, key, model, headers, requestBody,
+  providerOptions, or quirks clears it; a name-only change keeps it. 401/403 and
+  model-not-found clear it; network, 429, 5xx, timeout, and invalid output leave
+  it (#4, #12).
+- `测试连接` / `重试` re-probes the saved record, updates `resolvedBaseUrl` when
+  the `/v1` alternate answered, stamps on a non-empty success, and clears on
+  auth/not-found. An empty 200 is not a stamp and shows
+  `端点没有返回模型。手动填写模型 ID。` There are no background probes. The rail
+  dot and the summary reflect the stored stamp (#12).
+
+## Every profile, at once
+
+The connection is read live; saving applies to every profile's next run. A run
+snapshots the record and key at start; a retry is a new run and reads the
+current record; an in-flight run is never retargeted. The save note says
+`保存后，下一次批改生效；正在进行的批改不受影响。` Old reports keep their
+`model`, so provenance survives a change. Changing the model can change future
+category wording; old journal events are untouched. The report's model field is
+not rewritten (#12).
+
+## 高级选项
+
+Onboarding keeps no advanced controls; a quirky endpoint can be saved unverified
+there and repaired in Settings. Settings adds one collapsed disclosure inside
+the form, marked `已设置` when any field is non-empty (#12).
+
+- **请求头** — a name/value row editor, sent on the `/models` probe and
+  inference. Names must be HTTP tokens; values cannot contain CR/LF; duplicates
+  are rejected case-insensitively; auth/transport headers (`authorization`,
+  `proxy-authorization`, `x-api-key`, `api-key`, `content-type`,
+  `content-length`, `host`) are rejected with a pointer to the API-key field
+  (#12).
+- **请求体附加字段** — a JSON object shallow-merged into inference requests;
+  `model`, `messages`, `stream`, `response_format`, `tools`, and `tool_choice`
+  are reserved (#12).
+- **providerOptions** — a JSON object passed as the inner object under the
+  connection's provider key (#12).
+- **兼容性** — one selector: `默认 / 仅 JSON 对象 / 不支持 response_format`;
+  it names code in `src/main` and is applied last, replacing or removing
+  `response_format` (#12).
+- Invalid JSON or a reserved key/header blocks save with an inline error and
+  focuses the first bad field; empty rows/fields are absent. `清除高级选项`
+  resets the four fields in the draft (#12).
+- Advanced data is non-secret by contract: the API key has exactly one home, and
+  no `{{apiKey}}` header template exists in v1. The record stores the four
+  fields as plain data; `transformRequestBody` is gone. AGENTS.md's Provider
+  model line is edited post-map to "`headers` and `requestBody` as data,
+  `providerOptions` as data, and `quirks` naming code in `src/main`." This task
+  does not edit AGENTS.md (#12).
+
+## 日志
+
+Inherited from #4 (#12):
+
+- The section shows `llm-calls.jsonl` (5 MB × 3) and `llm-errors.jsonl`
+  (2 MB × 2), their total size, `打开文件夹`, and `清除日志` with an inline
+  confirm (`清除全部日志？不能恢复。`). Copy:
+  `日志只在本机，不会上传。`
+- Clearing is global and goes through the log writer, which deletes the active
+  and rotated segments and reopens its handles; it never truncates under an open
+  append handle.
+- A failed probe writes one error line with `surface: 'settings'`, the failure
+  kind, `endpointHost`, status, and a redacted message; a successful probe
+  writes nothing.
+- No headers, bodies, prompts, or advanced data are logged. Logs survive
+  profile deletion; a deleted profile's id simply stops appearing.
+
+## Data and schema
+
+`userData/connections.json` is
+`{ schemaVersion: 1, connection: ConnectionRecord | null }` — one record, no
+array, no `activeId`, no per-profile pointer (#12).
+
+`ConnectionRecord` is `name` (1–24), normalized `baseUrl`, `resolvedBaseUrl`
+(nullable), `modelId`, `credentialId`, `verifiedAt` (nullable), and optional
+`headers`, `requestBody`, `providerOptions`, `quirks`. It has no `apiKey`,
+`hasKey`, `modelLabel`, `presetId`, or `lastError`; `hasKey` is derived, the
+preset is derived from the base URL, and the connection `name` + `modelId` are
+the display strings. `ConnectionView` adds `requiresKey`, `hasKey`, `verified`;
+`ConnectionDraft` may carry a write-only `apiKey` and no
+`credentialId`/`verifiedAt`/`resolvedBaseUrl`. The provider factory uses
+`resolvedBaseUrl ?? baseUrl`. The file is written atomically; the secret lives
+only in the safeStorage-encrypted store. The loader drops unknown keys with a
+warning, copies a corrupt file to `connections.json.bak`, and treats it as no
+connection (#12).
+
+`ProfileSettings.provider` is deleted; profile settings gain `schemaVersion`;
+`level` becomes `{ framework, level }`; `scenarios` becomes a discriminated
+union of preset ids and custom text; `uiLanguage` becomes a BCP-47 string
+(shipped copy `en` + `zh-CN`; other values fall back to English). Pre-release,
+no data migration; a stale `provider` key is ignored with a warning (#12).
+AGENTS.md's data layout drops "provider config" from
+`profiles/<id>/settings.json` and adds `connections.json`; the Provider model
+line changes `transformRequestBody` to `requestBody` + `quirks`. These are
+post-map edits and are not applied here (#12).
+
+**Open conflict.** #3's post-map note lists optional `modelLabel?` on the
+connection record; #12 explicitly says there is no `modelLabel`. Reopen #3 (or
+#12); see [README.md](README.md#open-cross-check-items).
+
+## IPC
+
+- `connection:get` → `ConnectionView` (#12).
+- `connection:probe` `{ baseUrl, apiKey?, useStoredKey?, headers? }` →
+  `ProbeResult` (no write) (#12).
+- `connection:save` `ConnectionDraft` → `ConnectionView` (#12).
+- `connection:verify` → `{ connection, probe }` (uses the saved record/key,
+  writes the stamp) (#12).
+- `connection:changed` is a main→renderer event carrying `ConnectionView` (#12).
+- `profile:update` takes `{ name?, uiLanguage?, level?, scenarios? }` and
+  rejects L1/target/provider (#12).
+- `logs:info`, `logs:clear`, `logs:openFolder` cover the log row (#12).
+
+The settings page composes the #3 profile read with `connection:get` and
+`logs:info`; there is no bespoke `settings:get`. Main owns normalization, origin
+comparison, `credentialId`, secret reads/writes, file writes, and the probe; the
+renderer never passes a `credentialId` and never sees the key. The key crosses
+the bridge only on probe/save, is cleared from the field after the call, and is
+never logged. Typed errors carry a field and a message key; probe kinds are
+`auth`, `not-found`, `unreachable`, `timeout`, `invalid-url`, `missing-key`,
+`http`. `connection:changed` keeps the rail dot and Settings in sync after
+run-driven stamps (#12).
+
+**Open conflict.** #9 uses `profiles:updateLevel` and
+`profiles:dismissLevelSuggestion` for level edits; #12 uses `profile:update`.
+Reopen #12 (IPC owner) to align the channel set, or #9 to use the settings
+channel.
+
+## Copy
+
+| Key              | zh                                                          | en                                                                            |
+| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Page title / sub | 设置 · 语言、模型与连接 · 密钥存在系统钥匙串                | Settings · Languages, model and connection · keys stay in the system keychain |
+| Sections         | 当前档案 · 模型与连接 · 日志                                | This profile · Model & connection · Logs                                      |
+| Sharing          | 所有档案共用这个连接。                                      | Every profile uses this connection.                                           |
+| Save effect      | 保存后，下一次批改生效；正在进行的批改不受影响。            | Applies to the next review; a review already running is unaffected.           |
+| States           | 已验证 / 未验证                                             | Verified / Unverified                                                         |
+| Unverified note  | 连接已保存，但还没验证通过；批改可能失败。                  | Saved but not verified; feedback may fail.                                    |
+| Actions          | 重试 · 测试连接 · 更换 · 保存连接 · 取消                    | Retry · Test connection · Change · Save connection · Cancel                   |
+| Key states       | 密钥已保存 · 无需密钥 · 密钥缺失                            | Key saved · No key needed · Key missing                                       |
+| Key placeholder  | 已保存 · 留空沿用                                           | Saved · leave blank to keep                                                   |
+| Origin change    | 端点已更改 · 请重新填写                                     | Endpoint changed · enter the key again                                        |
+| Origin hint      | 旧端点的密钥不会发送到新地址。                              | The previous endpoint's key is never sent to the new address.                 |
+| Advanced         | 高级选项 · 请求头 · 请求体附加字段 · 兼容性                 | Advanced · Headers · Extra request body fields · Compatibility                |
+| Quirks           | 默认 · 仅 JSON 对象 · 不支持 response_format                | Default · JSON object only · No response_format                               |
+| JSON error       | 这段不是合法的 JSON 对象。                                  | This is not a valid JSON object.                                              |
+| Reserved         | 不能覆盖 {key}；它由应用控制。                              | {key} is controlled by the app.                                               |
+| Profile hint     | 只影响这个档案。                                            | Affects this profile only.                                                    |
+| Language pair    | 语言对在创建档案时确定。要换语言，请新建档案。              | The language pair is fixed at creation; create a new profile to change it.    |
+| Scenarios hint   | 选题时用这些题材出题。可多选。                              | Topics draw on these scenarios. Pick any.                                     |
+| UI fallback      | 这个界面的翻译还没有完成，先显示英文。                      | This interface isn't translated yet, so it shows in English for now.          |
+| Logs             | 调用日志 · 打开文件夹 · 清除日志 · 清除全部日志？不能恢复。 | Call logs · Open folder · Clear logs · Clear all logs? This cannot be undone. |
+| Logs hint        | 日志只在本机，不会上传。                                    | Logs stay on this machine and are never uploaded.                             |
+| Footer           | 全部数据保存在这台电脑上。                                  | Everything stays on this computer.                                            |
+
+## Post-map shared work
+
+`packages/shared`: `connection.ts` (record/file/draft/quirk schemas), `ipc.ts`
+(channels and payloads), `profile.ts` (remove `provider`; level/scenarios/
+uiLanguage changes; `schemaVersion`), `presets.ts` (existing
+`{ id, name, baseUrl, docsUrl }` constants), `levels.ts` (framework catalog),
+`scenarios.ts` (six preset entries with zh/en labels). `src/main`: connection
+store, secret store, probe, quirk lookup, provider factory (uses
+`resolvedBaseUrl ?? baseUrl`), profile settings writer, log writer clear,
+`connection:changed` emitter. `src/renderer`: Settings page, shared provider
+form with an `advanced` prop, profile preference controls, deep-link handling.
+`AGENTS.md`: data layout and Provider model edits. `docs/design/settings.md`:
+this file. Vitest contract tests cover the schemas, origin comparison,
+header/body reserved-key validation, and probe-result mapping. No app code
+changes during the map (#12).
+
+## Not decided here
+
+From #12: profile deletion (if it comes, it lives in Settings below a divider;
+the destructive flow is its own design); theme/dark mode (Paper fixed); update
+checks/About beyond a version line; export/import/backup and a data-folder link;
+a saved-connections shelf or per-profile providers (post-v1); changing L1/target
+after creation (new profile); an http-to-remote warning (the settled form
+accepts http/https; if added, it belongs to the shared form); the studio's
+no-connection blocked state (#4's call-states policy); topic/drill/journal
+internals; provider catalogs, remote model metadata, fallback chains, and
+multi-wire adapters. This file does not reopen them.
+
+Still unspecified on this surface:
+
+- the `＋新建档案…` link's destination and whether leaving Settings for the
+  profile screen returns here or to the shell;
+- the exact per-field error copy for profile preferences (only the old-value
+  - `--feedback` rule is stated);
+- the header action question: #2 says one primary action, #12 says none;
+- the English copy for any state not in the table above;
+- how `connection:changed` interacts with an open, dirty connection form (the
+  event keeps the rail dot and Settings in sync after run-driven stamps, but a
+  dirty form's overwrite policy is not stated);
+- whether a failed `connection:verify` writes an error log line like a failed
+  probe; #12 says a failed probe writes one, not `verify`.
+
+## Coherence notes
+
+- **Open conflict:** #2's one-primary-action page header vs #12's "no page-level
+  primary action" for Settings. Reopen #2.
+- **Open conflict:** #3 `modelLabel?` vs #12's explicit "no `modelLabel`".
+  Reopen #3 (or #12).
+- **Open conflict:** #3's `credentialId` "generated once" vs #12's new id on
+  origin change. Reopen #3 to align with #12's origin-scoped secret lifecycle.
+- **Open conflict:** #9's `profiles:updateLevel` vs #12's `profile:update`.
+  Reopen #12 (IPC owner) to align the channel set.
+- **Refinement, not conflict:** #3 says save is blocked only by a bad
+  scheme/path or a missing key; #12 adds invalid advanced data and a missing
+  model after a failed probe for the Settings form. The onboarding form has no
+  advanced controls.
+- **Ambiguity:** #2's rail provider line `DeepSeek · 已保存` vs #12's summary
+  `dot · name · 已验证/未验证 · key status`; the rail's unverified token is not
+  stated.
