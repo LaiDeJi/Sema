@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type JSX } from 'react'
+import { useEffect, useId, useRef, useState, type JSX, type RefObject } from 'react'
 import { cn } from '../../lib/utils'
 
 export interface PickerOption {
@@ -15,11 +15,16 @@ export interface PickerProps {
   options: readonly PickerOption[]
   onChange: (value: string) => void
   placeholder?: string
+  /** Overrides the trigger text without changing the rows (aliases, descriptors). */
+  selectedLabel?: string
   compact?: boolean
   search?: boolean
   searchPlaceholder?: string
   align?: 'start' | 'end'
   className?: string
+  invalid?: boolean
+  describedBy?: string
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }
 
 /**
@@ -32,11 +37,15 @@ export function Picker({
   options,
   onChange,
   placeholder,
+  selectedLabel,
   compact = false,
   search = false,
   searchPlaceholder,
   align = 'start',
-  className
+  className,
+  invalid = false,
+  describedBy,
+  buttonRef
 }: PickerProps): JSX.Element {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -86,9 +95,11 @@ export function Picker({
         </label>
       )}
       <button
+        ref={buttonRef}
         type="button"
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-token border border-line-strong bg-card text-left text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+          'flex w-full items-center justify-between gap-2 rounded-token border bg-card text-left text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+          invalid ? 'border-feedback-line bg-feedback-soft' : 'border-line-strong',
           compact ? 'px-[9px] py-[5px] text-[11.5px]' : 'px-[11px] py-[9px] text-[14px]'
         )}
         aria-haspopup="listbox"
@@ -96,6 +107,8 @@ export function Picker({
         aria-controls={open ? listboxId : undefined}
         aria-labelledby={compact ? undefined : labelId}
         aria-label={compact ? label : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         onClick={() => {
           if (open) {
             setOpen(false)
@@ -105,7 +118,7 @@ export function Picker({
           setOpen(true)
         }}
       >
-        <span className="truncate">{selected?.label ?? placeholder ?? ''}</span>
+        <span className="truncate">{selectedLabel ?? selected?.label ?? placeholder ?? ''}</span>
         <span className="text-[10px] text-ink-3" aria-hidden="true">
           ▾
         </span>

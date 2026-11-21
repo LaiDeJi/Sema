@@ -83,11 +83,41 @@
     "errorKeyUnavailable": "The system keychain is unavailable, so a remote key can't be saved.",
     "errorSave": "Could not save the connection. Try again."
   },
-  "nextStep": {
-    "kicker": "Writing",
-    "title": "Connection ready",
-    "sub": "Profiles are still being prepared. You can open the writing studio now.",
-    "openStudio": "Open the writing studio",
-    "changeConnection": "Change connection"
+  "profile": {
+    "firstTitle": "Create your first profile",
+    "addTitle": "Add another profile",
+    "sub": "A profile holds your languages, level and writing history. Everything stays on this computer — no account.",
+    "addSub": "A new profile gets its own languages, level and mistake journal, independent of your other profiles.",
+    "backToApp": "Back to writing",
+    "back": "Back",
+    "name": "Profile name",
+    "namePlaceholder": "e.g. Lin",
+    "l1": "First language",
+    "target": "Practice language",
+    "uiLanguage": "Interface language",
+    "levelWithFramework": "Level · {{framework}}",
+    "scenarios": "Writing scenarios",
+    "optional": "optional",
+    "customScenario": "+ Custom scenario, press Enter",
+    "scenariosHint": "Topics draw on these scenarios. Pick any; you can change them later.",
+    "searchLanguages": "Search languages",
+    "alreadyL1": "L1",
+    "alreadyTarget": "Practice",
+    "removeScenario": "Remove scenario: {{text}}",
+    "errorName": "Add a name, 1–24 characters.",
+    "errorSame": "First language and practice language can't be the same.",
+    "errorSave": "Could not save the profile. Try again.",
+    "start": "Start writing",
+    "note": "You can change this later in Settings."
+  },
+  "shell": {
+    "newProfile": "＋ New profile…",
+    "emptyKicker": "Writing",
+    "emptyTitle": "Start your first piece",
+    "emptySub": "Write your first piece, or generate a practice topic.",
+    "emptyNew": "New document",
+    "emptyTopics": "Browse topics",
+    "toastSaved": "Profile saved · all local",
+    "comingSoon": "Coming in a later build."
   }
 }

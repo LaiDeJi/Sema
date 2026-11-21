@@ -1,49 +1,54 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView } from '@sema/shared'
-import i18n from '../../i18n'
-import {
-  UI_LANGUAGE_OPTIONS,
-  copyLanguageFor,
-  uiLanguageOption,
-  usesFallbackCopy
-} from '../../lib/languages'
+import { usesFallbackCopy } from '../../lib/languages'
 import { ConnectionSummary } from '../connection/connection-summary'
 import { ProviderForm } from '../connection/provider-form'
 import { LanguagePicker } from './language-picker'
+import { StepIndicator } from './step-indicator'
 import { Button } from '../ui/button'
 
 export interface OnboardingScreenProps {
   onDone: (connection: ConnectionView) => void
+  /** Controlled by App so returning from screen 2 keeps the selected copy. */
+  uiLanguage: string
+  onUiLanguageChange: (code: string) => void
+  /** Present when 返回 comes back from screen 2: open at the saved summary. */
+  initialConnection?: ConnectionView | null
 }
 
 /**
  * First-run screen 1 — 先连接模型. One 480px column, no skip: nothing in Sema
  * works without a model. It ends at 保存连接 → summary + 下一步.
  */
-export function OnboardingScreen({ onDone }: OnboardingScreenProps): JSX.Element {
+export function OnboardingScreen({
+  onDone,
+  uiLanguage,
+  onUiLanguageChange,
+  initialConnection = null
+}: OnboardingScreenProps): JSX.Element {
   const { t } = useTranslation()
-  const [uiLanguage, setUiLanguage] = useState<string>(UI_LANGUAGE_OPTIONS[0]!.code)
-  const [connection, setConnection] = useState<ConnectionView | null>(null)
-  const [editing, setEditing] = useState(true)
+  const [connection, setConnection] = useState<ConnectionView | null>(initialConnection)
+  const [editing, setEditing] = useState(initialConnection === null)
   const summaryRef = useRef<HTMLDivElement>(null)
+  const scrollOnSummaryRef = useRef(false)
 
   useEffect(() => {
-    if (!editing && connection) {
+    if (!editing && connection && scrollOnSummaryRef.current) {
+      scrollOnSummaryRef.current = false
       summaryRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
   }, [editing, connection])
 
-  function chooseLanguage(code: string): void {
-    const option = uiLanguageOption(code)
-    setUiLanguage(code)
-    void i18n.changeLanguage(copyLanguageFor(code))
-    document.documentElement.lang = option.copy
-  }
-
   function handleSaved(saved: ConnectionView): void {
     setConnection(saved)
     setEditing(false)
+    scrollOnSummaryRef.current = true
+  }
+
+  function cancelEditing(): void {
+    setEditing(false)
+    scrollOnSummaryRef.current = true
   }
 
   return (
@@ -51,7 +56,7 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps): JSX.Element
       <div className="mx-auto w-full max-w-[480px] px-6 pb-[60px] pt-9">
         <div className="mb-[22px] flex items-center justify-between gap-3">
           <p className="text-[18px] italic">Sema</p>
-          <LanguagePicker value={uiLanguage} onChange={chooseLanguage} />
+          <LanguagePicker value={uiLanguage} onChange={onUiLanguageChange} />
         </div>
 
         {usesFallbackCopy(uiLanguage) && (
@@ -67,21 +72,14 @@ export function OnboardingScreen({ onDone }: OnboardingScreenProps): JSX.Element
           {t('onboarding.connectSub')}
         </p>
 
-        <div
-          className="mb-6 flex items-center gap-2.5 text-[11px] text-ink-3"
-          aria-label={t('onboarding.stepsAria')}
-        >
-          <span className="font-medium text-ink">1 {t('onboarding.stepModel')}</span>
-          <span className="h-px w-[22px] bg-line-strong" aria-hidden="true" />
-          <span>2 {t('onboarding.stepProfile')}</span>
-        </div>
+        <StepIndicator current={1} />
 
         {editing || !connection ? (
           <ProviderForm
             connection={connection}
             advanced={false}
             onSaved={handleSaved}
-            {...(connection ? { onCancel: () => setEditing(false) } : {})}
+            {...(connection ? { onCancel: cancelEditing } : {})}
           />
         ) : (
           <div ref={summaryRef}>
