@@ -610,7 +610,9 @@ await waitFor(
 )
 await clickText('开始专项练习')
 await waitFor(
-  `document.querySelector('[data-drill-intent="weak-first:"]') !== null`,
+  `[...document.querySelectorAll('main button')].some(
+    (button) => (button.innerText || '').trim() === '常错优先' && button.getAttribute('aria-pressed') === 'true'
+  )`,
   'header handoff is 常错优先'
 )
 check(
@@ -620,6 +622,12 @@ check(
     )
   ).includes('专项练习'),
   'header handoff opens drills'
+)
+check(
+  (await evaluate(`document.querySelector('main')?.innerText ?? ''`)).includes(
+    '练习记录存在本机；不会改文档，也不会写错题本'
+  ),
+  'drill range keeps the local-save line'
 )
 await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
 await waitFor(
@@ -633,8 +641,16 @@ await waitFor(
 )
 await clickRowButton('buyed', '练这一类')
 await waitFor(
-  `document.querySelector('[data-drill-intent="pick:时态"]') !== null`,
-  'row handoff is 自己挑 + category'
+  `[...document.querySelectorAll('main button')].some(
+    (button) => (button.innerText || '').trim() === '自己挑' && button.getAttribute('aria-pressed') === 'true'
+  )`,
+  'row handoff is 自己挑'
+)
+check(
+  await evaluate(
+    `document.querySelector('main button[aria-haspopup="listbox"]')?.innerText.includes('时态') ?? false`
+  ),
+  'row handoff carries its category'
 )
 await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
 await waitFor(`Boolean(document.querySelector('main input[type="search"]'))`, 'journal final')
