@@ -34,7 +34,9 @@ import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connect
 import { applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
 import { registerFeedbackIpc } from './feedback/register-feedback'
+import { createJournalReader } from './journal/journal-reader'
 import { createJournalStore } from './journal/journal-store'
+import { registerJournalIpc } from './journal/register-journal'
 import { createLogWriter } from './logging/log-writer'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
@@ -83,6 +85,10 @@ export function registerIpc(): void {
   )
   const documentStore = createDocumentStore(join(userData, 'profiles'))
   const journalStore = createJournalStore(join(userData, 'profiles'))
+  const journalReader = createJournalReader({
+    journal: journalStore,
+    documents: documentStore
+  })
   const logsDir = join(userData, 'logs')
   const logWriter = createLogWriter({
     dir: logsDir,
@@ -263,6 +269,8 @@ export function registerIpc(): void {
       TipTapDocumentSchema.parse(working)
     )
   })
+
+  registerJournalIpc(journalReader)
 
   registerFeedbackIpc({
     connectionStore,
