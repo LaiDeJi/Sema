@@ -5,8 +5,10 @@ import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
 import type { SettingsSection, SurfaceId } from '../../lib/shell'
+import type { ProfileSettings } from '@sema/shared'
 
 export interface SurfaceViewProps {
+  profile: ProfileSettings
   surface: SurfaceId
   settingsSection: SettingsSection | null
   settingsRequest: number
@@ -18,6 +20,7 @@ export interface SurfaceViewProps {
  * #24 replace their placeholder page, and #27 replaces SettingsPage's sections.
  */
 export function SurfaceView({
+  profile,
   surface,
   settingsSection,
   settingsRequest,
@@ -25,7 +28,7 @@ export function SurfaceView({
 }: SurfaceViewProps): JSX.Element {
   switch (surface) {
     case 'writing':
-      return <StudioSurface />
+      return <StudioSurface profile={profile} onNavigate={onNavigate} />
     case 'journal':
       return <JournalPage onStartDrills={() => onNavigate('drills')} />
     case 'drills':

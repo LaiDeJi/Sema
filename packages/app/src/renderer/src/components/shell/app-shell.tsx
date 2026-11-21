@@ -75,6 +75,7 @@ export function AppShell({
         className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-desk focus:outline-none"
       >
         <SurfaceView
+          profile={profile}
           surface={navigation.surface}
           settingsSection={navigation.settingsSection}
           settingsRequest={navigation.settingsRequest}

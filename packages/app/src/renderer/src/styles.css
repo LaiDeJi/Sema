@@ -223,3 +223,87 @@ body {
   font-style: normal;
   color: var(--text-ink);
 }
+
+/*
+  Live writing surface (#19). TipTap renders plain prose; the document never
+  carries review marks. Spacing lives here so the editor keeps the 680px page
+  rhythm without shadcn defaults.
+*/
+.doc-editor .tiptap {
+  min-height: 48vh;
+  outline: none;
+}
+
+.doc-editor .tiptap p {
+  margin: 0;
+}
+
+.doc-editor .tiptap p + p {
+  margin-top: 0.75em;
+}
+
+.doc-editor .tiptap h2,
+.doc-editor .tiptap h3 {
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 1.1em 0 0.45em;
+}
+
+.doc-editor .tiptap h2 {
+  font-size: 1.25em;
+}
+
+.doc-editor .tiptap h3 {
+  font-size: 1.1em;
+}
+
+.doc-editor .tiptap ul,
+.doc-editor .tiptap ol {
+  margin: 0.6em 0;
+  padding-inline-start: 1.4em;
+}
+
+.doc-editor .tiptap ul {
+  list-style: disc;
+}
+
+.doc-editor .tiptap ol {
+  list-style: decimal;
+}
+
+.doc-editor .tiptap blockquote {
+  border-inline-start: 2px solid var(--line-strong);
+  margin: 0.8em 0;
+  padding-inline-start: 1em;
+  color: var(--text-2);
+}
+
+.doc-editor .tiptap code {
+  border-radius: 3px;
+  background: var(--surface-bar);
+  padding: 0.1em 0.3em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.doc-editor .tiptap pre {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--surface-bar);
+  padding: 0.8em 1em;
+}
+
+.doc-editor .tiptap pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.doc-editor .tiptap hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.4em 0;
+}
+
+.doc-editor .tiptap strong {
+  font-weight: 600;
+}

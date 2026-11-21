@@ -1,8 +1,25 @@
+import type { Document } from '@sema/shared'
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { documentGate } from '../../lib/documents'
 
-export function InspectorPane(): JSX.Element {
+export interface InspectorPaneProps {
+  document: Document | null
+  wordCount: number
+}
+
+/**
+ * The report pane in write mode. Below the target it is blocked, not failed:
+ * one quiet sentence, no request, no red. #20 replaces the idle block with run
+ * states once `获取反馈` is wired.
+ */
+export function InspectorPane({ document, wordCount }: InspectorPaneProps): JSX.Element {
   const { t } = useTranslation()
+  const gate = document ? documentGate(document.meta.targetWords, wordCount) : null
+  const unit = document
+    ? t(`doc.unit.${document.meta.unit}`, { count: document.meta.targetWords })
+    : ''
+  const blocked = document !== null && gate !== null && !gate.met
 
   return (
     <aside
@@ -19,10 +36,24 @@ export function InspectorPane(): JSX.Element {
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
-        <div className="rounded-token border border-dashed border-line-strong px-5 py-8 text-center">
-          <h3 className="mb-1.5 text-[15px] font-medium text-ink-2">{t('inspector.emptyTitle')}</h3>
-          <p className="text-[11.5px] leading-[1.7] text-ink-3">{t('inspector.emptyBody')}</p>
-        </div>
+        {blocked && document && gate ? (
+          <div className="rounded-token border border-dashed border-line-strong px-5 py-8 text-center">
+            <p className="text-[12.5px] leading-[1.8] text-ink-2 tabular-nums">
+              {t('inspector.blocked', {
+                target: gate.target,
+                unit,
+                remaining: gate.remaining
+              })}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-token border border-dashed border-line-strong px-5 py-8 text-center">
+            <h3 className="mb-1.5 text-[15px] font-medium text-ink-2">
+              {t('inspector.emptyTitle')}
+            </h3>
+            <p className="text-[11.5px] leading-[1.7] text-ink-3">{t('inspector.emptyBody')}</p>
+          </div>
+        )}
       </div>
     </aside>
   )
