@@ -19,6 +19,8 @@ export interface AppShellProps {
   onAddProfile: () => void
   onOpenConnectionSettings: () => void
   onConnectionChanged: (connection: ConnectionView) => void
+  /** The studio's `检查连接` failure action; opens Settings › connection. */
+  onCheckConnection: () => void
 }
 
 /**
@@ -36,7 +38,8 @@ export function AppShell({
   onProfileSwitched,
   onAddProfile,
   onOpenConnectionSettings,
-  onConnectionChanged
+  onConnectionChanged,
+  onCheckConnection
 }: AppShellProps): JSX.Element {
   const { t } = useTranslation()
   const [showToast, setShowToast] = useState(toast)
@@ -80,6 +83,7 @@ export function AppShell({
           settingsSection={navigation.settingsSection}
           settingsRequest={navigation.settingsRequest}
           onNavigate={onNavigate}
+          onCheckConnection={onCheckConnection}
         />
       </main>
 

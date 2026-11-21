@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConnectionRecord, ProbeResult } from '@sema/shared'
-import { applyVerification } from './verify'
+import { applyRunVerification, applyVerification } from './verify'
 
 const record: ConnectionRecord = {
   name: 'DeepSeek',
@@ -70,6 +70,37 @@ describe('connection verification', () => {
     const unverified = { ...record, verifiedAt: null }
     const result = applyVerification(unverified, { kind: 'timeout' }, now)
 
+    expect(result.changed).toBe(false)
+    expect(result.record.verifiedAt).toBeNull()
+  })
+})
+
+describe('run verification coupling', () => {
+  it('stamps a successful inference and keeps the resolved endpoint', () => {
+    const result = applyRunVerification(record, 'success', now)
+    expect(result.changed).toBe(true)
+    expect(result.record.verifiedAt).toBe(now)
+    expect(result.record.resolvedBaseUrl).toBe(record.resolvedBaseUrl)
+  })
+
+  it('clears the stamp on auth and model failures', () => {
+    for (const outcome of ['auth', 'model'] as const) {
+      const result = applyRunVerification(record, outcome, now)
+      expect(result.changed).toBe(true)
+      expect(result.record.verifiedAt).toBeNull()
+      // The run proved the endpoint is reachable; the probe result survives.
+      expect(result.record.resolvedBaseUrl).toBe(record.resolvedBaseUrl)
+    }
+  })
+
+  it('leaves the stamp alone for every other failure kind', () => {
+    const result = applyRunVerification(record, null, now)
+    expect(result.changed).toBe(false)
+    expect(result.record).toBe(record)
+  })
+
+  it('reports no change when there was no stamp to clear', () => {
+    const result = applyRunVerification({ ...record, verifiedAt: null }, 'auth', now)
     expect(result.changed).toBe(false)
     expect(result.record.verifiedAt).toBeNull()
   })

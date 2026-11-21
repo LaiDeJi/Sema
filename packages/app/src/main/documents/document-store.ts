@@ -5,6 +5,7 @@ import {
   DOCUMENT_SCHEMA_VERSION,
   DocumentCreateDraftSchema,
   DocumentSchema,
+  DocumentVersionSchema,
   ProfileSettingsSchema,
   TipTapDocumentSchema,
   UNTITLED_DOCUMENT_TITLE,
@@ -15,6 +16,9 @@ import {
   type Document,
   type DocumentCreateDraft,
   type DocumentMeta,
+  type DocumentVersion,
+  type Issue,
+  type LevelRef,
   type ProfileSettings,
   type TipTapDocument
 } from '@sema/shared'
@@ -31,10 +35,33 @@ export interface DocumentStore {
   create(profileId: string, draft: DocumentCreateDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
+  /** Settle: append the version, or replace the latest report for unchanged text. */
+  applyReview(profileId: string, documentId: string, review: ReviewInput): Promise<ReviewResult>
+  /** Best-effort rollback for a settle whose journal append failed. */
+  restore(profileId: string, document: Document): Promise<void>
+}
+
+/** Everything a settled feedback run contributes to one version. */
+export interface ReviewInput {
+  text: string
+  issues: Issue[]
+  summaryL1: string
+  estimatedLevel: LevelRef
+  wordCount: number
+  model: string
+  elapsedMs: number
+}
+
+export interface ReviewResult {
+  document: Document
+  version: DocumentVersion
+  /** True when the latest version's report was replaced instead of appended. */
+  replaced: boolean
 }
 
 export interface DocumentStoreOptions {
   newId?: () => string
+  newVersionId?: () => string
   now?: () => string
   onWarning?: (message: string) => void
 }
@@ -52,6 +79,7 @@ export function createDocumentStore(
   options: DocumentStoreOptions = {}
 ): DocumentStore {
   const newId = options.newId ?? (() => randomUUID())
+  const newVersionId = options.newVersionId ?? (() => randomUUID())
   const now = options.now ?? (() => new Date().toISOString())
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
 
@@ -209,6 +237,42 @@ export function createDocumentStore(
       }
       await write(updated, profileId)
       return updated
+    },
+
+    async restore(profileId, document) {
+      await readProfile(profileId)
+      const parsed = DocumentSchema.parse(document)
+      if (parsed.id !== document.id) throw new Error('document-invalid')
+      await write(parsed, profileId)
+    },
+
+    async applyReview(profileId, documentId, review) {
+      await readProfile(profileId)
+      const existing = await read(profileId, documentId)
+      const reviewedAt = now()
+      const latest = existing.versions.at(-1)
+      // Unchanged text replaces that version's report; the id and position stay,
+      // so journal events already filed for it still address the same snapshot.
+      const replaced = latest !== undefined && latest.text === review.text
+      const version = DocumentVersionSchema.parse({
+        id: replaced ? latest.id : newVersionId(),
+        documentId,
+        reviewedAt,
+        text: review.text,
+        issues: review.issues,
+        summaryL1: review.summaryL1,
+        estimatedLevel: review.estimatedLevel,
+        wordCount: review.wordCount,
+        model: review.model,
+        elapsedMs: review.elapsedMs
+      })
+
+      const versions = replaced
+        ? [...existing.versions.slice(0, -1), version]
+        : [...existing.versions, version]
+      const updated: Document = { ...existing, versions }
+      await write(updated, profileId)
+      return { document: updated, version, replaced }
     }
   }
 }

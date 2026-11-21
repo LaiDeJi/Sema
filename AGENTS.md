@@ -62,6 +62,8 @@ scenarios.
     connections.json       # one app-level model connection, no secret
     profiles.json          # active profile id + profile order, no secrets
     index.db               # better-sqlite3, derived and rebuildable
+    logs/llm-calls.jsonl   # global call log, 5 MB × 3 rotated (userData, not per profile)
+    logs/llm-errors.jsonl  # global failure log, 2 MB × 2 rotated
 
 ## Provider model
 

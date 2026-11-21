@@ -289,6 +289,7 @@ export function App(): JSX.Element {
       onAddProfile={() => openAddProfile(gate)}
       onOpenConnectionSettings={openConnectionSettings}
       onConnectionChanged={setConnection}
+      onCheckConnection={openConnectionSettings}
     />
   )
 }

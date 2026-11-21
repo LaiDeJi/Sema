@@ -1,4 +1,6 @@
-import type { CefrLevel } from './feedback'
+import { estimatedLevelLabel } from './feedback'
+import { frameworkById, type LevelRef } from './levels'
+import { LANGUAGE_IDS, languageById, type LanguageId } from './languages'
 
 export interface FeedbackPromptInput {
   text: string
@@ -6,40 +8,63 @@ export interface FeedbackPromptInput {
   l1: string
   /** The language being practiced. */
   targetLanguage: string
-  level: CefrLevel
+  /** The profile's framework-scoped level, e.g. `{ framework: 'hsk', level: '5' }`. */
+  level: LevelRef
   scenarios: string[]
 }
 
 export interface TopicPromptInput {
   l1: string
   targetLanguage: string
-  level: CefrLevel
+  level: LevelRef
   scenarios: string[]
   /** Top journal categories, used to lean new topics toward past weaknesses. */
   weakCategories: string[]
 }
 
 /**
+ * Prompts name the language the way the learner sees it, e.g.
+ * `English` or `Chinese (Simplified) (简体中文)`, never a bare BCP-47 tag.
+ */
+function languageName(id: string): string {
+  if (!(LANGUAGE_IDS as readonly string[]).includes(id)) return id
+  const language = languageById(id as LanguageId)
+  return language.englishName === language.endonym
+    ? language.englishName
+    : `${language.englishName} (${language.endonym})`
+}
+
+function frameworkLevel(level: LevelRef): string {
+  return estimatedLevelLabel(level, 'en')
+}
+
+/**
  * Prompt templates live in packages/shared so they stay portable.
- * Explanations must be in the user's L1; categories are generated per
- * language pair, never hard-coded.
+ * Explanations and categories are written in the user's L1 and generated per
+ * language pair — never an English-grammar taxonomy. Categories use the L1
+ * script; only the framework names and level codes stay in their own form.
  */
 export function buildFeedbackMessages(input: FeedbackPromptInput): {
   system: string
   prompt: string
 } {
+  const framework = frameworkById(input.level.framework)
+  const codes = framework.levels.map((level) => level.code).join(', ')
+
   const system = [
-    'You are a patient language tutor.',
-    `The user writes in ${input.targetLanguage} and is at level ${input.level}.`,
-    `Write every category name, explanation, and summary in ${input.l1}.`,
-    'Return structured feedback only: issues with exact character spans into the text, a short suggested fix, and one explanation per issue.',
-    'The summary must stay under 200 characters. The estimatedLevel is informational only.',
-    "Never rewrite or replace the user's text wholesale."
+    'You are a patient language tutor reviewing one piece of writing.',
+    `The learner's first language is ${languageName(input.l1)}; they write in ${languageName(input.targetLanguage)} at ${frameworkLevel(input.level)}.`,
+    `Write every category name, explanation, and summary in ${languageName(input.l1)}.`,
+    'Return structured feedback only: issues with exact character offsets into the text, a short suggested fix, and one explanation per issue.',
+    'For every issue, start and end are JavaScript string indices into the text, end is exclusive, and text.slice(start, end) must equal quote exactly.',
+    'Do not rewrite or replace the text wholesale; each issue covers only the words that need changing.',
+    `The summary must stay under 200 characters. For estimatedLevel, return exactly one of these codes: ${codes}.`,
+    'The estimatedLevel is informational only; it never replaces the level the learner chose.'
   ].join(' ')
 
   const prompt = [
     `Scenarios: ${input.scenarios.join(', ') || 'general writing'}.`,
-    'Text to review:',
+    'Text to review (the only text; quote from it exactly):',
     '"""',
     input.text,
     '"""'
@@ -51,7 +76,7 @@ export function buildFeedbackMessages(input: FeedbackPromptInput): {
 export function buildTopicMessages(input: TopicPromptInput): { system: string; prompt: string } {
   const system = [
     'You generate short writing-practice prompts.',
-    `The learner's first language is ${input.l1}; the practice language is ${input.targetLanguage} at level ${input.level}.`,
+    `The learner's first language is ${languageName(input.l1)}; the practice language is ${languageName(input.targetLanguage)} at ${frameworkLevel(input.level)}.`,
     "Write the topic prompt in the target language, with a short gloss in the learner's first language.",
     'Keep prompts concrete and personal, not exam-like.'
   ].join(' ')

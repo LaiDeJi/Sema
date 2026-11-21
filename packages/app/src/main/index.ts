@@ -2,6 +2,11 @@ import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { registerIpc } from './ipc'
 
+// Isolated userData for the Electron smoke run and manual debugging. Production
+// launches never set it, so the normal Electron path stays untouched.
+const userDataOverride = process.env['SEMA_USER_DATA']
+if (userDataOverride) app.setPath('userData', userDataOverride)
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,

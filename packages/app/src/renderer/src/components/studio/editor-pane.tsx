@@ -7,7 +7,7 @@ import {
   type ProfileSettings,
   type TipTapDocument
 } from '@sema/shared'
-import type { JSX } from 'react'
+import { useEffect, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
 
@@ -17,6 +17,8 @@ export interface EditorPaneProps {
   wordCount: number
   /** Only a freshly created draft takes the caret; reopening never steals it. */
   autoFocus?: boolean
+  /** While a feedback run streams: selection and copy still work, typing does not. */
+  readOnly?: boolean
   onChange: (working: TipTapDocument) => void
 }
 
@@ -30,6 +32,7 @@ export function EditorPane({
   profile,
   wordCount,
   autoFocus = false,
+  readOnly = false,
   onChange
 }: EditorPaneProps): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -44,11 +47,13 @@ export function EditorPane({
     extensions: [StarterKit],
     content: document.working,
     autofocus: autoFocus ? 'end' : false,
+    editable: !readOnly,
     editorProps: {
       attributes: {
         class: 'doc-prose',
         'aria-label': t('editor.label'),
-        'aria-multiline': 'true'
+        'aria-multiline': 'true',
+        ...(readOnly ? { 'aria-readonly': 'true' } : {})
       }
     },
     onUpdate: ({ editor: instance }) => {
@@ -57,6 +62,10 @@ export function EditorPane({
       onChange(instance.getJSON() as TipTapDocument)
     }
   })
+
+  useEffect(() => {
+    editor?.setEditable(!readOnly)
+  }, [editor, readOnly])
 
   return (
     <section

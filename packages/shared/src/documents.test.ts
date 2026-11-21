@@ -4,6 +4,7 @@ import {
   DOCUMENT_TARGET_MIN,
   DocumentCreateDraftSchema,
   DocumentSchema,
+  DocumentVersionSchema,
   clampDocumentTarget,
   countWritingUnits,
   emptyWorkingDocument,
@@ -32,6 +33,59 @@ const validDocument = {
   },
   versions: []
 }
+
+const validVersion = {
+  id: 'v1',
+  documentId: 'd1',
+  reviewedAt: '2026-11-21T08:10:00.000Z',
+  text: 'Last weekend I go to a coffee shop.',
+  issues: [
+    {
+      id: 'i1',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
+    }
+  ],
+  summaryL1: '整体清楚，问题集中在过去时。',
+  estimatedLevel: { framework: 'cefr' as const, level: 'B1' },
+  wordCount: 7,
+  model: 'deepseek-chat',
+  elapsedMs: 4200
+}
+
+describe('document version', () => {
+  it('is one flat, self-contained snapshot with model provenance', () => {
+    expect(DocumentVersionSchema.parse(validVersion)).toEqual(validVersion)
+  })
+
+  it('requires the framework-qualified estimate and the model fields', () => {
+    expect(
+      DocumentVersionSchema.safeParse({
+        ...validVersion,
+        estimatedLevel: 'B1'
+      }).success
+    ).toBe(false)
+    const withoutModel: Record<string, unknown> = { ...validVersion }
+    delete withoutModel['model']
+    expect(DocumentVersionSchema.safeParse(withoutModel).success).toBe(false)
+    const withoutElapsed: Record<string, unknown> = { ...validVersion }
+    delete withoutElapsed['elapsedMs']
+    expect(DocumentVersionSchema.safeParse(withoutElapsed).success).toBe(false)
+  })
+
+  it('stores versions on the document as typed records, not unknown values', () => {
+    const parsed = DocumentSchema.parse({ ...validDocument, versions: [validVersion] })
+    expect(parsed.versions[0]?.id).toBe('v1')
+    expect(parsed.versions[0]?.estimatedLevel.framework).toBe('cefr')
+    expect(DocumentSchema.safeParse({ ...validDocument, versions: [{ id: 'v1' }] }).success).toBe(
+      false
+    )
+  })
+})
 
 describe('writing unit counting', () => {
   it('counts whitespace-delimited words across mixed scripts', () => {

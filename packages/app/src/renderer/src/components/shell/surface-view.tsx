@@ -13,6 +13,7 @@ export interface SurfaceViewProps {
   settingsSection: SettingsSection | null
   settingsRequest: number
   onNavigate: (surface: SurfaceId) => void
+  onCheckConnection: () => void
 }
 
 /**
@@ -24,11 +25,18 @@ export function SurfaceView({
   surface,
   settingsSection,
   settingsRequest,
-  onNavigate
+  onNavigate,
+  onCheckConnection
 }: SurfaceViewProps): JSX.Element {
   switch (surface) {
     case 'writing':
-      return <StudioSurface profile={profile} onNavigate={onNavigate} />
+      return (
+        <StudioSurface
+          profile={profile}
+          onNavigate={onNavigate}
+          onCheckConnection={onCheckConnection}
+        />
+      )
     case 'journal':
       return <JournalPage onStartDrills={() => onNavigate('drills')} />
     case 'drills':

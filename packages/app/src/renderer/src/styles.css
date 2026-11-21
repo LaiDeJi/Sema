@@ -307,3 +307,81 @@ body {
 .doc-editor .tiptap strong {
   font-weight: 600;
 }
+
+/*
+  Feedback run + review (#20). The hairline is the only motion while a run
+  streams; it is static grey under prefers-reduced-motion. Marks are buttons:
+  the active issue is the only saturated mark, every other is a dotted line.
+*/
+.run-hairline {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--line);
+}
+
+.run-hairline::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 34%;
+  background: var(--feedback);
+  animation: run-hairline-slide 1.35s ease-in-out infinite;
+}
+
+@keyframes run-hairline-slide {
+  0% {
+    transform: translateX(-105%);
+  }
+  100% {
+    transform: translateX(305%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-hairline::after {
+    width: 100%;
+    animation: none;
+    background: var(--line-strong);
+  }
+}
+
+.review-prose p {
+  margin: 0;
+}
+
+.review-prose p + p {
+  margin-top: 0.75em;
+}
+
+.review-mark {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 2px;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--feedback-line);
+  text-underline-offset: 3px;
+}
+
+.review-mark[data-active='true'] {
+  text-decoration-style: solid;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--feedback);
+  background: var(--feedback-soft);
+}
+
+.review-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
