@@ -5,6 +5,7 @@ import {
   levelFor,
   suggestedWordTarget,
   targetUnit,
+  type DocumentSummary,
   type ProfileSettings,
   type ScenarioId,
   type TopicRefinement
@@ -17,6 +18,7 @@ import {
   initialTopicRequest,
   rerollAllRequest,
   rerollOneRequest,
+  startedTopicDocuments,
   topicHandoff,
   type TopicHandoff
 } from '../../lib/topics'
@@ -74,6 +76,7 @@ export function TopicsPage({
   const [draftScenario, setDraftScenario] = useState<ScenarioId | null>(null)
   const [draftRequest, setDraftRequest] = useState('')
   const [announcement, setAnnouncement] = useState<{ text: string; nonce: number } | null>(null)
+  const [started, setStarted] = useState<ReadonlyMap<string, DocumentSummary>>(new Map())
   const announceNonce = useRef(0)
   const lastAttempt = useRef<{
     request: ReturnType<typeof initialTopicRequest>
@@ -132,6 +135,30 @@ export function TopicsPage({
     lastAttempt.current = { request, mode: 'initial', index: null }
     void start(request, 'initial')
   }, [profile.id, start])
+
+  // `已开始 · N 词` / `继续写` read the same document summaries the studio
+  // uses. A creation navigates away and remounts this page; a focus refresh
+  // also covers a document that appeared while the batch stayed on screen.
+  useEffect(() => {
+    let active = true
+    const refresh = (): void => {
+      void window.sema.documents
+        .list(profile.id)
+        .then((documents) => {
+          if (active) setStarted(startedTopicDocuments(documents))
+        })
+        .catch(() => {
+          if (active) setStarted(new Map())
+        })
+    }
+
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      active = false
+      window.removeEventListener('focus', refresh)
+    }
+  }, [profile.id])
 
   function retry(): void {
     const attempt = lastAttempt.current
@@ -468,6 +495,7 @@ export function TopicsPage({
                 : null
               const starterOpen = openStarters.has(candidate.key)
               const starterId = `topic-starter-${candidate.key}`
+              const startedDocument = started.get(candidate.key)
               return (
                 <li key={candidate.key}>
                   <article className="rounded-token border border-line bg-card px-5 py-4 max-[560px]:px-4">
@@ -531,13 +559,37 @@ export function TopicsPage({
                     )}
 
                     <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                      <Button
-                        size="sm"
-                        disabled={running}
-                        onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
-                      >
-                        {t('topics.useThis')}
-                      </Button>
+                      {startedDocument ? (
+                        <>
+                          <Button
+                            size="sm"
+                            disabled={running}
+                            onClick={() =>
+                              onUseTopic(
+                                topicHandoff(candidate, batch.createdAt, startedDocument.id)
+                              )
+                            }
+                          >
+                            {t('topics.continueWriting')}
+                          </Button>
+                          <span className="text-[11px] text-ink-3 tabular-nums">
+                            {t('topics.started', {
+                              count: startedDocument.wordCount,
+                              unit: t(`doc.unit.${startedDocument.meta.unit}`, {
+                                count: startedDocument.wordCount
+                              })
+                            })}
+                          </span>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled={running}
+                          onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
+                        >
+                          {t('topics.useThis')}
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         size="sm"

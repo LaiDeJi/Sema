@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   DOCUMENT_SCHEMA_VERSION,
   DocumentCreateDraftSchema,
+  DocumentFromTopicDraftSchema,
   DocumentSchema,
   DocumentVersionSchema,
   ProfileSettingsSchema,
@@ -15,6 +16,7 @@ import {
   targetUnit,
   type Document,
   type DocumentCreateDraft,
+  type DocumentFromTopicDraft,
   type DocumentMeta,
   type DocumentVersion,
   type Issue,
@@ -33,6 +35,12 @@ import { writeFileAtomic } from '../connection/atomic-write'
 export interface DocumentStore {
   list(profileId: string): Promise<DocumentSummary[]>
   create(profileId: string, draft: DocumentCreateDraft): Promise<Document>
+  /**
+   * `documents:openOrCreateFromTopic` (#26): one practice document per
+   * `(profileId, topic.key)`. A repeated call returns the existing document
+   * untouched, even when the panel's title or target changed.
+   */
+  openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
   /** Settle: append the version, or replace the latest report for unchanged text. */
@@ -161,31 +169,38 @@ export function createDocumentStore(
     }
   }
 
+  /** Every readable document file, newest-first sorting left to the caller. */
+  async function scan(profileId: string): Promise<Document[]> {
+    let entries
+    try {
+      entries = await readdir(documentsDir(profileId), { withFileTypes: true })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+
+    const documents: Document[] = []
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue
+      const documentId = entry.name.slice(0, -'.json'.length)
+      try {
+        documents.push(await read(profileId, documentId))
+      } catch (error) {
+        const message = `profiles/${profileId}/documents/${entry.name}: ${(error as Error).message}, document skipped`
+        onWarning(message)
+      }
+    }
+    return documents
+  }
+
+  /** In-flight create for one topic key, so two calls cannot write two files. */
+  const pendingTopicCreates = new Map<string, Promise<Document>>()
+
   return {
     async list(profileId) {
       await readProfile(profileId)
 
-      let entries
-      try {
-        entries = await readdir(documentsDir(profileId), { withFileTypes: true })
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-        throw error
-      }
-
-      const documents: Document[] = []
-      for (const entry of entries) {
-        if (!entry.isFile() || !entry.name.endsWith('.json')) continue
-        const documentId = entry.name.slice(0, -'.json'.length)
-        try {
-          documents.push(await read(profileId, documentId))
-        } catch (error) {
-          const message = `profiles/${profileId}/documents/${entry.name}: ${(error as Error).message}, document skipped`
-          onWarning(message)
-        }
-      }
-
-      return documents
+      return (await scan(profileId))
         .sort((left, right) => {
           const byUpdate = right.meta.updatedAt.localeCompare(left.meta.updatedAt)
           return byUpdate !== 0 ? byUpdate : left.id.localeCompare(right.id)
@@ -218,6 +233,65 @@ export function createDocumentStore(
 
       await write(document, profileId)
       return document
+    },
+
+    async openOrCreateFromTopic(profileId, draft) {
+      const parsed = DocumentFromTopicDraftSchema.parse(draft)
+      const pendingKey = `${profileId}\u0000${parsed.candidate.key}`
+      const pending = pendingTopicCreates.get(pendingKey)
+      if (pending) return pending
+
+      const run = (async (): Promise<Document> => {
+        const profile = await readProfile(profileId)
+        const existing = (await scan(profileId)).find(
+          (document) =>
+            document.meta.kind === 'practice' && document.meta.topic?.key === parsed.candidate.key
+        )
+        // Idempotency wins over the panel's later title/target edits: the
+        // started topic keeps the document it already created.
+        if (existing) return existing
+
+        const candidate = parsed.candidate
+        const id = safeId(newId(), 'document-id')
+        const timestamp = now()
+        const document: Document = {
+          schemaVersion: DOCUMENT_SCHEMA_VERSION,
+          id,
+          meta: {
+            title: parsed.title?.trim() || UNTITLED_DOCUMENT_TITLE,
+            kind: 'practice',
+            ...(candidate.scenarioId ? { scenarioId: candidate.scenarioId } : {}),
+            targetWords: parsed.targetWords,
+            unit: targetUnit(profile.targetLanguage),
+            topic: {
+              key: candidate.key,
+              title: candidate.title,
+              prompt: candidate.prompt,
+              whyL1: candidate.whyL1,
+              ...(candidate.scenarioLabel ? { scenarioLabel: candidate.scenarioLabel } : {}),
+              ...(candidate.focusCategory ? { focusCategory: candidate.focusCategory } : {}),
+              ...(candidate.starter ? { starter: candidate.starter } : {}),
+              generatedAt: parsed.generatedAt
+            },
+            createdAt: timestamp,
+            updatedAt: timestamp
+          },
+          working: emptyWorkingDocument(),
+          versions: []
+        }
+
+        // The prompt, why-line, and starter are metadata only: the body stays
+        // blank, so neither the word count nor feedback can see them.
+        await write(document, profileId)
+        return document
+      })()
+
+      pendingTopicCreates.set(pendingKey, run)
+      try {
+        return await run
+      } finally {
+        pendingTopicCreates.delete(pendingKey)
+      }
     },
 
     async get(profileId, documentId) {

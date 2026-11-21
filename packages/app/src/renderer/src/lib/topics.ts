@@ -1,5 +1,6 @@
 import {
   SCENARIOS,
+  type DocumentSummary,
   type TopicBatch,
   type TopicCandidate,
   type TopicGenerateRequest,
@@ -230,18 +231,42 @@ export interface TopicHandoff {
   prefill: NewDocumentPrefill
   /** The batch's createdAt; stored as the document topic's `generatedAt`. */
   generatedAt: string
+  /** `继续写`: open this practice document instead of opening the panel. */
+  existingDocumentId?: string
 }
 
-export function topicHandoff(candidate: TopicCandidate, generatedAt: string): TopicHandoff {
+export function topicHandoff(
+  candidate: TopicCandidate,
+  generatedAt: string,
+  existingDocumentId?: string
+): TopicHandoff {
   return {
     candidate,
     prefill: {
       title: candidate.title,
       targetWords: candidate.targetWords,
-      ...(candidate.scenarioId ? { scenarioId: candidate.scenarioId } : {})
+      ...(candidate.scenarioId ? { scenarioId: candidate.scenarioId } : {}),
+      topic: { candidate, generatedAt }
     },
-    generatedAt
+    generatedAt,
+    ...(existingDocumentId ? { existingDocumentId } : {})
   }
+}
+
+/**
+ * `已开始 · N 词` rows read the same document list as the studio (#26).
+ * Only practice documents with a topic block count; the newest wins because
+ * the list is newest-first, and a free document can never own a topic key.
+ */
+export function startedTopicDocuments(
+  documents: readonly DocumentSummary[]
+): ReadonlyMap<string, DocumentSummary> {
+  const started = new Map<string, DocumentSummary>()
+  for (const document of documents) {
+    const key = document.meta.kind === 'practice' ? (document.meta.topic?.key ?? null) : null
+    if (key && !started.has(key)) started.set(key, document)
+  }
+  return started
 }
 
 /** The row's chrome label; preset labels follow the UI language. */

@@ -3,6 +3,7 @@ import {
   DOCUMENT_TARGET_MAX,
   DOCUMENT_TARGET_MIN,
   DocumentCreateDraftSchema,
+  DocumentFromTopicDraftSchema,
   DocumentSchema,
   DocumentVersionSchema,
   clampDocumentTarget,
@@ -228,6 +229,48 @@ describe('document contract', () => {
       DocumentCreateDraftSchema.parse({ title: '  A Late Latte  ', kind: 'free', targetWords: 100 })
         .title
     ).toBe('A Late Latte')
+  })
+
+  it('carries the topic candidate and the panel’s final title and target', () => {
+    const candidate = {
+      key: 'topic-1',
+      title: 'A morning at the market',
+      prompt: 'Describe a morning at a busy market.',
+      scenarioId: 'daily' as const,
+      focusCategory: '时态',
+      whyL1: '用日常叙事练过去时。',
+      starter: { text: 'I had arrived early.', glossL1: '我到得很早。' },
+      targetWords: 100,
+      unit: 'word' as const
+    }
+    const parsed = DocumentFromTopicDraftSchema.parse({
+      title: 'My market morning',
+      targetWords: 150,
+      generatedAt: '2026-11-22T08:00:00.000Z',
+      candidate
+    })
+
+    expect(parsed.title).toBe('My market morning')
+    expect(parsed.targetWords).toBe(150)
+    expect(parsed.generatedAt).toBe('2026-11-22T08:00:00.000Z')
+    expect(parsed.candidate.key).toBe('topic-1')
+  })
+
+  it('requires a topic candidate and a generated-at time', () => {
+    expect(DocumentFromTopicDraftSchema.safeParse({ targetWords: 100 }).success).toBe(false)
+    expect(
+      DocumentFromTopicDraftSchema.safeParse({
+        targetWords: 100,
+        candidate: {
+          key: 'topic-1',
+          title: 'A morning at the market',
+          prompt: 'Describe a morning at a busy market.',
+          whyL1: '用日常叙事练过去时。',
+          targetWords: 100,
+          unit: 'word'
+        }
+      }).success
+    ).toBe(false)
   })
 
   it('clamps the draft to the same target range as the document', () => {

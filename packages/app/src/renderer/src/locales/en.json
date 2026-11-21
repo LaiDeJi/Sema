@@ -241,6 +241,8 @@
     "starterShow": "See a model sentence",
     "starterHide": "Hide",
     "useThis": "Use this one",
+    "continueWriting": "Continue writing",
+    "started": "Started · {{count}} {{unit}}",
     "rerollOne": "Replace",
     "rerollAll": "New batch",
     "previousBatch": "Previous batch",
@@ -435,6 +437,7 @@
     "createError": "Could not create the document. Try again.",
     "practiceNeedsTopic": "A practice document needs a topic first.",
     "goToTopics": "Choose a topic",
+    "topicBlock": "Topic",
     "loading": "Opening your document…",
     "loadError": "Could not open the document."
   },

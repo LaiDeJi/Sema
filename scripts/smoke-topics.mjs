@@ -188,7 +188,9 @@ function readRows() {
         text: row.innerText,
         title: (title?.innerText || '').trim(),
         titleLang: title?.getAttribute('lang') || '',
+        prompt: (title?.nextElementSibling?.innerText || '').trim(),
         promptLang: title?.nextElementSibling?.getAttribute('lang') || '',
+        why: (why?.innerText || '').trim(),
         whyLang: why?.getAttribute('lang') || '',
         chips,
         target: (target?.innerText || '').trim(),
@@ -201,6 +203,64 @@ function readRows() {
         )
       };
     });
+  })()`)
+}
+
+function readPanel() {
+  return evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) return null;
+    const inputs = [...dialog.querySelectorAll('input')];
+    const topic = [...dialog.querySelectorAll('section')].find(
+      (entry) => entry.getAttribute('aria-label') === '题目' || entry.getAttribute('aria-label') === 'Topic'
+    );
+    return {
+      title: inputs[0]?.value ?? '',
+      pressed: [...dialog.querySelectorAll('button[aria-pressed="true"]')].map((button) =>
+        (button.innerText || '').trim()
+      ),
+      text: dialog.innerText,
+      topicText: topic?.innerText ?? '',
+      inputs: inputs.map((input) => ({ label: input.getAttribute('aria-label') || '', value: input.value }))
+    };
+  })()`)
+}
+
+function setPanelTitle(value) {
+  return evaluate(`(() => {
+    const input = document.querySelector('[role="dialog"] input');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`)
+}
+
+function setPanelTarget(value) {
+  return evaluate(`(() => {
+    const input = [...document.querySelectorAll('[role="dialog"] input')].find(
+      (entry) => entry.getAttribute('aria-label') === '自定义字数目标' ||
+        entry.getAttribute('aria-label') === 'Custom word target'
+    );
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`)
+}
+
+function clickDialogButton(text) {
+  return evaluate(`(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog) return false;
+    const button = [...dialog.querySelectorAll('button')].find(
+      (entry) => (entry.innerText || '').trim() === ${JSON.stringify(text)}
+    );
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
   })()`)
 }
 
@@ -688,6 +748,7 @@ await waitFor(
 await waitFor(settledRows(3), '换一个 starts a fresh batch')
 
 // 13. 用这篇 hands off without creating anything; topics persists nothing.
+const handoffRow = (await readRows())[0]
 const documentCountBefore = await evaluate(
   `window.sema.documents.list('p1').then((list) => list.length)`
 )
@@ -711,6 +772,273 @@ check(
   )) !== 'running',
   'leaving 选题 leaves no live run'
 )
+
+// 13b. The same panel opens prefilled: practice, the candidate title, the
+// topic block, and an editable target. The starter never enters the body.
+await waitFor(
+  `Boolean(document.querySelector('[role="dialog"]'))`,
+  '用这篇 opens the new-document panel'
+)
+const panel = await readPanel()
+check(panel?.title === handoffRow.title, 'the panel prefills the candidate title', panel?.title)
+check(
+  panel?.pressed.includes('练习'),
+  'the prefill sets the type to 练习',
+  JSON.stringify(panel?.pressed)
+)
+check(
+  panel?.topicText.includes(handoffRow.prompt) && panel?.topicText.includes(handoffRow.why),
+  'the panel shows the topic prompt and why-line',
+  panel?.topicText
+)
+check(
+  !panel?.text.includes('model sentence'),
+  'the model sentence is absent from the handoff panel'
+)
+await screenshot('topics-handoff-panel')
+await clickDialogButton('自定义')
+await waitFor(
+  `Boolean([...document.querySelectorAll('[role="dialog"] input')].find(
+    (entry) => entry.getAttribute('aria-label') === '自定义字数目标'
+  ))`,
+  'the target is editable as a custom 50–2000 value'
+)
+await setPanelTitle('My market morning')
+await setPanelTarget('150')
+await waitFor(
+  `([...document.querySelectorAll('[role="dialog"] input')].find(
+    (entry) => entry.getAttribute('aria-label') === '自定义字数目标'
+  )?.value ?? '') === '150'`,
+  'the panel keeps the edited target'
+)
+const editedPanel = await readPanel()
+check(editedPanel?.pressed.includes('练习'), 'the topic prefill is not a separate creation path')
+const documentBeforeCreate = await evaluate(
+  `window.sema.documents.list('p1').then((list) => list.length)`
+)
+await clickDialogButton('开始写作')
+await waitFor(
+  `!document.querySelector('[role="dialog"]') &&
+    document.querySelector('main h1')?.innerText === 'My market morning'`,
+  '开始写作 creates the practice document and opens the studio'
+)
+const created = await evaluate(`window.sema.documents.list('p1').then(async (list) => {
+  const newest = list[0];
+  const document = await window.sema.documents.get('p1', newest.id);
+  return { count: list.length, newest, document };
+})`)
+check(
+  created.count === documentBeforeCreate + 1,
+  '开始写作 writes exactly one practice document',
+  `${documentBeforeCreate} -> ${created.count}`
+)
+check(
+  created.document.meta.kind === 'practice' &&
+    created.document.meta.title === 'My market morning' &&
+    created.document.meta.targetWords === 150 &&
+    created.document.meta.unit === 'word',
+  'the document stores the panel’s final title, target, and unit',
+  JSON.stringify(created.document.meta)
+)
+check(
+  created.document.meta.topic?.title === handoffRow.title &&
+    created.document.meta.topic?.prompt === handoffRow.prompt &&
+    created.document.meta.topic?.whyL1 === handoffRow.why &&
+    typeof created.document.meta.topic?.generatedAt === 'string',
+  'the topic block carries the candidate title, prompt, why, and generated-at',
+  JSON.stringify(created.document.meta.topic)
+)
+check(
+  created.document.meta.scenarioId === 'daily',
+  'a preset scenario stays on document meta',
+  String(created.document.meta.scenarioId)
+)
+check(
+  JSON.stringify(created.document.working) ===
+    JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }),
+  'the TipTap body starts empty'
+)
+check(
+  created.document.versions.length === 0 &&
+    !JSON.stringify(created.document.working).includes('model sentence') &&
+    !JSON.stringify(created.document.working).includes(created.document.meta.topic?.prompt ?? ''),
+  'the prompt and model sentence are metadata, never body content'
+)
+const studioText = await evaluate(
+  `document.querySelector('main section[aria-label="写作正文"]')?.innerText ?? ''`
+)
+check(
+  studioText.includes('练习 · 日常记叙 · 目标 150 词 · 0 词'),
+  'the kicker is 练习 · scenario · 目标 N 词 · 0 词',
+  studioText.split('\n').slice(0, 3).join(' | ')
+)
+check(
+  (await evaluate(`document.querySelector('main header')?.innerText ?? ''`)).includes(
+    'My market morning'
+  ),
+  'the docbar carries the practice document identity'
+)
+check(
+  (await evaluate(`document.querySelector('main header')?.innerText ?? ''`)).includes('练习'),
+  'the docbar marks the practice kind'
+)
+const briefState = await evaluate(`(() => {
+  const brief = document.querySelector('main section[aria-label="题目"]');
+  const button = brief?.querySelector('button[aria-expanded]');
+  return { expanded: button?.getAttribute('aria-expanded'), text: brief?.innerText ?? '' };
+})()`)
+check(
+  briefState.expanded === 'true' && briefState.text.includes(handoffRow.prompt),
+  'the 题目 block is expanded on creation',
+  JSON.stringify(briefState)
+)
+const gateText = await evaluate(`document.querySelector('main aside')?.innerText ?? ''`)
+check(
+  gateText.includes('先写满 150 个词再获取反馈。还差 150 个。'),
+  'the inspector starts blocked with the target gate',
+  gateText
+)
+check(
+  await evaluate(`(() => {
+    const button = [...document.querySelectorAll('main header button')].find(
+      (entry) => (entry.innerText || '').trim() === '获取反馈'
+    );
+    return Boolean(button?.disabled);
+  })()`),
+  '获取反馈 stays disabled until the target'
+)
+check(
+  (await evaluate(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
+  'the writing surface itself is empty'
+)
+await screenshot('topics-handoff-studio')
+
+// 13c. The IPC is idempotent end to end: the same topic key with another title
+// and target returns the original document and writes no second file.
+const duplicate = await evaluate(`(() => {
+  const document = ${JSON.stringify(created.document)};
+  const topic = document.meta.topic;
+  return window.sema.documents.openOrCreateFromTopic('p1', {
+    title: 'A duplicate title',
+    targetWords: 300,
+    generatedAt: topic.generatedAt,
+    candidate: {
+      key: topic.key,
+      title: topic.title,
+      prompt: topic.prompt,
+      whyL1: topic.whyL1,
+      ...(document.meta.scenarioId ? { scenarioId: document.meta.scenarioId } : {}),
+      ...(topic.scenarioLabel ? { scenarioLabel: topic.scenarioLabel } : {}),
+      ...(topic.focusCategory ? { focusCategory: topic.focusCategory } : {}),
+      ...(topic.starter ? { starter: topic.starter } : {}),
+      targetWords: document.meta.targetWords,
+      unit: document.meta.unit
+    }
+  }).then((next) => ({
+    id: next.id,
+    title: next.meta.title,
+    targetWords: next.meta.targetWords
+  }));
+})()`)
+const duplicateCount = await evaluate(
+  `window.sema.documents.list('p1').then((list) => list.length)`
+)
+check(
+  duplicate.id === created.document.id &&
+    duplicate.title === 'My market morning' &&
+    duplicate.targetWords === 150,
+  'choosing the same topic again returns the existing document unchanged',
+  JSON.stringify(duplicate)
+)
+check(
+  duplicateCount === created.count,
+  'choosing the same topic again never duplicates',
+  `${created.count} -> ${duplicateCount}`
+)
+
+// 13d. Reopening the started document collapses the brief; the body stays empty.
+await nav('错题本')
+await waitFor(
+  `document.querySelector('main header')?.innerText.includes('错题本')`,
+  'the started document is left behind'
+)
+await nav('写作')
+await waitFor(
+  `document.querySelector('main h1')?.innerText === 'My market morning'`,
+  'the started document reopens'
+)
+const reopenedBrief = await evaluate(`(() => {
+  const brief = document.querySelector('main section[aria-label="题目"]');
+  const button = brief?.querySelector('button[aria-expanded]');
+  return { expanded: button?.getAttribute('aria-expanded'), text: brief?.innerText ?? '' };
+})()`)
+check(
+  reopenedBrief.expanded === 'false' && !reopenedBrief.text.includes(handoffRow.prompt),
+  'the 题目 block is collapsed when reopening a started document',
+  JSON.stringify(reopenedBrief)
+)
+check(
+  (await evaluate(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
+  'reopening keeps the body empty, so the count still excludes the prompt'
+)
+await screenshot('topics-handoff-reopen')
+
+// 13e. A candidate whose topic key already has a document shows
+// 已开始 · N 词 / 继续写 and opens that document, never a new one.
+await nav('选题')
+await waitFor(settledRows(3), 'a batch is visible for the started-row check')
+const startedBatch = await evaluate(
+  `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.batch ?? null)`
+)
+const startedDocs = await evaluate(`(() => {
+  const batch = ${JSON.stringify(startedBatch)};
+  const make = (candidate) =>
+    window.sema.documents.openOrCreateFromTopic('p1', {
+      title: candidate.title,
+      targetWords: candidate.targetWords,
+      candidate,
+      generatedAt: batch.createdAt
+    });
+  return make(batch.candidates[1])
+    .then(() => new Promise((resolve) => setTimeout(resolve, 25)))
+    .then(() => make(batch.candidates[2]))
+    .then(async (last) => ({
+      newestId: last.id,
+      titles: [batch.candidates[1].title, batch.candidates[2].title],
+      count: (await window.sema.documents.list('p1')).length
+    }));
+})()`)
+check(
+  startedDocs.count === 6,
+  'two started topics added two practice documents',
+  String(startedDocs.count)
+)
+await evaluate(`window.dispatchEvent(new Event('focus'))`)
+await waitFor(
+  `(() => {
+    const rows = [...document.querySelectorAll('main ol > li')];
+    return rows[1]?.innerText.includes('继续写') && rows[2]?.innerText.includes('继续写');
+  })()`,
+  'the started rows show 继续写 after the document list refreshes'
+)
+const startedRows = await readRows()
+check(
+  startedRows[1]?.text.includes('已开始 · 0 词') && startedRows[2]?.text.includes('已开始 · 0 词'),
+  'the started rows show 已开始 · N 词 with the live count',
+  JSON.stringify(startedRows.map((row) => row.buttons))
+)
+await clickRowButton(1, '继续写')
+await waitFor(
+  `document.querySelector('main h1')?.innerText === ${JSON.stringify(startedDocs.titles[0])}`,
+  '继续写 opens the started document, not the newest one'
+)
+check(
+  (await evaluate(`window.sema.documents.list('p1').then((list) => list.length)`)) ===
+    startedDocs.count,
+  '继续写 never duplicates the started topic',
+  String(startedDocs.count)
+)
+await screenshot('topics-started-row')
 
 // 14. Leaving 选题 cancels an in-flight run; returning starts fresh.
 await setMode('normal')
