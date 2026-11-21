@@ -4,8 +4,7 @@ import {
   defaultProfileDraft,
   type ConnectionView,
   type ProfileDraft,
-  type ProfileSettings,
-  type TopicCandidate
+  type ProfileSettings
 } from '@sema/shared'
 import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
@@ -22,7 +21,7 @@ import {
   type SurfaceId
 } from './lib/shell'
 import { selectActiveProfile, upsertProfile } from './lib/shell-display'
-import { topicHandoff, type TopicHandoff } from './lib/topics'
+import type { TopicHandoff } from './lib/topics'
 
 interface ShellState {
   status: 'shell'
@@ -231,8 +230,8 @@ export function App(): JSX.Element {
   }
 
   /** `用这篇` navigates to writing now; #26 opens the prefilled panel there. */
-  function useTopic(candidate: TopicCandidate): void {
-    setPendingTopic(topicHandoff(candidate))
+  function useTopic(handoff: TopicHandoff): void {
+    setPendingTopic(handoff)
     setGate((current) =>
       current.status === 'shell'
         ? { ...current, navigation: navigateTo(current.navigation, 'writing') }

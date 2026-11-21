@@ -7,7 +7,6 @@ import {
   targetUnit,
   type ProfileSettings,
   type ScenarioId,
-  type TopicCandidate,
   type TopicRefinement
 } from '@sema/shared'
 import { useEffect, useRef, useState, type JSX } from 'react'
@@ -17,7 +16,9 @@ import {
   candidateScenarioLabel,
   initialTopicRequest,
   rerollAllRequest,
-  rerollOneRequest
+  rerollOneRequest,
+  topicHandoff,
+  type TopicHandoff
 } from '../../lib/topics'
 import { Button } from '../ui/button'
 import { PageHeader, PageSurface } from '../shell/page-shell'
@@ -27,7 +28,7 @@ import { useTopicRun } from './use-topic-run'
 export interface TopicsPageProps {
   profile: ProfileSettings
   /** `用这篇` hands the candidate to #26's prefilled new-document panel. */
-  onUseTopic: (candidate: TopicCandidate) => void
+  onUseTopic: (handoff: TopicHandoff) => void
   onCheckConnection: () => void
 }
 
@@ -530,7 +531,11 @@ export function TopicsPage({
                     )}
 
                     <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                      <Button size="sm" disabled={running} onClick={() => onUseTopic(candidate)}>
+                      <Button
+                        size="sm"
+                        disabled={running}
+                        onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
+                      >
                         {t('topics.useThis')}
                       </Button>
                       <Button

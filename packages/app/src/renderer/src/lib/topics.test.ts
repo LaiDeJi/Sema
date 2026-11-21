@@ -248,9 +248,10 @@ describe('topic requests', () => {
 describe('topic handoff', () => {
   it('builds the App-level pending handoff and panel prefill', () => {
     const candidate = batch('batch-1').candidates[2]!
-    expect(topicHandoff(candidate)).toEqual({
+    expect(topicHandoff(candidate, '2026-11-22T08:00:00.000Z')).toEqual({
       candidate,
-      prefill: { title: 'A trip I almost took', targetWords: 100 }
+      prefill: { title: 'A trip I almost took', targetWords: 100 },
+      generatedAt: '2026-11-22T08:00:00.000Z'
     })
   })
 })

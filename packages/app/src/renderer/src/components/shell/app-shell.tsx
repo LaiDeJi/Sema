@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionView, ProfileSettings, TopicCandidate } from '@sema/shared'
+import type { ConnectionView, ProfileSettings } from '@sema/shared'
 import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
 import { Rail } from './rail'
@@ -18,7 +18,7 @@ export interface AppShellProps {
   /** `用这篇`: App-level pending handoff for #26's prefilled panel. */
   pendingTopic: TopicHandoff | null
   onNavigate: (surface: SurfaceId) => void
-  onUseTopic: (candidate: TopicCandidate) => void
+  onUseTopic: (handoff: TopicHandoff) => void
   /** #26 calls this once it has opened the prefilled panel. */
   onTopicHandoffHandled: () => void
   /** Journal handoffs: 常错优先 or 自己挑 + category (#24). */

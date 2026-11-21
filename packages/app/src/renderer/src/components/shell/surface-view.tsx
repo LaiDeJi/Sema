@@ -6,7 +6,7 @@ import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
 import type { DrillIntent, SettingsSection, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
-import type { ConnectionView, ProfileSettings, TopicCandidate } from '@sema/shared'
+import type { ConnectionView, ProfileSettings } from '@sema/shared'
 
 export interface SurfaceViewProps {
   profile: ProfileSettings
@@ -20,7 +20,7 @@ export interface SurfaceViewProps {
   /** `用这篇`: App-level pending handoff passed through to the studio (#26). */
   pendingTopic: TopicHandoff | null
   onNavigate: (surface: SurfaceId) => void
-  onUseTopic: (candidate: TopicCandidate) => void
+  onUseTopic: (handoff: TopicHandoff) => void
   /** #26 clears the pending handoff after opening the prefilled panel. */
   onTopicHandoffHandled: () => void
   onStartDrills: (intent: DrillIntent) => void

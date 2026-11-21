@@ -228,16 +228,19 @@ export function rerollOneRequest(
 export interface TopicHandoff {
   candidate: TopicCandidate
   prefill: NewDocumentPrefill
+  /** The batch's createdAt; stored as the document topic's `generatedAt`. */
+  generatedAt: string
 }
 
-export function topicHandoff(candidate: TopicCandidate): TopicHandoff {
+export function topicHandoff(candidate: TopicCandidate, generatedAt: string): TopicHandoff {
   return {
     candidate,
     prefill: {
       title: candidate.title,
       targetWords: candidate.targetWords,
       ...(candidate.scenarioId ? { scenarioId: candidate.scenarioId } : {})
-    }
+    },
+    generatedAt
   }
 }
 
