@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { IssueSchema } from './feedback'
+import { LevelRefSchema } from './levels'
 import { TARGET_UNITS, type TargetUnit } from './languages'
 import { ScenarioIdSchema } from './scenarios'
 
@@ -26,6 +28,7 @@ export const UNTITLED_DOCUMENT_TITLE = '无标题'
 
 /** ISO timestamp, e.g. `2026-11-21T08:00:00.000Z`. */
 export const DocumentTimestampSchema = z.iso.datetime()
+export type DocumentTimestamp = z.infer<typeof DocumentTimestampSchema>
 
 export const DocumentKindSchema = z.enum(['free', 'practice'])
 export type DocumentKind = z.infer<typeof DocumentKindSchema>
@@ -99,17 +102,36 @@ export const DocumentMetaSchema = z.object({
 })
 export type DocumentMeta = z.infer<typeof DocumentMetaSchema>
 
+/**
+ * One reviewed text together with its report
+ * (docs/design/llm-call-states.md:76-83). Every version is self-contained —
+ * its own text, word count, issues, summary, and level impression — so a report
+ * never floats over text it was not computed on. Addressed in the journal by
+ * `documentVersionId`; never individually deleted.
+ */
+export const DocumentVersionSchema = z.object({
+  id: z.string().min(1),
+  documentId: z.string().min(1),
+  reviewedAt: DocumentTimestampSchema,
+  /** The immutable plain text the report was computed on. */
+  text: z.string(),
+  issues: z.array(IssueSchema),
+  summaryL1: z.string().trim().min(1).max(200),
+  estimatedLevel: LevelRefSchema,
+  wordCount: z.number().int().nonnegative(),
+  /** The modelId at review time. */
+  model: z.string().min(1),
+  /** Run duration; provenance for Settings' log row. */
+  elapsedMs: z.number().int().nonnegative()
+})
+export type DocumentVersion = z.infer<typeof DocumentVersionSchema>
+
 export const DocumentSchema = z.object({
   schemaVersion: z.literal(DOCUMENT_SCHEMA_VERSION),
   id: z.string().min(1),
   meta: DocumentMetaSchema,
   working: TipTapDocumentSchema,
-  /**
-   * Reserved for #20's immutable review versions. Deliberately unconstrained:
-   * the version record lands with the feedback ticket, and this slot must not
-   * block reading an older file that already carries one.
-   */
-  versions: z.array(z.unknown())
+  versions: z.array(DocumentVersionSchema)
 })
 export type Document = z.infer<typeof DocumentSchema>
 

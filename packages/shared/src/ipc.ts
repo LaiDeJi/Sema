@@ -1,6 +1,7 @@
 import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
 import type { Document, DocumentCreateDraft, DocumentSummary, TipTapDocument } from './documents'
 import type { ProfileDraft, ProfileList, ProfileSettings } from './profile'
+import type { RunState } from './run'
 
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
@@ -20,7 +21,13 @@ export const IPC = {
   documentsList: 'documents:list',
   documentsCreate: 'documents:create',
   documentsGet: 'documents:get',
-  documentsSaveWorking: 'documents:save-working'
+  documentsSaveWorking: 'documents:save-working',
+  feedbackStart: 'feedback:start',
+  feedbackCancel: 'feedback:cancel',
+  feedbackState: 'feedback:state',
+  /** main → renderer; one run's whole renderer-safe state, keyed by run id. */
+  feedbackChanged: 'feedback:changed',
+  journalSeenCounts: 'journal:seenCounts'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -74,10 +81,52 @@ export interface DocumentsApi {
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
 }
 
+/**
+ * One feedback run per document. Main owns the run registry, so a run keeps
+ * going across navigation and profile switches; the renderer rehydrates with
+ * `state` and follows `onChanged`. A run id is required to cancel, so a late
+ * cancel for an older run cannot touch a newer one. Cancel after settle is a
+ * no-op that returns the settled state.
+ */
+export interface FeedbackStartRequest {
+  profileId: string
+  documentId: string
+}
+
+export interface FeedbackCancelRequest extends FeedbackStartRequest {
+  runId: string
+}
+
+export interface FeedbackApi {
+  /** Starts the run, or returns the live one for this document unchanged. */
+  start(request: FeedbackStartRequest): Promise<RunState>
+  cancel(request: FeedbackCancelRequest): Promise<RunState>
+  /** Null when this app session has no run state for the document. */
+  state(request: FeedbackStartRequest): Promise<RunState | null>
+  /** Subscribes to every run's state changes; returns the unsubscribe. */
+  onChanged(listener: (state: RunState) => void): () => void
+}
+
+export interface JournalSeenCountsRequest {
+  profileId: string
+  /** The settled version whose issues are asked about. */
+  documentVersionId: string
+}
+
+/** `见过 N 次`: issue id → count, including the current issue. */
+export type JournalSeenCounts = Record<string, number>
+
+export interface JournalApi {
+  /** Main reads the journal and normalizes quotes; the renderer never aggregates. */
+  seenCounts(request: JournalSeenCountsRequest): Promise<JournalSeenCounts>
+}
+
 /** Shape exposed on window.sema by the preload bridge. */
 export interface SemaApi {
   appInfo(): Promise<AppInfo>
   connection: ConnectionApi
   profiles: ProfileApi
   documents: DocumentsApi
+  feedback: FeedbackApi
+  journal: JournalApi
 }
