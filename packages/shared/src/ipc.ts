@@ -276,6 +276,8 @@ export interface DrillJudgeRequest {
   answer: string
   /** Whether `当时的解释` was opened for this exercise. */
   hintUsed: boolean
+  /** Renderer-supplied so cancel can address this call before it settles. */
+  runId: string
 }
 
 export interface DrillJudgeCancelRequest {
