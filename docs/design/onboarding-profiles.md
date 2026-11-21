@@ -35,8 +35,8 @@ The add-profile entry point, **＋ 新建档案…** in the profile popover, ski
 screen 1 entirely: it reuses screen 2's column with the title `再建一个档案`
 and a `← 返回写作` link, then returns to the shell with the new profile active
 (#3). It shows no provider UI, and 开始写作 never checks the connection there
-(#3). Settings also carries a `＋新建档案…` link (#12); its return target is not
-specified (see Not decided here).
+(#3). Settings also carries a `＋新建档案…` link: it opens this add-profile flow
+and returns to Settings when finished (#12).
 
 ## Pickers
 
@@ -44,6 +44,12 @@ Every picker in the flow is one component: a field button that opens a popover
 list of rows (label, optional secondary line, ✓). It is used for 母语,
 练习语言, 界面语言, 水平, and the provider form's 预设 and 模型. Only the two
 language lists carry a search box (#3).
+
+The 母语 and 练习语言 pickers draw from the seven-row typography catalog in
+[typography.md](typography.md). There is no "other" escape hatch in v1; a script
+enters the catalog only when typography settles its stack (#3, #8). Arabic and
+Hebrew are L1-display entries, so 母语 offers them but 练习语言 does not:
+target RTL prose is out of v1 (#8).
 
 The 界面语言 list offers every profile language, and every row is selectable.
 Copy resolves to 简体中文 for `zh-hans` and to English for every other locale
@@ -247,9 +253,9 @@ adapters (#3).
 
 ## Copy
 
-Settled Chinese copy is quoted throughout. English copy is settled for the
-provider form only where #3 or #12 supplies it; the rest of onboarding's
-English strings are still to be written.
+Settled Chinese copy is quoted throughout. English copy is written during
+implementation; `en` is the fallback language. The provider form's English
+strings are settled where #3 or #12 quotes them.
 
 ## Not decided here
 
@@ -260,17 +266,9 @@ internals beyond the handoff placeholder (#7). This file does not reopen them.
 Still unspecified on this surface:
 
 - profile deletion (not v1; if added, Settings) (#3, #12);
-- the language catalog behind the 母语/练习语言/界面语言 pickers; the typography
-  policy names seven script rows (#8), and scripts outside them have no settled
-  stack or picker rule;
 - first run when `connections.json` already has a connection but no profile
   exists (e.g. a partial reset): whether screen 1 is shown again is not stated;
-- the Settings `＋新建档案…` link's destination and whether it returns to
-  Settings or the shell (#12);
-- avatar initials generation for a profile name (only "initials" is stated);
-- whether a `zh-Hant` UI copy is planned; today every locale other than
-  `zh-hans` falls back to English (#3, #12);
-- the exact English copy for onboarding.
+- avatar initials generation for a profile name (only "initials" is stated).
 
 ## Coherence notes
 
@@ -279,6 +277,10 @@ Still unspecified on this surface:
 - **Resolved at assembly:** the connection record has no `modelLabel`; the
   display is `name` + `modelId`. `credentialId` is origin-scoped: a new id per
   scheme/host/port change, kept for same-origin rotation (#3, #12).
+- **Settled after assembly:** the 母语/练习语言 pickers use only the seven
+  typography-supported script rows, with no "other" escape hatch; Arabic and
+  Hebrew remain L1-display only (#3, #8). The Settings `＋新建档案…` link opens
+  this add-profile flow and returns to Settings (#12).
 - **Refinement, not conflict:** #3 says save is blocked only by a bad
   scheme/path or a missing key; #12 adds invalid advanced data and a missing
   model after a failed probe for the Settings form. The onboarding form has no

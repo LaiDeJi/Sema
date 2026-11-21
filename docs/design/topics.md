@@ -51,7 +51,8 @@ categories in frequency order (one per row); a pinned scenario still spreads
 across categories where the scenario permits it. The model sentence never
 enters the document and is never auto-inserted. Candidates are shown in the
 order returned and never re-sorted. A batch that comes back with one or two
-candidates renders as returned; it is never padded with duplicates (#11).
+candidates renders as returned; it is never padded with duplicates. A 0-topic
+batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11).
 
 ## Reroll: both, and a run never destroys the old batch
 
@@ -181,8 +182,8 @@ glossL1 }`, `targetWords`, `unit`), `TopicBatch` (`id`, `createdAt`, `basis`
 Settled Chinese strings include: `选题`, `调整`, `换掉`, `换一批`, `上一批`,
 `重试`, `检查连接`, `看一个句型`, `用这篇`, `已开始 · N 词`, `继续写`,
 `未选题材`, `不读取你正在写的正文`, `练习 · scenario · 目标 N 词 · 0 词`,
-`先写满 N 个词再获取反馈。还差 M 个。`, `题目`. English copy is not quoted in
-#11; the prototype's UI copy is Chinese and does not settle production English.
+`先写满 N 个词再获取反馈。还差 M 个。`, `题目`. English copy is written during
+implementation; `en` is the fallback language.
 
 ## Not decided here
 
@@ -194,14 +195,10 @@ specify it). This file does not reopen them.
 
 Still unspecified or ambiguous:
 
-- the exact failure and empty-batch copy beyond the shared #4 states; #4 says a
-  0-topic batch is a neutral dead end with `重试 / 换一个`, while #11 only says a
-  1–2 candidate batch renders as returned;
 - the manual `练习` path without a topic (see
   [new-document-panel.md](new-document-panel.md));
 - the generated title's rename-after-creation behaviour (#7 does not specify it
   either);
-- the English copy for the topics surface;
 - whether the basis line lists used-topic count and top-category names
   individually or only in an expanded detail; the prototype shows the fields,
   but the ticket does not settle the exact layout.

@@ -59,6 +59,17 @@ value is `no-autospace`); about 1/8 em at Han–Latin/digit boundaries, within
 CLREQ's 1/4 em ceiling; never manual spaces. `line-break: strict`,
 `text-align: start`, no `hanging-punctuation` (#8).
 
+## Fix emphasis and target units
+
+The suggested fix renders at weight 600, ink only, in every script; there is no
+italic for the fix (#7, #8, #9).
+
+Target units follow script class, not a per-language table: space-delimited
+scripts count words, CJK counts `字`. This covers Arabic, Hebrew, Cyrillic, and
+Greek by the same rule (#8). The language catalog admits only the scripts this
+policy supports; there is no "other" escape hatch in v1. Arabic and Hebrew enter
+as L1-display entries only; target RTL remains out (#3, #8).
+
 ## Quotes and punctuation
 
 No global smart-quote toggle. Marks come from a per-language table driven by the
@@ -99,8 +110,8 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
 
 - Studio prose, marks, and card text use the target script's stack/metrics; CJK
   is never faux-italicised (#7, #9).
-- The suggested fix carries no italics in any script; weight and ink alone
-  (#7, #9, #10).
+- The suggested fix carries no italics in any script; weight 600 and ink alone
+  (#7, #8, #9).
 - Journal quotes are target prose; categories and explanations are L1 content
   and may be RTL as L1 display (#9).
 - Drill sentences are target prose at the prose size; the one red target span
@@ -112,13 +123,6 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
 
 - The complete per-language quote/punctuation table. #8 gives the rule and the
   `「」` / `«»` / Simplified examples, but not every Latin target's pair.
-- The language catalog behind the 母语/练习语言 pickers, and the stack/metrics
-  for scripts outside the seven rows above (e.g. Thai, Devanagari). Latin-script
-  languages such as Vietnamese use the Latin row even when not named. #3 does
-  not enumerate the catalog; #8 names the v1 script set. A picker entry without
-  a settled stack is an open gap.
-- The exact weight value used for the non-italic suggested fix; the rule is
-  weight and ink alone.
 - The full RTL UI layout (only L1 display blocks are in v1; target RTL is out).
 - Font licensing/packaging details and the exact full-subset files.
 - The English/Chinese UI type scale beyond the prose metrics; #2/#3/#12 give
@@ -126,8 +130,9 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
 
 ## Coherence notes
 
-- **Resolved at assembly:** the suggested fix has no italics in any script;
-  weight and ink alone (#7, #9, #10).
+- **Settled after assembly:** the suggested fix is weight 600, ink only, in
+  every script; target units follow script class (space-delimited = words, CJK =
+  `字`); the language catalog admits only these seven script rows (#3, #7, #8).
 - **Pre-policy code:** the current `styles.css` single stack and 19/1.85 prose
   tokens, the Latin-only Inter import, and the hard-coded `<html lang="zh-CN">`
   are the state #6/#8 correct post-map. They are not evidence against the

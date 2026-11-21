@@ -12,7 +12,8 @@ surface. It records decisions; it does not make new ones. The assembly ticket
   normative; the outcome is recorded in the relevant file and in
   [Resolved during spec assembly](#resolved-during-spec-assembly).
 - Questions the assembly did not settle remain listed as not decided in the
-  surface files and under [Still open](#still-open).
+  surface files; the README's [Still open](#still-open) section holds only the
+  out-of-v1 list.
 - Ticket shorthand inside the issues ("ticket 03", "ticket 11") is offset from
   the GitHub numbers; this spec cites the GitHub numbers throughout.
 
@@ -79,6 +80,10 @@ is no green.
 Prose uses one stack and one metric set per target script; the table and rules
 are in [typography.md](typography.md) (#8). Line-height is always unitless;
 CJK is never faux-italicised (#9, #10). UI chrome stays on the Inter family.
+The suggested fix is weight 600, ink only, in every script. Target units follow
+script class: space-delimited scripts count words, CJK counts `字`. The language
+catalog is the seven-row typography set; there is no "other" escape hatch (#3,
+#8).
 
 ### Language and i18n
 
@@ -92,9 +97,9 @@ CJK is never faux-italicised (#9, #10). UI chrome stays on the Inter family.
   `这个界面的翻译还没有完成，先显示英文。` (#3, #12).
 - Prose `lang` and `dir` derive from the profile, never from a hard-coded
   document language (#6, #8).
-- The exact `zh-CN` strings are settled where a ticket quotes them; English
-  wording is settled only in #4 and #12. For the other surfaces the English
-  strings still have to be written. That is a copy gap, not a new decision.
+- The exact `zh-CN` strings are settled where a ticket quotes them. English copy
+  is written per surface during implementation; `en` is the fallback language.
+  #4 and #12 already quote their English strings.
 
 ### Shared call states
 
@@ -104,8 +109,9 @@ status-only streaming, a single settle, exactly one outcome (content, empty, or
 cancelled), seven failure kinds with reasons only, manual retry, and no
 automatic retries (#4). Runs are cancel-scoped by surface: a feedback run
 persists across navigation, while topic generation cancels on leaving 选题
-(#4, #11). A surface that adds an LLM call after #4 must say how it reuses the
-frame; the journal's second-opinion call is still the open case.
+(#4, #11). The journal's second-opinion call reuses the frame as a lightweight
+run (snapshot = the event's stored sentence + span; status-only, cancellable,
+one settle, manual retry, no writes) (#9).
 
 ### Vocabulary
 
@@ -169,8 +175,8 @@ former conflicts. Each line is the normative outcome.
    review files one `level` event and no `issue` events (#4, #7, #9).
 4. **One flat version model.** Versions are flat snapshots addressed by
    `documentVersionId`: id, documentId, reviewedAt, text, issues, summaryL1,
-   estimatedLevel, wordCount. There is no `vid`, `ranAt`, or nested `report`
-   (#4, #9).
+   estimatedLevel, wordCount; the later settle adds `model` + `elapsedMs`.
+   There is no `vid`, `ranAt`, or nested `report` (#4, #9).
 5. **Cancel-on-leave is surface-scoped.** Feedback runs persist across
    navigation; topic generation cancels on leaving 选题 (#4, #11).
 6. **Settings is the documented page-header exception.** Its preferences
@@ -195,6 +201,48 @@ former conflicts. Each line is the normative outcome.
 13. **`targetWords` + `scenarioId` are canonical.** The document schema uses
     them instead of `wordTarget` / `scenario` (#4, #11).
 
+## Settled after assembly
+
+The #13 settle comments on #2, #3, #7, #8, #9, #10, and #12 close the remaining
+open items. Each line is the normative outcome.
+
+1. **New-document defaults.** The fresh panel defaults to `自由写作`, preselects
+   the suggested target, and keeps `自定义` one tap away; a topic prefill sets
+   `练习` itself (#7).
+2. **Drill history.** All rounds list newest-first with no pagination in v1; the
+   empty state reads `还没有练习记录。完成一轮练习后，这里会保留每一轮。`
+   Leaving mid-round is `结束本轮`, with judged/skipped exercises auto-saved and
+   no confirmation; `再练一轮` reuses the scope and chosen length (#10).
+3. **Journal.** `level` events never render as rows and feed the stats band only,
+   with no computed average; `练过 n 次` is computed by main and attached to
+   `journal:list` at read time; versions are never individually deleted; the
+   second-opinion call is a lightweight run (stored sentence + span snapshot,
+   status-only, cancellable, one settle of 认同 / 坚持 / 不可用, manual retry, no
+   version/document/event writes); the flat version carries `model` +
+   `elapsedMs` (#9).
+4. **Rail.** The 错题本 badge counts all-time non-excluded `issue` events,
+   matching the page header; an unverified connection shows a hollow dot plus
+   `未验证` in tertiary ink, and tapping it re-probes (#2).
+5. **Language catalog.** The 母语/练习语言 pickers draw from the seven-row
+   typography catalog, with no "other" escape hatch; Arabic and Hebrew remain
+   L1-display entries, not target choices (#3, #8).
+6. **Typography.** The suggested fix is weight 600, ink only. Target units follow
+   script class: space-delimited scripts count words, CJK counts `字` (#7, #8).
+7. **Settings.** `＋新建档案…` opens #3's add-profile flow and returns to
+   Settings; a mid-edit `connection:changed` keeps the draft with
+   `连接已被一次运行更新 —— 继续编辑，或重新测试。` and save re-probes; the
+   `levelSuggestionDismissal` payload is `{ at, framework, level }` through
+   `profile:update` (#12).
+8. **Confidence/severity.** There is no contract field; any gating stays
+   UI-level only. This is a recorded stance, not a gap (#5, #7).
+
+## Carried to implementation
+
+English copy is not a separate design decision. Each surface writes its `en`
+strings during implementation; `en` is the fallback language. The `zh-CN`
+strings quoted in the surface files and the `en` strings quoted in #4 and #12
+are the starting point.
+
 ### Superseded text, not conflicts
 
 - #2's onboarding placeholder ("single 480px column ... provider with key
@@ -212,34 +260,24 @@ former conflicts. Each line is the normative outcome.
 
 ## Still open
 
-These are not conflicts and were not settled by the assembly. The surface files
-keep the detailed version under **Not decided here**.
+Only the parked out-of-v1 items remain here; implementation-level details still
+live in each surface's **Not decided here**.
 
-- English copy is still to be written for #9, #10, #11, and most of #3 and #7.
-- Empty states and defaults still need copy or a value: the new-document
-  panel's default type and target mode; drill history's empty state and
-  pagination; mid-round quit; `再练一轮` length; the journal's average
-  definition and whether `level` events appear as rows; Settings'
-  `＋新建档案…` destination and dirty-form behaviour.
-- The language catalog behind the 母语/练习语言 pickers is not enumerated; the
-  typography policy names seven script rows, and scripts outside them have no
-  settled stack or picker rule (#3/#8).
-- The journal's second-opinion call still has no stated relationship to the
-  shared run frame.
-- The rail's 错题本 count semantics and unverified-connection token are not
-  stated; the practice-mark read is either `drills.practiceMarks` or a joined
-  `journal:list` field; version deletion is not specified.
-- The target unit for scripts outside Latin and CJK, and the exact weight value
-  for the non-italic fix, are not specified.
-- The flat version model does not list `model` or `elapsedMs`, while #12 says
-  old reports keep their `model` for provenance. Where that field lives after
-  removing the nested `report` is not stated.
-- `profile:update` is the one partial-update channel, but the exact payload for
-  `levelSuggestionDismissal` is not enumerated.
-- Confidence/severity gating has no contract field; any gating remains UI-level
-  only (#5/#7).
-- Profile deletion, theme/dark mode, update checks, export/import, saved
-  connections, and L1/target changes after creation are not v1 surfaces (#12).
-- Formal placement exams and exam item banks are out of scope; v1 estimates
-  levels from self-selection plus feedback, never automatically (#1).
-- The map itself is out of scope: no app code changes during the map (#1).
+- Profile deletion. If it is added, it lives in Settings below a divider; the
+  destructive flow is its own design (#12).
+- Theme/dark mode; Paper is fixed (#1, #12).
+- Update checks and an About surface beyond a version line (#12).
+- Export/import/backup and a data-folder link (#12).
+- A saved-connections shelf or per-profile providers (#12).
+- Changing L1/target after creation; create a new profile (#12).
+- An http-to-remote warning, if it is added; it belongs to the shared provider
+  form (#12).
+- Manual category merge/rename, planned post-v1; exact strings stay in v1 (#9).
+- Provider catalogs, remote model metadata, fallback chains, and multi-wire
+  adapters (#3, #12).
+- Formal placement exams and exam item banks; v1 estimates levels from
+  self-selection plus feedback, never automatically (#1).
+- The AGENTS.md v1 exclusions remain out of scope: sync, collaboration, SRS
+  scheduling, offline/local models, telemetry, code signing, QR
+  pairing/companion mode.
+- The map itself: no app code changes during the map (#1).

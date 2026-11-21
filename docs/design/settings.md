@@ -45,8 +45,8 @@ a feedback estimate never changes it. Scenarios are stored as preset ids plus
 custom text, so their labels follow the UI language and do not freeze at
 creation; topics use them next time (#12).
 
-The `＋新建档案…` link's destination is not specified; #3's add-profile screen is
-the only defined profile-creation flow. See Not decided here.
+The `＋新建档案…` link opens #3's add-profile flow and returns to Settings when
+finished (#3, #12).
 
 ## 模型与连接
 
@@ -60,6 +60,11 @@ hint says `所有档案共用这个连接。` (#12).
 `更换` replaces the summary with the onboarding form inline; `取消` restores the
 saved summary; `保存连接` commits and collapses. Leaving Settings with unsaved
 connection edits asks `放弃未保存的连接修改？` with `继续编辑 / 放弃` (#12).
+
+While the form is open, a run-driven `connection:changed` never clobbers the
+draft: the draft stays, a one-line notice
+`连接已被一次运行更新 —— 继续编辑，或重新测试。` appears, and save re-probes
+(#12).
 
 The form fields are the onboarding fields: 预设, 显示名称, Base URL, API 密钥,
 `获取模型列表`, the model picker / `手动填写模型 ID`, and `保存连接 / 取消`.
@@ -124,8 +129,8 @@ current record; an in-flight run is never retargeted. The save note says
 `保存后，下一次批改生效；正在进行的批改不受影响。` Old reports keep their
 `model`, so provenance survives a change. Changing the model can change future
 category wording; old journal events are untouched. The report's model field is
-not rewritten (#12). The flat version model's exact provenance field is an open
-detail; see [feedback-studio.md](feedback-studio.md).
+not rewritten (#12). The flat version carries `model` and `elapsedMs`, so
+provenance survives a connection change (#9, #12).
 
 ## 高级选项
 
@@ -217,8 +222,8 @@ The record has no `modelLabel`; the connection display is `name` + `modelId`
 - `connection:changed` is a main→renderer event carrying `ConnectionView` (#12).
 - `profile:update` is the one partial-update channel. Its base payload is
   `{ name?, uiLanguage?, level?, scenarios? }` (#12); level apply/undo and the
-  profile's `levelSuggestionDismissal` write through it (#9). It rejects
-  L1/target/provider.
+  `levelSuggestionDismissal` payload `{ at, framework, level }` write through it
+  (#9). It rejects L1/target/provider.
 - `logs:info`, `logs:clear`, `logs:openFolder` cover the log row (#12).
 
 The settings page composes the #3 profile read with `connection:get` and
@@ -261,6 +266,9 @@ run-driven stamps (#12).
 | Logs hint        | 日志只在本机，不会上传。                                    | Logs stay on this machine and are never uploaded.                             |
 | Footer           | 全部数据保存在这台电脑上。                                  | Everything stays on this computer.                                            |
 
+Connection update notice: `连接已被一次运行更新 —— 继续编辑，或重新测试。`
+(English in the per-surface copy pass.)
+
 ## Post-map shared work
 
 `packages/shared`: `connection.ts` (record/file/draft/quirk schemas), `ipc.ts`
@@ -291,18 +299,10 @@ multi-wire adapters. This file does not reopen them.
 
 Still unspecified on this surface:
 
-- the `＋新建档案…` link's destination and whether leaving Settings for the
-  profile screen returns here or to the shell;
 - the exact per-field error copy for profile preferences (only the old-value
   - `--feedback` rule is stated);
-- the English copy for any state not in the table above;
-- how `connection:changed` interacts with an open, dirty connection form (the
-  event keeps the rail dot and Settings in sync after run-driven stamps, but a
-  dirty form's overwrite policy is not stated);
 - whether a failed `connection:verify` writes an error log line like a failed
-  probe; #12 says a failed probe writes one, not `verify`;
-- the exact `profile:update` payload for `levelSuggestionDismissal`; the
-  channel is settled, the field's transport is not.
+  probe; #12 says a failed probe writes one, not `verify`.
 
 ## Coherence notes
 
@@ -315,10 +315,10 @@ Still unspecified on this surface:
   scheme/host/port change and the same id for same-origin rotation (#3, #12).
 - **Resolved at assembly:** `profile:update` is the one partial-update channel;
   there is no separate level-write channel (#9, #12).
+- **Settled after assembly:** `＋新建档案…` returns to Settings; a mid-edit
+  `connection:changed` keeps the draft with a notice and save re-probes; the
+  dismissal payload is `{ at, framework, level }` (#12).
 - **Refinement, not conflict:** #3 says save is blocked only by a bad
   scheme/path or a missing key; #12 adds invalid advanced data and a missing
   model after a failed probe for the Settings form. The onboarding form has no
   advanced controls.
-- **Ambiguity:** #2's rail provider line `DeepSeek · 已保存` vs #12's summary
-  `dot · name · 已验证/未验证 · key status`; the rail's unverified token is not
-  stated.

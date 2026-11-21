@@ -22,9 +22,10 @@ write it initiates is an explicit level apply (#9).
 - A stats band sits full-width above the ledger, then the event list (#9).
 - One range control — `近 8 周 / 近 6 个月 / 全部` — applies to both the stats
   and the list. The page opens at `近 8 周`, so the read on screen is the
-  default read. The band states its range, the review count, and the average
-  issues per review; the header keeps the profile's all-time totals. The list
-  states the filtered count (#9).
+  default read. The band states its range and the review count; it does not
+  compute an average. The header keeps the profile's all-time totals. The list
+  states the filtered count (#9). Level events never render as journal rows;
+  they feed the band only (#9).
 - There is no separate stats screen and no right-hand stats sidebar: the band is
   full-width so category rows and their bar strips get the room a 300px rail
   would not give them, and the list stays one reading column. At 1024 the band
@@ -84,10 +85,16 @@ write it initiates is an explicit level apply (#9).
 
 ## False-positive exclusions (settled after the prototype review)
 
-The `标记为误判` action in an expanded row opens one small second-opinion call:
+The `标记为误判` action in an expanded row opens one small second-opinion run:
 `正在请模型复核…` (status only), then `模型认同：不是错误` or
 `模型坚持：有错` with a short reason in the profile's L1. The user's
 `仍然排除` / `保留这条` is final; `保留这条` writes nothing (#9).
+
+The call is a lightweight run in #4's frame. Its snapshot is the event's stored
+sentence + span; it is status-only, cancellable, settles once as
+`认同 / 坚持 / 不可用`, and retries manually. It writes no version, document,
+or event. An offline or failed call is the `不可用` outcome and never blocks
+(#9).
 
 - Exclusion appends an `exclusion` event with outcome
   `agreed | disagreed | unavailable`; the row moves to an `已排除` section with
@@ -109,8 +116,10 @@ plain 9.5px `--text-3` text with a dot separator — no pill, bracket, colour,
 icon, or outcome. It is a historical count, not a state, and deliberately never
 becomes `最近改对` / mastered. n is the number of drill rounds whose record
 included the event, read from `drills/<sessionId>.json` `sourceEventIds`
-(rounds, not attempts). It shows collapsed and also on an excluded row; it
-never changes journal ordering (#9).
+(rounds, not attempts). Main computes the marks and attaches them to
+`journal:list` rows at read time; the drill records remain the only store. It
+shows collapsed and also on an excluded row; it never changes journal ordering
+(#9).
 
 This reverses the original resolution's "no marker" note; the revisit condition
 (a practice-history surface on #10) is now part of v1 (#9, #10).
@@ -208,22 +217,22 @@ marker on journal rows (#9). The marker rejection was reversed by the settle
    - The event keeps `v`, `id`, `profileId`, `documentId`, `filedAt`,
      `source: 'feedback'` (#9).
 3. Document versions are first-class flat snapshots: id, documentId,
-   reviewedAt, text, issues, summaryL1, estimatedLevel, wordCount. They are
-   addressable by `documentVersionId`, and the journal's source link resolves
-   to one (#4, #9). The shape does not list `model` or `elapsedMs`; #12's
-   report-provenance requirement leaves the exact home of `model` open.
-4. Typed IPC, main-process only: `journal:list` (range/category/query/cursor),
-   `journal:stats` (range → totals, reviews, average, buckets, exact categories
-   with per-bucket counts, other), `journal:levelImpressions` (framework, 90d,
-   6 → impressions + suggestion + dismissal), `journal:topCategories` (8-week
+   reviewedAt, text, issues, summaryL1, estimatedLevel, wordCount, `model`
+   (the modelId at review time), and `elapsedMs`. They are addressable by
+   `documentVersionId`, and the journal's source link resolves to one (#4, #9,
+   #12). Versions are never individually deleted; they live and die with their
+   document.
+4. Typed IPC, main-process only: `journal:list` (range/category/query/cursor)
+   carries `excluded`, the outcome, and the main-computed practice count;
+   `journal:stats` (range → totals, reviews, buckets, exact categories with
+   per-bucket counts, other), `journal:levelImpressions` (framework, 90d, 6 →
+   impressions + suggestion + dismissal), `journal:topCategories` (8-week
    window, limit 3, names + counts only), `journal:resolveSource` (event →
    version/issue availability), plus `profile:update`, the one partial-update
-   channel, for level apply/undo and the level-suggestion dismissal (#9, #12).
-   Exclusions add `journal:secondOpinion({ eventId })`, `journal:exclude`, and
-   `journal:unexclude`; `journal:list` carries `excluded`, the outcome, and the
-   practice count (#9 follow-up). The follow-up offers practice marks either as
-   `drills.practiceMarks({ profileId, eventIds })` or as a joined field on
-   `journal:list`; the choice is not settled.
+   channel, for level apply/undo and the level-suggestion dismissal
+   `{ at, framework, level }` (#9, #12). Exclusions add
+   `journal:secondOpinion({ eventId })`, `journal:exclude`, and
+   `journal:unexclude` (#9 follow-up).
 5. A pure `suggestLevel(impressions, profileLevel, now)` belongs in
    `packages/shared` with schema tests; the renderer does not duplicate the
    rule (#9).
@@ -250,8 +259,8 @@ Settled Chinese strings include: `近 8 周`, `近 6 个月`, `全部`, `按时�
 `重新查看`, `再积累 2 次`, `练过 n 次`, `已排除`, `撤销排除`, `标记为误判`,
 `正在请模型复核…`, `模型认同：不是错误`, `模型坚持：有错`, `仍然排除`,
 `保留这条`, `这次没能复核`, `照样标记`, `已排除 2 条`,
-`计入练习的 40 条（已排除的 2 条不参与）`. English copy for this surface is not
-quoted in #9; it is still to be written.
+`计入练习的 40 条（已排除的 2 条不参与）`. English copy is written during
+implementation; `en` is the fallback language.
 
 ## Not decided here
 
@@ -265,23 +274,8 @@ consolidated spec (#13).
 
 Still unspecified on this surface:
 
-- the exact definition of "average issues per review" (issues vs reviews after
-  exclusions) and whether `level` events appear as rows in the ledger or only
-  feed the band;
-- the second-opinion call's use of the shared run frame (cancel, timeout, seven
-  failure kinds, logging);
-- whether the `练过 n 次` count includes rounds that were ended early before the
-  event's exercise was reached (it counts rounds whose record included the
-  event's `sourceEventIds`, so the record's contents govern);
-- whether practice marks are a `drills.practiceMarks` call or a joined
-  `journal:list` field; #9's follow-up offers both;
-- the exact `profile:update` payload for `levelSuggestionDismissal`; the
-  channel is settled, the field's transport is not;
-- history/list pagination and the empty-state copy for the journal;
-- the English copy for all journal chrome;
-- exclusion behavior when a document version is missing (the snapshotted row
-  remains; the second-opinion call needs a sentence/span, which the event
-  carries).
+- the journal list's pagination beyond the current list. All other items above
+  are settled.
 
 ## Coherence notes
 
@@ -296,5 +290,9 @@ Still unspecified on this surface:
   3/6/12 choice; #10 is normative.
 - **Resolved at assembly:** one red hue, one meaning — the error-marking family
   (#4, #9, #10).
+- **Settled after assembly:** level events feed the band only, with no computed
+  average; practice marks are attached to `journal:list` by main; versions are
+  never individually deleted; the second opinion is a lightweight run; the flat
+  version carries `model` + `elapsedMs` (#9).
 - **Demo variants:** the drill prototype's 佐藤 is 日本語 → 中文; this page and
   topics use 日本語 → English. Both are deliberate (#9, #10, #11).

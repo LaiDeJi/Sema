@@ -19,7 +19,9 @@ Onboarding is a pre-shell state with no rail and no document bar (#2).
 - Ground is `--surface-bar` with a 1px `--line` right border (#2).
 - Top: the wordmark, Inter italic, 17px (#2).
 - Five items at 13px with an 8px rhythm: **写作 · 错题本 (with a tabular
-  count) · 专项练习 · 选题 · 设置** (#2).
+  count) · 专项练习 · 选题 · 设置** (#2). The 错题本 badge counts all-time
+  non-excluded `issue` events, matching the journal page header; excluded
+  events never count (#2, #9).
 - The active item is ink at weight 500, with a 2px ink left indicator and the
   soft hover ground. Inactive items are `--text-2`. Colour is never used for
   navigation state (#2).
@@ -28,10 +30,8 @@ Onboarding is a pre-shell state with no rail and no document bar (#2).
   settings each open with their own page header instead of a shared document
   bar (#2).
 
-The rail's 错题本 count is described only as "a tabular count" (#2). #9's
-journal header distinguishes all-time records from excluded records
-(`42 条记录 · 2 条已排除`); whether the rail count includes excluded records is
-not stated. That is an open detail, not a new decision.
+The rail's 错题本 badge and the journal page header show the same all-time
+non-excluded `issue` count (#2, #9).
 
 ## Profile, level, and provider foot card
 
@@ -42,11 +42,12 @@ document bar (#2).
 - Profile name: 13px (#2).
 - `L1 → L2 · level`: 10.5px in `--text-3` (#2). The level is the
   framework-scoped band from the profile (#3, #9, #12), e.g. `HSK 4`.
-- Provider line: a 6px ink dot plus the connection name and state, shown as
-  `DeepSeek · 已保存` in #2. #4 and #12 make the dot reflect the stored
-  `verifiedAt` stamp, and Settings uses `已验证 / 未验证` plus
-  `密钥已保存 / 无需密钥 / 密钥缺失`. The exact token shown in the rail when
-  the connection is unverified is not stated; see the cross-check note below.
+- Provider line: the connection name and state, with the dot reflecting the
+  stored `verifiedAt` stamp (#2, #4, #12). A verified connection shows the ink
+  dot and the saved state (`DeepSeek · 已保存` in #2's example); an unverified
+  connection shows a hollow dot plus `未验证` in `--text-3`. Tapping the
+  unverified state runs `测试连接` / `重试` (#2, #12). Settings also uses
+  `已验证 / 未验证` plus `密钥已保存 / 无需密钥 / 密钥缺失`.
 
 Clicking the card opens an anchored popover. It lists the profiles (avatar
 disc, name, `L1 → L2 · level`, a check on the active one), then a divider, then
@@ -112,8 +113,8 @@ is not normative.
 - Settings is a full rail surface, not a modal (#12).
 - The rail labels and foot-card labels are chrome and follow the profile's UI
   language (#2, #3, #4, #12); the wordmark is the brand string `Sema`. #2 gives
-  the Chinese labels; the English navigation labels are not quoted in the
-  ticket.
+  the Chinese labels; the English navigation labels are written during
+  implementation, with `en` as the fallback.
 
 ## Data and IPC
 
@@ -128,11 +129,11 @@ that; profile and connection channels are specified in
 ## Copy
 
 Settled Chinese labels (#2): rail items `写作`, `错题本`, `专项练习`, `选题`,
-`设置`; wordmark `Sema`; foot-card state example `DeepSeek · 已保存`; popover
-entries `＋ 新建档案…` and `模型与连接…`; studio actions `获取反馈` /
-`重新批改` and `回到写作`; read-only pill `批改中 · 正文只读` (#4). English
-navigation labels are not quoted in #2; the rail's exact unverified-connection
-token is not quoted in #2/#4/#12.
+`设置`; wordmark `Sema`; foot-card state example `DeepSeek · 已保存`; unverified
+state `未验证`; popover entries `＋ 新建档案…` and `模型与连接…`; studio actions
+`获取反馈` / `重新批改` and `回到写作`; read-only pill `批改中 · 正文只读`
+(#2, #4, #12). English navigation labels are written during implementation;
+`en` is the fallback language.
 
 ## Rejected for v1
 
@@ -160,8 +161,6 @@ profile popover's full contents (#3). This file does not reopen them.
 
 Still unspecified on this surface:
 
-- the exact semantics of the rail's 错题本 count (all records vs non-excluded);
-- the rail dot and token for an unverified or key-missing connection;
 - tooltip/accessible-name treatment in the 64px rail;
 - the minimum window size and the rail's behaviour at widths below the 64px
   breakpoint (only ≥900 / <900 is settled);
@@ -178,6 +177,6 @@ Still unspecified on this surface:
 - **Resolved at assembly:** Settings is the documented exception to #2's
   page-header primary action; its preferences auto-save inline and the
   connection form owns `保存连接` (#2, #12).
-- **Ambiguity:** the rail provider line's unverified state. #2 shows
-  `DeepSeek · 已保存`; #4/#12 make the dot reflect `verifiedAt` and use
-  `已验证 / 未验证` in Settings. The rail's exact token set is not stated.
+- **Settled after assembly:** the 错题本 badge counts all-time non-excluded
+  `issue` events, matching the page header; an unverified connection shows a
+  hollow dot + `未验证` in `--text-3`, and tapping it re-probes (#2, #9, #12).

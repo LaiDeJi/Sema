@@ -103,7 +103,8 @@ instruction, final answer, verdict, hint use, timestamps (#10; #9 names
 The summary says the save in plain words
 (`已存入本机练习记录 · N 条。文档和错题本都没有被改动`), then gives counts, a
 locally derived takeaway, hint use, and expandable per-exercise details
-(original → answer → reference → judgment). `再练一轮` reuses the same scope;
+(original → answer → reference → judgment). `再练一轮` reuses the same scope
+and the chosen length; changing either goes through the range screen.
 `回到错题本` leaves practice (#10).
 
 Writing attempts into the journal was rejected — it would make category stats
@@ -115,13 +116,14 @@ document was rejected — it blurs drills and topics and clutters the library
 
 Practice history is in v1. It is its own view under 专项练习, reachable from the
 range header (`练习记录`, with a count) and from the summary's `查看练习记录` —
-not a section on the start screen. The list grows every round; the range screen
-has one job, and a separate view can scroll, open a round, and keeps the
-five-item rail settled (#2, #10).
+not a section on the start screen. The list grows every round, newest first,
+with no pagination in v1; the range screen has one job, and a separate view can
+scroll, open a round, and keeps the five-item rail settled (#2, #10).
 
 - Each row shows date, scope, chosen/actual length, the four verdict counts
   (solved, partial, off-target, skipped), and hint use, from
   `drills/<sessionId>.json` (#10).
+- Empty state: `还没有练习记录。完成一轮练习后，这里会保留每一轮。` (#10).
 - Opening a row shows that round's summary read-only: counts, takeaway,
   per-exercise details; no re-judge, no edit, no document write (#10).
 - History shows `12 选 · 7 题` when the choice was capped, and an early-ended
@@ -131,6 +133,9 @@ five-item rail settled (#2, #10).
 The journal's `练过 n 次` marker is fed by these records' `sourceEventIds`
 (rounds, not attempts) (#9, #10). The base exercise copy still says `已准备
 n / N`, not a fixed 6, after the 3/6/12 amendment.
+
+Leaving mid-round is `结束本轮`: judged and skipped exercises auto-save, with no
+confirmation, and the round appears in history as an early-ended record (#10).
 
 ## Language
 
@@ -190,8 +195,9 @@ Settled Chinese strings include: `常错优先`, `全部错题`, `自己挑`, `�
 `只改加下划线的这一处；句子里其他地方先不动。`, `当时的解释`, `当时的建议`,
 `改对了`, `还差一点`, `意思变了`, `不必一字不差`, `已记录 X 题`,
 `已存入本机练习记录 · N 条。文档和错题本都没有被改动`, `再练一轮`,
-`回到错题本`, `12 选 · 7 题`, `12 选 · 1 / 7 题`. English copy is not quoted
-in #10; it is still to be written for this surface.
+`回到错题本`, `12 选 · 7 题`, `12 选 · 1 / 7 题`,
+`还没有练习记录。完成一轮练习后，这里会保留每一轮。` English copy is written
+during implementation; `en` is the fallback language.
 
 ## Not decided here
 
@@ -203,15 +209,8 @@ window. No deferred item remains open.
 
 Still unspecified on this surface:
 
-- the practice-history empty-state copy and pagination; the prototype has a
-  `history-empty` scene, but the ticket does not quote its copy;
-- what happens if the app quits mid-round before the session record is written
-  (the record is written at the end; no resume is stated);
-- whether `再练一轮` reuses the previous round's chosen length as well as its
-  scope;
 - the exact local takeaway algorithm (it is derived from verdicts, no second
   model call);
-- the English copy for the drill chrome, range screen, and history;
 - the exact judging timeout/cancel details; judging reuses #4's frame, but
   #10 does not restate the 45 s/120 s caps.
 
@@ -223,6 +222,9 @@ Still unspecified on this surface:
   both are deliberate (#9, #10, #11).
 - **Resolved at assembly:** the one red is the error-marking family — feedback
   marks, drill target spans, call failures, progress pips (#4, #9, #10).
+- **Settled after assembly:** history is newest-first with no pagination and a
+  fixed empty-state line; leaving mid-round is `结束本轮`; `再练一轮` keeps the
+  scope and chosen length (#10).
 - **Dependency:** the journal's `练过 n 次` marker depends on this surface's
   session records; the two tickets agree on `sourceEventIds` and "rounds, not
   attempts" (#9, #10).

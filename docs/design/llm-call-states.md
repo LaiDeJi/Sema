@@ -8,9 +8,8 @@ and judging), #11 (topics), #12 (Settings probe and logs).
 
 One state policy covers every user-facing LLM call: studio feedback (streaming
 structured output), drill generation, drill judging, and topic generation.
-Drill judging reuses the frame; #9 later added the journal's false-positive
-second-opinion call, whose participation in this frame is an open item (see
-Not decided here). Chrome copy follows the profile's UI language (English
+Drill judging reuses the frame; #9's journal false-positive second opinion is a
+lightweight run in the same frame. Chrome copy follows the profile's UI language (English
 fallback, #3); model content — categories, explanations, summaries, why-lines,
 instructions, and judge notes — stays in the user's L1, never mixed (#4, #9,
 #10, #11).
@@ -80,7 +79,7 @@ profiles/<id>/documents/<essayId>.json
   working     the live TipTap draft — the only thing regular editing touches
   versions[]  one entry per reviewed text:
               { id, documentId, reviewedAt, text, issues, summaryL1,
-                estimatedLevel, wordCount }
+                estimatedLevel, wordCount, model, elapsedMs }
 ```
 
 Every version is self-contained — its text, word count, its own issues, summary,
@@ -89,16 +88,15 @@ never floats over text it was not computed on. Re-running on an unchanged text
 replaces that version's report and files one `level` event with no `issue`
 events; changed text creates a new version, files its issues once, and files one
 `level` event. Reports and journal events address the version by
-`documentVersionId` (#4, #7, #9). The flat version shape does not list `model`
-or `elapsedMs`; #12's report-provenance requirement leaves the exact home of
-`model` open. Review-mode presentation, the version list, and compare
-affordances are #7's ([feedback-studio.md](feedback-studio.md)).
+`documentVersionId` (#4, #7, #9). The flat version carries `model` (the
+modelId at review time) and `elapsedMs`, satisfying #12's provenance rule.
+Review-mode presentation, the version list, and compare affordances are #7's
+([feedback-studio.md](feedback-studio.md)).
 
 ## Blocked before a run
 
 The essay's own **word target** gates feedback. It is chosen when the essay
-starts: a level-recommended default or a custom value, range 50–2000 (words for
-Latin-script targets, characters for CJK). Recommendations (#4, repeated in
+starts: a level-recommended default or a custom value, range 50–2000 (space-delimited scripts count words, CJK counts 字). Recommendations (#4, repeated in
 #7):
 
 | Framework    | Values                                 |
@@ -196,8 +194,8 @@ State and action labels (#4):
 | 批改中 · 正文只读 | Reviewing · Text is read-only |
 
 Failure headlines and sentences are in the table above. The 20 s slow line is
-`比平时久一些… 可以继续等，或取消。` (#4); its English string is not quoted in
-the ticket.
+`比平时久一些… 可以继续等，或取消。` (#4). English copy is written during
+implementation; `en` is the fallback language.
 
 ## Presentation tokens
 
@@ -229,11 +227,12 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
 - **Settings probe.** The provider probe is not a run: it is the connection
   test, has its own 8 s timeout, writes one error line on failure, and does not
   write on success (#3, #12, [settings.md](settings.md)).
-- **Journal second opinion.** #9 adds a small `generateObject` call for
-  `标记为误判`, with status copy `正在请模型复核…`, a failure fallback
-  `这次没能复核` + `照样标记`, and no blocking. Its participation in the shared
-  run frame (cancel, timeout, seven failure kinds, logging) is not stated; see
-  Not decided here.
+- **Journal second opinion.** #9's `标记为误判` call is a lightweight run in
+  this frame. Its snapshot is the event's stored sentence + span; it is
+  status-only, cancellable, settles once as `认同 / 坚持 / 不可用`, and retries
+  manually. It writes no version, document, or event. An offline or failed call
+  is the `不可用` outcome, with `这次没能复核` + `照样标记`, and never blocks
+  (#9).
 
 ## Post-map shared work
 
@@ -253,13 +252,10 @@ threshold, so no separate one is needed). This file does not reopen them.
 
 Still unspecified on this policy:
 
-- whether the journal's second-opinion call uses the shared run frame, and
-  whether it can run while another surface's run is active;
-- the exact `RunState`/failure envelope shape and the log `surface` values for
-  the second-opinion call;
+- the exact `RunState`/failure envelope shape and the log `surface` value for
+  the second-opinion run;
 - whether #12's start-of-run connection snapshot fully replaces #4's "always
   read live" wording, or only clarifies retries;
-- the English copy for the slow line and for surfaces that do not quote it;
 - the timeout behavior for drill judging (only the feedback 45 s/120 s rules
   are explicit; judging reuses the frame, but its caps are not restated).
 
@@ -272,5 +268,7 @@ Still unspecified on this policy:
   `documentVersionId` model (#4, #7, #9).
 - **Resolved at assembly:** the one red is the error-marking family — feedback
   marks, drill target spans, call failures, progress pips (#4, #9, #10).
+- **Settled after assembly:** the journal second opinion is a lightweight run
+  in the same frame; the flat version carries `model` + `elapsedMs` (#9).
 - **Refinement:** #12's run-start snapshot is more precise than #4's "connection
   always read live"; it preserves the retry-uses-new-key rule.
