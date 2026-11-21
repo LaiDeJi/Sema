@@ -1,9 +1,14 @@
 import type { DocumentCreateDraft, ProfileSettings } from '@sema/shared'
-import { useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
 import { documentGate } from '../../lib/documents'
-import { orderIssues } from '../../lib/review'
+import {
+  categoryFilterAfterSelection,
+  orderIssues,
+  reviewKeyAction,
+  versionLabel
+} from '../../lib/review'
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
 import { InspectorPane } from './inspector-pane'
@@ -12,6 +17,7 @@ import { ReviewPane } from './review-pane'
 import { TopBar } from './top-bar'
 import { useDocumentSession } from './use-document-session'
 import { useFeedbackRun } from './use-feedback-run'
+import { useReviewUi } from './use-review-ui'
 
 export interface StudioSurfaceProps {
   profile: ProfileSettings
@@ -48,12 +54,26 @@ export function StudioSurface({
     versionId: string
   } | null>(null)
   const [dismissedRunId, setDismissedRunId] = useState<string | null>(null)
-  const [activeIssueId, setActiveIssueId] = useState<string | null>(null)
+  const [seenState, setSeenState] = useState<{
+    key: string | null
+    counts: Readonly<Record<string, number>> | null
+  }>({ key: null, counts: null })
+  const [announcement, setAnnouncement] = useState<{ text: string; nonce: number } | null>(null)
   const [focusCardToken, setFocusCardToken] = useState(0)
+  const [scrollCardToken, setScrollCardToken] = useState(0)
   const [scrollMarkToken, setScrollMarkToken] = useState(0)
   const previousReviewId = useRef<string | null>(null)
+  const announceNonce = useRef(0)
 
   const documentId = session.document?.id ?? null
+  const ui = useReviewUi(documentId)
+  const {
+    activeIssueId,
+    categoryFilter,
+    showAllMarks,
+    update: updateReviewUi,
+    reset: resetReviewUi
+  } = ui
   const gate = session.document
     ? documentGate(session.document.meta.targetWords, session.wordCount)
     : null
@@ -78,6 +98,18 @@ export function StudioSurface({
     activeIssueId && reviewVersion?.issues.some((issue) => issue.id === activeIssueId)
       ? activeIssueId
       : defaultIssueId
+  const seenKey = reviewVersion
+    ? `${reviewVersion.id}:${reviewVersion.reviewedAt}:${reviewVersion.issues
+        .map((issue) => issue.id)
+        .join(',')}`
+    : null
+  // A read for an older version never leaks onto the snapshot now being read.
+  const seenCounts = seenState.key === seenKey ? seenState.counts : null
+
+  const announce = useCallback((text: string): void => {
+    announceNonce.current += 1
+    setAnnouncement({ text, nonce: announceNonce.current })
+  }, [])
 
   function openNewDocument(next: NewDocumentPrefill | null = null): void {
     setPrefill(next)
@@ -101,7 +133,7 @@ export function StudioSurface({
       setDismissedRunId(run.runId)
     }
     setReviewOverride(null)
-    setActiveIssueId(null)
+    updateReviewUi({ activeIssueId: null, categoryFilter: null })
     // Main reviews its persisted copy, so the last keystroke must land first.
     await session.flush()
     await runSession.start()
@@ -116,31 +148,110 @@ export function StudioSurface({
       session.document?.versions.some((version) => version.id === previous)
     ) {
       setReviewOverride({ documentId, versionId: previous })
-      setActiveIssueId(null)
+      updateReviewUi({ activeIssueId: null, categoryFilter: null })
     }
   }
 
   function backToWriting(): void {
     setDismissedRunId(run?.runId ?? null)
     setReviewOverride(null)
-    setActiveIssueId(null)
+    resetReviewUi()
     previousReviewId.current = null
   }
 
-  function activate(issueId: string, source: 'mark' | 'card' | 'queue'): void {
-    setActiveIssueId(issueId)
-    if (source === 'mark') setFocusCardToken((token) => token + 1)
-    else setScrollMarkToken((token) => token + 1)
+  function selectVersion(versionId: string): void {
+    if (!session.document || !documentId) return
+    const version = session.document.versions.find((entry) => entry.id === versionId)
+    if (!version) return
+    // The whole snapshot swaps together: text, marks, cards, summary, level.
+    setReviewOverride({ documentId, versionId })
+    updateReviewUi({ activeIssueId: null, categoryFilter: null })
+    announce(
+      t('feedback.announceVersion', {
+        version: versionLabel(session.document.versions, versionId) ?? '',
+        count: version.issues.length
+      })
+    )
   }
+
+  const activate = useCallback(
+    (issueId: string, source: 'mark' | 'card' | 'queue'): void => {
+      const issue = reviewVersion?.issues.find((entry) => entry.id === issueId)
+      if (!issue || !reviewVersion) return
+      // A selection outside the active chip filter snaps the card list to 全部.
+      updateReviewUi({
+        activeIssueId: issueId,
+        categoryFilter: categoryFilterAfterSelection(categoryFilter, issue)
+      })
+      if (source === 'mark') setFocusCardToken((token) => token + 1)
+      else if (source === 'queue') {
+        // Prev/next move the inspector and the mark together.
+        setScrollCardToken((token) => token + 1)
+        setScrollMarkToken((token) => token + 1)
+      } else setScrollMarkToken((token) => token + 1)
+
+      const ordered = orderIssues(reviewVersion.issues)
+      announce(
+        t('feedback.announceIssue', {
+          index: ordered.findIndex((entry) => entry.id === issue.id) + 1,
+          total: ordered.length,
+          category: issue.category
+        })
+      )
+    },
+    [announce, categoryFilter, reviewVersion, t, updateReviewUi]
+  )
+
+  useEffect(() => {
+    if (!reviewVersion || !documentId || !reviewing || !seenKey) return
+    let active = true
+    void window.sema.journal
+      .seenCounts({
+        profileId: profile.id,
+        documentId,
+        documentVersionId: reviewVersion.id
+      })
+      .then((counts) => {
+        if (active) setSeenState({ key: seenKey, counts })
+      })
+      .catch(() => {
+        if (active) setSeenState({ key: seenKey, counts: null })
+      })
+    return () => {
+      active = false
+    }
+    // seenKey changes when an unchanged re-run replaces the report with new ids.
+  }, [documentId, profile.id, reviewVersion, reviewing, seenKey])
+
+  useEffect(() => {
+    if (!reviewing || running || !reviewVersion) return
+    const ordered = orderIssues(reviewVersion.issues)
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const action = reviewKeyAction(event, event.target)
+      if (!action) return
+      event.preventDefault()
+      const index = ordered.findIndex((issue) => issue.id === effectiveActiveIssueId)
+      const next = ordered[index + (action === 'next' ? 1 : -1)]
+      if (next) activate(next.id, 'queue')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [effectiveActiveIssueId, reviewVersion, reviewing, running, activate])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <p className="sr-only" role="status" aria-live="polite">
+        <span key={announcement?.nonce ?? 'idle'}>{announcement?.text ?? ''}</span>
+      </p>
+
       <TopBar
         document={session.document}
         gate={gate}
         onNewDocument={() => openNewDocument()}
         running={running}
         reviewing={reviewing}
+        currentVersionId={reviewing ? (reviewVersion?.id ?? null) : null}
+        onSelectVersion={selectVersion}
         phase={run?.status ?? 'idle'}
         hasReport={(session.document?.versions.length ?? 0) > 0}
         onStart={() => void startRun()}
@@ -172,6 +283,7 @@ export function StudioSurface({
             version={reviewVersion}
             profile={profile}
             activeIssueId={effectiveActiveIssueId}
+            showAllMarks={showAllMarks}
             scrollMarkToken={scrollMarkToken}
             onActivate={(issueId) => activate(issueId, 'mark')}
           />
@@ -219,7 +331,13 @@ export function StudioSurface({
           version={reviewVersion}
           l1={profile.l1}
           activeIssueId={effectiveActiveIssueId}
+          categoryFilter={categoryFilter}
+          onCategoryFilter={(category) => updateReviewUi({ categoryFilter: category })}
+          seenCounts={seenCounts}
+          showAllMarks={showAllMarks}
+          onToggleMarks={() => updateReviewUi({ showAllMarks: !showAllMarks })}
           focusCardToken={focusCardToken}
+          scrollCardToken={scrollCardToken}
           onActivate={(issueId, source) => activate(issueId, source)}
           onStart={() => void startRun()}
           onCheckConnection={() => onCheckConnection?.()}

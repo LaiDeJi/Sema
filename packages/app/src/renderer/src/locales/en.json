@@ -214,6 +214,18 @@
     "announceFailed": "Review failed: {{headline}}",
     "announceCancelled": "Review cancelled.",
     "markLabel": "Issue {{index}}, {{category}}: {{quote}}",
+    "categoriesLabel": "Filter by category",
+    "allCategories": "All",
+    "categoryChip_one": "{{category}}, {{count}} issue",
+    "categoryChip_other": "{{category}}, {{count}} issues",
+    "allMarks": "All marks",
+    "seenCount_one": "Seen {{count}} time",
+    "seenCount_other": "Seen {{count}} times",
+    "versionTrigger": "Version {{version}}",
+    "versionMenu": "Versions",
+    "versionCurrent": "Current",
+    "announceVersion": "Viewing {{version}}, {{count}} issues.",
+    "announceIssue": "Issue {{index}} of {{total}}, {{category}}.",
     "reviewingCount_one": "Reviewing… · {{count}} issue so far",
     "reviewingCount_other": "Reviewing… · {{count}} issues so far"
   }

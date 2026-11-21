@@ -3,6 +3,7 @@ import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentGate } from '../../lib/documents'
 import { Button } from '../ui/button'
+import { VersionMenu } from './version-menu'
 
 export interface TopBarProps {
   document: Document | null
@@ -13,6 +14,9 @@ export interface TopBarProps {
   running: boolean
   /** A settled report is open; `回到写作` returns to the live draft. */
   reviewing: boolean
+  /** The version being read; the menu lists every snapshot, newest first. */
+  currentVersionId: string | null
+  onSelectVersion: (versionId: string) => void
   phase: RunStatus
   /** Any settled version exists, so the action reads 重新批改. */
   hasReport: boolean
@@ -31,6 +35,8 @@ export function TopBar({
   onNewDocument,
   running,
   reviewing,
+  currentVersionId,
+  onSelectVersion,
   phase,
   hasReport,
   onStart,
@@ -75,6 +81,15 @@ export function TopBar({
           <span className="text-[13px] text-ink-2">{t('shell.navWriting')}</span>
         )}
       </div>
+
+      {document && reviewing && currentVersionId && (
+        <VersionMenu
+          versions={document.versions}
+          currentVersionId={currentVersionId}
+          unit={document.meta.unit}
+          onSelect={onSelectVersion}
+        />
+      )}
 
       <div className="ms-auto flex shrink-0 items-center gap-[10px]">
         {reviewing && (

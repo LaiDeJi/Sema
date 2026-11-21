@@ -214,6 +214,18 @@
     "announceFailed": "批改失败：{{headline}}",
     "announceCancelled": "已取消批改。",
     "markLabel": "第 {{index}} 处，{{category}}：{{quote}}",
+    "categoriesLabel": "按类别筛选",
+    "allCategories": "全部",
+    "categoryChip_one": "{{category}}，{{count}} 个问题",
+    "categoryChip_other": "{{category}}，{{count}} 个问题",
+    "allMarks": "全部标记",
+    "seenCount_one": "见过 {{count}} 次",
+    "seenCount_other": "见过 {{count}} 次",
+    "versionTrigger": "版本 {{version}}",
+    "versionMenu": "版本",
+    "versionCurrent": "当前",
+    "announceVersion": "已切换到 {{version}}，{{count}} 个问题。",
+    "announceIssue": "第 {{index}} 处，共 {{total}} 处，{{category}}。",
     "reviewingCount_one": "批改中… · 已收到 {{count}} 个问题",
     "reviewingCount_other": "批改中… · 已收到 {{count}} 个问题"
   }

@@ -1,10 +1,11 @@
-import { useEffect, useRef, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   SCENARIOS,
   proseAttributes,
   type Document,
   type DocumentVersion,
+  type Issue,
   type ProfileSettings
 } from '@sema/shared'
 import { copyLanguageFor } from '../../lib/languages'
@@ -15,22 +16,34 @@ export interface ReviewPaneProps {
   version: DocumentVersion
   profile: ProfileSettings
   activeIssueId: string | null
+  /** The inspector foot's 全部标记 toggle; off keeps only the active mark. */
+  showAllMarks: boolean
   /** Increments when a card or the queue asks the mark to scroll into view. */
   scrollMarkToken: number
   onActivate: (issueId: string) => void
 }
 
+interface MarkTooltip {
+  issue: Issue
+  left: number
+  top: number
+  placement: 'above' | 'below'
+  source: 'hover' | 'focus'
+}
+
 /**
  * The settled report's immutable text, read-only. Marks are focusable buttons
  * with index + category + quote in the accessible name; the active one is the
- * only saturated mark, every other is a dotted underline. No superscripts and
- * no caret: review reads and copies, it never edits.
+ * only saturated mark, every other is a dotted hairline. Hover and focus show
+ * category + quote only — never `explanationL1`. No superscripts and no caret:
+ * review reads and copies, it never edits.
  */
 export function ReviewPane({
   document,
   version,
   profile,
   activeIssueId,
+  showAllMarks,
   scrollMarkToken,
   onActivate
 }: ReviewPaneProps): JSX.Element {
@@ -44,20 +57,80 @@ export function ReviewPane({
   const ordered = orderIssues(version.issues)
   const issueIndex = new Map(ordered.map((issue, index) => [issue.id, index]))
   const paragraphs = reviewParagraphs(version.text, ordered)
-  const markRefs = useRef(new Map<string, HTMLButtonElement>())
+  const sectionRef = useRef<HTMLElement>(null)
   const lastScrollToken = useRef(scrollMarkToken)
+  const [tooltip, setTooltip] = useState<MarkTooltip | null>(null)
 
   useEffect(() => {
     if (scrollMarkToken === lastScrollToken.current) return
     lastScrollToken.current = scrollMarkToken
     if (!activeIssueId) return
-    markRefs.current.get(activeIssueId)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const marks = sectionRef.current?.querySelectorAll<HTMLElement>('[data-issue-id]') ?? []
+    const mark = [...marks].find((element) => element.dataset.issueId === activeIssueId)
+    mark?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, [activeIssueId, scrollMarkToken])
+
+  // The bubble is a visual hint for the element under the pointer or focus.
+  // When the hairline layer is off, only the active mark can still show it.
+  const visibleTooltip =
+    tooltip && (showAllMarks || tooltip.issue.id === activeIssueId) ? tooltip : null
+
+  useEffect(() => {
+    if (!visibleTooltip) return
+    const hide = (): void => setTooltip(null)
+    window.addEventListener('resize', hide)
+    return () => window.removeEventListener('resize', hide)
+  }, [visibleTooltip])
+
+  function showTooltip(issue: Issue, element: HTMLButtonElement, source: 'hover' | 'focus'): void {
+    const rect = element.getBoundingClientRect()
+    const half = Math.min(150, Math.max(0, (window.innerWidth - 16) / 2))
+    const left = Math.min(
+      Math.max(rect.left + rect.width / 2, half + 8),
+      window.innerWidth - half - 8
+    )
+    const placement = rect.top > 56 ? 'above' : 'below'
+    setTooltip({
+      issue,
+      left,
+      top: placement === 'above' ? rect.top - 8 : rect.bottom + 8,
+      placement,
+      source
+    })
+  }
+
+  // A hover bubble closes on scroll. A focus bubble keeps following its mark:
+  // keyboard users may tab to a mark that the browser brings into view.
+  function onScroll(): void {
+    setTooltip((current) => {
+      if (!current) return null
+      if (current.source === 'hover') return null
+      const focused = window.document.activeElement
+      if (!(focused instanceof HTMLButtonElement) || focused.dataset.issueId !== current.issue.id) {
+        return null
+      }
+      const rect = focused.getBoundingClientRect()
+      const half = Math.min(150, Math.max(0, (window.innerWidth - 16) / 2))
+      const left = Math.min(
+        Math.max(rect.left + rect.width / 2, half + 8),
+        window.innerWidth - half - 8
+      )
+      const placement = rect.top > 56 ? 'above' : 'below'
+      return {
+        ...current,
+        left,
+        top: placement === 'above' ? rect.top - 8 : rect.bottom + 8,
+        placement
+      }
+    })
+  }
 
   return (
     <section
+      ref={sectionRef}
       aria-label={t('feedback.reportLabel')}
       className="min-w-0 flex-1 overflow-y-auto overscroll-contain"
+      onScroll={onScroll}
     >
       <div className="mx-auto w-full max-w-[680px] px-11 pb-[110px] pt-[52px] max-[760px]:px-[22px] max-[760px]:pt-8">
         <p className="mb-3.5 text-[11.5px] tracking-[0.02em] text-ink-3">
@@ -100,19 +173,17 @@ export function ReviewPane({
                 }
                 const issue = ordered.find((entry) => entry.id === segment.issueId)
                 if (!issue) return <span key={index}>{segment.text}</span>
+                if (!showAllMarks && issue.id !== activeIssueId) {
+                  return <span key={index}>{segment.text}</span>
+                }
                 const position = (issueIndex.get(issue.id) ?? 0) + 1
                 return (
                   <button
                     key={`${segment.issueId}-${index}`}
-                    ref={(element) => {
-                      if (element && !markRefs.current.has(issue.id)) {
-                        markRefs.current.set(issue.id, element)
-                      }
-                    }}
                     type="button"
                     className="review-mark"
+                    data-issue-id={issue.id}
                     data-active={activeIssueId === issue.id}
-                    title={`${issue.category}: ${issue.quote}`}
                     aria-label={t('feedback.markLabel', {
                       index: position,
                       category: issue.category,
@@ -120,6 +191,12 @@ export function ReviewPane({
                     })}
                     aria-current={activeIssueId === issue.id ? 'true' : undefined}
                     onClick={() => onActivate(issue.id)}
+                    onMouseEnter={(event) => showTooltip(issue, event.currentTarget, 'hover')}
+                    onMouseLeave={() =>
+                      setTooltip((current) => (current?.source === 'hover' ? null : current))
+                    }
+                    onFocus={(event) => showTooltip(issue, event.currentTarget, 'focus')}
+                    onBlur={() => setTooltip(null)}
                   >
                     {segment.text}
                   </button>
@@ -129,6 +206,22 @@ export function ReviewPane({
           ))}
         </div>
       </div>
+
+      {visibleTooltip && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-30 max-w-[300px] rounded-token bg-ink px-2.5 py-1.5 text-[11px] leading-[1.55] text-card shadow-[0_8px_20px_rgba(10,15,10,0.24)]"
+          style={{
+            left: visibleTooltip.left,
+            top: visibleTooltip.top,
+            transform:
+              visibleTooltip.placement === 'above' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
+          }}
+        >
+          <span className="block text-[10px] opacity-70">{visibleTooltip.issue.category}</span>
+          <span className="mt-0.5 block break-words">{visibleTooltip.issue.quote}</span>
+        </div>
+      )}
     </section>
   )
 }
