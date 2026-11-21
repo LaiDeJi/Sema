@@ -24,6 +24,8 @@ export interface StudioSurfaceProps {
   profile: ProfileSettings
   /** `用这篇`: #26 reads this to open the prefilled new-document panel. */
   pendingTopic?: TopicHandoff | null
+  /** #26 calls this once the prefilled panel is open. */
+  onTopicHandoffHandled?: () => void
   onNavigate: (surface: SurfaceId) => void
   /** `检查连接` → Settings › 模型与连接. */
   onCheckConnection?: () => void

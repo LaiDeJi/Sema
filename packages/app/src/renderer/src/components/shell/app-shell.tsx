@@ -19,6 +19,8 @@ export interface AppShellProps {
   pendingTopic: TopicHandoff | null
   onNavigate: (surface: SurfaceId) => void
   onUseTopic: (candidate: TopicCandidate) => void
+  /** #26 calls this once it has opened the prefilled panel. */
+  onTopicHandoffHandled: () => void
   /** Journal handoffs: 常错优先 or 自己挑 + category (#24). */
   onStartDrills: (intent: DrillIntent) => void
   onProfileSwitched: (profile: ProfileSettings) => void
@@ -44,6 +46,7 @@ export function AppShell({
   pendingTopic,
   onNavigate,
   onUseTopic,
+  onTopicHandoffHandled,
   onStartDrills,
   onProfileSwitched,
   onProfileUpdated,
@@ -99,6 +102,7 @@ export function AppShell({
           pendingTopic={pendingTopic}
           onNavigate={onNavigate}
           onUseTopic={onUseTopic}
+          onTopicHandoffHandled={onTopicHandoffHandled}
           onStartDrills={onStartDrills}
           onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}

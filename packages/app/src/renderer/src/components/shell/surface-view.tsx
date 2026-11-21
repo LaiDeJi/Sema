@@ -21,6 +21,8 @@ export interface SurfaceViewProps {
   pendingTopic: TopicHandoff | null
   onNavigate: (surface: SurfaceId) => void
   onUseTopic: (candidate: TopicCandidate) => void
+  /** #26 clears the pending handoff after opening the prefilled panel. */
+  onTopicHandoffHandled: () => void
   onStartDrills: (intent: DrillIntent) => void
   onCheckConnection: () => void
   onProfileUpdated: (profile: ProfileSettings) => void
@@ -42,6 +44,7 @@ export function SurfaceView({
   pendingTopic,
   onNavigate,
   onUseTopic,
+  onTopicHandoffHandled,
   onStartDrills,
   onCheckConnection,
   onProfileUpdated,
@@ -53,6 +56,7 @@ export function SurfaceView({
         <StudioSurface
           profile={profile}
           pendingTopic={pendingTopic}
+          onTopicHandoffHandled={onTopicHandoffHandled}
           onNavigate={onNavigate}
           onCheckConnection={onCheckConnection}
         />

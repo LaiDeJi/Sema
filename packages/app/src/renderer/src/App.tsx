@@ -229,6 +229,11 @@ export function App(): JSX.Element {
     )
   }
 
+  /** #26 calls this once the prefilled panel is open. */
+  function topicHandoffHandled(): void {
+    setPendingTopic(null)
+  }
+
   function setConnection(connection: ConnectionView): void {
     setGate((current) => (current.status === 'shell' ? { ...current, connection } : current))
   }
@@ -386,6 +391,7 @@ export function App(): JSX.Element {
       pendingTopic={pendingTopic}
       onNavigate={navigate}
       onUseTopic={useTopic}
+      onTopicHandoffHandled={topicHandoffHandled}
       onStartDrills={startDrills}
       onProfileSwitched={switchProfile}
       onProfileUpdated={updateProfile}
