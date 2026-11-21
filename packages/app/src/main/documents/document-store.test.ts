@@ -204,6 +204,32 @@ describe('document store', () => {
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
   })
 
+  it('counts only the working draft, never the stored topic block', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.openOrCreateFromTopic('p1', {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    await store.saveWorking('p1', created.id, {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'I went to the market.' }]
+        }
+      ]
+    })
+
+    const [summary] = await store.list('p1')
+    expect(summary?.wordCount).toBe(5)
+    expect((await store.get('p1', created.id)).meta.topic).toEqual(created.meta.topic)
+  })
+
   it('is idempotent for one topic key, even after the panel edits title and target', async () => {
     const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
     await writeProfile(profilesDir, 'p1')
