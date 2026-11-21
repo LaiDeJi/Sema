@@ -5,7 +5,8 @@ import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
 import type { DrillIntent, SettingsSection, SurfaceId } from '../../lib/shell'
-import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { TopicHandoff } from '../../lib/topics'
+import type { ConnectionView, ProfileSettings, TopicCandidate } from '@sema/shared'
 
 export interface SurfaceViewProps {
   profile: ProfileSettings
@@ -16,7 +17,10 @@ export interface SurfaceViewProps {
   /** Pending drill scope for #24; the journal's one handoff. */
   drillIntent: DrillIntent | null
   drillRequest: number
+  /** `用这篇`: App-level pending handoff passed through to the studio (#26). */
+  pendingTopic: TopicHandoff | null
   onNavigate: (surface: SurfaceId) => void
+  onUseTopic: (candidate: TopicCandidate) => void
   onStartDrills: (intent: DrillIntent) => void
   onCheckConnection: () => void
   onProfileUpdated: (profile: ProfileSettings) => void
@@ -35,7 +39,9 @@ export function SurfaceView({
   settingsRequest,
   drillIntent,
   drillRequest,
+  pendingTopic,
   onNavigate,
+  onUseTopic,
   onStartDrills,
   onCheckConnection,
   onProfileUpdated,
@@ -46,6 +52,7 @@ export function SurfaceView({
       return (
         <StudioSurface
           profile={profile}
+          pendingTopic={pendingTopic}
           onNavigate={onNavigate}
           onCheckConnection={onCheckConnection}
         />
@@ -55,7 +62,14 @@ export function SurfaceView({
     case 'drills':
       return <DrillsPage intent={drillIntent} request={drillRequest} />
     case 'topics':
-      return <TopicsPage />
+      return (
+        <TopicsPage
+          key={profile.id}
+          profile={profile}
+          onUseTopic={onUseTopic}
+          onCheckConnection={onCheckConnection}
+        />
+      )
     case 'settings':
       return (
         <SettingsPage

@@ -1,0 +1,245 @@
+import {
+  SCENARIOS,
+  type TopicBatch,
+  type TopicCandidate,
+  type TopicGenerateRequest,
+  type TopicRefinement,
+  type TopicRunState
+} from '@sema/shared'
+import type { NewDocumentPrefill } from '../components/studio/new-document-panel'
+
+/**
+ * The topics surface's session state (docs/design/topics.md:57-71).
+ *
+ * A batch is renderer session state: entering starts one, leaving drops it.
+ * Reroll-all keeps the old batch until the new one settles and leaves it as a
+ * one-step undo; reroll-one swaps a single row and is never versioned.
+ */
+export type TopicRunMode = 'initial' | 'reroll-one' | 'reroll-all'
+
+export interface TopicSurfaceState {
+  batch: TopicBatch | null
+  /** One-step `上一批`; cleared by a refinement change and after an undo. */
+  previousBatch: TopicBatch | null
+  refinement: TopicRefinement | null
+  run: TopicRunState | null
+  mode: TopicRunMode
+  /** The row being replaced by 换掉, in the current batch's order. */
+  rerollIndex: number | null
+  /** A start rejected before a run (missing connection): blocked, not failed. */
+  blocked: boolean
+}
+
+export const initialTopicSurfaceState: TopicSurfaceState = {
+  batch: null,
+  previousBatch: null,
+  refinement: null,
+  run: null,
+  mode: 'initial',
+  rerollIndex: null,
+  blocked: false
+}
+
+export type TopicSurfaceAction =
+  | { type: 'start'; mode: TopicRunMode; index?: number | null }
+  | { type: 'run'; run: TopicRunState }
+  | { type: 'refinement'; refinement: TopicRefinement | null }
+  | { type: 'undo' }
+  | { type: 'blocked' }
+  | { type: 'reset' }
+
+function sameRefinement(left: TopicRefinement | null, right: TopicRefinement | null): boolean {
+  if (left === right) return true
+  if (left === null || right === null) return false
+  if (left.kind !== right.kind) return false
+  if (left.kind === 'scenario' && right.kind === 'scenario') {
+    return left.scenarioId === right.scenarioId
+  }
+  return 'text' in left && 'text' in right && left.text === right.text
+}
+
+function replaceRow(batch: TopicBatch, index: number, candidate: TopicCandidate): TopicBatch {
+  if (index < 0 || index >= batch.candidates.length) return batch
+  return {
+    ...batch,
+    candidates: batch.candidates.map((entry, position) => (position === index ? candidate : entry))
+  }
+}
+
+/**
+ * A terminal run is applied once. Main broadcasts the transition and the
+ * invoke response carries the same state; a late duplicate must not version a
+ * batch twice or resurrect a cancelled one.
+ */
+function applyRun(state: TopicSurfaceState, run: TopicRunState): TopicSurfaceState {
+  if (
+    state.run?.runId === run.runId &&
+    state.run.status !== 'running' &&
+    run.status !== 'running'
+  ) {
+    return state
+  }
+
+  if (run.status === 'running') {
+    return { ...state, run, blocked: false }
+  }
+
+  if (run.status === 'settled' && run.batch) {
+    if (state.mode === 'reroll-one' && state.batch && state.rerollIndex !== null) {
+      const replacement = run.batch.candidates[0]
+      return {
+        ...state,
+        run,
+        blocked: false,
+        batch: replacement ? replaceRow(state.batch, state.rerollIndex, replacement) : state.batch,
+        mode: 'initial',
+        rerollIndex: null
+      }
+    }
+    return {
+      ...state,
+      run,
+      blocked: false,
+      batch: run.batch,
+      previousBatch: state.mode === 'reroll-all' ? state.batch : null,
+      mode: 'initial',
+      rerollIndex: null
+    }
+  }
+
+  // settled-empty keeps the current batch usable; failed and cancelled never
+  // destroy it. The status line carries the outcome.
+  return { ...state, run, blocked: false, mode: 'initial', rerollIndex: null }
+}
+
+export function topicSurfaceReducer(
+  state: TopicSurfaceState,
+  action: TopicSurfaceAction
+): TopicSurfaceState {
+  switch (action.type) {
+    case 'start':
+      return {
+        ...state,
+        mode: action.mode,
+        rerollIndex: action.index ?? null,
+        blocked: false
+      }
+    case 'run':
+      return applyRun(state, action.run)
+    case 'refinement':
+      return {
+        ...state,
+        refinement: action.refinement,
+        previousBatch: sameRefinement(state.refinement, action.refinement)
+          ? state.previousBatch
+          : null
+      }
+    case 'undo':
+      if (!state.previousBatch) return state
+      return { ...state, batch: state.previousBatch, previousBatch: null }
+    case 'blocked':
+      return { ...state, blocked: true }
+    case 'reset':
+      return initialTopicSurfaceState
+  }
+}
+
+function currentKeys(batch: TopicBatch | null): string[] {
+  return batch?.candidates.map((candidate) => candidate.key) ?? []
+}
+
+function refinementFields(
+  refinement: TopicRefinement | null
+): Pick<TopicGenerateRequest, 'scenarioId' | 'scenarioLabel' | 'request'> {
+  if (refinement?.kind === 'scenario') return { scenarioId: refinement.scenarioId }
+  if (refinement?.kind === 'customScenario') return { scenarioLabel: refinement.text }
+  if (refinement?.kind === 'request') return { request: refinement.text }
+  return {}
+}
+
+/**
+ * `换一批` and the first entry share one request shape: three topics, one
+ * refinement at most, every visible key excluded so wording stays fresh.
+ */
+export function initialTopicRequest(
+  profileId: string,
+  refinement: TopicRefinement | null,
+  batch: TopicBatch | null
+): TopicGenerateRequest {
+  return {
+    profileId,
+    count: 3,
+    ...refinementFields(refinement),
+    excludeCurrentKeys: currentKeys(batch),
+    excludeTopicKeys: []
+  }
+}
+
+export function rerollAllRequest(
+  profileId: string,
+  refinement: TopicRefinement | null,
+  batch: TopicBatch | null
+): TopicGenerateRequest {
+  return initialTopicRequest(profileId, refinement, batch)
+}
+
+/**
+ * `换掉` keeps the visible row's scenario and focus. A custom scenario travels
+ * as its label; only a row with no scenario at all falls back to the applied
+ * free-text brief.
+ */
+export function rerollOneRequest(
+  profileId: string,
+  refinement: TopicRefinement | null,
+  batch: TopicBatch | null,
+  index: number
+): TopicGenerateRequest {
+  const candidate = batch?.candidates[index] ?? null
+  const pin: Pick<
+    TopicGenerateRequest,
+    'scenarioId' | 'scenarioLabel' | 'request' | 'focusCategory'
+  > = {}
+  if (candidate?.scenarioId) pin.scenarioId = candidate.scenarioId
+  else if (candidate?.scenarioLabel) pin.scenarioLabel = candidate.scenarioLabel
+  else if (refinement?.kind === 'request') pin.request = refinement.text
+  else if (refinement?.kind === 'scenario') pin.scenarioId = refinement.scenarioId
+  if (candidate?.focusCategory) pin.focusCategory = candidate.focusCategory
+
+  return {
+    profileId,
+    count: 1,
+    ...pin,
+    excludeCurrentKeys: currentKeys(batch),
+    excludeTopicKeys: []
+  }
+}
+
+/** What `用这篇` hands to #26: the candidate plus the panel's default fields. */
+export interface TopicHandoff {
+  candidate: TopicCandidate
+  prefill: NewDocumentPrefill
+}
+
+export function topicHandoff(candidate: TopicCandidate): TopicHandoff {
+  return {
+    candidate,
+    prefill: {
+      title: candidate.title,
+      targetWords: candidate.targetWords,
+      ...(candidate.scenarioId ? { scenarioId: candidate.scenarioId } : {})
+    }
+  }
+}
+
+/** The row's chrome label; preset labels follow the UI language. */
+export function candidateScenarioLabel(
+  candidate: TopicCandidate,
+  language: 'zh' | 'en'
+): string | null {
+  if (candidate.scenarioId) {
+    return (
+      SCENARIOS.find((scenario) => scenario.id === candidate.scenarioId)?.label[language] ?? null
+    )
+  }
+  return candidate.scenarioLabel ?? null
+}

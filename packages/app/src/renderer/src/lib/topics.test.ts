@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest'
+import {
+  TopicBatchSchema,
+  TopicRunStateSchema,
+  type TopicBatch,
+  type TopicRunState
+} from '@sema/shared'
+import {
+  initialTopicSurfaceState,
+  rerollAllRequest,
+  rerollOneRequest,
+  initialTopicRequest,
+  topicHandoff,
+  topicSurfaceReducer,
+  type TopicSurfaceState
+} from './topics'
+
+const candidates = [
+  {
+    key: 'candidate-1',
+    title: 'A morning at the market',
+    prompt: 'Describe a morning at a busy market.',
+    scenarioId: 'daily' as const,
+    focusCategory: '时态',
+    whyL1: '日常叙事。',
+    targetWords: 100,
+    unit: 'word' as const
+  },
+  {
+    key: 'candidate-2',
+    title: 'An email about a late project',
+    prompt: 'Write an email explaining why the project is late.',
+    scenarioId: 'email' as const,
+    focusCategory: '用词',
+    whyL1: '工作邮件。',
+    targetWords: 100,
+    unit: 'word' as const
+  },
+  {
+    key: 'candidate-3',
+    title: 'A trip I almost took',
+    prompt: 'Describe a trip you planned but did not take.',
+    scenarioLabel: '旅行笔记',
+    focusCategory: '冠词',
+    whyL1: '旅行题材。',
+    targetWords: 100,
+    unit: 'word' as const
+  }
+]
+
+function batch(id: string, keys = ['candidate-1', 'candidate-2', 'candidate-3']): TopicBatch {
+  return TopicBatchSchema.parse({
+    id,
+    createdAt: '2026-11-22T08:00:00.000Z',
+    basis: {
+      level: { framework: 'cefr', level: 'B1' },
+      l1: 'zh-Hans',
+      targetLanguage: 'en',
+      targetWords: 100,
+      unit: 'word',
+      scenarios: [],
+      topCategories: [{ category: '时态', count: 9 }],
+      usedTopicCount: 2,
+      refinement: null
+    },
+    candidates: candidates.map((candidate, index) => ({ ...candidate, key: keys[index]! }))
+  })
+}
+
+let runCounter = 0
+function settled(batchValue: TopicBatch | null): TopicRunState {
+  runCounter += 1
+  return TopicRunStateSchema.parse({
+    runId: `run-${runCounter}`,
+    profileId: 'p1',
+    status: batchValue ? 'settled' : 'settled-empty',
+    elapsedMs: 900,
+    slow: false,
+    failure: null,
+    batch: batchValue
+  })
+}
+
+function withBatch(value: TopicBatch): TopicSurfaceState {
+  return { ...initialTopicSurfaceState, batch: value, run: settled(value) }
+}
+
+describe('topic surface reducer', () => {
+  it('keeps the old batch as a one-step undo after a full reroll', () => {
+    const first = batch('batch-1')
+    const second = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
+    let state: TopicSurfaceState = withBatch(first)
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
+    expect(state.batch?.id).toBe('batch-1')
+    state = topicSurfaceReducer(state, { type: 'run', run: settled(second) })
+    expect(state.batch?.id).toBe('batch-2')
+    expect(state.previousBatch?.id).toBe('batch-1')
+
+    state = topicSurfaceReducer(state, { type: 'undo' })
+    expect(state.batch?.id).toBe('batch-1')
+    expect(state.previousBatch).toBeNull()
+    expect(topicSurfaceReducer(state, { type: 'undo' }).batch?.id).toBe('batch-1')
+  })
+
+  it('replaces one row in place without versioning it', () => {
+    const first = batch('batch-1')
+    const replacementSource = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
+    const replacement = TopicBatchSchema.parse({
+      ...replacementSource,
+      candidates: [replacementSource.candidates[0]!]
+    })
+    let state = withBatch(first)
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-one', index: 1 })
+    state = topicSurfaceReducer(state, { type: 'run', run: settled(replacement) })
+    expect(state.batch?.candidates.map((candidate) => candidate.key)).toEqual([
+      'candidate-1',
+      'candidate-4',
+      'candidate-3'
+    ])
+    expect(state.previousBatch).toBeNull()
+    expect(state.batch?.id).toBe('batch-1')
+  })
+
+  it('leaves the batch unchanged on cancel and clears undo when the refinement changes', () => {
+    const first = batch('batch-1')
+    const second = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
+    let state = withBatch(first)
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: { ...settled(second), status: 'cancelled', batch: null }
+    })
+    expect(state.batch?.id).toBe('batch-1')
+    expect(state.run?.status).toBe('cancelled')
+
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
+    state = topicSurfaceReducer(state, { type: 'run', run: settled(second) })
+    expect(state.previousBatch?.id).toBe('batch-1')
+    state = topicSurfaceReducer(state, {
+      type: 'refinement',
+      refinement: { kind: 'request', text: '写一封邮件，说明延期' }
+    })
+    expect(state.previousBatch).toBeNull()
+    expect(state.refinement).toEqual({ kind: 'request', text: '写一封邮件，说明延期' })
+  })
+
+  it('keeps the current batch on a 0-topic settle', () => {
+    const first = batch('batch-1')
+    let state = withBatch(first)
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
+    state = topicSurfaceReducer(state, { type: 'run', run: settled(null) })
+    expect(state.batch?.id).toBe('batch-1')
+    expect(state.run?.status).toBe('settled-empty')
+  })
+
+  it('applies a terminal run once, not again from a late response', () => {
+    const first = batch('batch-1')
+    const second = batch('batch-2')
+    let state = withBatch(first)
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
+    const run = settled(second)
+    state = topicSurfaceReducer(state, { type: 'run', run })
+    const after = topicSurfaceReducer(state, { type: 'run', run })
+    expect(after).toBe(state)
+  })
+})
+
+describe('topic requests', () => {
+  const first = batch('batch-1')
+
+  it('sends a fresh three-topic request with only ids, options, and current keys', () => {
+    const request = initialTopicRequest('p1', null, null)
+    expect(request).toEqual({
+      profileId: 'p1',
+      count: 3,
+      excludeCurrentKeys: [],
+      excludeTopicKeys: []
+    })
+    expect('profile' in request).toBe(false)
+    expect('topCategories' in request).toBe(false)
+  })
+
+  it('sends the applied refinement on 换一批 and every visible key as an exclusion', () => {
+    const request = rerollAllRequest('p1', { kind: 'scenario', scenarioId: 'email' }, first)
+    expect(request.count).toBe(3)
+    expect(request.scenarioId).toBe('email')
+    expect(request.request).toBeUndefined()
+    expect(request.excludeCurrentKeys).toEqual(['candidate-1', 'candidate-2', 'candidate-3'])
+    expect(request.excludeTopicKeys).toEqual([])
+  })
+
+  it('keeps the row scenario and focus for 换掉', () => {
+    const request = rerollOneRequest('p1', { kind: 'request', text: '关于我养的猫' }, first, 1)
+    expect(request.count).toBe(1)
+    expect(request.scenarioId).toBe('email')
+    expect(request.focusCategory).toBe('用词')
+    expect(request.request).toBeUndefined()
+  })
+
+  it('pins a custom scenario label for a custom row', () => {
+    const request = rerollOneRequest('p1', null, first, 2)
+    expect(request.count).toBe(1)
+    expect(request.scenarioLabel).toBe('旅行笔记')
+    expect(request.focusCategory).toBe('冠词')
+  })
+
+  it('falls back to the free-text brief only when the row has no scenario at all', () => {
+    const general = TopicBatchSchema.parse({
+      ...first,
+      candidates: [{ ...first.candidates[0]!, scenarioId: undefined }]
+    })
+    const request = rerollOneRequest('p1', { kind: 'request', text: '关于我养的猫' }, general, 0)
+    expect(request.scenarioId).toBeUndefined()
+    expect(request.request).toBe('关于我养的猫')
+    expect(request.focusCategory).toBe('时态')
+  })
+})
+
+describe('topic handoff', () => {
+  it('builds the App-level pending handoff and panel prefill', () => {
+    const candidate = batch('batch-1').candidates[2]!
+    expect(topicHandoff(candidate)).toEqual({
+      candidate,
+      prefill: { title: 'A trip I almost took', targetWords: 100 }
+    })
+  })
+})
