@@ -1,5 +1,11 @@
 import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
-import type { Document, DocumentCreateDraft, DocumentSummary, TipTapDocument } from './documents'
+import type {
+  Document,
+  DocumentCreateDraft,
+  DocumentFromTopicDraft,
+  DocumentSummary,
+  TipTapDocument
+} from './documents'
 import type {
   JournalIssueRow,
   JournalRange,
@@ -36,6 +42,8 @@ export const IPC = {
   logsOpenFolder: 'logs:openFolder',
   documentsList: 'documents:list',
   documentsCreate: 'documents:create',
+  /** #26: idempotent for `(profileId, topic.key)`. */
+  documentsOpenOrCreateFromTopic: 'documents:openOrCreateFromTopic',
   documentsGet: 'documents:get',
   documentsSaveWorking: 'documents:save-working',
   feedbackStart: 'feedback:start',
@@ -139,13 +147,18 @@ export interface LogsApi {
 /**
  * Document storage for one profile. Main owns the paths, ids, unit and
  * timestamps; the renderer only sends the draft and the live working JSON.
- * `openOrCreateFromTopic` is #26 and is deliberately absent here.
  */
 export interface DocumentsApi {
   /** Scans `profiles/<id>/documents/`, newest first. */
   list(profileId: string): Promise<DocumentSummary[]>
   /** One blank draft at the chosen target; empty title becomes 无标题. */
   create(profileId: string, draft: DocumentCreateDraft): Promise<Document>
+  /**
+   * `用这篇` (#26): returns the existing practice document for this topic key,
+   * otherwise creates exactly one. Main writes the topic block as metadata and
+   * starts the TipTap body blank.
+   */
+  openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
   /** Autosave: replaces only `working` and bumps `updatedAt`. */
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
