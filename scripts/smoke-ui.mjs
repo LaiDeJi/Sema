@@ -148,6 +148,43 @@ function clickGroupHeader(category) {
   })()`)
 }
 
+async function setMockMode(mode) {
+  const response = await fetch(`http://127.0.0.1:11435/__mode?value=${mode}`)
+  if (!response.ok) throw new Error(`mock mode failed: ${response.status}`)
+  return (await response.json()).mode
+}
+
+function rowSnapshot(text) {
+  return evaluate(`(() => {
+    const row = [...document.querySelectorAll('main ul > li')].find((entry) =>
+      (entry.innerText || '').includes(${JSON.stringify(text)})
+    );
+    if (!row) return null;
+    return {
+      text: row.innerText || '',
+      expanded: row.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') ?? null,
+      badge: (row.innerText || '').includes('已排除'),
+      undo: [...row.querySelectorAll('button')].some(
+        (button) => (button.innerText || '').trim() === '撤销排除'
+      )
+    };
+  })()`)
+}
+
+function journalCounts() {
+  return evaluate(`(() => ({
+    header: document.querySelector('main header p')?.innerText ?? '',
+    rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
+    band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? '',
+    excludedSection: document.querySelector('#journal-excluded-heading')?.parentElement?.innerText ?? '',
+    excludedRows: [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].length,
+    search: document.querySelector('input[type="search"]')?.value ?? '',
+    pressed: [...document.querySelectorAll('main [role="group"] button[aria-pressed="true"]')].map(
+      (button) => (button.innerText || '').trim()
+    )
+  }))()`)
+}
+
 await send('Runtime.enable')
 await send('Page.enable')
 
@@ -324,7 +361,7 @@ check(
   'top category group opens on entry',
   JSON.stringify(grouped.expanded[0])
 )
-check(grouped.items === 3, 'only the open top group renders rows', String(grouped.items))
+check(grouped.items === 4, 'only the open top group plus 已排除 render rows', String(grouped.items))
 await clickGroupHeader('时态')
 await waitFor(
   `[...document.querySelectorAll('main button[aria-expanded]')].find((button) => (button.innerText || '').includes('时态'))?.getAttribute('aria-expanded') === 'false'`,
@@ -638,7 +675,262 @@ await waitFor(
 )
 await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
 await waitFor(`Boolean(document.querySelector('main input[type="search"]'))`, 'journal final')
-await screenshot('journal-final')
+
+// 12. False positives: second opinion, exclusions, undo, cancel/retry, replay state.
+await setMockMode('agreed')
+await clickRowButton('buyed', '', 0)
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`,
+  'false-positive row expands'
+)
+await clickRowButton('buyed', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.innerText.includes('模型认同：不是错误')`,
+  'second opinion agrees'
+)
+check(
+  (await rowSnapshot('buyed'))?.text.includes('模型认同：不是错误'),
+  'agreed renders the settled zh copy'
+)
+await screenshot('journal-second-opinion-agreed')
+await clickRowButton('buyed', '保留这条')
+await waitFor(
+  `![...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.innerText.includes('模型认同')`,
+  'keep writes nothing and closes the prompt'
+)
+let counts = await journalCounts()
+check(counts.header === '14 条记录 · 1 条已排除', 'keep leaves the counts untouched', counts.header)
+
+await setMockMode('disagreed')
+await clickRowButton('buyed', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.innerText.includes('这里用过去式也对。')`,
+  'second opinion disagrees with an L1 reason'
+)
+const disagreed = await rowSnapshot('buyed')
+check(disagreed?.text.includes('模型坚持：有错'), 'disagreed renders the settled zh copy')
+check(
+  disagreed?.text.includes('这里用过去式也对。'),
+  'disagreed carries the model reason',
+  disagreed?.text
+)
+await clickRowButton('buyed', '仍然排除')
+await waitFor(
+  `document.querySelector('main header p')?.innerText === '13 条记录 · 2 条已排除' &&
+   [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].some((row) => (row.innerText || '').includes('buyed')) &&
+   document.querySelector('section[aria-label="错题统计"]')?.innerText.includes('已排除 2 条')`,
+  'exclusion refreshes the list, header, and band'
+)
+counts = await journalCounts()
+check(counts.rail === '错题本，13 条', 'exclusion updates the rail badge', counts.rail)
+check(counts.band.includes('已排除 2 条'), 'exclusion updates the band count')
+check(
+  counts.excludedRows === 2,
+  'excluded section holds both excluded rows',
+  String(counts.excludedRows)
+)
+const bandShiTai = await evaluate(`(() => {
+  const button = [...document.querySelectorAll('section[aria-label="错题统计"] button[aria-pressed]')]
+    .find((entry) => (entry.getAttribute('aria-label') || '').startsWith('时态'));
+  return button?.getAttribute('aria-label') ?? '';
+})()`)
+check(bandShiTai.includes('共 2 条'), 'excluded events leave the category stats', bandShiTai)
+const excludedBuyed = await rowSnapshot('buyed')
+check(excludedBuyed?.badge === true, 'row moves to 已排除 with its badge')
+check(excludedBuyed?.text.includes('模型坚持：有错'), 'excluded row records the second opinion')
+check(excludedBuyed?.text.includes('这里用过去式也对。'), 'excluded row records the L1 reason')
+check(excludedBuyed?.undo === true, '撤销排除 is visible on the excluded row')
+check(excludedBuyed?.expanded === 'true', 'the expanded row survives the refresh')
+await screenshot('journal-excluded-section')
+
+await clickRowButton('buyed', '撤销排除')
+await waitFor(
+  `document.querySelector('main header p')?.innerText === '14 条记录 · 1 条已排除' &&
+   ![...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].some((row) => (row.innerText || '').includes('buyed')) &&
+   document.querySelector('section[aria-label="错题统计"]')?.innerText.includes('已排除 1 条')`,
+  'undo restores the list, counts, and band'
+)
+counts = await journalCounts()
+check(counts.rail === '错题本，14 条', 'undo restores the rail badge', counts.rail)
+check(counts.band.includes('已排除 1 条'), 'undo restores the band count')
+check(counts.excludedRows === 1, 'undo removes the row from 已排除', String(counts.excludedRows))
+check((await rowSnapshot('buyed'))?.badge === false, 'undone row returns to the ledger')
+
+// Unavailable: no request answer, still mark, never blocks.
+await setMockMode('error')
+await clickRowButton('quick', '', 0)
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('quick'))?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`,
+  'unavailable row expands'
+)
+await clickRowButton('quick', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('quick'))?.innerText.includes('这次没能复核')`,
+  'failed call is the unavailable outcome'
+)
+check((await rowSnapshot('quick'))?.text.includes('照样标记'), 'unavailable offers 照样标记')
+await clickRowButton('quick', '照样标记')
+await waitFor(
+  `document.querySelector('main header p')?.innerText === '13 条记录 · 2 条已排除' &&
+   [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].some((row) => (row.innerText || '').includes('quick')) &&
+   document.querySelector('section[aria-label="错题统计"]')?.innerText.includes('已排除 2 条')`,
+  'unavailable exclusion still appends'
+)
+const excludedQuick = await rowSnapshot('quick')
+check(
+  excludedQuick?.badge === true,
+  'unavailable exclusion moves the row',
+  JSON.stringify(excludedQuick)
+)
+check(excludedQuick?.text.includes('这次没能复核'), 'unavailable outcome is recorded')
+
+// Cancel is a real stop; the next start is a manual retry on the same event.
+await setMockMode('slow')
+await clickRowButton('ask', '', 0)
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('ask'))?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`,
+  'cancel row expands'
+)
+await clickRowButton('ask', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('ask'))?.innerText.includes('正在请模型复核…')`,
+  'second opinion runs status-only'
+)
+await clickRowButton('ask', '取消')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('ask'))?.innerText.includes('已取消')`,
+  'cancel returns the row to its settled state'
+)
+check((await journalCounts()).header === '13 条记录 · 2 条已排除', 'cancel writes no event')
+await setMockMode('agreed')
+await clickRowButton('ask', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('ask'))?.innerText.includes('模型认同：不是错误')`,
+  'retry starts a fresh run'
+)
+await clickRowButton('ask', '保留这条')
+await waitFor(
+  `![...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('ask'))?.innerText.includes('模型认同')`,
+  'retry result can be kept'
+)
+
+// Search, grouping, expanded row, and scroll survive the exclusion refresh.
+await setSearch('buyed')
+await waitFor(
+  `document.querySelector('input[type="search"]')?.value === 'buyed' &&
+   [...document.querySelectorAll('main ul > li')].length === 1`,
+  'search filters to the reopen target'
+)
+await clickRowButton('buyed', '', 0)
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`,
+  'filtered row expands'
+)
+await setMockMode('disagreed')
+await clickRowButton('buyed', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.innerText.includes('模型坚持：有错')`,
+  'filtered second opinion settles'
+)
+await clickRowButton('buyed', '仍然排除')
+await waitFor(
+  `document.querySelector('main header p')?.innerText === '12 条记录 · 3 条已排除' &&
+   [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].some((row) => (row.innerText || '').includes('buyed')) &&
+   document.querySelector('section[aria-label="错题统计"]')?.innerText.includes('已排除 3 条')`,
+  'filtered exclusion updates counts'
+)
+counts = await journalCounts()
+check(counts.search === 'buyed', 'search survives exclude/undo refresh', counts.search)
+check(
+  counts.pressed.includes('近 8 周'),
+  'range survives exclude refresh',
+  JSON.stringify(counts.pressed)
+)
+check(
+  counts.pressed.includes('按时间'),
+  'grouping survives exclude refresh',
+  JSON.stringify(counts.pressed)
+)
+check(
+  (await rowSnapshot('buyed'))?.expanded === 'true',
+  'expanded excluded row survives the refresh'
+)
+await clickText('清除筛选')
+await waitFor(
+  `document.querySelector('input[type="search"]')?.value === ''`,
+  'clear before scroll test'
+)
+await clickText('全部')
+await waitFor(
+  `document.querySelector('section[aria-label="错题统计"]')?.innerText.includes('全部 · 6 次批改')`,
+  'all range for exclusion scroll test'
+)
+await waitFor(
+  `document.querySelectorAll('main ul > li').length === 15`,
+  'all exclusion rows render'
+)
+await evaluate(`(() => {
+  const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
+  if (scroller) scroller.scrollTop = 120;
+  return scroller?.scrollTop ?? -1;
+})()`)
+await sleep(150)
+const beforeExcludeScroll = await evaluate(`(() => {
+  const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
+  return scroller?.scrollTop ?? 0;
+})()`)
+await setMockMode('agreed')
+await clickRowButton('question', '', 0)
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('question'))?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`,
+  'scroll-test row expands'
+)
+await clickRowButton('question', '标记为误判')
+await waitFor(
+  `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('question'))?.innerText.includes('模型认同：不是错误')`,
+  'scroll-test second opinion agrees'
+)
+await clickRowButton('question', '仍然排除')
+await waitFor(
+  `document.querySelector('main header p')?.innerText === '11 条记录 · 4 条已排除' &&
+   [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].some((row) => (row.innerText || '').includes('question')) &&
+   document.querySelector('section[aria-label="错题统计"]')?.innerText.includes('已排除 4 条')`,
+  'fourth exclusion updates counts'
+)
+counts = await journalCounts()
+check(counts.excludedRows === 4, 'excluded section holds four rows', String(counts.excludedRows))
+check(counts.band.includes('已排除 4 条'), 'band tracks all four exclusions')
+check(
+  counts.band.includes('另有 3 类 · 3 条'),
+  'excluded categories leave the band tail',
+  counts.band
+)
+check(
+  counts.pressed.includes('全部'),
+  'range survives the scroll refresh',
+  JSON.stringify(counts.pressed)
+)
+check(
+  counts.pressed.includes('按时间'),
+  'grouping survives the scroll refresh',
+  JSON.stringify(counts.pressed)
+)
+await sleep(200)
+const afterExcludeScroll = await evaluate(`(() => {
+  const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
+  return scroller?.scrollTop ?? 0;
+})()`)
+check(beforeExcludeScroll > 0, 'ledger was scrolled before excluding', String(beforeExcludeScroll))
+check(
+  Math.abs(afterExcludeScroll - beforeExcludeScroll) <= 2,
+  'exclude refresh keeps the scroll position',
+  `${beforeExcludeScroll} -> ${afterExcludeScroll}`
+)
+const agreedExcluded = await rowSnapshot('question')
+check(agreedExcluded?.badge === true, 'agreed row is excluded')
+check(agreedExcluded?.text.includes('模型认同：不是错误'), 'agreed outcome is recorded')
+check(agreedExcluded?.undo === true, 'undo stays visible after the scroll refresh')
+await screenshot('journal-final-exclusions')
 
 console.log(`\nScreenshots: ${outDir}`)
 if (failures.length > 0) {
