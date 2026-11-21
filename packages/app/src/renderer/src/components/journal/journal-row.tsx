@@ -229,9 +229,14 @@ export function JournalRow({
             </span>
             <span className="text-[10.5px] tracking-[0.02em] text-ink-3">{row.category}</span>
             {row.practiceCount > 0 && (
-              <span className="text-[9.5px] tabular-nums text-ink-3">
-                {t('journal.practiceCount', { count: row.practiceCount })}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-[10.5px] text-ink-3">
+                  ·
+                </span>
+                <span className="text-[9.5px] tabular-nums text-ink-3">
+                  {t('journal.practiceCount', { count: row.practiceCount })}
+                </span>
+              </>
             )}
             {row.excluded && (
               <span className="rounded-full border border-line px-1.5 py-px text-[9.5px] text-ink-3">
