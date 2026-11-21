@@ -168,9 +168,16 @@ const LOCAL_NETWORK_COPY_EN: FailureCopy = {
   sentence: 'Make sure Ollama or LM Studio is running, then retry.'
 }
 
-/** Chrome copy follows the profile's UI language; `en` is the fallback. */
+/**
+ * Chrome copy follows the profile's UI language. Only the shipped Simplified
+ * bundle counts as Chinese; Traditional Chinese and every other tag fall back
+ * to English, matching the renderer's copy resolution.
+ */
 export function isChineseUiLanguage(language: string): boolean {
-  return language.trim().toLowerCase().startsWith('zh')
+  const tag = language.trim().toLowerCase()
+  return (
+    tag === 'zh-cn' || tag.startsWith('zh-cn-') || tag === 'zh-hans' || tag.startsWith('zh-hans-')
+  )
 }
 
 export function failureCopy(

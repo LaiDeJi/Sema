@@ -90,7 +90,9 @@ export function useFeedbackRun(
     if (!profileId || !documentId) return
     try {
       const started = await window.sema.feedback.start({ profileId, documentId })
-      setLoaded({ profileId, documentId, run: started })
+      // Main broadcasts the same transition first; a late response must not
+      // overwrite a newer settled event.
+      if (!eventSeenRef.current) setLoaded({ profileId, documentId, run: started })
     } catch {
       // Blocked before a run (no connection, below target): no request left, so
       // there is no failure state to show. The surface keeps its current state.
@@ -105,7 +107,7 @@ export function useFeedbackRun(
         documentId,
         runId: run.runId
       })
-      setLoaded({ profileId, documentId, run: cancelled })
+      if (!eventSeenRef.current) setLoaded({ profileId, documentId, run: cancelled })
     } catch {
       // The run settled between the click and the request; the changed event
       // already carries the settled state.

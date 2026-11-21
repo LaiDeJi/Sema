@@ -94,6 +94,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         framework: profile.level.framework,
         level: profile.level,
         modelId: connection.modelId,
+        apiKey,
         connectionId: connection.credentialId,
         endpointHost: new URL(connection.resolvedBaseUrl ?? connection.baseUrl).host,
         baseUrl: connection.baseUrl,

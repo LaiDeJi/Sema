@@ -144,8 +144,9 @@ describe('failure copy', () => {
     )
   })
 
-  it('falls back to English for a UI language other than Chinese', () => {
+  it('falls back to English for every UI language without shipped copy', () => {
     expect(failureCopy({ kind: 'auth' }, 'fr').headline).toBe('Key rejected (401)')
+    expect(failureCopy({ kind: 'auth' }, 'zh-Hant').headline).toBe('Key rejected (401)')
   })
 })
 

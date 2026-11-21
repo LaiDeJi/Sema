@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Feedback, ProfileSettings } from '@sema/shared'
 import { createDocumentStore } from '../documents/document-store'
 import { createJournalStore } from '../journal/journal-store'
-import { settleFeedbackRun, type SettleSnapshot } from './settle'
+import { settleFeedbackRun, type SettleDeps, type SettleSnapshot } from './settle'
 
 const tempDirs: string[] = []
 
@@ -196,6 +196,39 @@ describe('settle a feedback run', () => {
     expect(events.filter((event) => event.kind === 'issue')).toHaveLength(1)
     expect(events.filter((event) => event.kind === 'level')).toHaveLength(2)
     expect(events.at(-1)).toMatchObject({ kind: 'level', documentVersionId: 'v1' })
+  })
+
+  it('restores the previous document when the journal append fails', async () => {
+    const f = await fixture()
+    const before = await f.documents.get('p1', f.document.id)
+    const failingJournal: SettleDeps['journal'] = {
+      append: () => Promise.reject(new Error('ENOSPC'))
+    }
+
+    await expect(
+      settleFeedbackRun(
+        {
+          profileId: 'p1',
+          documentId: f.document.id,
+          documentTitle: f.document.meta.title,
+          documentKind: f.document.meta.kind,
+          text,
+          wordCount: 11,
+          framework: 'cefr',
+          modelId: 'm',
+          feedback,
+          elapsedMs: 10
+        },
+        {
+          documents: f.documents,
+          journal: failingJournal,
+          newEventId: () => 'e1',
+          now: () => '2026-11-21T09:00:00.000Z'
+        }
+      )
+    ).rejects.toThrow('ENOSPC')
+
+    expect(await f.documents.get('p1', f.document.id)).toEqual(before)
   })
 
   it('appends a new version and its issues when the text changed', async () => {

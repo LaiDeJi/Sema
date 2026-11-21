@@ -36,7 +36,7 @@ export interface SettleSnapshot {
 }
 
 export interface SettleDeps {
-  documents: Pick<DocumentStore, 'applyReview'>
+  documents: Pick<DocumentStore, 'get' | 'applyReview' | 'restore'>
   journal: Pick<JournalStore, 'append'>
   newEventId: () => string
   now: () => string
@@ -46,6 +46,7 @@ export async function settleFeedbackRun(
   snapshot: SettleSnapshot,
   deps: SettleDeps
 ): Promise<RunSettleResult> {
+  const previous = await deps.documents.get(snapshot.profileId, snapshot.documentId)
   const review = await deps.documents.applyReview(snapshot.profileId, snapshot.documentId, {
     text: snapshot.text,
     issues: snapshot.feedback.issues,
@@ -56,36 +57,49 @@ export async function settleFeedbackRun(
     elapsedMs: snapshot.elapsedMs
   })
 
-  const filedAt = deps.now()
-  const events: JournalEvent[] = review.replaced
-    ? []
-    : snapshot.feedback.issues.map((issue) =>
-        buildIssueJournalEvent({
-          id: deps.newEventId(),
-          profileId: snapshot.profileId,
-          documentId: snapshot.documentId,
-          documentVersionId: review.version.id,
-          documentTitle: snapshot.documentTitle,
-          documentKind: snapshot.documentKind,
-          filedAt,
-          text: snapshot.text,
-          issue
-        })
-      )
+  try {
+    const filedAt = deps.now()
+    const events: JournalEvent[] = review.replaced
+      ? []
+      : snapshot.feedback.issues.map((issue) =>
+          buildIssueJournalEvent({
+            id: deps.newEventId(),
+            profileId: snapshot.profileId,
+            documentId: snapshot.documentId,
+            documentVersionId: review.version.id,
+            documentTitle: snapshot.documentTitle,
+            documentKind: snapshot.documentKind,
+            filedAt,
+            text: snapshot.text,
+            issue
+          })
+        )
 
-  events.push(
-    buildLevelJournalEvent({
-      id: deps.newEventId(),
-      profileId: snapshot.profileId,
-      documentId: snapshot.documentId,
-      documentVersionId: review.version.id,
-      filedAt,
-      framework: snapshot.feedback.estimatedLevel.framework,
-      level: snapshot.feedback.estimatedLevel.level
-    })
-  )
+    events.push(
+      buildLevelJournalEvent({
+        id: deps.newEventId(),
+        profileId: snapshot.profileId,
+        documentId: snapshot.documentId,
+        documentVersionId: review.version.id,
+        filedAt,
+        framework: snapshot.feedback.estimatedLevel.framework,
+        level: snapshot.feedback.estimatedLevel.level
+      })
+    )
 
-  await deps.journal.append(snapshot.profileId, events)
+    await deps.journal.append(snapshot.profileId, events)
+  } catch (error) {
+    // The document write succeeded but the ledger did not: put the document
+    // back so a failed settle leaves no half-committed version behind. A crash
+    // between the two writes is the remaining (accepted) window.
+    try {
+      await deps.documents.restore(snapshot.profileId, previous)
+    } catch {
+      // Keep the journal error; the report is failed either way.
+    }
+    throw error
+  }
+
   return {
     documentVersionId: review.version.id,
     issueCount: snapshot.feedback.issues.length,

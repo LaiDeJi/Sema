@@ -1,4 +1,4 @@
-import { APICallError } from 'ai'
+import { APICallError, JSONParseError, NoObjectGeneratedError } from 'ai'
 import { randomUUID } from 'node:crypto'
 import {
   RUN_HARD_CAP_MS,
@@ -7,6 +7,7 @@ import {
   attachFramework,
   assignIssueIds,
   isLocalOrigin,
+  sentenceForSpan,
   validateIssueSpans,
   type DocumentKind,
   type Feedback,
@@ -43,6 +44,8 @@ export interface FeedbackRunSnapshot {
   framework: FrameworkId
   level: LevelRef
   modelId: string
+  /** The key read at run start; redacted from any logged provider text. */
+  apiKey: string | null
   /** The credential id at run start; a mid-run Settings save is not retargeted. */
   connectionId: string
   /** URL host only, for the call log. */
@@ -183,7 +186,31 @@ function retryAfterSeconds(headers: Record<string, string> | undefined): number 
 export function mapRunFailure(error: unknown, snapshot: FeedbackRunSnapshot): MappedFailure {
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
-    const message = error.responseBody?.trim() || error.message
+    // The adapter wraps transport failures (socket closed, DNS, TLS) in an
+    // APICallError with no status. Those are network failures, not invalid
+    // output, even though they share the class.
+    if (
+      status === undefined &&
+      (networkCode(error) !== null ||
+        isFetchFailure(error) ||
+        /other side closed|terminated|socket|fetch failed/iu.test(error.message))
+    ) {
+      return {
+        failure: {
+          kind: 'network',
+          scope: isLocalOrigin(snapshot.baseUrl) ? 'local' : 'remote'
+        },
+        httpStatus: null,
+        providerMessage: error.cause instanceof Error ? error.cause.message : error.message
+      }
+    }
+
+    // The adapter's own message is often generic ("Failed to process
+    // successful response"); its cause is the useful provider-side detail, and
+    // both stay in the log only.
+    const cause = error.cause instanceof Error ? error.cause.message : undefined
+    const message =
+      [cause, error.responseBody?.trim(), error.message].filter(Boolean).join(' | ') || 'http error'
     if (status === 401 || status === 403) {
       return {
         failure: { kind: 'auth', ...(status !== undefined ? { httpStatus: status } : {}) },
@@ -235,6 +262,15 @@ export function mapRunFailure(error: unknown, snapshot: FeedbackRunSnapshot): Ma
     }
   }
 
+  // Invalid/truncated output: the raw generated text is the useful log detail
+  // (capped and redacted by the writer), never a renderer state.
+  if (NoObjectGeneratedError.isInstance(error) && error.text) {
+    return { failure: { kind: 'invalid' }, httpStatus: null, providerMessage: error.text }
+  }
+  if (JSONParseError.isInstance(error)) {
+    return { failure: { kind: 'invalid' }, httpStatus: null, providerMessage: error.text }
+  }
+
   return {
     failure: { kind: 'invalid' },
     httpStatus: null,
@@ -251,6 +287,7 @@ function successRecord(snapshot: FeedbackRunSnapshot, elapsedMs: number): LogRec
     model: snapshot.modelId,
     httpStatus: null,
     providerMessage: null,
+    secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
     elapsedMs
   }
 }
@@ -268,6 +305,7 @@ function failureRecord(
     model: snapshot.modelId,
     httpStatus: mapped.httpStatus,
     providerMessage: mapped.providerMessage,
+    secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
     elapsedMs
   }
 }
@@ -339,7 +377,9 @@ export function createFeedbackRunController(
   }
 
   function timeout(run: ActiveRun): void {
-    if (run.terminal) return
+    // Once the model answered and the commit is writing, a late timer must not
+    // turn a successful settle into a failure.
+    if (run.terminal || run.commitStarted) return
     run.timedOut = true
     run.abort.abort()
     if (!run.snapshot) return
@@ -413,11 +453,27 @@ export function createFeedbackRunController(
       return
     }
     if (run.terminal) return
+    // The response is complete: no timeout can apply to validation or commit.
+    clearTimers(run)
 
     let feedback: Feedback
     try {
       const spans = validateIssueSpans(output.issues, snapshot.text)
       if (!spans.ok) throw new Error(`invalid-issue-spans:${spans.reason}`)
+      // Each issue must sit inside one sentence, so the journal can snapshot
+      // the sentence and the target span without a lossy re-anchor.
+      for (const issue of output.issues) {
+        const head = sentenceForSpan(snapshot.text, issue.start, issue.start + 1)
+        const tail = sentenceForSpan(snapshot.text, issue.end - 1, issue.end)
+        if (
+          head.sentenceStart !== tail.sentenceStart ||
+          head.sentenceEnd !== tail.sentenceEnd ||
+          issue.start < head.sentenceStart ||
+          issue.end > tail.sentenceEnd
+        ) {
+          throw new Error('invalid-issue-spans:sentence-boundary')
+        }
+      }
       feedback = assignIssueIds(attachFramework(output, snapshot.framework), newIssueId)
     } catch (error) {
       reportFailure(run, error)

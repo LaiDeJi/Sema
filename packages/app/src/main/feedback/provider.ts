@@ -92,6 +92,8 @@ export interface StreamObjectOptionsLike {
   prompt: string
   abortSignal: AbortSignal
   maxRetries: number
+  /** The engine logs the error; the adapter's console echo is silenced. */
+  onError?: () => void
   providerOptions?: Record<string, unknown>
 }
 
@@ -143,10 +145,16 @@ export function createFeedbackProvider(
         prompt: input.prompt,
         abortSignal: input.signal,
         maxRetries: 0,
+        onError: () => {},
         ...(settings.providerOptions !== undefined
           ? { providerOptions: settings.providerOptions }
           : {})
       })
+
+      // The object promise can reject while the stream is still unwinding; mark
+      // it handled now and await it below.
+      const objectPromise = result.object
+      void objectPromise.catch(() => {})
 
       for await (const part of result.fullStream) {
         if (part.type === 'text-delta') {
@@ -158,7 +166,7 @@ export function createFeedbackProvider(
         }
       }
 
-      return FeedbackOutputSchema.parse(await result.object)
+      return FeedbackOutputSchema.parse(await objectPromise)
     }
   }
 }

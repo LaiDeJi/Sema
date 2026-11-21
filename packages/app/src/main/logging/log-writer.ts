@@ -24,6 +24,8 @@ export interface LogRecord {
   httpStatus: number | null
   /** Redacted, whitespace-collapsed, ≤ 300 characters. */
   providerMessage: string | null
+  /** The run's key, when one was read; never serialized, only redacted out. */
+  secrets?: readonly string[]
   elapsedMs: number
 }
 
@@ -154,7 +156,9 @@ export function createLogWriter(options: LogWriterOptions): LogWriter {
       model: record.model,
       httpStatus: record.httpStatus,
       providerMessage:
-        record.providerMessage === null ? null : redactProviderMessage(record.providerMessage),
+        record.providerMessage === null
+          ? null
+          : redactProviderMessage(record.providerMessage, record.secrets ?? []),
       elapsedMs: record.elapsedMs
     })}\n`
 

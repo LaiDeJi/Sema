@@ -93,9 +93,14 @@ export function StudioSurface({
 
   async function startRun(): Promise<void> {
     if (!session.document) return
-    previousReviewId.current = reviewVersion?.id ?? null
+    if (reviewVersion) previousReviewId.current = reviewVersion.id
+    else if (run?.status !== 'failed') previousReviewId.current = null
+    // Keep the previous settled report hidden while the new run is starting;
+    // the new run has its own id, so this cannot suppress its own report.
+    if (run && (run.status === 'settled' || run.status === 'settled-empty')) {
+      setDismissedRunId(run.runId)
+    }
     setReviewOverride(null)
-    setDismissedRunId(null)
     setActiveIssueId(null)
     // Main reviews its persisted copy, so the last keystroke must land first.
     await session.flush()

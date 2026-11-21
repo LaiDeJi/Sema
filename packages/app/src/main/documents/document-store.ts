@@ -37,6 +37,8 @@ export interface DocumentStore {
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
   /** Settle: append the version, or replace the latest report for unchanged text. */
   applyReview(profileId: string, documentId: string, review: ReviewInput): Promise<ReviewResult>
+  /** Best-effort rollback for a settle whose journal append failed. */
+  restore(profileId: string, document: Document): Promise<void>
 }
 
 /** Everything a settled feedback run contributes to one version. */
@@ -235,6 +237,13 @@ export function createDocumentStore(
       }
       await write(updated, profileId)
       return updated
+    },
+
+    async restore(profileId, document) {
+      await readProfile(profileId)
+      const parsed = DocumentSchema.parse(document)
+      if (parsed.id !== document.id) throw new Error('document-invalid')
+      await write(parsed, profileId)
     },
 
     async applyReview(profileId, documentId, review) {

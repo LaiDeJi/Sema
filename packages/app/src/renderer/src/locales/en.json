@@ -186,7 +186,6 @@
   },
   "feedback": {
     "reviewing": "Reviewing…",
-    "reviewingCount": "Reviewing… · {{count}} issues so far",
     "issueCount_one": "{{count}} issue",
     "issueCount_other": "{{count}} issues",
     "noIssues": "No issues found",
@@ -214,6 +213,8 @@
     "announceEmpty": "Review complete, no issues found.",
     "announceFailed": "Review failed: {{headline}}",
     "announceCancelled": "Review cancelled.",
-    "markLabel": "Issue {{index}}, {{category}}: {{quote}}"
+    "markLabel": "Issue {{index}}, {{category}}: {{quote}}",
+    "reviewingCount_one": "Reviewing… · {{count}} issue so far",
+    "reviewingCount_other": "Reviewing… · {{count}} issues so far"
   }
 }

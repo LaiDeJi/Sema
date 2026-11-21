@@ -23,6 +23,7 @@ const snapshot: FeedbackRunSnapshot = {
   framework: 'cefr',
   level: { framework: 'cefr', level: 'B1' },
   modelId: 'deepseek-chat',
+  apiKey: null,
   connectionId: 'cred-1',
   endpointHost: 'api.example.com',
   baseUrl: 'https://api.example.com',
@@ -408,6 +409,19 @@ describe('failure mapping', () => {
     ).toEqual({ kind: 'network', scope: 'local' })
   })
 
+  it('maps a transport failure wrapped as an APICallError with no status to network', () => {
+    const wrapped = new APICallError({
+      message: 'Cannot connect to API: other side closed',
+      url: 'https://api.example.com/v1/chat/completions',
+      requestBodyValues: {},
+      cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' })
+    })
+    expect(
+      mapRunFailure(wrapped, { ...snapshot, baseUrl: 'http://127.0.0.1:11434' }).failure
+    ).toEqual({ kind: 'network', scope: 'local' })
+    expect(mapRunFailure(wrapped, snapshot).failure).toEqual({ kind: 'network', scope: 'remote' })
+  })
+
   it('maps structured-output failures to invalid', () => {
     const failure = new NoObjectGeneratedError({
       message: 'No object generated',
@@ -431,6 +445,31 @@ describe('failure mapping', () => {
     expect(mapped.failure).not.toHaveProperty('providerMessage')
   })
 
+  it('logs the raw generated text when the object was invalid or truncated', () => {
+    const noObject = new NoObjectGeneratedError({
+      message: 'No object generated',
+      response: { id: 'r', timestamp: new Date(), modelId: 'm' },
+      usage: {
+        inputTokens: 0,
+        inputTokenDetails: { noCacheTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        outputTokens: 0,
+        outputTokenDetails: { textTokens: 0, reasoningTokens: 0 },
+        totalTokens: 0
+      },
+      finishReason: 'stop',
+      text: '{"issues":[{"quote":"go"'
+    })
+    expect(mapRunFailure(noObject, snapshot).providerMessage).toContain('"quote":"go"')
+  })
+
+  it('tags logged failures with the run key for exact redaction', async () => {
+    const h = harness({ snapshot: { apiKey: 'custom-key-abc' } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1' })
+    h.control.reject(apiError(500))
+    await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(h.logs[0]?.secrets).toEqual(['custom-key-abc'])
+  })
+
   it('fails an out-of-range or mismatched issue span as invalid', async () => {
     for (const issues of [
       [{ ...output.issues[0]!, quote: 'nope' }],
@@ -444,6 +483,21 @@ describe('failure mapping', () => {
       expect(state?.failure?.kind).toBe('invalid')
       expect(h.settled).toEqual([])
     }
+  })
+
+  it('fails an issue that crosses a sentence boundary as invalid', async () => {
+    const h = harness({
+      snapshot: { text: 'I go. Then I stay.', wordCount: 5 }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1' })
+    h.control.resolve({
+      issues: [{ ...output.issues[0]!, quote: 'go. Then', start: 2, end: 10 }],
+      summaryL1: '整体清楚。',
+      estimatedLevel: 'B1'
+    })
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.failure?.kind).toBe('invalid')
+    expect(h.settled).toEqual([])
   })
 
   it('fails an estimate from another framework as invalid', async () => {

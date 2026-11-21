@@ -82,7 +82,7 @@ export function TopBar({
             {t('actions.backToWriting')}
           </Button>
         )}
-        <Button variant="outline" size="sm" onClick={onNewDocument}>
+        <Button variant="outline" size="sm" disabled={running} onClick={onNewDocument}>
           {t('documents.new')}
         </Button>
         <Button

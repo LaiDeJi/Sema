@@ -120,6 +120,19 @@ describe('provider message hygiene', () => {
     expect(Array.from(capped)).toHaveLength(300)
   })
 
+  it('redacts a custom run key carried on the record without serializing it', async () => {
+    const { dir, writer } = await writerAtTemp()
+    await writer.writeCall({
+      ...record,
+      failureKind: 'server',
+      providerMessage: 'the endpoint echoed custom-key-abc',
+      secrets: ['custom-key-abc']
+    })
+    const [line] = await readLines(dir)
+    expect(line?.providerMessage).not.toContain('custom-key-abc')
+    expect(Object.keys(line ?? {})).not.toContain('secrets')
+  })
+
   it('redacts and caps before writing the line', async () => {
     const { dir, writer } = await writerAtTemp()
     await writer.writeCall({

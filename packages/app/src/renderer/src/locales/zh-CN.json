@@ -186,7 +186,6 @@
   },
   "feedback": {
     "reviewing": "批改中…",
-    "reviewingCount": "批改中… · 已收到 {{count}} 个问题",
     "issueCount_one": "{{count}} 个问题",
     "issueCount_other": "{{count}} 个问题",
     "noIssues": "没有发现问题",
@@ -214,6 +213,8 @@
     "announceEmpty": "批改完成，没有发现问题。",
     "announceFailed": "批改失败：{{headline}}",
     "announceCancelled": "已取消批改。",
-    "markLabel": "第 {{index}} 处，{{category}}：{{quote}}"
+    "markLabel": "第 {{index}} 处，{{category}}：{{quote}}",
+    "reviewingCount_one": "批改中… · 已收到 {{count}} 个问题",
+    "reviewingCount_other": "批改中… · 已收到 {{count}} 个问题"
   }
 }

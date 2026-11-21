@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises'
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { JournalEventSchema, type JournalEvent } from '@sema/shared'
 
@@ -31,21 +31,27 @@ export function createJournalStore(
   options: JournalStoreOptions = {}
 ): JournalStore {
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
+  // One in-process append writer: two settles must never interleave lines.
+  let queue: Promise<void> = Promise.resolve()
 
   function journalFile(profileId: string): string {
     return join(profilesDir, checkId(profileId, 'profile-id'), 'journal', 'events.jsonl')
   }
 
   return {
-    async append(profileId, events) {
-      if (events.length === 0) return
-      const file = journalFile(profileId)
-      // Validate before writing: one bad event must not poison the ledger.
-      const lines = events.map((event) => JSON.stringify(JournalEventSchema.parse(event)))
-      await mkdir(join(profilesDir, checkId(profileId, 'profile-id'), 'journal'), {
-        recursive: true
+    append(profileId, events) {
+      if (events.length === 0) return Promise.resolve()
+      const task = queue.then(async () => {
+        const file = journalFile(profileId)
+        // Validate before writing: one bad event must not poison the ledger.
+        const lines = events.map((event) => JSON.stringify(JournalEventSchema.parse(event)))
+        await mkdir(join(profilesDir, checkId(profileId, 'profile-id'), 'journal'), {
+          recursive: true
+        })
+        await appendFile(file, `${lines.join('\n')}\n`, 'utf8')
       })
-      await appendFile(file, `${lines.join('\n')}\n`, 'utf8')
+      queue = task.catch(() => {})
+      return task
     },
 
     async read(profileId) {
@@ -84,15 +90,5 @@ export function createJournalStore(
 
       return { events, warnings }
     }
-  }
-}
-
-/** Used by the IPC layer to prove a profile directory exists before reading. */
-export async function profileExists(profilesDir: string, profileId: string): Promise<boolean> {
-  try {
-    const entries = await readdir(join(profilesDir, checkId(profileId, 'profile-id')))
-    return entries.includes('settings.json')
-  } catch {
-    return false
   }
 }

@@ -115,6 +115,24 @@ describe('journal store', () => {
     expect(file).not.toBeNull()
   })
 
+  it('serializes concurrent appends so every line stays intact', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await Promise.all([
+      store.append('p1', [issueEvent]),
+      store.append('p1', [levelEvent, { ...levelEvent, id: 'e3' }])
+    ])
+
+    const text = await readFile(join(profilesDir, 'p1', 'journal', 'events.jsonl'), 'utf8')
+    const lines = text.trim().split('\n')
+    expect(lines).toHaveLength(3)
+    for (const line of lines) {
+      expect(() => {
+        JSON.parse(line)
+      }).not.toThrow()
+    }
+    expect((await store.read('p1')).events).toHaveLength(3)
+  })
+
   it('keeps profiles isolated', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await mkdir(join(profilesDir, 'p2'), { recursive: true })

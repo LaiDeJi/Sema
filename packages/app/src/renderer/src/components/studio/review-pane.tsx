@@ -93,6 +93,7 @@ export function ReviewPane({
         <div {...attributes} className="prose-doc review-prose doc-editor">
           {paragraphs.map((paragraph) => (
             <p key={paragraph.start}>
+              {paragraph.segments.length === 1 && paragraph.segments[0]?.text === '' && <br />}
               {paragraph.segments.map((segment, index) => {
                 if (segment.issueId === null) {
                   return <span key={index}>{segment.text}</span>
@@ -111,6 +112,7 @@ export function ReviewPane({
                     type="button"
                     className="review-mark"
                     data-active={activeIssueId === issue.id}
+                    title={`${issue.category}: ${issue.quote}`}
                     aria-label={t('feedback.markLabel', {
                       index: position,
                       category: issue.category,
