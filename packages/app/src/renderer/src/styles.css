@@ -2,12 +2,50 @@
 
 /*
   Paper — the settled theme (prototype/sema-ui-prototype.html).
-  One type family everywhere; hierarchy comes from size, weight and leading.
-  shadcn/ui components consume these tokens through the Tailwind theme below.
+  Hierarchy comes from size, weight and leading; UI chrome stays on Inter.
+  Prose uses one stack + one metric set per row of the typography table
+  (docs/design/typography.md). shadcn/ui components consume these tokens
+  through the Tailwind theme below.
 */
 :root {
+  /* UI chrome only. Prose stacks live in the per-script tokens below. */
   --font:
     'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Latin · Cyrillic · Greek */
+  --font-prose:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  /* 简体中文 — never share this stack with Traditional. */
+  --font-prose-hans:
+    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  /* 繁體中文 — TC faces only. */
+  --font-prose-hant: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+  /* 日本語 */
+  --font-prose-ja: 'Inter', 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', sans-serif;
+  /* 한국어 */
+  --font-prose-ko: 'Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  /* العربية — L1 display only in v1. */
+  --font-prose-ar:
+    'Inter', 'SF Arabic', 'Geeza Pro', 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif;
+  /* עברית — L1 display only in v1. */
+  --font-prose-he:
+    'Inter', 'SF Hebrew', 'Arial Hebrew', 'Segoe UI', 'David', 'Noto Sans Hebrew', sans-serif;
+
+  /* Unitless line-height is required; one metric set per script row. */
+  --prose-size-latin: 19px;
+  --prose-leading-latin: 1.8;
+  --prose-size-hans: 18px;
+  --prose-leading-hans: 1.85;
+  --prose-size-hant: 18px;
+  --prose-leading-hant: 1.85;
+  --prose-size-ja: 18px;
+  --prose-leading-ja: 1.85;
+  --prose-size-ko: 18px;
+  --prose-leading-ko: 1.85;
+  --prose-size-ar: 19px;
+  --prose-leading-ar: 1.95;
+  --prose-size-he: 19px;
+  --prose-leading-he: 1.85;
 
   --surface-desk: #f7f9f4;
   --surface-bar: #edf0e8;
@@ -32,8 +70,6 @@
   --feedback-line: #c08a80;
 
   --radius: 4px;
-  --prose-size: 19px;
-  --prose-leading: 1.85;
 }
 
 @theme inline {
@@ -78,9 +114,112 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Hand-built core writing surface: no shadcn here, sizing from prose tokens. */
+/*
+  Hand-built core writing surfaces: no shadcn here. The prose root carries the
+  target script's stack and metrics; UI chrome keeps `--font`.
+*/
+.prose-script,
 .prose-doc {
-  font-size: var(--prose-size);
-  line-height: var(--prose-leading);
+  font-family: var(--font-prose);
+}
+
+.prose-script:lang(zh-Hans),
+.prose-doc:lang(zh-Hans) {
+  font-family: var(--font-prose-hans);
+}
+
+.prose-script:lang(zh-Hant),
+.prose-doc:lang(zh-Hant) {
+  font-family: var(--font-prose-hant);
+}
+
+.prose-script:lang(ja),
+.prose-doc:lang(ja) {
+  font-family: var(--font-prose-ja);
+}
+
+.prose-script:lang(ko),
+.prose-doc:lang(ko) {
+  font-family: var(--font-prose-ko);
+}
+
+.prose-script:lang(ar),
+.prose-doc:lang(ar) {
+  font-family: var(--font-prose-ar);
+}
+
+.prose-script:lang(he),
+.prose-doc:lang(he) {
+  font-family: var(--font-prose-he);
+}
+
+.prose-doc {
+  font-size: var(--prose-size-latin);
+  line-height: var(--prose-leading-latin);
+  text-align: start;
+  text-autospace: normal;
+  line-break: strict;
   text-wrap: pretty;
+}
+
+.prose-doc:lang(zh-Hans) {
+  font-size: var(--prose-size-hans);
+  line-height: var(--prose-leading-hans);
+}
+
+.prose-doc:lang(zh-Hant) {
+  font-size: var(--prose-size-hant);
+  line-height: var(--prose-leading-hant);
+}
+
+.prose-doc:lang(ja) {
+  font-size: var(--prose-size-ja);
+  line-height: var(--prose-leading-ja);
+}
+
+.prose-doc:lang(ko) {
+  font-size: var(--prose-size-ko);
+  line-height: var(--prose-leading-ko);
+}
+
+.prose-doc:lang(ar) {
+  font-size: var(--prose-size-ar);
+  line-height: var(--prose-leading-ar);
+}
+
+.prose-doc:lang(he) {
+  font-size: var(--prose-size-he);
+  line-height: var(--prose-leading-he);
+}
+
+/*
+  No faux italics on CJK: never synthesise an oblique for Han, kana or Hangul.
+  The prose rule also forces upright marks; the tag rule covers inline CJK runs
+  inside otherwise Latin prose.
+*/
+:lang(zh-Hans),
+:lang(zh-Hant),
+:lang(ja),
+:lang(ko) {
+  font-synthesis-style: none;
+}
+
+:is(.prose-script, .prose-doc):lang(zh-Hans),
+:is(.prose-script, .prose-doc):lang(zh-Hans) *,
+:is(.prose-script, .prose-doc):lang(zh-Hant),
+:is(.prose-script, .prose-doc):lang(zh-Hant) *,
+:is(.prose-script, .prose-doc):lang(ja),
+:is(.prose-script, .prose-doc):lang(ja) *,
+:is(.prose-script, .prose-doc):lang(ko),
+:is(.prose-script, .prose-doc):lang(ko) * {
+  font-style: normal;
+  font-synthesis-style: none;
+}
+
+/* Suggested fixes: weight 600, ink only, never italic — in every script. */
+.prose-fix,
+.prose-fix * {
+  font-weight: 600;
+  font-style: normal;
+  color: var(--text-ink);
 }
