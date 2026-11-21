@@ -56,9 +56,9 @@ streams (#7).
 Cards are ordered by span start. Collapsed, a card is: index (`01`…), category
 as a small text label in `--text-3` (typography, never a hue), the journal chip
 when present, then `~~quote~~ → suggestedFix` — the struck quote in
-`--text-3`/`--feedback-line`, the fix in ink italic — and **Copy as the only
-action**. Selecting a card expands exactly one explanation (the active card's),
-below a dashed rule (#7).
+`--text-3`/`--feedback-line`, the fix in ink at a stronger weight, never italic
+— and **Copy as the only action**. Selecting a card expands exactly one
+explanation (the active card's), below a dashed rule (#7, #9).
 
 There is no Accept, no bulk apply, and no improved-text pane; the document is
 never rewritten by the app (#7). Span selection (`选中原文`) is deferred: review
@@ -106,9 +106,9 @@ not jump. The counter starts at `1 / 12` (#7).
 Filing happens at the same settle: the inspector foot states
 `已自动记入错题本 · N 条`; there is no `存入错题本` action any more — #4 commits
 once, together (#4, #7). An empty report is a success: `没有发现问题`,
-`0 个问题`, no marks, no green, no journal events, and the summary popover still
-carries the level impression (#7). The "no journal events" clause conflicts with
-#9's level event; see the coherence notes.
+`0 个问题`, no marks, no green, no `issue` events, and the summary popover still
+carries the level impression. The settled review still files one `level` event;
+an unchanged re-run does the same (#4, #7, #9).
 
 ## Level impression
 
@@ -129,10 +129,10 @@ text it was not computed on. Compare in v1 is **switch and read**: pick an older
 draft, see its own report; no side-by-side pane, no diff overlay (a second text
 surface competes with the user's text and with the one-red layer) (#7).
 
-`回到写作` edits the working draft; the next settle appends a new version. An
-empty result still becomes a version with 0 issues (#7). The stored version
-shape and the version id name are unresolved between #4 and #9; see the
-coherence notes.
+`回到写作` edits the working draft; the next settle appends a new version for
+changed text and replaces the report for unchanged text. An empty result still
+becomes a version with 0 issues (#4, #7). The stored version is the flat
+snapshot addressed by `documentVersionId` (#4, #9).
 
 ## New essay
 
@@ -152,20 +152,19 @@ reads and copies; it never edits (#7).
 
 ## Tokens
 
-Paper unchanged; no new colours. `--feedback` remains the only red in the
-writing surface, and the report chrome reuses `--surface-panel`,
-`--surface-card`, `--line`, and `--text-*` (#7). CJK is never faux-italicised
-(#9, #10); #7's "fix in ink italic" conflicts with that for CJK fixes — see the
-coherence notes.
+Paper unchanged; no new colours. `--feedback` remains the error-marking
+family's red in the writing surface, and the report chrome reuses
+`--surface-panel`, `--surface-card`, `--line`, and `--text-*` (#4, #7, #9).
+The suggested fix never uses italics in any script; weight and ink alone
+(#7, #9, #10).
 
 ## Data and IPC implications
 
-- A version is self-contained. #4 stores `versions[]` as
-  `{ vid, snapshot, textHash, wordCount, ranAt, report: { issues, summaryL1,
-estimatedLevel, model, elapsedMs } }`; #9 describes a flat
-  `{ id, documentId, reviewedAt, text, issues, summaryL1, estimatedLevel,
-wordCount }` addressed by `documentVersionId`. The conflict is recorded, not
-  resolved.
+- A version is self-contained. `versions[]` stores id, documentId,
+  reviewedAt, text, issues, summaryL1, estimatedLevel, and wordCount, addressed
+  by `documentVersionId` (#4, #9). The flat shape does not list `model` or
+  `elapsedMs`; #12 requires old reports to keep their `model` for provenance,
+  so the exact home of that field remains open.
 - Issues use the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
   free-form `category`, `suggestedFix`, `explanationL1`) (#3, #4, #7).
   `estimatedLevel` becomes framework-scoped post-map (#3, #9).
@@ -174,8 +173,9 @@ wordCount }` addressed by `documentVersionId`. The conflict is recorded, not
   #9's `journal:list` / journal IPC set is the natural home.
 - Filing at settle appends journal `issue` events once and stores the version
   together; no renderer file I/O (#4, #7).
-- Document metadata includes `kind: free | practice`, scenario, word target,
-  timestamps; practice documents add topic metadata (#4, #7, #11).
+- Document metadata includes `kind: free | practice`, `scenarioId`,
+  `targetWords`, timestamps; practice documents add `unit` and topic metadata
+  (#4, #7, #11).
 
 ## Copy
 
@@ -199,7 +199,7 @@ Still unspecified or deferred on this surface:
 - span selection / edit-mode issue rebasing (`选中原文`) (#7);
 - document title renaming after creation; #11 leaves generated-title renaming
   to the studio, but #7 does not specify it;
-- the CJK/non-italic treatment of the suggested fix (see the conflict);
+- the exact weight value used for the non-italic fix;
 - the English copy for the studio chrome and card labels;
 - whether a version can be deleted (no deletion is specified; versions are
   self-contained snapshots);
@@ -208,17 +208,12 @@ Still unspecified or deferred on this surface:
 
 ## Coherence notes
 
-- **Open conflict:** a zero-issue report. #7 (and #4) says "no journal events";
-  #9 says every settled review records one `level` event. Reopen #4 (with #7's
-  sentence) or #9.
-- **Open conflict:** the version record shape and `vid`/`ranAt`/`report` vs
-  `id`/`reviewedAt`/flat fields, and `versionId` vs `documentVersionId`.
-  Reopen #4 (schema owner) to reconcile with #9.
-- **Open conflict:** #7's fix in ink italic vs #9/#10's "CJK is not
-  faux-italicised". Reopen #7 to define the CJK/non-italic fix treatment.
-- **Wording:** #7 calls `--feedback` "the only red"; #4 also uses it for
-  failures and #10 for the drill target span and partial/off pips. The rule is
-  one red hue, no category hues; see [README.md](README.md#open-cross-check-items).
+- **Resolved at assembly:** an empty or unchanged settled review files one
+  `level` event and no `issue` events (#4, #7, #9).
+- **Resolved at assembly:** versions use the flat `documentVersionId` model;
+  there is no `vid`/`ranAt`/nested `report` (#4, #9).
+- **Resolved at assembly:** the suggested fix has no italics in any script;
+  weight and ink alone (#7, #9, #10).
 - **Additive:** #2's docbar "only document identity and studio actions" is the
   baseline; #7's version control and #4's read-only pill are studio-state
   additions, not a reopening of #2's role for the bar.

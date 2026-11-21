@@ -118,8 +118,8 @@ This reverses the original resolution's "no marker" note; the revisit condition
 ## Level impressions — a suggestion, never an edit
 
 One level impression is recorded per settled feedback run, even when the run has
-zero issues, and it carries the framework (`CEFR B2`, `JLPT N2`, …), never a
-bare level (#9). The band shows the last six impressions within 90 days for the
+zero issues or an unchanged text, and it carries the framework (`CEFR B2`,
+`JLPT N2`, …), never a bare level (#7, #9). The band shows the last six impressions within 90 days for the
 profile's current framework, alongside the current level. A suggestion appears
 only when at least five of those six point at one band other than the current
 level and the six span at least 14 days. It moves one step only (even when the
@@ -171,11 +171,12 @@ thresholds are confirmed in the settle comment.
   categories and explanations sit under Chinese chrome, and English target
   prose. That is the content/UI split: chrome follows the UI language,
   categories and explanations the L1, quotes the target. CJK is not
-  faux-italicised; Paper's one red is only the feedback mark. All chrome
-  strings are i18n keys; generated content never is (#9).
-- **Wording conflict:** #10 says 佐藤 is 日本語 → 中文, while #9 (and #11) say
-  日本語 → English. The split rule is unaffected; the illustrative persona needs
-  one answer. Reopen #10.
+  faux-italicised; Paper's one red is reserved for the error-marking family —
+  feedback marks, drill target spans, call failures, progress pips — never a
+  category hue. All chrome strings are i18n keys; generated content never is (#9, #10).
+- The drill prototype's 佐藤 is 日本語 → 中文; this page and topics use
+  日本語 → English. Both are deliberate demo variants; the split rule is the
+  same (#9, #10, #11).
 
 ## Rejected for v1
 
@@ -198,32 +199,31 @@ marker on journal rows (#9). The marker rejection was reversed by the settle
      `sentenceStart/End`, and the target span within that sentence;
      `issue.start/end` remain for the studio's version.
    - `level` adds `kind: 'level'`, `documentVersionId`, `framework`, `level`;
-     every settled review writes one, including a zero-issue review.
+     every settled review writes one, including zero-issue and unchanged
+     reviews.
    - `exclusion` adds `targetEventId`, `action: 'exclude' | 'undo'`,
      `outcome: 'agreed' | 'disagreed' | 'unavailable'` (exclude only),
      `reasonL1?`, `at`; the last decision per target wins, nothing is deleted,
      and index rebuild replays it.
    - The event keeps `v`, `id`, `profileId`, `documentId`, `filedAt`,
      `source: 'feedback'` (#9).
-3. Document versions are first-class snapshots
-   (`{ id, documentId, reviewedAt, text, issues, summaryL1, estimatedLevel,
-wordCount }`) addressable by `documentVersionId`; the journal's source link
-   resolves to one (#9). **Open conflict:** #4 uses a nested `report` with
-   `vid`/`ranAt` and journals `versionId`; see
-   [README.md](README.md#open-cross-check-items).
+3. Document versions are first-class flat snapshots: id, documentId,
+   reviewedAt, text, issues, summaryL1, estimatedLevel, wordCount. They are
+   addressable by `documentVersionId`, and the journal's source link resolves
+   to one (#4, #9). The shape does not list `model` or `elapsedMs`; #12's
+   report-provenance requirement leaves the exact home of `model` open.
 4. Typed IPC, main-process only: `journal:list` (range/category/query/cursor),
    `journal:stats` (range → totals, reviews, average, buckets, exact categories
    with per-bucket counts, other), `journal:levelImpressions` (framework, 90d,
    6 → impressions + suggestion + dismissal), `journal:topCategories` (8-week
    window, limit 3, names + counts only), `journal:resolveSource` (event →
-   version/issue availability), plus `profiles:updateLevel` and
-   `profiles:dismissLevelSuggestion` (#9). Exclusions add
-   `journal:secondOpinion({ eventId })`, `journal:exclude`, and
+   version/issue availability), plus `profile:update`, the one partial-update
+   channel, for level apply/undo and the level-suggestion dismissal (#9, #12).
+   Exclusions add `journal:secondOpinion({ eventId })`, `journal:exclude`, and
    `journal:unexclude`; `journal:list` carries `excluded`, the outcome, and the
    practice count (#9 follow-up). The follow-up offers practice marks either as
    `drills.practiceMarks({ profileId, eventIds })` or as a joined field on
-   `journal:list`; the choice is not settled. **Open conflict:** #12 uses
-   `profile:update` for level edits; see the README.
+   `journal:list`; the choice is not settled.
 5. A pure `suggestLevel(impressions, profileLevel, now)` belongs in
    `packages/shared` with schema tests; the renderer does not duplicate the
    rule (#9).
@@ -275,6 +275,8 @@ Still unspecified on this surface:
   event's `sourceEventIds`, so the record's contents govern);
 - whether practice marks are a `drills.practiceMarks` call or a joined
   `journal:list` field; #9's follow-up offers both;
+- the exact `profile:update` payload for `levelSuggestionDismissal`; the
+  channel is settled, the field's transport is not;
 - history/list pagination and the empty-state copy for the journal;
 - the English copy for all journal chrome;
 - exclusion behavior when a document version is missing (the snapshotted row
@@ -283,20 +285,16 @@ Still unspecified on this surface:
 
 ## Coherence notes
 
-- **Open conflict:** #9's `level` event for every settled review, including a
-  zero-issue review, vs #4/#7's "no journal events" for an empty report, and vs
-  #4's unchanged re-run "files nothing". Reopen #4 (call-state policy owner) or
-  #9.
-- **Open conflict:** #9's flat version shape and `documentVersionId` vs #4's
-  nested `report`, `vid`, `ranAt`, and `versionId`. Reopen #4 (schema owner).
-- **Open conflict:** #9's `profiles:updateLevel` /
-  `profiles:dismissLevelSuggestion` vs #12's `profile:update`. Reopen #12 (IPC
-  owner) to align the channel set.
+- **Resolved at assembly:** every settled review files one `level` event,
+  including zero-issue and unchanged reviews; no `issue` events are filed for a
+  zero-issue or unchanged report (#4, #7, #9).
+- **Resolved at assembly:** versions use the flat `documentVersionId` model;
+  there is no `vid`/`ranAt`/nested `report` (#4, #9).
+- **Resolved at assembly:** `profile:update` is the one partial-update channel
+  for level writes and the level-suggestion dismissal (#9, #12).
 - **Superseded, not open:** #9's "at most six" drill set is superseded by #10's
   3/6/12 choice; #10 is normative.
-- **Wording:** #9's "Paper's one red is only the feedback mark" is narrower
-  than #4's failure headlines and #10's drill target span/partial pips. The
-  rule is one red hue, no category hues; see
-  [README.md](README.md#open-cross-check-items).
-- **Example conflict:** #9's 佐藤 is 日本語 → English; #10's is 日本語 → 中文.
-  Reopen #10.
+- **Resolved at assembly:** one red hue, one meaning — the error-marking family
+  (#4, #9, #10).
+- **Demo variants:** the drill prototype's 佐藤 is 日本語 → 中文; this page and
+  topics use 日本語 → English. Both are deliberate (#9, #10, #11).

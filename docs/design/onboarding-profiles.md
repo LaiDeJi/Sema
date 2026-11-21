@@ -214,14 +214,12 @@ Post-map work, as written in #3 and #12:
 - `ConnectionRecord` carries `name` (1–24), normalized `baseUrl`,
   `resolvedBaseUrl` (nullable), `modelId`, `credentialId`, `verifiedAt`
   (nullable), and optional `headers`, `requestBody`, `providerOptions`,
-  `quirks` (#12). It has no `apiKey`, `hasKey`, `presetId`, or `lastError`;
-  `hasKey` is derived, the preset is derived from the base URL, and the
-  connection `name` + `modelId` are the display strings (#12).
-- **Open conflict.** #3's post-map note lists an optional `modelLabel?`; #12
-  explicitly removes `modelLabel`. #3 also says `credentialId` is "generated
-  once", while #12 creates a new `credentialId` when the origin changes and
-  keeps it for same-origin key rotation. Do not treat either field as settled
-  until #3 or #12 is reopened; see [README.md](README.md#open-cross-check-items).
+  `quirks` (#3, #12). It has no `apiKey`, `hasKey`, `modelLabel`, `presetId`, or
+  `lastError`; `hasKey` is derived, the preset is derived from the base URL,
+  and the connection `name` + `modelId` are the display strings (#3, #12).
+- `credentialId` is origin-scoped. A scheme/host/port change writes the new
+  secret under a new `credentialId`, commits the record, then deletes the old
+  secret; same-origin key rotation keeps the id (#3, #12).
 - The key is stored only in `safeStorage` under `connection:<credentialId>`;
   the secret is never returned to the renderer and never in
   `connections.json` (#3, #12). If `safeStorage` is unavailable — including
@@ -278,14 +276,13 @@ Still unspecified on this surface:
 
 - #2's onboarding placeholder is superseded by #3's two-screen flow; #2
   explicitly defers onboarding fields and validation.
-- **Open conflict:** #3 `modelLabel?` vs #12's explicit "no `modelLabel`"; #3
-  "credentialId generated once" vs #12's new id on origin change. Reopen #3
-  (or #12) as noted in the README.
+- **Resolved at assembly:** the connection record has no `modelLabel`; the
+  display is `name` + `modelId`. `credentialId` is origin-scoped: a new id per
+  scheme/host/port change, kept for same-origin rotation (#3, #12).
 - **Refinement, not conflict:** #3 says save is blocked only by a bad
   scheme/path or a missing key; #12 adds invalid advanced data and a missing
   model after a failed probe for the Settings form. The onboarding form has no
   advanced controls, so the #3 sentence remains the onboarding rule.
 - #3 says the credential is bound to the origin and the old secret is never
-  sent to a new origin; #12's new-credential-scope lifecycle is the detailed
-  implementation of that rule, but its `credentialId` wording conflicts with
-  #3's "generated once".
+  sent to a new origin; #12's origin-scoped credential lifecycle is the detailed
+  implementation of that rule.

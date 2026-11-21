@@ -136,14 +136,14 @@ n / N`, not a fixed 6, after the 3/6/12 amendment.
 
 Chrome follows the profile UI language; instructions, original explanations,
 and judge notes follow the profile's L1. The second profile demonstrates it:
-佐藤 is 日本語 → 中文 in #10, so the Chinese UI shows Japanese
+佐藤 is 日本語 → 中文 in this prototype, so the Chinese UI shows Japanese
 instructions/explanations and Chinese target sentences. Categories come from
-the journal, never a hard-coded taxonomy. CJK is not faux-italicised; Paper's
-one red stays the only red (#10).
+the journal, never a hard-coded taxonomy. CJK is not faux-italicised; the one
+red hue is the error-marking family's red (#10).
 
-**Example conflict.** #9 and #11 say 佐藤 is 日本語 → English (a Chinese UI with
-Japanese content and English target prose); #10 says 日本語 → 中文. The
-content/UI split is unaffected. Reopen #10 to fix the persona.
+The drill prototype's 佐藤 (日本語 → 中文) and #9/#11's 佐藤 (日本語 → English)
+are both deliberate demo variants; the content/UI split is the same. Neither is
+a policy difference (#9, #10, #11).
 
 ## Rejected for v1
 
@@ -219,12 +219,10 @@ Still unspecified on this surface:
 
 - **Superseded, not open:** #9's "at most six" drill set is superseded by #10's
   3/6/12 choice. #10's later settle is normative.
-- **Open conflict:** #10's 佐藤 is 日本語 → 中文; #9/#11 say 日本語 → English.
-  Reopen #10 for the persona.
-- **Refinement:** #10's red target span and red partial/off-target pips extend
-  the uses of the one red hue beyond #7's issue marks. The one-red rule remains
-  one hue, no category hues; see
-  [README.md](README.md#open-cross-check-items).
+- **Demo variants:** 佐藤 is 日本語 → 中文 here and 日本語 → English in #9/#11;
+  both are deliberate (#9, #10, #11).
+- **Resolved at assembly:** the one red is the error-marking family — feedback
+  marks, drill target spans, call failures, progress pips (#4, #9, #10).
 - **Dependency:** the journal's `练过 n 次` marker depends on this surface's
   session records; the two tickets agree on `sourceEventIds` and "rounds, not
   attempts" (#9, #10).

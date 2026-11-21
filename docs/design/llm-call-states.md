@@ -34,6 +34,8 @@ instructions, and judge notes — stays in the user's L1, never mixed (#4, #9,
   surface or switching profiles never cancels it, results land on the document
   under the profile that started them, and the studio returns to its running
   state (#4).
+- Topic generation is the surface-scoped exception: it is session state and
+  cancels on leaving 选题 (#11).
 - Nothing is persisted while running. Quit or crash drops the run; the next
   launch opens at the last settled state, with no resume (#4).
 - The connection is not retargeted mid-run. #12 states that a run snapshots the
@@ -74,29 +76,23 @@ together (#4):
 
 ```
 profiles/<id>/documents/<essayId>.json
-  meta        kind, scenario, wordTarget, timestamps
+  meta        kind, scenarioId, targetWords, timestamps
   working     the live TipTap draft — the only thing regular editing touches
   versions[]  one entry per reviewed text:
-              { vid, snapshot, textHash, wordCount, ranAt,
-                report: { issues, summaryL1, estimatedLevel, model, elapsedMs } }
+              { id, documentId, reviewedAt, text, issues, summaryL1,
+                estimatedLevel, wordCount }
 ```
 
 Every version is self-contained — its text, word count, its own issues, summary,
 and level impression — so version history always renders fully, and a report
 never floats over text it was not computed on. Re-running on an unchanged text
-replaces that version's report and files nothing; changed text creates a new
-version and files its issues once. Journal events carry `versionId`, so stats
-attribute errors to versions and `seen N×` grows across them (#4).
-
-**Open conflicts.** #9 describes the version as a flat
-`{ id, documentId, reviewedAt, text, issues, summaryL1, estimatedLevel,
-wordCount }` and journals a `documentVersionId`; #4 uses `vid`, `ranAt`, a
-nested `report`, and `versionId`. #4 and #7 also say an empty report files no
-journal events, while #9 says every settled review records one `level` event,
-including a zero-issue review. Do not implement one shape until #4 or #9 is
-reopened; see [README.md](README.md#open-cross-check-items). Review-mode
-presentation, the version list, and compare affordances are #7's
-([feedback-studio.md](feedback-studio.md)).
+replaces that version's report and files one `level` event with no `issue`
+events; changed text creates a new version, files its issues once, and files one
+`level` event. Reports and journal events address the version by
+`documentVersionId` (#4, #7, #9). The flat version shape does not list `model`
+or `elapsedMs`; #12's report-provenance requirement leaves the exact home of
+`model` open. Review-mode presentation, the version list, and compare
+affordances are #7's ([feedback-studio.md](feedback-studio.md)).
 
 ## Blocked before a run
 
@@ -122,8 +118,9 @@ never call: guard with `去写作`. Blocked is not a failure (#4).
 
 - Feedback with 0 issues is a success: neutral `没有发现问题`, a `0 个问题`
   slot, summary and level impression still shown, no marks, no green, no
-  journal events (#4, #7). The last clause conflicts with #9's level event; see
-  the conflict above.
+  `issue` events. The settled review still files one `level` event (#4, #7, #9).
+  An unchanged re-run behaves the same way: the report is replaced, no `issue`
+  events are filed, and one `level` event is recorded.
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not
@@ -205,9 +202,11 @@ the ticket.
 ## Presentation tokens
 
 Running = 2px hairline. Failure = `--feedback` red headline plus a 2px left
-rule, never a filled red panel — red inside the text stays exclusively for
-issue marks. Empty and blocked = the existing neutral dashed block. No green
-anywhere. Every state is visible text in the slot, never colour-only (#4).
+rule, never a filled red panel — red inside the text is reserved for the
+error-marking family (feedback marks and drill target spans); the same red marks
+failures and the progress pips. Empty and blocked = the existing neutral dashed
+block. No green anywhere. Every state is visible text in the slot, never
+colour-only (#4, #9, #10).
 
 ## Accessibility
 
@@ -220,9 +219,9 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
   [feedback-studio.md](feedback-studio.md).
 - **Topics.** The same frame in the topic-card region. `换一个` is a new run
   (new prompt; #11 owns candidate display); `重试` reuses the snapshot; empty is
-  the neutral dead end (#4). #11 adds that leaving 选题 cancels an in-flight run
-  and that the old batch stays usable during a reroll; the leave-cancel rule
-  conflicts with this file's run model (see below).
+  the neutral dead end (#4). Topic generation is session-scoped: leaving 选题
+  cancels an in-flight run, and the old batch stays usable during a reroll
+  (#11).
 - **Drills.** Batch generation and judging reuse the frame. Generation reports
   `已准备 n / N` (N is the chosen 3/6/12 round length, #10); judging locks the
   answer and offers cancel, and a failed call keeps the answer with retry/skip.
@@ -240,8 +239,8 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
 
 `packages/shared`: a `RunState`/failure envelope (the seven-kinds enum), IPC
 channels carrying run ids with abort, the essay file schema above,
-`JournalEventSchema.versionId`, and the level→word-recommendation table in
-`levels.ts`. `src/main`: the log writer and the abort wiring. No app code
+`JournalEventSchema.documentVersionId`, and the level→word-recommendation table
+in `levels.ts`. `src/main`: the log writer and the abort wiring. No app code
 changes during the map (#4).
 
 ## Not decided here
@@ -258,8 +257,6 @@ Still unspecified on this policy:
   whether it can run while another surface's run is active;
 - the exact `RunState`/failure envelope shape and the log `surface` values for
   the second-opinion call;
-- the journal-event outcome for an empty or unchanged review (the #4/#7 vs #9
-  conflict);
 - whether #12's start-of-run connection snapshot fully replaces #4's "always
   read live" wording, or only clarifies retries;
 - the English copy for the slow line and for surfaces that do not quote it;
@@ -268,16 +265,12 @@ Still unspecified on this policy:
 
 ## Coherence notes
 
-- **Open conflict:** topics leaving an in-flight run. #4 says a run belongs to
-  its document and leaving a surface never cancels it; #11 says leaving 选题
-  cancels. Reopen #4 to scope the rule, or #11 to align.
-- **Open conflict:** empty/unchanged reviews and journal events. #4/#7 say no
-  journal events; #9 says one `level` event per settled review. Reopen #4 (or
-  #9).
-- **Open conflict:** version record shape and `versionId` vs
-  `documentVersionId`. Reopen #4 (schema owner) to reconcile with #9.
+- **Resolved at assembly:** feedback runs persist across navigation; topic
+  generation cancels on leaving 选题 (#4, #11).
+- **Resolved at assembly:** every settled review files one `level` event,
+  zero-issue and unchanged reviews included; versions use the flat
+  `documentVersionId` model (#4, #7, #9).
+- **Resolved at assembly:** the one red is the error-marking family — feedback
+  marks, drill target spans, call failures, progress pips (#4, #9, #10).
 - **Refinement:** #12's run-start snapshot is more precise than #4's "connection
   always read live"; it preserves the retry-uses-new-key rule.
-- **Wording:** #4's "red inside the text stays exclusively for issue marks"
-  does not cover #10's drill target span, which is also red. The one-red rule is
-  one hue, not one component; see [README.md](README.md#open-cross-check-items).

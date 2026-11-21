@@ -72,18 +72,20 @@ The studio itself is specified in [feedback-studio.md](feedback-studio.md).
 ## Page headers
 
 Journal & stats, drills, topics, and settings each open with a page header:
-22px title, 12px sub, and — in #2's template — one primary action, instead of a
-shared document bar (#2). The per-surface actions are:
+22px title and 12px sub, instead of a shared document bar. The template also
+expects one primary action, except on Settings (#2). The per-surface actions
+are:
 
 - journal & stats: `开始专项练习` (#9);
 - drills: the range screen's start action (#10);
-- topics: the surface auto-runs and does not name a primary action (#11);
-- settings: #12 explicitly says there is **no** page-level primary action.
+- topics: a page-level action per the template; #11 does not name it, and the
+  surface auto-runs on entry;
+- settings: the **documented exception** — no page-level primary action.
+  Preferences auto-save inline and the connection form owns its own
+  `保存连接` (#2, #12).
 
-**Open conflict.** #2's "one primary action" is a general template; #12 says
-Settings has none, and #11's auto-running topics surface names none either.
-This spec records the header structure but does not make the action mandatory
-until #2 is reconciled. Reopen #2 (see [README.md](README.md#open-cross-check-items)).
+Settings is the only documented exception to the primary-action template (#2,
+#12).
 
 ## Onboarding as a pre-shell state
 
@@ -163,8 +165,7 @@ Still unspecified on this surface:
 - tooltip/accessible-name treatment in the 64px rail;
 - the minimum window size and the rail's behaviour at widths below the 64px
   breakpoint (only ≥900 / <900 is settled);
-- the Settings page-header action, per the conflict above;
-- whether the page header's primary action is mandatory for topics.
+- which page-level primary action topics carries; #11 names none.
 
 ## Coherence notes
 
@@ -174,8 +175,9 @@ Still unspecified on this surface:
   the document bar's baseline role; #4's read-only pill and #7's version control
   are settled studio-state additions. #2 does not enumerate those later states,
   and they do not change the bar's role.
-- **Open conflict:** #2's one-primary-action header template vs #12's Settings
-  with no page-level action (and #11's auto-run topics). Reopen #2.
+- **Resolved at assembly:** Settings is the documented exception to #2's
+  page-header primary action; its preferences auto-save inline and the
+  connection form owns `保存连接` (#2, #12).
 - **Ambiguity:** the rail provider line's unverified state. #2 shows
   `DeepSeek · 已保存`; #4/#12 make the dot reflect `verifiedAt` and use
   `已验证 / 未验证` in Settings. The rail's exact token set is not stated.

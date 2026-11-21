@@ -65,8 +65,9 @@ candidates renders as returned; it is never padded with duplicates (#11).
 - Failures keep the current batch usable, name the reason only (raw provider
   text stays in the local log), and offer `重试` / `检查连接`; no partial cards
   (#4, #11).
-- Leaving 选题 cancels an in-flight run. The batch is session state, not a feed
-  (#11). This conflicts with #4's general run model; see the coherence notes.
+- Topic generation is session-scoped: leaving 选题 cancels an in-flight run.
+  The batch is session state, not a feed (#11). Feedback runs are the
+  contrasting case: they persist across navigation (#4).
 
 ## Freshness
 
@@ -119,17 +120,15 @@ in-progress studio, the word-target gate, a return to a started batch, and two
 non-English pairings (佐藤, 日本語 → English A2; Ana, English → 简体中文 HSK 3)
 to prove prompts stay in the target language and why-lines in L1 (#11).
 
-**Open conflict.** #11 says "UI copy stays simplified Chinese; scenario labels
-and chrome are separate from generated content." The product rule is
-profile-scoped `en` + `zh-CN` chrome with English fallback (#3, #4, #9, #12);
-the sentence appears to describe the prototype. Reopen #11 to scope it. The
-settled content split is: prompts and the model sentence in the target
+Chrome is profile-scoped `en` + `zh-CN` with English fallback (#3, #4, #9,
+#12); the prototype's Chinese UI copy is prototype-only and does not override
+the rule. The content split is: prompts and the model sentence in the target
 language; why-lines in L1; scenario labels and chrome from the UI language;
 generated content never an i18n key (#11).
 
-**Open conflict.** #11's contract examples say "B1 150 词, A2 100, HSK 3 150
-字"; the per-framework table in #4/#7 is A1–C2 `60/80/100/150/200/250`, so B1 is
-100 and A2 is 80. Reopen #11 to correct the examples; the table is the source.
+The settled word-target table gives B1 100 and A2 80; #11's earlier
+"B1 150 / A2 100" examples were a mis-citation of that table and are corrected
+here (#4, #7, #11).
 
 ## Rejected for v1
 
@@ -163,16 +162,16 @@ glossL1 }`, `targetWords`, `unit`), `TopicBatch` (`id`, `createdAt`, `basis`
   a `topic` block (`key`, `title`, `prompt`, `whyL1`, `focusCategory?`,
   `starter?`, `generatedAt`). The prompt is metadata, not content. The derived
   index can query by topic key; one (profile, `topic.key`) pair is one document
-  (#11). **Open conflict:** #4 names `wordTarget` and `scenario`; see
-  [new-document-panel.md](new-document-panel.md).
+  (#4, #11).
 - Dedupe reads practice documents' `topic.key`; no new `topics/` file, no
   append-only topic journal. If a batch cache is added later it is rebuildable
   and never the only copy (#11).
 - Journal input is the same top-N read the journal page uses — the 8-week
   canonical window — with category names + counts only, never the user's
   sentences (#9, #11).
-- Level and target reuse the per-framework table from #4/#7; the topic carries
-  the suggested target, the document stores the final one. i18n keys cover the
+- Level and target reuse the per-framework table from #4/#7 (B1 100 词, A2 80,
+  HSK 3 150 字); the topic carries the suggested target, the document stores the
+  final one. i18n keys cover the
   surface, states, and panel; generated prompts and why-lines are content, and
   scenario labels come from settings, so no language taxonomy is hard-coded
   (#11, #12).
@@ -205,23 +204,20 @@ Still unspecified or ambiguous:
 - the English copy for the topics surface;
 - whether the basis line lists used-topic count and top-category names
   individually or only in an expanded detail; the prototype shows the fields,
-  but the ticket does not settle the exact layout;
-- the leave-cancel semantics versus #4's run model (open conflict).
+  but the ticket does not settle the exact layout.
 
 ## Coherence notes
 
-- **Open conflict:** #4 says a run belongs to its document and leaving a surface
-  never cancels it; #11 says leaving 选题 cancels an in-flight run. Reopen #4 to
-  scope the rule to document-bound runs, or #11 to align.
-- **Open conflict:** #11's "UI copy stays simplified Chinese" vs the
-  profile-scoped `en` + `zh-CN` rule (#3, #4, #9, #12). Reopen #11 to scope the
-  sentence to the prototype.
-- **Open conflict:** #11's CEFR target examples (B1 150, A2 100) vs the
-  #4/#7 table (B1 100, A2 80). Reopen #11.
-- **Open conflict:** `targetWords` / `scenarioId` (#11) vs `wordTarget` /
-  `scenario` (#4). Reopen #4, the schema owner, to name one set.
-- **Example conflict:** #11's 佐藤 is 日本語 → English A2; #10's is 日本語 → 中文.
-  Reopen #10.
+- **Resolved at assembly:** topic generation is session-scoped and cancels on
+  leaving 选题; feedback runs persist across navigation (#4, #11).
+- **Resolved at assembly:** chrome is profile-scoped `en` + `zh-CN`; the
+  prototype's Chinese copy is not a production rule (#3, #4, #9, #11, #12).
+- **Resolved at assembly:** the word-target table is B1 100 / A2 80; #11's
+  higher examples were a mis-citation (#7, #11).
+- **Resolved at assembly:** `targetWords` and `scenarioId` are canonical (#4,
+  #11).
+- **Demo variants:** 佐藤 is 日本語 → English A2 here and 日本語 → 中文 in the
+  drill prototype; both are deliberate (#9, #10, #11).
 - **Dependency:** the 8-week top-category window is confirmed on #9 and reused
   here; the page's 6-month/all ranges are inspection-only and never feed
   generation (#9, #11).

@@ -54,10 +54,8 @@ that target (#7). Below the target there is no request: the inspector shows
 `先写满 N 个词再获取反馈。还差 M 个。` and `获取反馈` is disabled — blocked, not
 failed (#4, #7).
 
-**Open conflict.** #11's examples say "B1 150 词, A2 100" while the table in
-#4/#7 gives B1 100 and A2 80. The table is the repeated, per-framework source;
-#11's examples are inconsistent. Reopen #11 to correct them; do not treat the
-examples as normative.
+The settled table gives B1 100 and A2 80. #11's "B1 150 / A2 100" line was a
+mis-citation of this table and is corrected here (#4, #7, #11).
 
 ## Topic handoff
 
@@ -112,11 +110,9 @@ existing document for the same `topic.key` (#11).
   `focusCategory?`, `starter?`, `generatedAt`) (#11). The prompt is metadata,
   not content. The derived index can query by topic key; one
   (profile, `topic.key`) pair is one document.
-- #4's essay file uses `meta: { kind, scenario, wordTarget, timestamps }`;
-  #11 uses `scenarioId` / `targetWords` / `unit`. **Open conflict:** the
-  target/scenario field names differ (`wordTarget` vs `targetWords`,
-  `scenario` vs `scenarioId`). Reopen #4 (schema owner) to reconcile them; see
-  [README.md](README.md#open-cross-check-items).
+- The essay file's `meta` uses the same canonical fields:
+  `{ kind, scenarioId, targetWords, timestamps }`; practice documents also
+  carry `unit` (#4, #11).
 - Free-writing creation has no named IPC channel in #7; topic creation uses
   `documents:openOrCreateFromTopic` (#11). The exact create/open call for a
   free document is not stated.
@@ -146,16 +142,15 @@ for this surface.
   to the studio, and #7 does not specify it.
 - The target unit for scripts outside Latin and CJK (the policy names only
   those two units) (#4, #7).
-- The exact free-document create IPC channel and the document schema field
-  names, pending the #4/#11 conflict.
+- The exact free-document create IPC channel.
 - English copy for the panel and its states.
 
 ## Coherence notes
 
-- **Open conflict:** #11's CEFR examples (B1 150, A2 100) vs the #4/#7 table
-  (B1 100, A2 80). Reopen #11.
-- **Open conflict:** `wordTarget` / `scenario` (#4) vs `targetWords` /
-  `scenarioId` (#11). Reopen #4, the essay-file schema owner, to name one set.
+- **Resolved at assembly:** the word-target table is B1 100 / A2 80; #11's
+  higher examples were a mis-citation (#7, #11).
+- **Resolved at assembly:** `targetWords` and `scenarioId` are the canonical
+  document fields (#4, #11).
 - **Gap:** manual `练习` without a topic. #7 defers candidate generation to #11,
   and #11 only defines the prefilled handoff; the panel's empty-topic state is
   not settled.

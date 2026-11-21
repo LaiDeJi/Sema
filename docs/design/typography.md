@@ -99,6 +99,8 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
 
 - Studio prose, marks, and card text use the target script's stack/metrics; CJK
   is never faux-italicised (#7, #9).
+- The suggested fix carries no italics in any script; weight and ink alone
+  (#7, #9, #10).
 - Journal quotes are target prose; categories and explanations are L1 content
   and may be RTL as L1 display (#9).
 - Drill sentences are target prose at the prose size; the one red target span
@@ -115,8 +117,8 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
   languages such as Vietnamese use the Latin row even when not named. #3 does
   not enumerate the catalog; #8 names the v1 script set. A picker entry without
   a settled stack is an open gap.
-- The exact fallback emphasis for a suggested fix in CJK (see the conflict) and
-  for scripts where italic is not a native emphasis.
+- The exact weight value used for the non-italic suggested fix; the rule is
+  weight and ink alone.
 - The full RTL UI layout (only L1 display blocks are in v1; target RTL is out).
 - Font licensing/packaging details and the exact full-subset files.
 - The English/Chinese UI type scale beyond the prose metrics; #2/#3/#12 give
@@ -124,10 +126,8 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
 
 ## Coherence notes
 
-- **Open conflict:** #7 renders `suggestedFix` in ink italic; #9 and #10 forbid
-  faux-italic CJK. The typography policy makes the #9/#10 rule general. Reopen
-  #7 to define the CJK/non-italic fix treatment (or #8 to name a fallback
-  emphasis).
+- **Resolved at assembly:** the suggested fix has no italics in any script;
+  weight and ink alone (#7, #9, #10).
 - **Pre-policy code:** the current `styles.css` single stack and 19/1.85 prose
   tokens, the Latin-only Inter import, and the hard-coded `<html lang="zh-CN">`
   are the state #6/#8 correct post-map. They are not evidence against the
