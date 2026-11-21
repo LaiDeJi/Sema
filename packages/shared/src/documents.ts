@@ -3,6 +3,7 @@ import { IssueSchema } from './feedback'
 import { LevelRefSchema } from './levels'
 import { TARGET_UNITS, type TargetUnit } from './languages'
 import { ScenarioIdSchema } from './scenarios'
+import { TopicDocumentBlockSchema } from './topics'
 
 /**
  * Portable document contract (docs/design/new-document-panel.md,
@@ -97,6 +98,8 @@ export const DocumentMetaSchema = z.object({
   targetWords: DocumentTargetSchema,
   /** `词` for space-delimited scripts, `字` for CJK — derived from the target. */
   unit: z.enum(TARGET_UNITS),
+  /** Present on a practice document created from a topic (#26). */
+  topic: TopicDocumentBlockSchema.optional(),
   createdAt: DocumentTimestampSchema,
   updatedAt: DocumentTimestampSchema
 })
