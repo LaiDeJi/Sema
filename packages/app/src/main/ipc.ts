@@ -18,6 +18,7 @@ import {
   type ConnectionVerifyResult,
   type Document,
   type DocumentSummary,
+  type DrillGenerationState,
   type JournalChanged,
   type ProbeResult,
   type ProfileList,
@@ -32,8 +33,12 @@ import {
   type ProbeEvidence
 } from './connection/save'
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
-import { applyVerification } from './connection/verify'
+import { applyRunVerification, applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
+import { createDrillService } from './drills/drill-service'
+import { createDrillStore } from './drills/drill-store'
+import { createDrillProvider } from './drills/provider'
+import { registerDrillsIpc } from './drills/register-drills'
 import { registerFeedbackIpc } from './feedback/register-feedback'
 import { createJournalDecisions } from './journal/journal-decisions'
 import { createJournalReader } from './journal/journal-reader'
@@ -49,6 +54,13 @@ import { registerTopicsIpc } from './topics/register-topics'
 function broadcastConnection(view: ConnectionView): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.connectionChanged, view)
+  }
+}
+
+/** `已准备 n / N`: the drill range follows one generation run's states. */
+function broadcastDrillGeneration(state: DrillGenerationState): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(IPC.drillsChanged, state)
   }
 }
 
@@ -96,9 +108,12 @@ export function registerIpc(): void {
   )
   const documentStore = createDocumentStore(join(userData, 'profiles'))
   const journalStore = createJournalStore(join(userData, 'profiles'))
+  const drillStore = createDrillStore(join(userData, 'profiles'))
   const journalReader = createJournalReader({
     journal: journalStore,
-    documents: documentStore
+    documents: documentStore,
+    // `练过 n 次` counts rounds, not attempts (#28 reads the same records).
+    practiceCounts: async ({ profileId }) => drillStore.practiceCounts(profileId)
   })
   const logsDir = join(userData, 'logs')
   const logWriter = createLogWriter({
@@ -295,6 +310,73 @@ export function registerIpc(): void {
     logWriter,
     broadcastConnection
   })
+
+  const drillService = createDrillService({
+    journal: journalStore,
+    drills: drillStore,
+    loadContext: async (profileId) => {
+      const { profiles } = await profileStore.list()
+      const profile = profiles.find((entry) => entry.id === profileId)
+      if (!profile) throw new Error('profile-not-found')
+
+      // Snapshot the record and key at call start; a retry is a new call.
+      const { connection } = await connectionStore.load()
+      if (!connection) throw new Error('connection-missing')
+      const apiKey = await secretStore.read(connection.credentialId)
+
+      return {
+        profile: {
+          l1: profile.l1,
+          targetLanguage: profile.targetLanguage,
+          level: profile.level
+        },
+        provider: createDrillProvider({
+          name: connection.name,
+          baseUrl: connection.baseUrl,
+          resolvedBaseUrl: connection.resolvedBaseUrl,
+          modelId: connection.modelId,
+          apiKey,
+          ...(connection.headers !== undefined ? { headers: connection.headers } : {}),
+          ...(connection.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
+          ...(connection.providerOptions !== undefined
+            ? { providerOptions: connection.providerOptions }
+            : {}),
+          ...(connection.quirks !== undefined ? { quirks: connection.quirks } : {})
+        }),
+        modelId: connection.modelId,
+        apiKey,
+        connectionId: connection.credentialId,
+        endpointHost: new URL(connection.resolvedBaseUrl ?? connection.baseUrl).host,
+        baseUrl: connection.baseUrl
+      }
+    },
+    log: async (record) => {
+      await logWriter.writeCall(record)
+      if (record.failureKind !== null) await logWriter.writeError(record)
+    },
+    applyVerification: async (outcome, context) => {
+      const { connection } = await connectionStore.load()
+      if (!connection) return
+      // A Settings save during the call must not be verified by the old snapshot.
+      if (
+        connection.credentialId !== context.connectionId ||
+        connection.modelId !== context.modelId ||
+        connection.baseUrl !== context.baseUrl
+      ) {
+        return
+      }
+      const currentKey = await secretStore.read(connection.credentialId)
+      if (currentKey !== context.apiKey) return
+
+      const update = applyRunVerification(connection, outcome, new Date().toISOString())
+      if (!update.changed) return
+      await connectionStore.save(update.record)
+      const hasKey = (await secretStore.read(update.record.credentialId)) !== null
+      broadcastConnection(toConnectionView(update.record, hasKey))
+    },
+    onGenerationChanged: broadcastDrillGeneration
+  })
+  registerDrillsIpc(drillService)
 
   registerTopicsIpc({
     connectionStore,
