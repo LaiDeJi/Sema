@@ -12,6 +12,7 @@ import type { JournalExclusionOutcome } from './journal'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
 import type { SecondOpinionState } from './second-opinion'
+import type { TopicGenerateRequest, TopicRunState } from './topics'
 
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
@@ -58,7 +59,13 @@ export const IPC = {
   journalSecondOpinionCancel: 'journal:secondOpinion:cancel',
   journalSecondOpinionState: 'journal:secondOpinion:state',
   /** main → renderer; one run's renderer-safe state, keyed by run id. */
-  journalSecondOpinionChanged: 'journal:secondOpinion:changed'
+  journalSecondOpinionChanged: 'journal:secondOpinion:changed',
+  topicsGenerate: 'topics:generate',
+  topicsCancel: 'topics:cancel',
+  /** Null when this app session has no topic run state for the profile. */
+  topicsState: 'topics:state',
+  /** main → renderer; one topic run's renderer-safe state, keyed by run id. */
+  topicsChanged: 'topics:changed'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -307,4 +314,30 @@ export interface SemaApi {
   documents: DocumentsApi
   feedback: FeedbackApi
   journal: JournalApi
+  topics: TopicsApi
+}
+
+/**
+ * Session-scoped topic generation (docs/design/topics.md). The renderer sends
+ * only ids, options, and the current batch's keys; main reads the profile, the
+ * journal's 8-week top categories, used topic keys, and builds the prompt.
+ */
+export interface TopicsCancelRequest {
+  profileId: string
+  runId: string
+}
+
+export interface TopicsStateRequest {
+  profileId: string
+}
+
+export interface TopicsApi {
+  /** Starts a batch, or returns the live one for this profile unchanged. */
+  generate(request: TopicGenerateRequest): Promise<TopicRunState>
+  /** Leaving 选题 cancels an in-flight run; a late cancel is a no-op. */
+  cancel(request: TopicsCancelRequest): Promise<TopicRunState>
+  /** Null when this app session has no topic state for the profile. */
+  state(request: TopicsStateRequest): Promise<TopicRunState | null>
+  /** Subscribes to every topic run's state changes; returns the unsubscribe. */
+  onChanged(listener: (state: TopicRunState) => void): () => void
 }
