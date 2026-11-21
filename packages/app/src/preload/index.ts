@@ -6,7 +6,8 @@ import {
   type JournalChanged,
   type RunState,
   type SecondOpinionState,
-  type SemaApi
+  type SemaApi,
+  type TopicRunState
 } from '@sema/shared'
 
 const api: SemaApi = {
@@ -103,6 +104,18 @@ const api: SemaApi = {
     abandon: (request) => ipcRenderer.invoke(IPC.drillsAbandon, request),
     get: (request) => ipcRenderer.invoke(IPC.drillsGet, request),
     history: (request) => ipcRenderer.invoke(IPC.drillsHistory, request)
+  },
+  topics: {
+    generate: (request) => ipcRenderer.invoke(IPC.topicsGenerate, request),
+    cancel: (request) => ipcRenderer.invoke(IPC.topicsCancel, request),
+    state: (request) => ipcRenderer.invoke(IPC.topicsState, request),
+    onChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: TopicRunState): void => listener(state)
+      ipcRenderer.on(IPC.topicsChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.topicsChanged, handler)
+      }
+    }
   }
 }
 

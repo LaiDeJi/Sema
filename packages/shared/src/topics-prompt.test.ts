@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import { buildTopicBatchMessages } from './prompts'
+
+describe('topic batch prompt', () => {
+  const input = {
+    l1: '简体中文',
+    targetLanguage: 'en',
+    level: { framework: 'cefr', level: 'B1' } as const,
+    targetWords: 100,
+    unit: 'word' as const,
+    scenarios: [
+      { kind: 'preset', id: 'daily' } as const,
+      { kind: 'preset', id: 'email' } as const,
+      { kind: 'preset', id: 'travel' } as const
+    ],
+    slots: [
+      { scenario: { kind: 'preset', id: 'daily' } as const, focusCategory: '时态' },
+      { scenario: { kind: 'preset', id: 'email' } as const, focusCategory: '用词' },
+      { scenario: { kind: 'preset', id: 'travel' } as const, focusCategory: '冠词' }
+    ],
+    topCategories: [
+      { category: '时态', count: 9 },
+      { category: '用词', count: 4 },
+      { category: '冠词', count: 2 }
+    ],
+    usedTopicCount: 4,
+    avoidTitles: ['A used market story'],
+    excludePrompts: ['Describe your morning routine.'],
+    refinement: null,
+    journalEmpty: false
+  }
+
+  it('assigns each row its scenario and focus in frequency order', () => {
+    const { prompt } = buildTopicBatchMessages(input)
+    expect(prompt).toContain('Everyday story')
+    expect(prompt).toContain('Work email')
+    expect(prompt).toContain('Travel notes')
+    expect(prompt.indexOf('时态')).toBeLessThan(prompt.indexOf('用词'))
+    expect(prompt.indexOf('用词')).toBeLessThan(prompt.indexOf('冠词'))
+  })
+
+  it('states the language split, level, and level-table target length', () => {
+    const { system, prompt } = buildTopicBatchMessages(input)
+    expect(system).toContain('English')
+    expect(system).toContain('简体中文')
+    expect(system).toContain('CEFR B1')
+    expect(prompt).toContain('100 words')
+  })
+
+  it('lists the visible prompt and used titles as freshness exclusions', () => {
+    const { prompt } = buildTopicBatchMessages(input)
+    expect(prompt).toContain('Describe your morning routine.')
+    expect(prompt).toContain('A used market story')
+    expect(prompt).toContain('4')
+  })
+
+  it('asks for an L1 why line and a target-language model sentence', () => {
+    const { system } = buildTopicBatchMessages(input)
+    expect(system).toMatch(/whyL1.*first language/u)
+    expect(system).toMatch(/starter.*target language/u)
+    expect(system).toMatch(/never inserted/u)
+  })
+
+  it('drops category claims when the journal is empty', () => {
+    const { prompt, system } = buildTopicBatchMessages({
+      ...input,
+      topCategories: [],
+      slots: input.slots.map((slot) => ({ ...slot, focusCategory: null })),
+      journalEmpty: true
+    })
+    expect(prompt).not.toContain('时态')
+    expect(system).toMatch(/journal is empty/iu)
+    expect(system).toMatch(/level and the scenario/iu)
+  })
+
+  it('carries a free-text refinement verbatim and never invents a scenario for it', () => {
+    const { prompt } = buildTopicBatchMessages({
+      ...input,
+      slots: [
+        { scenario: null, focusCategory: '时态' },
+        { scenario: null, focusCategory: '用词' }
+      ],
+      refinement: { kind: 'request', text: '写一封邮件，说明项目延期' }
+    })
+    expect(prompt).toContain('写一封邮件，说明项目延期')
+  })
+})

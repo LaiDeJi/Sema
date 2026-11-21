@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView, ProfileSettings } from '@sema/shared'
 import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
+import type { TopicHandoff } from '../../lib/topics'
 import { Rail } from './rail'
 import { SurfaceView } from './surface-view'
 
@@ -14,7 +15,12 @@ export interface AppShellProps {
   toast: boolean
   /** All-time non-excluded count; matches the journal page header. */
   journalCount?: number
+  /** `用这篇`: App-level pending handoff for #26's prefilled panel. */
+  pendingTopic: TopicHandoff | null
   onNavigate: (surface: SurfaceId) => void
+  onUseTopic: (handoff: TopicHandoff) => void
+  /** #26 calls this once it has opened the prefilled panel. */
+  onTopicHandoffHandled: () => void
   /** Journal handoffs: 常错优先 or 自己挑 + category (#24). */
   onStartDrills: (intent: DrillIntent) => void
   onProfileSwitched: (profile: ProfileSettings) => void
@@ -37,7 +43,10 @@ export function AppShell({
   navigation,
   toast,
   journalCount = 0,
+  pendingTopic,
   onNavigate,
+  onUseTopic,
+  onTopicHandoffHandled,
   onStartDrills,
   onProfileSwitched,
   onProfileUpdated,
@@ -90,7 +99,10 @@ export function AppShell({
           settingsRequest={navigation.settingsRequest}
           drillIntent={navigation.drillIntent}
           drillRequest={navigation.drillRequest}
+          pendingTopic={pendingTopic}
           onNavigate={onNavigate}
+          onUseTopic={onUseTopic}
+          onTopicHandoffHandled={onTopicHandoffHandled}
           onStartDrills={onStartDrills}
           onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}

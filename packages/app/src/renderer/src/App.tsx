@@ -21,6 +21,7 @@ import {
   type SurfaceId
 } from './lib/shell'
 import { selectActiveProfile, upsertProfile } from './lib/shell-display'
+import type { TopicHandoff } from './lib/topics'
 
 interface ShellState {
   status: 'shell'
@@ -51,6 +52,8 @@ export function App(): JSX.Element {
   const [reloadToken, setReloadToken] = useState(0)
   const [journalCount, setJournalCount] = useState(0)
   const [journalRefresh, setJournalRefresh] = useState(0)
+  /** `用这篇`: held at App level until #26's prefilled panel consumes it. */
+  const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
   const shellUiLanguage = gate.status === 'shell' ? gate.profile.uiLanguage : null
   const shellProfileId = gate.status === 'shell' ? gate.profile.id : null
   const shellSurface = gate.status === 'shell' ? gate.navigation.surface : null
@@ -198,6 +201,7 @@ export function App(): JSX.Element {
   }
 
   function openAddProfile(previous: ShellState): void {
+    setPendingTopic(null)
     setGate({
       status: 'add-profile',
       previous,
@@ -207,6 +211,7 @@ export function App(): JSX.Element {
 
   /** Rail switching is already persisted by `profiles.setActive` in the rail. */
   function switchProfile(profile: ProfileSettings): void {
+    setPendingTopic(null)
     applyUiLanguage(profile.uiLanguage)
     setGate((current) =>
       current.status === 'shell'
@@ -216,11 +221,27 @@ export function App(): JSX.Element {
   }
 
   function navigate(surface: SurfaceId): void {
+    if (surface !== 'writing') setPendingTopic(null)
     setGate((current) =>
       current.status === 'shell'
         ? { ...current, navigation: navigateTo(current.navigation, surface) }
         : current
     )
+  }
+
+  /** `用这篇` navigates to writing now; #26 opens the prefilled panel there. */
+  function useTopic(handoff: TopicHandoff): void {
+    setPendingTopic(handoff)
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: navigateTo(current.navigation, 'writing') }
+        : current
+    )
+  }
+
+  /** #26 calls this once the prefilled panel is open. */
+  function topicHandoffHandled(): void {
+    setPendingTopic(null)
   }
 
   function setConnection(connection: ConnectionView): void {
@@ -377,7 +398,10 @@ export function App(): JSX.Element {
       navigation={gate.navigation}
       toast={gate.toast}
       journalCount={journalCount}
+      pendingTopic={pendingTopic}
       onNavigate={navigate}
+      onUseTopic={useTopic}
+      onTopicHandoffHandled={topicHandoffHandled}
       onStartDrills={startDrills}
       onProfileSwitched={switchProfile}
       onProfileUpdated={updateProfile}
