@@ -53,12 +53,13 @@ scenarios.
 - Build/package: electron-vite + electron-builder; GitHub Releases +
   electron-updater.
 
-## Data layout (per profile, under Electron `userData`)
+## Data layout (under Electron `userData`)
 
     profiles/<id>/
-      settings.json         # L1, target, UI language, level, scenarios, provider config (no secrets)
+      settings.json         # L1, target, UI language, level, scenarios (no secrets)
       documents/*.json      # TipTap doc + metadata (kind: free|practice, scenario, timestamps)
       journal/events.jsonl  # append-only error events
+    connections.json       # one app-level model connection, no secret
     index.db               # better-sqlite3, derived and rebuildable
 
 ## Provider model
@@ -119,4 +120,3 @@ Canonical defaults: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
-
