@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  LevelRefSchema,
   PROFILE_SCHEMA_VERSION,
   ProfileDraftSchema,
   ProfileSettingsSchema,
@@ -44,17 +45,9 @@ interface ProfilePointer {
 }
 
 const POINTER_KEYS = new Set(['schemaVersion', 'activeId', 'order'])
-const LEVEL_KEYS = new Set(['framework', 'level'])
-const PROFILE_KEYS = new Set([
-  'schemaVersion',
-  'id',
-  'name',
-  'l1',
-  'targetLanguage',
-  'uiLanguage',
-  'level',
-  'scenarios'
-])
+/** Derived from the schemas so later fields (#27's dismissal) are not dropped. */
+const LEVEL_KEYS = new Set(Object.keys(LevelRefSchema.shape))
+const PROFILE_KEYS = new Set(Object.keys(ProfileSettingsSchema.shape))
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -225,7 +218,7 @@ export function createProfileStore(
     const { profiles, warnings } = await readProfiles()
     const pointer = await readPointer(warnings)
 
-    const storedOrder = pointer.order.filter((id) => profiles.has(id))
+    const storedOrder = [...new Set(pointer.order.filter((id) => profiles.has(id)))]
     const unlisted = [...profiles.keys()]
       .filter((id) => !storedOrder.includes(id))
       .sort((left, right) => left.localeCompare(right))
