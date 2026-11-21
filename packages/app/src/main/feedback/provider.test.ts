@@ -1,0 +1,190 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  createFeedbackProvider,
+  providerSettingsFor,
+  type ProviderSnapshot,
+  type StreamObjectLike,
+  type StreamObjectOptionsLike,
+  type StreamObjectPartLike,
+  type StreamObjectResultLike
+} from './provider'
+
+const snapshot: ProviderSnapshot = {
+  name: 'Sema',
+  baseUrl: 'https://api.example.com',
+  resolvedBaseUrl: 'https://api.example.com/v1',
+  modelId: 'deepseek-chat',
+  apiKey: 'sk-test-123',
+  headers: { 'X-Tenant': 'sema' },
+  requestBody: { top_k: 20, model: 'evil-model', messages: [] },
+  providerOptions: { reasoningEffort: 'low' },
+  quirks: 'default'
+}
+
+describe('provider settings', () => {
+  it('uses resolvedBaseUrl when the probe recorded one', () => {
+    expect(providerSettingsFor(snapshot).baseURL).toBe('https://api.example.com/v1')
+    expect(providerSettingsFor({ ...snapshot, resolvedBaseUrl: null }).baseURL).toBe(
+      'https://api.example.com'
+    )
+  })
+
+  it('passes the key only when one was read at run start', () => {
+    expect(providerSettingsFor(snapshot).apiKey).toBe('sk-test-123')
+    expect(providerSettingsFor({ ...snapshot, apiKey: null }).apiKey).toBeUndefined()
+  })
+
+  it('forwards headers and sends provider options under the provider key', () => {
+    const settings = providerSettingsFor(snapshot)
+    expect(settings.headers).toEqual({ 'X-Tenant': 'sema' })
+    expect(settings.providerOptions).toEqual({ sema: { reasoningEffort: 'low' } })
+  })
+
+  it('merges request body extras but never lets them take a reserved key', () => {
+    const body = providerSettingsFor(snapshot).transformRequestBody({ messages: ['safe'] })
+    expect(body.top_k).toBe(20)
+    expect(body.messages).toEqual(['safe'])
+    expect(body.model).toBeUndefined()
+  })
+
+  it('json-object drops structured output but keeps the extras', () => {
+    const settings = providerSettingsFor({ ...snapshot, quirks: 'json-object' })
+    expect(settings.supportsStructuredOutputs).toBe(false)
+    expect(settings.transformRequestBody({ messages: [] }).top_k).toBe(20)
+  })
+
+  it('no-response-format applies last, removing a response_format from extras', () => {
+    const settings = providerSettingsFor({
+      ...snapshot,
+      quirks: 'no-response-format',
+      requestBody: { temperature: 0.2, response_format: { type: 'json_object' } }
+    })
+    const body = settings.transformRequestBody({ response_format: { type: 'json_schema' } })
+    expect(body.response_format).toBeUndefined()
+    expect(body.temperature).toBe(0.2)
+  })
+})
+
+function iterate<T>(items: readonly T[]): AsyncIterable<T> {
+  return {
+    [Symbol.asyncIterator]: () => {
+      let index = 0
+      return {
+        next: () =>
+          Promise.resolve(
+            index < items.length
+              ? { value: items[index++]!, done: false as const }
+              : { value: undefined, done: true as const }
+          )
+      }
+    }
+  }
+}
+
+function fakeStream(parts: StreamObjectPartLike[], final: unknown): StreamObjectResultLike {
+  return {
+    fullStream: iterate(parts),
+    object: Promise.resolve(final)
+  }
+}
+
+describe('feedback provider', () => {
+  const output = {
+    issues: [],
+    summaryL1: '没有发现问题。',
+    estimatedLevel: 'B1'
+  }
+
+  it('streams only byte and partial-issue signals, then returns the object', async () => {
+    const calls: StreamObjectOptionsLike[] = []
+    const streamObject: StreamObjectLike = (options) => {
+      calls.push(options)
+      return fakeStream(
+        [
+          { type: 'text-delta', textDelta: '{"issues":' },
+          { type: 'object', object: { issues: [{ quote: 'a' }] } },
+          { type: 'finish' }
+        ],
+        output
+      )
+    }
+    const provider = createFeedbackProvider(snapshot, { streamObject })
+    const onBytes = vi.fn()
+    const onPartial = vi.fn()
+
+    const result = await provider.stream({
+      system: 'system',
+      prompt: 'prompt',
+      signal: new AbortController().signal,
+      onBytes,
+      onPartial
+    })
+
+    expect(result).toEqual(output)
+    expect(onBytes).toHaveBeenCalledTimes(1)
+    expect(onPartial).toHaveBeenCalledWith({ issues: [{ quote: 'a' }] })
+    expect(calls[0]?.system).toBe('system')
+    expect(calls[0]?.prompt).toBe('prompt')
+    expect(calls[0]?.maxRetries).toBe(0)
+    expect(calls[0]?.providerOptions).toEqual({ sema: { reasoningEffort: 'low' } })
+    expect(calls[0]?.model).toBeDefined()
+  })
+
+  it('rethrows a stream error part so the engine can map it', async () => {
+    const failure = new Error('upstream exploded')
+    const provider = createFeedbackProvider(snapshot, {
+      streamObject: () => fakeStream([{ type: 'error', error: failure }], output)
+    })
+
+    await expect(
+      provider.stream({
+        system: 's',
+        prompt: 'p',
+        signal: new AbortController().signal,
+        onBytes: () => {},
+        onPartial: () => {}
+      })
+    ).rejects.toBe(failure)
+  })
+
+  it('rethrows a rejected final object (schema or truncation)', async () => {
+    const failure = new Error('invalid response')
+    const provider = createFeedbackProvider(snapshot, {
+      streamObject: () =>
+        ({
+          fullStream: iterate([{ type: 'finish' }]),
+          object: Promise.reject(failure)
+        }) satisfies StreamObjectResultLike
+    })
+
+    await expect(
+      provider.stream({
+        system: 's',
+        prompt: 'p',
+        signal: new AbortController().signal,
+        onBytes: () => {},
+        onPartial: () => {}
+      })
+    ).rejects.toBe(failure)
+  })
+
+  it('honours the abort signal passed to streamObject', async () => {
+    const controller = new AbortController()
+    let seen: AbortSignal | undefined
+    const provider = createFeedbackProvider(snapshot, {
+      streamObject: (options) => {
+        seen = options.abortSignal
+        return fakeStream([{ type: 'finish' }], output)
+      }
+    })
+
+    await provider.stream({
+      system: 's',
+      prompt: 'p',
+      signal: controller.signal,
+      onBytes: () => {},
+      onPartial: () => {}
+    })
+    expect(seen).toBe(controller.signal)
+  })
+})

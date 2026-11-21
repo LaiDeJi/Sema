@@ -32,6 +32,9 @@ import {
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
 import { applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
+import { registerFeedbackIpc } from './feedback/register-feedback'
+import { createJournalStore } from './journal/journal-store'
+import { createLogWriter } from './logging/log-writer'
 import { createProfileStore } from './profile/profile-store'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
@@ -77,6 +80,11 @@ export function registerIpc(): void {
     join(userData, 'profiles.json')
   )
   const documentStore = createDocumentStore(join(userData, 'profiles'))
+  const journalStore = createJournalStore(join(userData, 'profiles'))
+  const logWriter = createLogWriter({
+    dir: join(userData, 'logs'),
+    appVersion: app.getVersion()
+  })
   const fetchImpl: FetchLike = (url, init) => fetch(url, init)
 
   /** Evidence from the last successful probe, never a stamp on its own. */
@@ -243,5 +251,15 @@ export function registerIpc(): void {
       requiredId(documentId, 'document-id-invalid'),
       TipTapDocumentSchema.parse(working)
     )
+  })
+
+  registerFeedbackIpc({
+    connectionStore,
+    secretStore,
+    profileStore,
+    documentStore,
+    journalStore,
+    logWriter,
+    broadcastConnection
   })
 }

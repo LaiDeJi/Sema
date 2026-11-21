@@ -109,6 +109,7 @@ export interface FeedbackApi {
 
 export interface JournalSeenCountsRequest {
   profileId: string
+  documentId: string
   /** The settled version whose issues are asked about. */
   documentVersionId: string
 }

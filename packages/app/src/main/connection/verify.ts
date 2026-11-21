@@ -37,3 +37,29 @@ export function applyVerification(
 
   return { record, changed: false }
 }
+
+/**
+ * Run-driven verification (docs/design/llm-call-states.md:150-155). Inference
+ * is stronger evidence than `/models`: a successful run stamps the record; an
+ * auth (401/403) or model-not-found failure clears the stamp but keeps the
+ * resolved endpoint the probe found. Network, 429, 5xx, timeout, and invalid
+ * output leave the evidence untouched.
+ */
+export function applyRunVerification(
+  record: ConnectionRecord,
+  outcome: 'success' | 'auth' | 'model' | null,
+  now: string
+): VerificationUpdate {
+  if (outcome === 'success') {
+    return { record: { ...record, verifiedAt: now }, changed: record.verifiedAt !== now }
+  }
+
+  if (outcome === 'auth' || outcome === 'model') {
+    return {
+      record: { ...record, verifiedAt: null },
+      changed: record.verifiedAt !== null
+    }
+  }
+
+  return { record, changed: false }
+}

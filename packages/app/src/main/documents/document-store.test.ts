@@ -9,20 +9,27 @@ const tempDirs: string[] = []
 
 interface FixtureOptions {
   ids?: string[]
+  versionIds?: string[]
   now?: string[]
 }
 
-async function storeAtTemp({ ids = ['d1', 'd2'], now = [] }: FixtureOptions = {}) {
+async function storeAtTemp({
+  ids = ['d1', 'd2'],
+  versionIds = ['v1', 'v2', 'v3'],
+  now = []
+}: FixtureOptions = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'sema-documents-'))
   tempDirs.push(dir)
   const profilesDir = join(dir, 'profiles')
   let idIndex = 0
+  let versionIndex = 0
   let nowIndex = 0
   return {
     dir,
     profilesDir,
     store: createDocumentStore(profilesDir, {
       newId: () => ids[idIndex++] ?? `d${idIndex}`,
+      newVersionId: () => versionIds[versionIndex++] ?? `v${versionIndex}`,
       now: () => now[nowIndex++] ?? '2026-11-21T08:00:00.000Z'
     })
   }
@@ -191,6 +198,145 @@ describe('document store', () => {
 
     await expect(store.get('p2', document.id)).rejects.toThrow('document-not-found')
     expect(await store.list('p2')).toEqual([])
+  })
+
+  it('appends one flat version for changed text', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+
+    const result = await store.applyReview('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [
+        {
+          id: 'i1',
+          quote: 'go',
+          start: 15,
+          end: 17,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'deepseek-chat',
+      elapsedMs: 4200
+    })
+
+    expect(result.replaced).toBe(false)
+    expect(result.version).toEqual({
+      id: 'v1',
+      documentId: created.id,
+      reviewedAt: '2026-11-21T08:10:00.000Z',
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [
+        {
+          id: 'i1',
+          quote: 'go',
+          start: 15,
+          end: 17,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'deepseek-chat',
+      elapsedMs: 4200
+    })
+    expect(result.document.versions).toHaveLength(1)
+    expect(result.document.meta.updatedAt).toBe('2026-11-21T08:00:00.000Z')
+  })
+
+  it('replaces the report of the latest version when the text is unchanged', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z', '2026-11-21T08:20:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const text = 'Last weekend I go to a coffee shop.'
+    const first = await store.applyReview('p1', created.id, {
+      text,
+      issues: [],
+      summaryL1: '第一次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-a',
+      elapsedMs: 1000
+    })
+
+    const second = await store.applyReview('p1', created.id, {
+      text,
+      issues: [],
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B2' },
+      wordCount: 7,
+      model: 'model-b',
+      elapsedMs: 2000
+    })
+
+    expect(second.replaced).toBe(true)
+    expect(second.version.id).toBe(first.version.id)
+    expect(second.document.versions).toHaveLength(1)
+    expect(second.document.versions[0]).toMatchObject({
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B2' },
+      model: 'model-b',
+      elapsedMs: 2000,
+      reviewedAt: '2026-11-21T08:20:00.000Z'
+    })
+  })
+
+  it('appends a new version when the text differs from the latest, even if it matches an older one', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const review = (text: string) => ({
+      text,
+      issues: [],
+      summaryL1: '小结。',
+      estimatedLevel: { framework: 'cefr' as const, level: 'B1' },
+      wordCount: 5,
+      model: 'm',
+      elapsedMs: 10
+    })
+
+    await store.applyReview('p1', created.id, review('First text.'))
+    await store.applyReview('p1', created.id, review('Second text.'))
+    const third = await store.applyReview('p1', created.id, review('First text.'))
+
+    expect(third.replaced).toBe(false)
+    expect(third.document.versions.map((version) => version.text)).toEqual([
+      'First text.',
+      'Second text.',
+      'First text.'
+    ])
+  })
+
+  it('keeps the version in the file across a restart', async () => {
+    const { store, profilesDir, dir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    await store.applyReview('p1', created.id, {
+      text: 'Some text.',
+      issues: [],
+      summaryL1: '小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 2,
+      model: 'm',
+      elapsedMs: 10
+    })
+
+    const restarted = createDocumentStore(join(dir, 'profiles'))
+    const reloaded = await restarted.get('p1', created.id)
+    expect(reloaded.versions).toHaveLength(1)
+    expect(reloaded.versions[0]?.text).toBe('Some text.')
   })
 
   it('lists newest first with live word counts and skips a corrupt file', async () => {

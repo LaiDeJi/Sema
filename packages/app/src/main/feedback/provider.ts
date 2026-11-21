@@ -1,0 +1,164 @@
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { streamObject } from 'ai'
+import { FeedbackOutputSchema, type ConnectionQuirks, type FeedbackOutput } from '@sema/shared'
+
+/**
+ * The AI-SDK provider factory for feedback (docs/design/llm-call-states.md,
+ * docs/design/settings.md:136-154).
+ *
+ * One provider instance per run, built from the snapshot main took at run
+ * start: the record, its resolved endpoint, and the key read from safeStorage.
+ * `resolvedBaseUrl ?? baseUrl`; advanced headers/request body/provider options
+ * are applied as data; the quirk is applied last. An in-flight run is never
+ * retargeted — a retry is a new run over a fresh snapshot.
+ */
+export interface ProviderSnapshot {
+  /** Display-only; the adapter key is always `sema`. */
+  name: string
+  baseUrl: string
+  resolvedBaseUrl: string | null
+  modelId: string
+  apiKey: string | null
+  headers?: Record<string, string>
+  requestBody?: Record<string, unknown>
+  providerOptions?: Record<string, unknown>
+  quirks?: ConnectionQuirks
+}
+
+/** Reserved request-body keys the app owns; #30 rejects them on save too. */
+const RESERVED_BODY_KEYS = new Set([
+  'model',
+  'messages',
+  'stream',
+  'response_format',
+  'tools',
+  'tool_choice'
+])
+
+export interface ProviderSettings {
+  baseURL: string
+  apiKey?: string
+  headers?: Record<string, string>
+  supportsStructuredOutputs: boolean
+  providerOptions?: Record<string, unknown>
+  transformRequestBody: (args: Record<string, unknown>) => Record<string, unknown>
+}
+
+/**
+ * Pure settings seam: the adapter key is `sema`, so provider options travel as
+ * `{ sema: ... }`. Body extras are shallow-merged but cannot take a reserved
+ * key; `no-response-format` deletes `response_format` after the merge.
+ */
+export function providerSettingsFor(snapshot: ProviderSnapshot): ProviderSettings {
+  const extras: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(snapshot.requestBody ?? {})) {
+    if (!RESERVED_BODY_KEYS.has(key)) extras[key] = value
+  }
+
+  return {
+    baseURL: snapshot.resolvedBaseUrl ?? snapshot.baseUrl,
+    ...(snapshot.apiKey !== null ? { apiKey: snapshot.apiKey } : {}),
+    ...(snapshot.headers !== undefined ? { headers: snapshot.headers } : {}),
+    supportsStructuredOutputs: snapshot.quirks !== 'json-object',
+    ...(snapshot.providerOptions !== undefined
+      ? { providerOptions: { sema: snapshot.providerOptions } }
+      : {}),
+    transformRequestBody: (args) => {
+      const merged = { ...args, ...extras }
+      if (snapshot.quirks === 'no-response-format') delete merged['response_format']
+      return merged
+    }
+  }
+}
+
+export interface FeedbackStreamInput {
+  system: string
+  prompt: string
+  signal: AbortSignal
+  /** A content byte arrived; resets the 45 s zero-bytes timeout. */
+  onBytes: () => void
+  /** A partial structured object; used only to count `issuesReceived`. */
+  onPartial: (partial: unknown) => void
+}
+
+export interface FeedbackProvider {
+  stream(input: FeedbackStreamInput): Promise<FeedbackOutput>
+}
+
+export interface StreamObjectOptionsLike {
+  model: unknown
+  schema: unknown
+  system: string
+  prompt: string
+  abortSignal: AbortSignal
+  maxRetries: number
+  providerOptions?: Record<string, unknown>
+}
+
+export interface StreamObjectPartLike {
+  type: string
+  [key: string]: unknown
+}
+
+export interface StreamObjectResultLike {
+  fullStream: AsyncIterable<StreamObjectPartLike>
+  object: Promise<unknown>
+}
+
+export type StreamObjectLike = (options: StreamObjectOptionsLike) => StreamObjectResultLike
+
+export interface ProviderDeps {
+  /** Injected in tests; the real adapter uses AI SDK v7 `streamObject`. */
+  streamObject?: StreamObjectLike
+}
+
+/**
+ * Consumes `fullStream` once: text deltas reset the timeout, partial objects
+ * drive the count, and the terminal object is validated again. The adapter
+ * never retries on its own (`maxRetries: 0`); a retry is a new user-initiated
+ * run.
+ */
+export function createFeedbackProvider(
+  snapshot: ProviderSnapshot,
+  deps: ProviderDeps = {}
+): FeedbackProvider {
+  const settings = providerSettingsFor(snapshot)
+  const provider = createOpenAICompatible({
+    name: 'sema',
+    baseURL: settings.baseURL,
+    ...(settings.apiKey !== undefined ? { apiKey: settings.apiKey } : {}),
+    ...(settings.headers !== undefined ? { headers: settings.headers } : {}),
+    supportsStructuredOutputs: settings.supportsStructuredOutputs,
+    transformRequestBody: settings.transformRequestBody
+  })
+  const stream: StreamObjectLike =
+    deps.streamObject ?? (streamObject as unknown as StreamObjectLike)
+
+  return {
+    async stream(input) {
+      const result = stream({
+        model: provider.chatModel(snapshot.modelId),
+        schema: FeedbackOutputSchema,
+        system: input.system,
+        prompt: input.prompt,
+        abortSignal: input.signal,
+        maxRetries: 0,
+        ...(settings.providerOptions !== undefined
+          ? { providerOptions: settings.providerOptions }
+          : {})
+      })
+
+      for await (const part of result.fullStream) {
+        if (part.type === 'text-delta') {
+          input.onBytes()
+        } else if (part.type === 'object') {
+          input.onPartial(part['object'])
+        } else if (part.type === 'error') {
+          throw part['error']
+        }
+      }
+
+      return FeedbackOutputSchema.parse(await result.object)
+    }
+  }
+}
