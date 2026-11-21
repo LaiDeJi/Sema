@@ -1,4 +1,7 @@
 export * from './profile'
+export * from './languages'
+export * from './levels'
+export * from './scenarios'
 export * from './feedback'
 export * from './journal'
 export * from './ipc'
