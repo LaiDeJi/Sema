@@ -1,0 +1,98 @@
+import { useEffect, useState, type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { ShellNavigation, SurfaceId } from '../../lib/shell'
+import { Rail } from './rail'
+import { SurfaceView } from './surface-view'
+
+export interface AppShellProps {
+  profile: ProfileSettings
+  profiles: readonly ProfileSettings[]
+  connection: ConnectionView | null
+  navigation: ShellNavigation
+  /** One-time handoff toast: 档案已保存 · 全部保存在本机. */
+  toast: boolean
+  /** All-time non-excluded count; #22 wires the journal read. */
+  journalCount?: number
+  onNavigate: (surface: SurfaceId) => void
+  onProfileSwitched: (profile: ProfileSettings) => void
+  onAddProfile: () => void
+  onOpenConnectionSettings: () => void
+  onConnectionChanged: (connection: ConnectionView) => void
+}
+
+/**
+ * The post-onboarding chrome: rail + one scrolling surface, with the studio
+ * keeping its own document bar. Onboarding and add-profile render outside it.
+ */
+export function AppShell({
+  profile,
+  profiles,
+  connection,
+  navigation,
+  toast,
+  journalCount = 0,
+  onNavigate,
+  onProfileSwitched,
+  onAddProfile,
+  onOpenConnectionSettings,
+  onConnectionChanged
+}: AppShellProps): JSX.Element {
+  const { t } = useTranslation()
+  const [showToast, setShowToast] = useState(toast)
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setShowToast(false), 4200)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  return (
+    <div className="flex h-full min-h-0 bg-desk text-ink">
+      <a
+        href="#main-surface"
+        className="fixed start-4 top-3 z-[200] -translate-y-[160%] rounded-md bg-ink px-3 py-2 text-[13px] text-accent-ink transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+      >
+        {t('shell.skipToContent')}
+      </a>
+
+      <Rail
+        profile={profile}
+        profiles={profiles}
+        connection={connection}
+        activeSurface={navigation.surface}
+        journalCount={journalCount}
+        onNavigate={onNavigate}
+        onProfileSwitched={onProfileSwitched}
+        onAddProfile={onAddProfile}
+        onOpenConnectionSettings={onOpenConnectionSettings}
+        onConnectionChanged={onConnectionChanged}
+      />
+
+      <main
+        id="main-surface"
+        tabIndex={-1}
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-desk focus:outline-none"
+      >
+        <SurfaceView
+          surface={navigation.surface}
+          settingsSection={navigation.settingsSection}
+          settingsRequest={navigation.settingsRequest}
+          onNavigate={onNavigate}
+        />
+      </main>
+
+      {showToast && (
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-6"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="rounded-token border border-line-strong bg-card px-3.5 py-2 text-[12.5px] text-ink shadow-[0_14px_34px_rgba(10,15,10,0.18)]">
+            {t('shell.toastSaved')}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}

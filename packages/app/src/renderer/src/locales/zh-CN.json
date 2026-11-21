@@ -6,7 +6,8 @@
     "self": "水平 {{level}}"
   },
   "actions": {
-    "getFeedback": "获取反馈"
+    "getFeedback": "获取反馈",
+    "backToWriting": "回到写作"
   },
   "editor": {
     "label": "写作正文",
@@ -19,6 +20,23 @@
     "waiting": "等待批改",
     "emptyTitle": "还没有批改",
     "emptyBody": "写作完成后，反馈会按位置列在这里。"
+  },
+  "journal": {
+    "sub": "全部错误记录与常错类别",
+    "startDrill": "开始专项练习"
+  },
+  "drills": {
+    "sub": "用你写过的句子做改写练习",
+    "start": "开始练习"
+  },
+  "topics": {
+    "sub": "按你的水平与最近错题生成 · 保存为练习"
+  },
+  "settings": {
+    "sub": "语言、模型与连接 · 密钥存在系统钥匙串",
+    "sectionProfile": "当前档案",
+    "sectionConnection": "模型与连接",
+    "sectionLogs": "日志"
   },
   "onboarding": {
     "uiLanguage": "界面语言",
@@ -111,12 +129,22 @@
     "note": "之后可以随时在设置里修改。"
   },
   "shell": {
+    "skipToContent": "跳到主区域",
+    "navAria": "主导航",
+    "navWriting": "写作",
+    "navJournal": "错题本",
+    "navDrills": "专项练习",
+    "navTopics": "选题",
+    "navSettings": "设置",
+    "navItemCount": "{{label}}，{{count}} 条",
+    "profilesAria": "档案",
     "newProfile": "＋ 新建档案…",
-    "emptyKicker": "写作",
-    "emptyTitle": "开始第一篇",
-    "emptySub": "写下你的第一篇，或从选题生成一个练习题目。",
-    "emptyNew": "新建文档",
-    "emptyTopics": "去选题",
+    "modelConnection": "模型与连接…",
+    "connectionSaved": "已保存",
+    "notConnected": "未连接",
+    "verifying": "验证中…",
+    "verifyConnection": "测试连接",
+    "switchFailed": "切换档案失败，请重试。",
     "toastSaved": "档案已保存 · 全部保存在本机",
     "comingSoon": "将在后续版本接入。"
   }

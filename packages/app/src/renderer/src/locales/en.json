@@ -6,7 +6,8 @@
     "self": "Level {{level}}"
   },
   "actions": {
-    "getFeedback": "Get feedback"
+    "getFeedback": "Get feedback",
+    "backToWriting": "Back to writing"
   },
   "editor": {
     "label": "Writing",
@@ -19,6 +20,23 @@
     "waiting": "Waiting",
     "emptyTitle": "No feedback yet",
     "emptyBody": "Once you write, feedback will be listed here, matched to positions in the text."
+  },
+  "journal": {
+    "sub": "All mistakes and your top categories",
+    "startDrill": "Start drills"
+  },
+  "drills": {
+    "sub": "Rewrite sentences from your own writing",
+    "start": "Start practice"
+  },
+  "topics": {
+    "sub": "Generated from your level and recent mistakes, saved as practice"
+  },
+  "settings": {
+    "sub": "Languages, model and connection · keys stay in the system keychain",
+    "sectionProfile": "This profile",
+    "sectionConnection": "Model & connection",
+    "sectionLogs": "Logs"
   },
   "onboarding": {
     "uiLanguage": "Interface language",
@@ -111,12 +129,22 @@
     "note": "You can change this later in Settings."
   },
   "shell": {
+    "skipToContent": "Skip to main content",
+    "navAria": "Main navigation",
+    "navWriting": "Writing",
+    "navJournal": "Mistakes",
+    "navDrills": "Drills",
+    "navTopics": "Topics",
+    "navSettings": "Settings",
+    "navItemCount": "{{label}}, {{count}}",
+    "profilesAria": "Profiles",
     "newProfile": "＋ New profile…",
-    "emptyKicker": "Writing",
-    "emptyTitle": "Start your first piece",
-    "emptySub": "Write your first piece, or generate a practice topic.",
-    "emptyNew": "New document",
-    "emptyTopics": "Browse topics",
+    "modelConnection": "Model & connection…",
+    "connectionSaved": "Saved",
+    "notConnected": "Not connected",
+    "verifying": "Checking…",
+    "verifyConnection": "Test connection",
+    "switchFailed": "Could not switch profiles. Try again.",
     "toastSaved": "Profile saved · all local",
     "comingSoon": "Coming in a later build."
   }

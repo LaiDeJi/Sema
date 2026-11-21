@@ -1,0 +1,38 @@
+import type { JSX } from 'react'
+import { DrillsPage } from '../drills/drills-page'
+import { JournalPage } from '../journal/journal-page'
+import { SettingsPage } from '../settings/settings-page'
+import { StudioSurface } from '../studio/studio-surface'
+import { TopicsPage } from '../topics/topics-page'
+import type { SettingsSection, SurfaceId } from '../../lib/shell'
+
+export interface SurfaceViewProps {
+  surface: SurfaceId
+  settingsSection: SettingsSection | null
+  settingsRequest: number
+  onNavigate: (surface: SurfaceId) => void
+}
+
+/**
+ * The one route switch. #19 wires document creation inside the studio, #22/#23/
+ * #24 replace their placeholder page, and #27 replaces SettingsPage's sections.
+ */
+export function SurfaceView({
+  surface,
+  settingsSection,
+  settingsRequest,
+  onNavigate
+}: SurfaceViewProps): JSX.Element {
+  switch (surface) {
+    case 'writing':
+      return <StudioSurface />
+    case 'journal':
+      return <JournalPage onStartDrills={() => onNavigate('drills')} />
+    case 'drills':
+      return <DrillsPage />
+    case 'topics':
+      return <TopicsPage />
+    case 'settings':
+      return <SettingsPage pendingSection={settingsSection} settingsRequest={settingsRequest} />
+  }
+}
