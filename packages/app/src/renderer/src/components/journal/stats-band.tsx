@@ -30,7 +30,9 @@ export function StatsBand({
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
   const copy = bandRows(stats, selectedCategory)
-  const maxBucket = Math.max(1, ...stats.buckets.map((bucket) => bucket.count))
+  // One scale for every row and bucket: the busiest category-bucket is full
+  // height, so a low week is still visible beside a high one.
+  const maxBucket = Math.max(1, ...stats.categories.flatMap((row) => row.bucketCounts))
   // Six dashed slots are for a profile with no events at all. A profile whose
   // issues are all excluded, or whose reviews found nothing, still shows the
   // honest range state instead of an onboarding-like empty band.
@@ -117,7 +119,7 @@ export function StatsBand({
                   <span className="text-[11px] tabular-nums text-ink-2">{row.count}</span>
                   <span
                     aria-hidden="true"
-                    className="col-span-2 mt-0.5 flex h-[18px] items-end gap-[3px]"
+                    className="col-span-2 mt-0.5 flex h-[18px] w-full items-end gap-[3px]"
                   >
                     {row.bucketCounts.map((count, index) => {
                       const bucket = stats.buckets[index]
@@ -136,7 +138,7 @@ export function StatsBand({
                                 }`
                               : undefined
                           }
-                          className={`w-[6px] shrink-0 rounded-[1px] ${
+                          className={`min-w-[1px] max-w-[6px] flex-1 rounded-[1px] ${
                             partial ? 'bg-ink' : count === 0 ? 'bg-line' : 'bg-line-strong'
                           }`}
                           style={{ height }}

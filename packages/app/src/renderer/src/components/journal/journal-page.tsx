@@ -191,6 +191,8 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
     setStats(null)
     setList(null)
     setLoadError(false)
+    // A new range is a new category ranking; open its top group.
+    if (grouping === 'category') categoryEntryRef.current = false
     setRange(next)
   }
 

@@ -51,7 +51,7 @@ export function monthGroupLabel(year: number, month: number, locale: string): st
 }
 
 /**
- * A bucket's short label for the row's accessible name: `11/16` for a week,
+ * A bucket's short label for the row's accessible name: `11月16日` for a week,
  * `2026年11月` for a month. Bars themselves stay `aria-hidden`.
  */
 export function bucketLabel(
@@ -63,7 +63,7 @@ export function bucketLabel(
   if (range === '8w') {
     const date = new Date(startIso)
     if (Number.isNaN(date.getTime())) return key
-    return new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' }).format(date)
+    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(date)
   }
   const [year, month] = key.split('-').map(Number)
   if (!year || !month) return key
