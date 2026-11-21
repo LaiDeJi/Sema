@@ -89,6 +89,37 @@ describe('journal event union', () => {
     expect(parsed.documentTitle).toBe('A Late Latte')
     expect(parsed.documentKind).toBe('free')
   })
+
+  it('parses an exclusion event, and an undo without an outcome', () => {
+    const excluded = {
+      v: 1,
+      id: 'evt-3',
+      kind: 'exclusion',
+      profileId: 'p1',
+      documentId: 'd1',
+      filedAt,
+      source: 'feedback',
+      targetEventId: 'evt-1',
+      action: 'exclude',
+      outcome: 'agreed',
+      reasonL1: '这里用过去时也对。',
+      at: filedAt
+    }
+    expect(JournalEventSchema.parse(excluded)).toMatchObject({
+      kind: 'exclusion',
+      targetEventId: 'evt-1',
+      action: 'exclude',
+      outcome: 'agreed'
+    })
+
+    // Undo carries no outcome; exclude must carry one.
+    const undo = { ...excluded, action: 'undo', outcome: undefined }
+    expect(JournalEventSchema.safeParse(undo).success).toBe(true)
+    const noOutcome = { ...excluded, outcome: undefined }
+    expect(JournalEventSchema.safeParse(noOutcome).success).toBe(false)
+    const undoWithOutcome = { ...excluded, action: 'undo' }
+    expect(JournalEventSchema.safeParse(undoWithOutcome).success).toBe(false)
+  })
 })
 
 describe('sentenceForSpan', () => {

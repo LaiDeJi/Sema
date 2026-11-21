@@ -1,5 +1,13 @@
 import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
 import type { Document, DocumentCreateDraft, DocumentSummary, TipTapDocument } from './documents'
+import type {
+  JournalIssueRow,
+  JournalRange,
+  JournalSourceResolution,
+  JournalStats,
+  JournalTopCategories,
+  JournalTotals
+} from './journal-reads'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
 
@@ -32,7 +40,12 @@ export const IPC = {
   feedbackState: 'feedback:state',
   /** main → renderer; one run's whole renderer-safe state, keyed by run id. */
   feedbackChanged: 'feedback:changed',
-  journalSeenCounts: 'journal:seenCounts'
+  journalSeenCounts: 'journal:seenCounts',
+  journalList: 'journal:list',
+  journalStats: 'journal:stats',
+  journalCount: 'journal:count',
+  journalResolveSource: 'journal:resolveSource',
+  journalTopCategories: 'journal:topCategories'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -154,9 +167,63 @@ export interface JournalSeenCountsRequest {
 /** `见过 N 次`: issue id → count, including the current issue. */
 export type JournalSeenCounts = Record<string, number>
 
+export interface JournalListRequest {
+  profileId: string
+  range: JournalRange
+  /** One exact trimmed category string; absent or null means every category. */
+  category?: string | null
+  /** Free text over quote, fix, category, explanation, and document title. */
+  query?: string | null
+}
+
+/** One ledger read: rows, the filtered count, and the all-time header totals. */
+export interface JournalListResult {
+  rows: JournalIssueRow[]
+  /** Rows after the category and free-text filters, inside the range. */
+  filteredCount: number
+  totals: JournalTotals
+  range: JournalRange
+  /** Non-excluded issues in the range before the list filters. */
+  rangeTotal: number
+  /** Excluded records in the range. */
+  rangeExcluded: number
+}
+
+export interface JournalStatsRequest {
+  profileId: string
+  range: JournalRange
+}
+
+export interface JournalCountRequest {
+  profileId: string
+}
+
+export interface JournalResolveSourceRequest {
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  issueId: string
+}
+
+export interface JournalTopCategoriesRequest {
+  profileId: string
+  /** Defaults to 3; the canonical 8-week read. */
+  limit?: number
+}
+
 export interface JournalApi {
   /** Main reads the journal and normalizes quotes; the renderer never aggregates. */
   seenCounts(request: JournalSeenCountsRequest): Promise<JournalSeenCounts>
+  /** One range for the band and the list; level events never become rows. */
+  list(request: JournalListRequest): Promise<JournalListResult>
+  /** Buckets, exact category rows, excluded/total counts, no average. */
+  stats(request: JournalStatsRequest): Promise<JournalStats>
+  /** All-time non-excluded and excluded issue counts, plus settled reviews. */
+  count(request: JournalCountRequest): Promise<JournalTotals>
+  /** The exact version + issue, never a fuzzy match. */
+  resolveSource(request: JournalResolveSourceRequest): Promise<JournalSourceResolution>
+  /** The canonical 8-week top categories (#23, #24): names + counts only. */
+  topCategories(request: JournalTopCategoriesRequest): Promise<JournalTopCategories>
 }
 
 /** Shape exposed on window.sema by the preload bridge. */
