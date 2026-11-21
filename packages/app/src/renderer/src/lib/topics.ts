@@ -85,13 +85,16 @@ function applyRun(state: TopicSurfaceState, run: TopicRunState): TopicSurfaceSta
   }
 
   if (run.status === 'settled' && run.batch) {
-    if (state.mode === 'reroll-one' && state.batch && state.rerollIndex !== null) {
+    if (state.mode === 'reroll-one') {
       const replacement = run.batch.candidates[0]
       return {
         ...state,
         run,
         blocked: false,
-        batch: replacement ? replaceRow(state.batch, state.rerollIndex, replacement) : state.batch,
+        batch:
+          state.batch && state.rerollIndex !== null && replacement
+            ? replaceRow(state.batch, state.rerollIndex, replacement)
+            : state.batch,
         mode: 'initial',
         rerollIndex: null
       }

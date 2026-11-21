@@ -144,6 +144,18 @@ describe('topic surface reducer', () => {
     expect(state.refinement).toEqual({ kind: 'request', text: '写一封邮件，说明延期' })
   })
 
+  it('never promotes a lone reroll result into a whole batch', () => {
+    const source = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
+    const lone = TopicBatchSchema.parse({ ...source, candidates: [source.candidates[0]!] })
+    let state = topicSurfaceReducer(initialTopicSurfaceState, {
+      type: 'start',
+      mode: 'reroll-one',
+      index: 0
+    })
+    state = topicSurfaceReducer(state, { type: 'run', run: settled(lone) })
+    expect(state.batch).toBeNull()
+  })
+
   it('does not version a batch that answered a different brief', () => {
     const first = batch('batch-1')
     const secondBase = batch('batch-2')
