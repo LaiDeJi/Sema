@@ -10,6 +10,9 @@ export const IPC = {
   connectionGet: 'connection:get',
   connectionProbe: 'connection:probe',
   connectionSave: 'connection:save',
+  connectionVerify: 'connection:verify',
+  /** main → renderer; carries the renderer-safe view, never a key. */
+  connectionChanged: 'connection:changed',
   profileList: 'profile:list',
   profileCreate: 'profile:create',
   profileSetActive: 'profile:set-active'
@@ -23,6 +26,12 @@ export interface AppInfo {
   electron: string
 }
 
+/** `connection:verify` result: the fresh view plus what the probe proved. */
+export interface ConnectionVerifyResult {
+  connection: ConnectionView
+  probe: ProbeResult
+}
+
 export interface ConnectionApi {
   /** The one app-level connection, or null on first run. Never includes a key. */
   get(): Promise<ConnectionView | null>
@@ -30,6 +39,10 @@ export interface ConnectionApi {
   probe(request: ProbeRequest): Promise<ProbeResult>
   /** Commits the record; the key crosses the bridge only here and on probe. */
   save(draft: ConnectionDraft): Promise<ConnectionView>
+  /** `测试连接` / `重试`: re-probes the saved record and stamps the result. */
+  verify(): Promise<ConnectionVerifyResult>
+  /** Subscribes to main's `connection:changed`; returns the unsubscribe. */
+  onChanged(listener: (connection: ConnectionView) => void): () => void
 }
 
 export interface ProfileApi {

@@ -6,7 +6,8 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 900,
+    // Rail collapses to 64px below 900; 720 keeps the studio usable at 800.
+    minWidth: 720,
     minHeight: 620,
     title: 'Sema',
     backgroundColor: '#F7F9F4',

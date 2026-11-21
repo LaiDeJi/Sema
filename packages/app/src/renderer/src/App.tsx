@@ -8,9 +8,26 @@ import {
 } from '@sema/shared'
 import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
-import { InterimShell } from './components/shell/interim-shell'
+import { AppShell } from './components/shell/app-shell'
 import { Button } from './components/ui/button'
 import { applyUiLanguage } from './lib/languages'
+import {
+  INITIAL_NAVIGATION,
+  navigateTo,
+  openSettingsSection,
+  type ShellNavigation,
+  type SurfaceId
+} from './lib/shell'
+import { selectActiveProfile, upsertProfile } from './lib/shell-display'
+
+interface ShellState {
+  status: 'shell'
+  profile: ProfileSettings
+  profiles: ProfileSettings[]
+  connection: ConnectionView | null
+  navigation: ShellNavigation
+  toast: boolean
+}
 
 type GateState =
   | { status: 'loading' }
@@ -23,8 +40,8 @@ type GateState =
       uiLanguage: string
     }
   | { status: 'create-profile'; connection: ConnectionView; draft: ProfileDraft }
-  | { status: 'shell'; profile: ProfileSettings; toast: boolean }
-  | { status: 'add-profile'; previous: ProfileSettings; draft: ProfileDraft }
+  | ShellState
+  | { status: 'add-profile'; previous: ShellState; draft: ProfileDraft }
 
 export function App(): JSX.Element {
   const { t } = useTranslation()
@@ -47,8 +64,7 @@ export function App(): JSX.Element {
           return
         }
 
-        const activeProfile =
-          list.profiles.find((profile) => profile.id === list.activeId) ?? list.profiles[0]
+        const activeProfile = selectActiveProfile(list)
         if (!activeProfile) {
           const draft = defaultProfileDraft(navigator.language)
           applyUiLanguage(draft.uiLanguage)
@@ -57,7 +73,14 @@ export function App(): JSX.Element {
         }
 
         applyUiLanguage(activeProfile.uiLanguage)
-        setGate({ status: 'shell', profile: activeProfile, toast: false })
+        setGate({
+          status: 'shell',
+          profile: activeProfile,
+          profiles: list.profiles,
+          connection,
+          navigation: INITIAL_NAVIGATION,
+          toast: false
+        })
       })
       .catch(() => {
         if (active) setGate({ status: 'error' })
@@ -66,6 +89,23 @@ export function App(): JSX.Element {
       active = false
     }
   }, [reloadToken])
+
+  // Main remains the source of truth for the stored verification stamp.
+  useEffect(
+    () =>
+      window.sema.connection.onChanged((connection) => {
+        setGate((current) => {
+          if (current.status === 'shell') return { ...current, connection }
+          // A run-driven stamp can land while add-profile is open; returning
+          // to the shell must not show a stale rail dot.
+          if (current.status === 'add-profile') {
+            return { ...current, previous: { ...current.previous, connection } }
+          }
+          return current
+        })
+      }),
+    []
+  )
 
   const retry = useCallback(() => {
     setGate({ status: 'loading' })
@@ -84,11 +124,17 @@ export function App(): JSX.Element {
     void window.sema.profiles
       .list()
       .then((list) => {
-        const existing =
-          list.profiles.find((profile) => profile.id === list.activeId) ?? list.profiles[0]
+        const existing = selectActiveProfile(list)
         if (existing) {
           applyUiLanguage(existing.uiLanguage)
-          setGate({ status: 'shell', profile: existing, toast: false })
+          setGate({
+            status: 'shell',
+            profile: existing,
+            profiles: list.profiles,
+            connection,
+            navigation: INITIAL_NAVIGATION,
+            toast: false
+          })
           return
         }
         const nextDraft = defaultProfileDraft(navigator.language)
@@ -98,12 +144,42 @@ export function App(): JSX.Element {
       .catch(() => setGate({ status: 'error' }))
   }
 
-  function openAddProfile(previous: ProfileSettings): void {
+  function openAddProfile(previous: ShellState): void {
     setGate({
       status: 'add-profile',
       previous,
       draft: defaultProfileDraft(navigator.language)
     })
+  }
+
+  /** Rail switching is already persisted by `profiles.setActive` in the rail. */
+  function switchProfile(profile: ProfileSettings): void {
+    applyUiLanguage(profile.uiLanguage)
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, profile, profiles: upsertProfile(current.profiles, profile) }
+        : current
+    )
+  }
+
+  function navigate(surface: SurfaceId): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: navigateTo(current.navigation, surface) }
+        : current
+    )
+  }
+
+  function setConnection(connection: ConnectionView): void {
+    setGate((current) => (current.status === 'shell' ? { ...current, connection } : current))
+  }
+
+  function openConnectionSettings(): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: openSettingsSection(current.navigation, 'connection') }
+        : current
+    )
   }
 
   if (gate.status === 'loading') {
@@ -163,7 +239,14 @@ export function App(): JSX.Element {
         }
         onCreated={(profile) => {
           applyUiLanguage(profile.uiLanguage)
-          setGate({ status: 'shell', profile, toast: true })
+          setGate({
+            status: 'shell',
+            profile,
+            profiles: [profile],
+            connection: gate.connection,
+            navigation: INITIAL_NAVIGATION,
+            toast: true
+          })
         }}
       />
     )
@@ -178,22 +261,34 @@ export function App(): JSX.Element {
           setGate((current) => (current.status === 'add-profile' ? { ...current, draft } : current))
         }
         onBack={() => {
-          applyUiLanguage(gate.previous.uiLanguage)
-          setGate({ status: 'shell', profile: gate.previous, toast: false })
+          applyUiLanguage(gate.previous.profile.uiLanguage)
+          setGate(gate.previous)
         }}
         onCreated={(profile) => {
           applyUiLanguage(profile.uiLanguage)
-          setGate({ status: 'shell', profile, toast: false })
+          setGate({
+            ...gate.previous,
+            profile,
+            profiles: upsertProfile(gate.previous.profiles, profile),
+            toast: false
+          })
         }}
       />
     )
   }
 
   return (
-    <InterimShell
+    <AppShell
       profile={gate.profile}
+      profiles={gate.profiles}
+      connection={gate.connection}
+      navigation={gate.navigation}
       toast={gate.toast}
-      onAddProfile={() => openAddProfile(gate.profile)}
+      onNavigate={navigate}
+      onProfileSwitched={switchProfile}
+      onAddProfile={() => openAddProfile(gate)}
+      onOpenConnectionSettings={openConnectionSettings}
+      onConnectionChanged={setConnection}
     />
   )
 }
