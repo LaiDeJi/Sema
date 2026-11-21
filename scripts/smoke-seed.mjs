@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 const root = process.argv[2]
 if (!root) throw new Error('usage: seed.mjs <userDataDir> [mockBaseUrl]')
-const mockBaseUrl = process.argv[3] ?? 'http://127.0.0.1:11434'
+const mockBaseUrl = process.argv[3] ?? 'http://127.0.0.1:11435'
 
 await rm(root, { recursive: true, force: true })
 await mkdir(join(root, 'profiles', 'p1', 'documents'), { recursive: true })

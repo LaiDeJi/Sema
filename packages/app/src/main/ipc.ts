@@ -18,6 +18,7 @@ import {
   type ConnectionVerifyResult,
   type Document,
   type DocumentSummary,
+  type JournalChanged,
   type ProbeResult,
   type ProfileList,
   type ProfileSettings
@@ -34,18 +35,27 @@ import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connect
 import { applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
 import { registerFeedbackIpc } from './feedback/register-feedback'
+import { createJournalDecisions } from './journal/journal-decisions'
 import { createJournalReader } from './journal/journal-reader'
 import { createJournalStore } from './journal/journal-store'
 import { registerJournalIpc } from './journal/register-journal'
 import { createLogWriter } from './logging/log-writer'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
+import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
 import { registerTopicsIpc } from './topics/register-topics'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
 function broadcastConnection(view: ConnectionView): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.connectionChanged, view)
+  }
+}
+
+/** The page header, band, list, and rail badge share this refresh signal. */
+function broadcastJournal(change: JournalChanged): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(IPC.journalChanged, change)
   }
 }
 
@@ -271,7 +281,20 @@ export function registerIpc(): void {
     )
   })
 
-  registerJournalIpc(journalReader)
+  registerJournalIpc({
+    reader: journalReader,
+    decisions: createJournalDecisions({ journal: journalStore }),
+    onChanged: broadcastJournal
+  })
+
+  registerSecondOpinionIpc({
+    profileStore,
+    connectionStore,
+    secretStore,
+    journalStore,
+    logWriter,
+    broadcastConnection
+  })
 
   registerTopicsIpc({
     connectionStore,

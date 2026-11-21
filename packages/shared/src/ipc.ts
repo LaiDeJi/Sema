@@ -8,8 +8,10 @@ import type {
   JournalTopCategories,
   JournalTotals
 } from './journal-reads'
+import type { JournalExclusionOutcome } from './journal'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
+import type { SecondOpinionState } from './second-opinion'
 import type { TopicGenerateRequest, TopicRunState } from './topics'
 
 /**
@@ -47,6 +49,17 @@ export const IPC = {
   journalCount: 'journal:count',
   journalResolveSource: 'journal:resolveSource',
   journalTopCategories: 'journal:topCategories',
+  /** Append-only false-positive decisions; the ledger is never rewritten. */
+  journalExclude: 'journal:exclude',
+  journalUnexclude: 'journal:unexclude',
+  /** main → renderer after either decision, so every count refreshes. */
+  journalChanged: 'journal:changed',
+  /** One lightweight second-opinion run over an event's stored sentence. */
+  journalSecondOpinion: 'journal:secondOpinion',
+  journalSecondOpinionCancel: 'journal:secondOpinion:cancel',
+  journalSecondOpinionState: 'journal:secondOpinion:state',
+  /** main → renderer; one run's renderer-safe state, keyed by run id. */
+  journalSecondOpinionChanged: 'journal:secondOpinion:changed',
   topicsGenerate: 'topics:generate',
   topicsCancel: 'topics:cancel',
   /** Null when this app session has no topic run state for the profile. */
@@ -205,6 +218,34 @@ export interface JournalCountRequest {
   profileId: string
 }
 
+/** `仍然排除` / `照样标记`: one append-only exclusion with its second opinion. */
+export interface JournalExcludeRequest {
+  profileId: string
+  eventId: string
+  outcome: JournalExclusionOutcome
+  /** The model's short L1 reason when it disagreed; absent otherwise. */
+  reasonL1?: string
+}
+
+/** `撤销排除`: one append-only undo; no call, no re-ask. */
+export interface JournalUnexcludeRequest {
+  profileId: string
+  eventId: string
+}
+
+/** The decision's result and the new all-time counts (header and rail badge). */
+export interface JournalDecisionResult {
+  eventId: string
+  excluded: boolean
+  totals: JournalTotals
+}
+
+/** main → renderer after an exclusion/undo; the page keeps its own view state. */
+export interface JournalChanged {
+  profileId: string
+  totals: JournalTotals
+}
+
 export interface JournalResolveSourceRequest {
   profileId: string
   documentId: string
@@ -216,6 +257,29 @@ export interface JournalTopCategoriesRequest {
   profileId: string
   /** Defaults to 3; the canonical 8-week read. */
   limit?: number
+}
+
+export interface JournalSecondOpinionRequest {
+  profileId: string
+  eventId: string
+}
+
+export interface JournalSecondOpinionCancelRequest extends JournalSecondOpinionRequest {
+  runId: string
+}
+
+/**
+ * The second opinion's run API (#25). The renderer sends only ids. Main reads
+ * the event's stored sentence + span and the profile's L1; the run never
+ * writes a version, document, or event. Cancel after the settle is a no-op.
+ */
+export interface JournalSecondOpinionApi {
+  start(request: JournalSecondOpinionRequest): Promise<SecondOpinionState>
+  cancel(request: JournalSecondOpinionCancelRequest): Promise<SecondOpinionState>
+  /** Null when this app session has no state for the event. */
+  state(request: JournalSecondOpinionRequest): Promise<SecondOpinionState | null>
+  /** Subscribes to every second-opinion state change; returns the unsubscribe. */
+  onChanged(listener: (state: SecondOpinionState) => void): () => void
 }
 
 export interface JournalApi {
@@ -231,6 +295,14 @@ export interface JournalApi {
   resolveSource(request: JournalResolveSourceRequest): Promise<JournalSourceResolution>
   /** The canonical 8-week top categories (#23, #24): names + counts only. */
   topCategories(request: JournalTopCategoriesRequest): Promise<JournalTopCategories>
+  /** `仍然排除` / `照样标记`: appends an exclusion with the recorded outcome. */
+  exclude(request: JournalExcludeRequest): Promise<JournalDecisionResult>
+  /** `撤销排除`: appends an undo; no call, no re-ask. */
+  unexclude(request: JournalUnexcludeRequest): Promise<JournalDecisionResult>
+  /** Subscribes to exclusion/undo counts so the page and rail stay current. */
+  onChanged(listener: (change: JournalChanged) => void): () => void
+  /** One lightweight second-opinion run; it settles once and writes nothing. */
+  secondOpinion: JournalSecondOpinionApi
 }
 
 /** Shape exposed on window.sema by the preload bridge. */

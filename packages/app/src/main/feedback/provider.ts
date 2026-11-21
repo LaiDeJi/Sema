@@ -84,7 +84,6 @@ export interface FeedbackStreamInput {
 export interface FeedbackProvider {
   stream(input: FeedbackStreamInput): Promise<FeedbackOutput>
 }
-
 export interface StreamObjectOptionsLike {
   model: unknown
   schema: unknown
@@ -114,16 +113,31 @@ export interface ProviderDeps {
   streamObject?: StreamObjectLike
 }
 
+export interface ObjectStreamInput {
+  system: string
+  prompt: string
+  signal: AbortSignal
+  /** A content byte arrived; resets the 45 s zero-bytes timeout. */
+  onBytes: () => void
+  /** Optional partial structured object, for a surface that counts as it goes. */
+  onPartial?: (partial: unknown) => void
+}
+
+/** One structured-output request over a run-start provider snapshot. */
+export interface ObjectStream {
+  stream(input: ObjectStreamInput): Promise<unknown>
+}
+
 /**
- * Consumes `fullStream` once: text deltas reset the timeout, partial objects
- * drive the count, and the terminal object is validated again. The adapter
- * never retries on its own (`maxRetries: 0`); a retry is a new user-initiated
- * run.
+ * The shared structured-output adapter. Every surface uses it so the quirks,
+ * headers, request-body extras, no-retry rule, and stream handling stay in one
+ * place. The caller parses the terminal object with its own schema.
  */
-export function createFeedbackProvider(
+export function createObjectStream(
   snapshot: ProviderSnapshot,
+  schema: unknown,
   deps: ProviderDeps = {}
-): FeedbackProvider {
+): ObjectStream {
   const settings = providerSettingsFor(snapshot)
   const provider = createOpenAICompatible({
     name: 'sema',
@@ -140,7 +154,7 @@ export function createFeedbackProvider(
     async stream(input) {
       const result = stream({
         model: provider.chatModel(snapshot.modelId),
-        schema: FeedbackOutputSchema,
+        schema,
         system: input.system,
         prompt: input.prompt,
         abortSignal: input.signal,
@@ -160,13 +174,32 @@ export function createFeedbackProvider(
         if (part.type === 'text-delta') {
           input.onBytes()
         } else if (part.type === 'object') {
-          input.onPartial(part['object'])
+          input.onPartial?.(part['object'])
         } else if (part.type === 'error') {
           throw part['error']
         }
       }
 
-      return FeedbackOutputSchema.parse(await objectPromise)
+      return await objectPromise
+    }
+  }
+}
+
+/**
+ * Consumes the shared object stream once: text deltas reset the timeout,
+ * partial objects drive the count, and the terminal object is validated again.
+ * The adapter never retries on its own (`maxRetries: 0`); a retry is a new
+ * user-initiated run.
+ */
+export function createFeedbackProvider(
+  snapshot: ProviderSnapshot,
+  deps: ProviderDeps = {}
+): FeedbackProvider {
+  const stream = createObjectStream(snapshot, FeedbackOutputSchema, deps)
+
+  return {
+    async stream(input) {
+      return FeedbackOutputSchema.parse(await stream.stream(input))
     }
   }
 }

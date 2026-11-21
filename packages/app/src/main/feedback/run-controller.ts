@@ -133,9 +133,9 @@ const defaultTimers: RunTimers = {
 
 export type MappedFailure = import('../llm/failure').MappedFailure
 
-/** Kept for the feedback tests and call sites; topics uses the same mapper. */
-export function mapRunFailure(error: unknown, snapshot: FeedbackRunSnapshot): MappedFailure {
-  return mapProviderFailure(error, snapshot.baseUrl)
+/** Seven kinds, reasons only; second opinion and topics share this mapping. */
+export function mapRunFailure(error: unknown, context: { baseUrl: string }): MappedFailure {
+  return mapProviderFailure(error, context.baseUrl)
 }
 
 function successRecord(snapshot: FeedbackRunSnapshot, elapsedMs: number): LogRecord {

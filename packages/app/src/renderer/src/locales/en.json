@@ -94,7 +94,20 @@
     "groupCount_one": "{{count}} entry",
     "groupCount_other": "{{count}} entries",
     "announceCopied": "Fix copied.",
-    "announceSourceMissing": "The source is unavailable; the record is kept."
+    "announceSourceMissing": "The source is unavailable; the record is kept.",
+    "flagFalsePositive": "Flag false positive",
+    "secondOpinionRunning": "Asking the model to check…",
+    "modelAgreed": "The model agrees: not an error",
+    "modelDisagreed": "The model disagrees: this is an error",
+    "modelUnavailable": "Couldn't run the check this time",
+    "excludeAnyway": "Exclude anyway",
+    "excludeUnavailable": "Flag it anyway",
+    "keepRecord": "Keep this record",
+    "undoExclusion": "Undo exclusion",
+    "actionFailed": "That didn't go through. Try again.",
+    "announceExcluded": "Record excluded.",
+    "announceUnexcluded": "Exclusion undone.",
+    "announceKept": "Record kept."
   },
   "drills": {
     "sub": "Rewrite sentences from your own writing",

@@ -153,6 +153,17 @@ export function App(): JSX.Element {
     []
   )
 
+  // Exclusions and undos change the all-time non-excluded badge immediately;
+  // main broadcasts the new totals once the append succeeds.
+  useEffect(
+    () =>
+      window.sema.journal.onChanged((change) => {
+        if (change.profileId !== shellProfileId) return
+        setJournalCount(change.totals.issues)
+      }),
+    [shellProfileId]
+  )
+
   const retry = useCallback(() => {
     setGate({ status: 'loading' })
     setReloadToken((token) => token + 1)
