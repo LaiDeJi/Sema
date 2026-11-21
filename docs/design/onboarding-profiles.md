@@ -96,8 +96,8 @@ cannot be passed until `保存连接` succeeds (#3).
 
 ### One app-level connection
 
-One active connection serves every profile. Creating a profile never asks for
-it again. It lives outside the profile files: `userData/connections.json` holds
+One app-level connection serves every profile. Creating a profile never asks
+for it again. It lives outside the profile files: `userData/connections.json` holds
 one entry — display name, base URL, resolved base URL, model ID, credential id,
 verification stamp, never a secret — and the key sits in `safeStorage` under
 `connection:<credentialId>` (#3, #12). `模型与连接…` opens Settings; a change

@@ -108,9 +108,10 @@ is not normative.
   and the summary; it does not add a sixth rail item (#10). The five-item rail
   stays as settled (#2, #10).
 - Settings is a full rail surface, not a modal (#12).
-- The wordmark, rail labels, and foot-card labels are chrome and follow the
-  profile's UI language (#2, #3, #4, #12). #2 gives the Chinese labels; the
-  English navigation labels are not quoted in the ticket.
+- The rail labels and foot-card labels are chrome and follow the profile's UI
+  language (#2, #3, #4, #12); the wordmark is the brand string `Sema`. #2 gives
+  the Chinese labels; the English navigation labels are not quoted in the
+  ticket.
 
 ## Data and IPC
 
