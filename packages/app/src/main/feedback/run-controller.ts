@@ -185,10 +185,7 @@ function retryAfterSeconds(headers: Record<string, string> | undefined): number 
  * Seven kinds, reasons only. Raw provider text is returned separately for the
  * log; it is never part of `RunFailure`, so it cannot reach the renderer.
  */
-export function mapRunFailure(
-  error: unknown,
-  snapshot: { baseUrl: string }
-): MappedFailure {
+export function mapRunFailure(error: unknown, snapshot: { baseUrl: string }): MappedFailure {
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
     // The adapter wraps transport failures (socket closed, DNS, TLS) in an

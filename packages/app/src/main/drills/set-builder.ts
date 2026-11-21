@@ -110,7 +110,8 @@ export function buildDrillSet(input: DrillSetInput): DrillSet {
   }
 
   const scoped = issues.filter((event) => inScope(event, input.scope))
-  const excludedInScope = scoped.filter((event) => excluded.has(event.id)).length
+  // The range line speaks about the whole journal: `计入练习的 40 条`.
+  const excludedTotal = issues.filter((event) => excluded.has(event.id)).length
   const candidates = scoped
     .filter((event) => !excluded.has(event.id))
     .sort((left, right) => {
@@ -153,7 +154,7 @@ export function buildDrillSet(input: DrillSetInput): DrillSet {
       explanationL1: event.issue.explanationL1
     })),
     eligible: chosen.length,
-    excluded: excludedInScope,
+    excluded: excludedTotal,
     journalTotal,
     roundLength,
     categories

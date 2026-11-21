@@ -320,7 +320,7 @@ describe('preview', () => {
 
 describe('generation', () => {
   it('publishes 已准备 n / N and builds one exercise per selected event', async () => {
-    const { service, waitFor, fake, store } = await harness()
+    const { service, waitFor, fake, store, states } = await harness()
     fake.generation.push({
       exercises: [
         { sourceEventId: 'e2', instructionL1: '这一处时态不对。' },
@@ -348,6 +348,7 @@ describe('generation', () => {
     expect(ready.exercises.map((entry) => entry.sourceEventId)).toEqual(['e1', 'e2', 'e3'])
     expect(ready.exercises[0]?.instructionL1).toBe('这一处时态不对。')
     expect(ready.sessionId).not.toBeNull()
+    expect(states.some((state) => state.status === 'running' && state.prepared === 1)).toBe(true)
     expect(fake.generateCalls[0]?.prompt).toContain('e1')
     expect(fake.generateCalls[0]?.prompt).toContain('e3')
     expect(await store.list('p1')).toEqual([])

@@ -23,6 +23,12 @@ function requiredBoolean(value: unknown, code: string): boolean {
   return value
 }
 
+/** An answer may be empty: deleting everything is still an answer to judge. */
+function requiredAnswer(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('drill-answer-invalid')
+  return value
+}
+
 function profileRequest(raw: unknown): { profileId: string } {
   const body = objectBody(raw, 'drills-request-invalid')
   return { profileId: requiredString(body['profileId'], 'profile-id-invalid') }
@@ -68,7 +74,7 @@ export function registerDrillsIpc(service: DrillService): void {
       profileId: requiredString(body['profileId'], 'profile-id-invalid'),
       sessionId: requiredString(body['sessionId'], 'drill-session-id-invalid'),
       sourceEventId: requiredString(body['sourceEventId'], 'drill-exercise-id-invalid'),
-      answer: requiredString(body['answer'], 'drill-answer-invalid'),
+      answer: requiredAnswer(body['answer']),
       hintUsed: requiredBoolean(body['hintUsed'], 'drill-hint-invalid'),
       runId: requiredString(body['runId'], 'run-id-invalid')
     })
@@ -83,7 +89,7 @@ export function registerDrillsIpc(service: DrillService): void {
       profileId: requiredString(body['profileId'], 'profile-id-invalid'),
       sessionId: requiredString(body['sessionId'], 'drill-session-id-invalid'),
       sourceEventId: requiredString(body['sourceEventId'], 'drill-exercise-id-invalid'),
-      answer: requiredString(body['answer'], 'drill-answer-invalid'),
+      answer: requiredAnswer(body['answer']),
       hintUsed: requiredBoolean(body['hintUsed'], 'drill-hint-invalid')
     })
   })
