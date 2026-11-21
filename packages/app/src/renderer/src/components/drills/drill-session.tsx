@@ -53,14 +53,14 @@ export function DrillSessionView({
     resultsRef.current = results
   }, [results])
 
-  // Navigation or profile switch is `结束本轮`: flush what was recorded, or
-  // drop an empty round without writing a file.
+  // Navigation or profile switch is `结束本轮`: flush what was recorded. An
+  // empty round writes nothing and main discards it on the next start; skipping
+  // `abandon` here also keeps React StrictMode's dev mount probe from deleting
+  // the fresh round between its setup and remount.
   useEffect(() => {
     return () => {
       if (resultsRef.current.size > 0) {
         void window.sema.drills.finish({ profileId: profile.id, sessionId })
-      } else {
-        void window.sema.drills.abandon({ profileId: profile.id, sessionId })
       }
     }
   }, [profile.id, sessionId])
