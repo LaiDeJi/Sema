@@ -137,6 +137,17 @@ function setSearch(value) {
   })()`)
 }
 
+function setCategoryFilter(value) {
+  return evaluate(`(() => {
+    const select = document.querySelector('main select');
+    if (!select) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    setter.call(select, ${JSON.stringify(value)});
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`)
+}
+
 function clickGroupHeader(category) {
   return evaluate(`(() => {
     const button = [...document.querySelectorAll('main button[aria-expanded]')].find((entry) =>
@@ -179,6 +190,7 @@ function journalCounts() {
     excludedSection: document.querySelector('#journal-excluded-heading')?.parentElement?.innerText ?? '',
     excludedRows: [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].length,
     search: document.querySelector('input[type="search"]')?.value ?? '',
+    category: document.querySelector('main select')?.value ?? '',
     pressed: [...document.querySelectorAll('main [role="group"] button[aria-pressed="true"]')].map(
       (button) => (button.innerText || '').trim()
     )
@@ -816,10 +828,12 @@ await waitFor(
 
 // Search, grouping, expanded row, and scroll survive the exclusion refresh.
 await setSearch('buyed')
+await setCategoryFilter('时态')
 await waitFor(
   `document.querySelector('input[type="search"]')?.value === 'buyed' &&
+   document.querySelector('main select')?.value === '时态' &&
    [...document.querySelectorAll('main ul > li')].length === 1`,
-  'search filters to the reopen target'
+  'category and search filter to the reopen target'
 )
 await clickRowButton('buyed', '', 0)
 await waitFor(
@@ -841,6 +855,7 @@ await waitFor(
 )
 counts = await journalCounts()
 check(counts.search === 'buyed', 'search survives exclude/undo refresh', counts.search)
+check(counts.category === '时态', 'category filter survives exclude refresh', counts.category)
 check(
   counts.pressed.includes('近 8 周'),
   'range survives exclude refresh',
