@@ -351,7 +351,43 @@ await waitFor(
   'the model sentence closes'
 )
 
-// 5. 调整: one refinement, scenario pin or free text, never both.
+// 5. Same-brief 换一批 dims the old batch and leaves a one-step undo.
+await clickText('换一批')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the full reroll starts'
+)
+await waitFor(
+  `(() => {
+    const batch = document.querySelector('main section[aria-label="题目批次"]');
+    return batch ? Number(getComputedStyle(batch).opacity) < 0.6 : false;
+  })()`,
+  'a replacement batch dims the old one'
+)
+await waitFor(settledRows(3), 'the full reroll settles')
+check(
+  !(await readRows())[0]?.title.includes('Batch 1 topic'),
+  'a full reroll replaces all three rows'
+)
+check(
+  (await evaluate(
+    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
+  )) === true,
+  'a successful same-brief reroll leaves 上一批'
+)
+await clickText('上一批')
+await waitFor(
+  `document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 topic 1')`,
+  'undo restores the previous batch'
+)
+check(
+  (await evaluate(
+    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
+  )) === false,
+  'undo is one step'
+)
+
+// 6. 调整: one refinement, scenario pin or free text, never both.
 await clickText('调整')
 await waitFor(
   `Boolean(document.querySelector('main section[aria-label="调整出题条件"]'))`,
@@ -386,13 +422,6 @@ await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the adjusted batch starts'
 )
-await waitFor(
-  `(() => {
-    const batch = document.querySelector('main section[aria-label="题目批次"]');
-    return batch ? Number(getComputedStyle(batch).opacity) < 0.6 : false;
-  })()`,
-  'a replacement batch dims the old one'
-)
 await waitFor(settledRows(3), 'the pinned scenario batch settles')
 const pinned = await readRows()
 check(
@@ -403,8 +432,14 @@ check(
 check(
   (await evaluate(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === true,
-  'a successful reroll-all leaves 上一批'
+  )) === false,
+  'a changed refinement does not version the old brief'
+)
+check(
+  (await evaluate(`document.querySelector('main')?.innerText ?? ''`)).includes(
+    '本轮条件 · 旅行随笔'
+  ),
+  'the active refinement stays visible outside the expanded basis'
 )
 const pinnedRequest = await mockJson('/last')
 check(
@@ -416,18 +451,25 @@ check(
   'a scenario pin never doubles as free text'
 )
 
-// 6. 上一批 is a one-step undo.
-await clickText('上一批')
+// 6b. A same-brief reroll under the pin versions again, and undo restores it.
+await clickText('换一批')
 await waitFor(
-  `document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 topic 1')`,
-  'undo restores the previous batch'
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the pinned reroll starts'
 )
+await waitFor(settledRows(3), 'the pinned reroll settles')
 check(
   (await evaluate(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === false,
-  'undo is one step'
+  )) === true,
+  'a same-brief pinned reroll leaves 上一批'
 )
+await clickText('上一批')
+await waitFor(
+  `document.querySelectorAll('main ol > li')[0]?.innerText.includes('旅行随笔')`,
+  'undo restores the pinned batch'
+)
+check((await readRows())[0]?.title === pinned[0]?.title, 'undo restores the exact pinned batch')
 
 // 7. A free-text request carries its own form; rows become general topics.
 await clickText('调整')
@@ -437,12 +479,22 @@ await waitFor(
 )
 await setAdjustInput('写一封邮件，说明项目延期')
 await clickText('按这些条件换一批')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the free-text batch starts'
+)
 await waitFor(settledRows(3), 'the free-text batch settles')
 const freeText = await readRows()
 check(
   freeText.every((row) => row.chips.includes('未选题材')),
   'a free-text request is not forced into a profile scenario',
   JSON.stringify(freeText.map((row) => row.chips))
+)
+check(
+  (await evaluate(`document.querySelector('main')?.innerText ?? ''`)).includes(
+    '本轮条件 · 写一封邮件，说明项目延期'
+  ),
+  'the free-text refinement stays visible'
 )
 const freeRequest = await mockJson('/last')
 check(
@@ -462,10 +514,40 @@ check(
   'the basis names the applied refinement'
 )
 await clickText('收起依据')
-await clickText('上一批')
+check(
+  (await evaluate(
+    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
+  )) === false,
+  'a free-text refinement does not version the old brief'
+)
+
+// 7b. Clear the refinement: the brief changes again, so still no undo.
+await clickText('调整')
 await waitFor(
-  `document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 topic 1')`,
-  'undo after the free-text batch'
+  `Boolean(document.querySelector('main section[aria-label="调整出题条件"]'))`,
+  'the adjustment panel opens to clear the request'
+)
+await setAdjustInput('')
+await clickChip('混合')
+await clickText('按这些条件换一批')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the cleared-refinement batch starts'
+)
+await waitFor(settledRows(3), 'the cleared-refinement batch settles')
+const cleared = await readRows()
+check(
+  cleared[0]?.chips.includes('日常记叙') &&
+    cleared[1]?.chips.includes('工作邮件') &&
+    cleared[2]?.chips.includes('旅行随笔'),
+  'clearing the refinement returns to the default scenario spread',
+  JSON.stringify(cleared.map((row) => row.chips))
+)
+check(
+  (await evaluate(
+    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
+  )) === false,
+  'clearing the refinement does not version either brief'
 )
 
 // 8. 换掉 replaces one row in place, same scenario and focus, never versioned.

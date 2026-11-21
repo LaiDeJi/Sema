@@ -46,6 +46,13 @@ function scenarioLabel(
     : scenario.text
 }
 
+function refinementLabel(refinement: TopicRefinement, language: 'zh' | 'en'): string {
+  if (refinement.kind === 'scenario') {
+    return scenarioLabel({ kind: 'preset', id: refinement.scenarioId }, language)
+  }
+  return refinement.text
+}
+
 /**
  * 选题 (docs/design/topics.md). Entering starts one batch; there is no page
  * primary action. The status line is the only thing that changes while a run
@@ -235,6 +242,12 @@ export function TopicsPage({
         </span>
       </div>
 
+      {state.refinement && (
+        <p className="mb-3 text-[11px] leading-[1.7] text-ink-3">
+          {t('topics.basisRefinement')} · {refinementLabel(state.refinement, labelLanguage)}
+        </p>
+      )}
+
       {showBasis && (
         <dl className="mb-4 grid grid-cols-[92px_1fr] gap-x-4 gap-y-2 rounded-token border border-line bg-panel px-4 py-3 text-[12px] leading-[1.7] max-[560px]:grid-cols-1">
           <dt className="text-ink-3">{t('topics.basisTargetLanguage')}</dt>
@@ -284,16 +297,7 @@ export function TopicsPage({
           {basis?.refinement && (
             <>
               <dt className="text-ink-3">{t('topics.basisRefinement')}</dt>
-              <dd className="text-ink-2">
-                {basis.refinement.kind === 'scenario'
-                  ? scenarioLabel(
-                      { kind: 'preset', id: basis.refinement.scenarioId },
-                      labelLanguage
-                    )
-                  : basis.refinement.kind === 'customScenario'
-                    ? basis.refinement.text
-                    : basis.refinement.text}
-              </dd>
+              <dd className="text-ink-2">{refinementLabel(basis.refinement, labelLanguage)}</dd>
             </>
           )}
           <dt className="text-ink-3">{t('topics.basisNotRead')}</dt>
