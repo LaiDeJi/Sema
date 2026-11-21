@@ -23,7 +23,7 @@ export interface OnboardingScreenProps {
  */
 export function OnboardingScreen({ onDone }: OnboardingScreenProps): JSX.Element {
   const { t } = useTranslation()
-  const [uiLanguage, setUiLanguage] = useState(UI_LANGUAGE_OPTIONS[0]!.code)
+  const [uiLanguage, setUiLanguage] = useState<string>(UI_LANGUAGE_OPTIONS[0]!.code)
   const [connection, setConnection] = useState<ConnectionView | null>(null)
   const [editing, setEditing] = useState(true)
   const summaryRef = useRef<HTMLDivElement>(null)

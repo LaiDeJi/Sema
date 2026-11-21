@@ -18,7 +18,7 @@ export function TopBar(): JSX.Element {
         </span>
       </div>
 
-      <div className="ml-auto flex items-center gap-[10px]">
+      <div className="ms-auto flex items-center gap-[10px]">
         <span className="text-[11px] tracking-[0.02em] text-ink-3 tabular-nums max-[760px]:hidden">
           {t('level.self', { level: 'B1' })}
         </span>
