@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
   ConnectionDraftSchema,
+  DocumentCreateDraftSchema,
   IPC,
   ProbeRequestSchema,
   ProfileDraftSchema,
+  TipTapDocumentSchema,
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
@@ -13,6 +15,8 @@ import {
   type AppInfo,
   type ConnectionView,
   type ConnectionVerifyResult,
+  type Document,
+  type DocumentSummary,
   type ProbeResult,
   type ProfileList,
   type ProfileSettings
@@ -27,6 +31,7 @@ import {
 } from './connection/save'
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
 import { applyVerification } from './connection/verify'
+import { createDocumentStore } from './documents/document-store'
 import { createProfileStore } from './profile/profile-store'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
@@ -71,6 +76,7 @@ export function registerIpc(): void {
     join(userData, 'profiles'),
     join(userData, 'profiles.json')
   )
+  const documentStore = createDocumentStore(join(userData, 'profiles'))
   const fetchImpl: FetchLike = (url, init) => fetch(url, init)
 
   /** Evidence from the last successful probe, never a stamp on its own. */
@@ -192,5 +198,50 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.profileSetActive, async (_event, raw: unknown): Promise<ProfileSettings> => {
     if (typeof raw !== 'string' || raw.length === 0) throw new Error('profile-id-invalid')
     return profileStore.setActive(raw)
+  })
+
+  function requiredId(raw: unknown, code: string): string {
+    if (typeof raw !== 'string' || raw.length === 0) throw new Error(code)
+    return raw
+  }
+
+  // Documents are always scoped to one profile; every call names it and the
+  // store validates that the profile exists before touching a path.
+  ipcMain.handle(
+    IPC.documentsList,
+    async (_event, rawProfileId: unknown): Promise<DocumentSummary[]> =>
+      documentStore.list(requiredId(rawProfileId, 'profile-id-invalid'))
+  )
+
+  ipcMain.handle(IPC.documentsCreate, async (_event, raw: unknown): Promise<Document> => {
+    if (typeof raw !== 'object' || raw === null) throw new Error('document-draft-invalid')
+    const { profileId, draft } = raw as { profileId?: unknown; draft?: unknown }
+    return documentStore.create(
+      requiredId(profileId, 'profile-id-invalid'),
+      DocumentCreateDraftSchema.parse(draft)
+    )
+  })
+
+  ipcMain.handle(IPC.documentsGet, async (_event, raw: unknown): Promise<Document> => {
+    if (typeof raw !== 'object' || raw === null) throw new Error('document-request-invalid')
+    const { profileId, documentId } = raw as { profileId?: unknown; documentId?: unknown }
+    return documentStore.get(
+      requiredId(profileId, 'profile-id-invalid'),
+      requiredId(documentId, 'document-id-invalid')
+    )
+  })
+
+  ipcMain.handle(IPC.documentsSaveWorking, async (_event, raw: unknown): Promise<Document> => {
+    if (typeof raw !== 'object' || raw === null) throw new Error('document-request-invalid')
+    const { profileId, documentId, working } = raw as {
+      profileId?: unknown
+      documentId?: unknown
+      working?: unknown
+    }
+    return documentStore.saveWorking(
+      requiredId(profileId, 'profile-id-invalid'),
+      requiredId(documentId, 'document-id-invalid'),
+      TipTapDocumentSchema.parse(working)
+    )
   })
 }
