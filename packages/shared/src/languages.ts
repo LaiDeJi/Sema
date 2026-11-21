@@ -211,6 +211,11 @@ export function proseScriptForLanguage(id: LanguageId): ProseScript {
   return proseScript(languageById(id).script)
 }
 
+/** Both Chinese variants use HSK and the Simplified copy bundle. */
+export function isChineseLanguage(id: LanguageId): boolean {
+  return id === 'zh-Hans' || id === 'zh-Hant'
+}
+
 /** Word/character counting class for a profile language. */
 export function targetUnit(id: LanguageId): TargetUnit {
   return proseScriptForLanguage(id).unit
