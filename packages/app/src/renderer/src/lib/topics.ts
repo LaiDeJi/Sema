@@ -101,7 +101,14 @@ function applyRun(state: TopicSurfaceState, run: TopicRunState): TopicSurfaceSta
       run,
       blocked: false,
       batch: run.batch,
-      previousBatch: state.mode === 'reroll-all' ? state.batch : null,
+      // Undo only spans batches that answer the same brief; a changed
+      // refinement makes the old batch answer a different one.
+      previousBatch:
+        state.mode === 'reroll-all' &&
+        state.batch !== null &&
+        sameRefinement(state.batch.basis.refinement, run.batch.basis.refinement)
+          ? state.batch
+          : null,
       mode: 'initial',
       rerollIndex: null
     }

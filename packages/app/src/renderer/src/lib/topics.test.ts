@@ -144,6 +144,23 @@ describe('topic surface reducer', () => {
     expect(state.refinement).toEqual({ kind: 'request', text: '写一封邮件，说明延期' })
   })
 
+  it('does not version a batch that answered a different brief', () => {
+    const first = batch('batch-1')
+    const secondBase = batch('batch-2')
+    const second = TopicBatchSchema.parse({
+      ...secondBase,
+      basis: {
+        ...secondBase.basis,
+        refinement: { kind: 'request', text: '写一封邮件，说明延期' }
+      }
+    })
+    let state = withBatch(first)
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
+    state = topicSurfaceReducer(state, { type: 'run', run: settled(second) })
+    expect(state.batch?.id).toBe('batch-2')
+    expect(state.previousBatch).toBeNull()
+  })
+
   it('keeps the current batch on a 0-topic settle', () => {
     const first = batch('batch-1')
     let state = withBatch(first)

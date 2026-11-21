@@ -249,7 +249,7 @@ export function topicRefinementOf(request: TopicGenerateRequest): TopicRefinemen
  * checks. Display always keeps the model's exact wording.
  */
 export function normalizeTopicText(value: string): string {
-  return value.normalize('NFKC').toLocaleLowerCase().replace(/\s+/gu, ' ').trim()
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()
 }
 
 export interface TopicSlotPlan {
