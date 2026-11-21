@@ -385,3 +385,17 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/*
+  Drills (#24): the skipped pip is hatched, not red; the current pip is a
+  quiet grey and future pips are a hairline outline. Black solved, red
+  partial/off-target come from the pip's Tailwind tone.
+*/
+.drill-pip-skipped {
+  background-color: var(--surface-card);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--line-strong) 0 1px,
+    transparent 1px 4px
+  );
+}

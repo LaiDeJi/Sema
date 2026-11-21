@@ -7,6 +7,16 @@ import type {
   TipTapDocument
 } from './documents'
 import type {
+  DrillAttempt,
+  DrillGenerationState,
+  DrillJudgeState,
+  DrillLength,
+  DrillPreview,
+  DrillScope,
+  DrillSession,
+  DrillSessionSummary
+} from './drills'
+import type {
   JournalIssueRow,
   JournalRange,
   JournalSourceResolution,
@@ -68,6 +78,18 @@ export const IPC = {
   journalSecondOpinionState: 'journal:secondOpinion:state',
   /** main → renderer; one run's renderer-safe state, keyed by run id. */
   journalSecondOpinionChanged: 'journal:secondOpinion:changed',
+  drillsPreview: 'drills:preview',
+  drillsStart: 'drills:start',
+  drillsCancel: 'drills:cancel',
+  /** main → renderer; `已准备 n / N`, then ready/empty/failed. */
+  drillsChanged: 'drills:changed',
+  drillsJudge: 'drills:judge',
+  drillsJudgeCancel: 'drills:judgeCancel',
+  drillsSkip: 'drills:skip',
+  drillsFinish: 'drills:finish',
+  drillsAbandon: 'drills:abandon',
+  drillsGet: 'drills:get',
+  drillsHistory: 'drills:history',
   topicsGenerate: 'topics:generate',
   topicsCancel: 'topics:cancel',
   /** Null when this app session has no topic run state for the profile. */
@@ -318,6 +340,106 @@ export interface JournalApi {
   secondOpinion: JournalSecondOpinionApi
 }
 
+/**
+ * 专项练习: the range preview, one generation call, one judging call per
+ * answer, and the round record. Main builds the set from the journal, owns both
+ * LLM calls, and writes `profiles/<id>/drills/<sessionId>.json`; the renderer
+ * sends ids, scope, length, and the answer only.
+ */
+export interface DrillPreviewRequest {
+  profileId: string
+  scope: DrillScope
+  length: DrillLength
+}
+
+/** Starting is the preview's scope + length; main recomputes the set. */
+export type DrillStartRequest = DrillPreviewRequest
+
+export interface DrillCancelRequest {
+  profileId: string
+  runId: string
+}
+
+export interface DrillJudgeRequest {
+  profileId: string
+  sessionId: string
+  /** The round's exercise key; one judging call per answer. */
+  sourceEventId: string
+  answer: string
+  /** Whether `当时的解释` was opened for this exercise. */
+  hintUsed: boolean
+  /** Renderer-supplied so cancel can address this call before it settles. */
+  runId: string
+}
+
+export interface DrillJudgeCancelRequest {
+  profileId: string
+  runId: string
+}
+
+export interface DrillSkipRequest {
+  profileId: string
+  sessionId: string
+  sourceEventId: string
+  answer: string
+  hintUsed: boolean
+}
+
+export interface DrillFinishRequest {
+  profileId: string
+  sessionId: string
+}
+
+/** `session` is null when nothing was judged or skipped, so nothing is saved. */
+export interface DrillFinishResult {
+  session: DrillSession | null
+  recorded: number
+}
+
+export interface DrillAbandonRequest {
+  profileId: string
+  sessionId: string
+}
+
+export interface DrillGetRequest {
+  profileId: string
+  sessionId: string
+}
+
+export interface DrillHistoryRequest {
+  profileId: string
+}
+
+/** Newest first, no pagination in v1 (docs/design/drill-mode.md:115-138). */
+export interface DrillHistoryResult {
+  sessions: DrillSessionSummary[]
+  total: number
+}
+
+export interface DrillsApi {
+  /** Counts, dedupe rule, capped round length, and the history count. */
+  preview(request: DrillPreviewRequest): Promise<DrillPreview>
+  /** One generation run; progressive states arrive on `onGenerationChanged`. */
+  start(request: DrillStartRequest): Promise<DrillGenerationState>
+  /** The only exit from generation; returns the range. */
+  cancel(request: DrillCancelRequest): Promise<DrillGenerationState>
+  /** Subscribes to every generation state; returns the unsubscribe. */
+  onGenerationChanged(listener: (state: DrillGenerationState) => void): () => void
+  /** One model call per answer; the unchanged sentence never leaves the app. */
+  judge(request: DrillJudgeRequest): Promise<DrillJudgeState>
+  /** Aborts a pending judging call; the answer stays with the user. */
+  cancelJudge(request: DrillJudgeCancelRequest): Promise<void>
+  /** Records a skip and reveals the explanation + reference. */
+  skip(request: DrillSkipRequest): Promise<DrillAttempt>
+  /** Atomic session write; resolves with null when nothing was recorded. */
+  finish(request: DrillFinishRequest): Promise<DrillFinishResult>
+  /** Drops an unrecorded round without writing anything. */
+  abandon(request: DrillAbandonRequest): Promise<void>
+  /** Reads one stored round; #28 renders it read-only. */
+  get(request: DrillGetRequest): Promise<DrillSession>
+  history(request: DrillHistoryRequest): Promise<DrillHistoryResult>
+}
+
 /** Shape exposed on window.sema by the preload bridge. */
 export interface SemaApi {
   appInfo(): Promise<AppInfo>
@@ -327,6 +449,7 @@ export interface SemaApi {
   documents: DocumentsApi
   feedback: FeedbackApi
   journal: JournalApi
+  drills: DrillsApi
   topics: TopicsApi
 }
 
