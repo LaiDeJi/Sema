@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   TopicBatchSchema,
   TopicRunStateSchema,
+  type DocumentSummary,
   type TopicBatch,
   type TopicRunState
 } from '@sema/shared'
@@ -10,6 +11,7 @@ import {
   rerollAllRequest,
   rerollOneRequest,
   initialTopicRequest,
+  startedTopicDocuments,
   topicHandoff,
   topicSurfaceReducer,
   type TopicSurfaceState
@@ -246,12 +248,73 @@ describe('topic requests', () => {
 })
 
 describe('topic handoff', () => {
-  it('builds the App-level pending handoff and panel prefill', () => {
+  it('builds the App-level pending handoff and the panel prefill with the topic block', () => {
     const candidate = batch('batch-1').candidates[2]!
     expect(topicHandoff(candidate, '2026-11-22T08:00:00.000Z')).toEqual({
       candidate,
-      prefill: { title: 'A trip I almost took', targetWords: 100 },
+      prefill: {
+        title: 'A trip I almost took',
+        targetWords: 100,
+        topic: { candidate, generatedAt: '2026-11-22T08:00:00.000Z' }
+      },
       generatedAt: '2026-11-22T08:00:00.000Z'
     })
+  })
+
+  it('carries the preset scenario into the panel and marks a started document', () => {
+    const candidate = batch('batch-1').candidates[0]!
+    const handoff = topicHandoff(candidate, '2026-11-22T08:00:00.000Z', 'doc-1')
+
+    expect(handoff.prefill.scenarioId).toBe('daily')
+    expect(handoff.existingDocumentId).toBe('doc-1')
+    expect(handoff.prefill.topic?.candidate.key).toBe('candidate-1')
+  })
+})
+
+describe('started topics', () => {
+  function summary(
+    id: string,
+    kind: 'free' | 'practice',
+    wordCount: number,
+    topicKey?: string
+  ): DocumentSummary {
+    return {
+      id,
+      wordCount,
+      meta: {
+        title: id,
+        kind,
+        targetWords: 100,
+        unit: 'word',
+        ...(topicKey
+          ? {
+              topic: {
+                key: topicKey,
+                title: id,
+                prompt: `Prompt ${id}`,
+                whyL1: '为什么',
+                generatedAt: '2026-11-22T08:00:00.000Z'
+              }
+            }
+          : {}),
+        createdAt: '2026-11-22T08:00:00.000Z',
+        updatedAt: '2026-11-22T08:00:00.000Z'
+      }
+    }
+  }
+
+  it('maps one practice document per topic key and carries its live word count', () => {
+    const first = summary('doc-1', 'practice', 37, 'topic-1')
+    const older = summary('doc-0', 'practice', 12, 'topic-1')
+    const index = startedTopicDocuments([
+      first,
+      older,
+      summary('doc-free', 'free', 90, 'topic-1'),
+      summary('doc-practice', 'practice', 5)
+    ])
+
+    expect(index.get('topic-1')).toEqual(first)
+    expect(index.get('topic-1')?.wordCount).toBe(37)
+    expect(index.size).toBe(1)
   })
 })

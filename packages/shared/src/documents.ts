@@ -3,7 +3,7 @@ import { IssueSchema } from './feedback'
 import { LevelRefSchema } from './levels'
 import { TARGET_UNITS, type TargetUnit } from './languages'
 import { ScenarioIdSchema } from './scenarios'
-import { TopicDocumentBlockSchema } from './topics'
+import { TopicCandidateSchema, TopicDocumentBlockSchema } from './topics'
 
 /**
  * Portable document contract (docs/design/new-document-panel.md,
@@ -147,6 +147,26 @@ export const DocumentCreateDraftSchema = z.object({
   targetWords: DocumentTargetSchema
 })
 export type DocumentCreateDraft = z.infer<typeof DocumentCreateDraftSchema>
+
+/**
+ * `documents:openOrCreateFromTopic` (#26). The panel's final title and target
+ * travel with the candidate the user chose; main owns the document id, unit,
+ * topic block's `generatedAt`, and every timestamp. The request is idempotent
+ * for `(profileId, candidate.key)`.
+ */
+export const DocumentFromTopicDraftSchema = z
+  .object({
+    /** The panel's final title; empty or omitted resolves to 无标题. */
+    title: z.string().trim().max(DOCUMENT_TITLE_MAX).optional(),
+    /** The panel's final target, not the candidate's suggested one. */
+    targetWords: DocumentTargetSchema,
+    /** The chosen candidate; its prompt and why are metadata, never content. */
+    candidate: TopicCandidateSchema,
+    /** The batch's createdAt, stored as the topic block's `generatedAt`. */
+    generatedAt: DocumentTimestampSchema
+  })
+  .strict()
+export type DocumentFromTopicDraft = z.infer<typeof DocumentFromTopicDraftSchema>
 
 /** A list row: identity plus the live count #26 needs for `已开始 · N 词`. */
 export interface DocumentSummary {

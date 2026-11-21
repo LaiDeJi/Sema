@@ -2,7 +2,13 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { DocumentCreateDraft, ProfileSettings } from '@sema/shared'
+import type {
+  DocumentCreateDraft,
+  DocumentFromTopicDraft,
+  ProfileSettings,
+  TopicCandidate
+} from '@sema/shared'
+import { extractTextFromTipTap } from '@sema/shared'
 import { createDocumentStore } from './document-store'
 
 const tempDirs: string[] = []
@@ -63,6 +69,21 @@ const freeDraft: DocumentCreateDraft = {
   title: 'A Late Latte',
   kind: 'free',
   targetWords: 100
+}
+
+function topicCandidate(overrides: Partial<TopicCandidate> = {}): TopicCandidate {
+  return {
+    key: 'topic-1',
+    title: 'A morning at the market',
+    prompt: 'Describe a morning at a busy market and what you bought.',
+    scenarioId: 'daily',
+    focusCategory: '时态',
+    whyL1: '用日常叙事练过去时。',
+    starter: { text: 'I had arrived early.', glossL1: '我到得很早。' },
+    targetWords: 100,
+    unit: 'word',
+    ...overrides
+  }
 }
 
 afterEach(async () => {
@@ -137,6 +158,169 @@ describe('document store', () => {
     expect(document.meta.kind).toBe('practice')
     expect(document.meta.scenarioId).toBe('daily')
     expect(document.working).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+  })
+
+  it('creates one practice document from a topic with metadata outside the body', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const candidate = topicCandidate()
+
+    const document = await store.openOrCreateFromTopic('p1', {
+      title: 'My market morning',
+      targetWords: 150,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    expect(document).toEqual({
+      schemaVersion: 1,
+      id: 'd1',
+      meta: {
+        title: 'My market morning',
+        kind: 'practice',
+        scenarioId: 'daily',
+        targetWords: 150,
+        unit: 'word',
+        topic: {
+          key: 'topic-1',
+          title: 'A morning at the market',
+          prompt: 'Describe a morning at a busy market and what you bought.',
+          whyL1: '用日常叙事练过去时。',
+          focusCategory: '时态',
+          starter: { text: 'I had arrived early.', glossL1: '我到得很早。' },
+          generatedAt: '2026-11-22T08:00:00.000Z'
+        },
+        createdAt: '2026-11-21T08:00:00.000Z',
+        updatedAt: '2026-11-21T08:00:00.000Z'
+      },
+      working: { type: 'doc', content: [{ type: 'paragraph' }] },
+      versions: []
+    })
+
+    // The prompt is metadata: the stored body is empty, so the count is zero.
+    expect(extractTextFromTipTap(document.working)).toBe('')
+    expect(JSON.stringify(document.working)).not.toContain(candidate.prompt)
+    expect(await store.list('p1')).toEqual([{ id: 'd1', meta: document.meta, wordCount: 0 }])
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('counts only the working draft, never the stored topic block', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.openOrCreateFromTopic('p1', {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    await store.saveWorking('p1', created.id, {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'I went to the market.' }]
+        }
+      ]
+    })
+
+    const [summary] = await store.list('p1')
+    expect(summary?.wordCount).toBe(5)
+    expect((await store.get('p1', created.id)).meta.topic).toEqual(created.meta.topic)
+  })
+
+  it('is idempotent for one topic key, even after the panel edits title and target', async () => {
+    const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
+    await writeProfile(profilesDir, 'p1')
+    const candidate = topicCandidate()
+
+    const first = await store.openOrCreateFromTopic('p1', {
+      title: 'My market morning',
+      targetWords: 150,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+    const repeated = await store.openOrCreateFromTopic('p1', {
+      title: 'My market morning',
+      targetWords: 150,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+    const edited = await store.openOrCreateFromTopic('p1', {
+      title: 'A different title',
+      targetWords: 400,
+      candidate,
+      generatedAt: '2026-11-22T09:00:00.000Z'
+    })
+
+    expect(repeated.id).toBe(first.id)
+    expect(edited.id).toBe(first.id)
+    expect(edited.meta.title).toBe('My market morning')
+    expect(edited.meta.targetWords).toBe(150)
+    expect(edited.meta.topic).toEqual(first.meta.topic)
+    expect(await store.list('p1')).toHaveLength(1)
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('creates exactly one document when the same topic is requested twice at once', async () => {
+    const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
+    await writeProfile(profilesDir, 'p1')
+    const draft: DocumentFromTopicDraft = {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    }
+
+    const [left, right] = await Promise.all([
+      store.openOrCreateFromTopic('p1', draft),
+      store.openOrCreateFromTopic('p1', draft)
+    ])
+
+    expect(left.id).toBe(right.id)
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('stores a custom scenario label and derives the character unit', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1', 'zh-Hans')
+    const candidate = topicCandidate({
+      scenarioId: undefined,
+      scenarioLabel: '给邻居的便条',
+      targetWords: 80,
+      unit: 'character'
+    })
+
+    const document = await store.openOrCreateFromTopic('p1', {
+      targetWords: 90,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    expect(document.meta.title).toBe('无标题')
+    expect(document.meta.scenarioId).toBeUndefined()
+    expect(document.meta.targetWords).toBe(90)
+    expect(document.meta.unit).toBe('character')
+    expect(document.meta.topic?.scenarioLabel).toBe('给邻居的便条')
+  })
+
+  it('scopes one topic key to each profile', async () => {
+    const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
+    await writeProfile(profilesDir, 'p1')
+    await writeProfile(profilesDir, 'p2')
+    const draft: DocumentFromTopicDraft = {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    }
+
+    const first = await store.openOrCreateFromTopic('p1', draft)
+    const second = await store.openOrCreateFromTopic('p2', draft)
+
+    expect(first.id).toBe('d1')
+    expect(second.id).toBe('d2')
+    expect(await store.list('p1')).toHaveLength(1)
+    expect(await store.list('p2')).toHaveLength(1)
   })
 
   it('rejects an out-of-range target, an unknown profile and an unsafe id', async () => {

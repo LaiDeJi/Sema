@@ -236,6 +236,8 @@
     "starterShow": "看一个句型",
     "starterHide": "收起",
     "useThis": "用这篇",
+    "continueWriting": "继续写",
+    "started": "已开始 · {{count}} {{unit}}",
     "rerollOne": "换掉",
     "rerollAll": "换一批",
     "previousBatch": "上一批",
@@ -430,6 +432,7 @@
     "createError": "创建文档时出错，请重试。",
     "practiceNeedsTopic": "练习需要先选一个题目。",
     "goToTopics": "去选题",
+    "topicBlock": "题目",
     "loading": "正在打开文档…",
     "loadError": "读取文档时出错。"
   },

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   ConnectionDraftSchema,
   DocumentCreateDraftSchema,
+  DocumentFromTopicDraftSchema,
   IPC,
   ProbeRequestSchema,
   ProfileDraftSchema,
@@ -272,6 +273,18 @@ export function registerIpc(): void {
       DocumentCreateDraftSchema.parse(draft)
     )
   })
+
+  ipcMain.handle(
+    IPC.documentsOpenOrCreateFromTopic,
+    async (_event, raw: unknown): Promise<Document> => {
+      if (typeof raw !== 'object' || raw === null) throw new Error('document-draft-invalid')
+      const { profileId, draft } = raw as { profileId?: unknown; draft?: unknown }
+      return documentStore.openOrCreateFromTopic(
+        requiredId(profileId, 'profile-id-invalid'),
+        DocumentFromTopicDraftSchema.parse(draft)
+      )
+    }
+  )
 
   ipcMain.handle(IPC.documentsGet, async (_event, raw: unknown): Promise<Document> => {
     if (typeof raw !== 'object' || raw === null) throw new Error('document-request-invalid')
