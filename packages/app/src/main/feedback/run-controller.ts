@@ -336,6 +336,10 @@ export function createFeedbackRunController(
   function clearTimers(run: ActiveRun): void {
     for (const handle of run.handles) timers.clearTimeout(handle)
     run.handles.clear()
+    if (run.zeroTimer !== undefined) {
+      timers.clearTimeout(run.zeroTimer)
+      run.zeroTimer = undefined
+    }
   }
 
   function arm(run: ActiveRun, ms: number, callback: () => void): void {
@@ -558,10 +562,6 @@ export function createFeedbackRunController(
       if (run.state.runId !== input.runId) return Promise.resolve(run.state)
 
       run.abort.abort()
-      if (run.zeroTimer !== undefined) {
-        timers.clearTimeout(run.zeroTimer)
-        run.zeroTimer = undefined
-      }
       const elapsedMs = elapsed(run)
       finish(run, {
         status: 'cancelled',

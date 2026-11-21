@@ -153,6 +153,10 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
       ) {
         return
       }
+      // A same-origin key rotation keeps the credential id; the run used the
+      // old key, so its evidence must not stamp the new one.
+      const currentKey = await deps.secretStore.read(connection.credentialId)
+      if (currentKey !== snapshot.apiKey) return
 
       const update = applyRunVerification(connection, outcome, new Date().toISOString())
       if (!update.changed) return

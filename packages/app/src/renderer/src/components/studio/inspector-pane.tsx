@@ -98,7 +98,13 @@ export function InspectorPane({
       {running && <div className="run-hairline" aria-hidden="true" />}
 
       <p className="sr-only" role="status" aria-live="polite">
-        <span key={copied && copied.runId === (run?.runId ?? null) ? copied.nonce : 'derived'}>
+        <span
+          key={
+            copied && copied.runId === (run?.runId ?? null)
+              ? copied.nonce
+              : `${run?.runId ?? 'idle'}:${run?.status ?? 'idle'}`
+          }
+        >
           {announcement}
         </span>
       </p>
