@@ -184,8 +184,8 @@ export const TopicGenerationDraftSchema = z
     prompt: z.string().trim().min(1).max(TOPIC_PROMPT_MAX),
     whyL1: z.string().trim().min(1).max(TOPIC_WHY_MAX),
     /** Used only when the row has no scenario slot (a free-text refinement). */
-    scenarioId: ScenarioIdSchema.optional(),
-    starter: TopicStarterSchema.optional()
+    scenarioId: ScenarioIdSchema.nullish(),
+    starter: TopicStarterSchema.nullish()
   })
   .strict()
 

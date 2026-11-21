@@ -151,7 +151,7 @@ export function prepareTopicBatch(input: PrepareTopicBatchInput): PreparedTopicB
 }
 
 function modelScenario(
-  draft: { scenarioId?: TopicCandidate['scenarioId'] },
+  draft: { scenarioId?: TopicCandidate['scenarioId'] | null },
   profile: ProfileSettings
 ): TopicCandidate['scenarioId'] | undefined {
   if (!draft.scenarioId) return undefined

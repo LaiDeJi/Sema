@@ -244,4 +244,19 @@ describe('finalizeTopicBatch', () => {
     expect(batch?.candidates[1]?.scenarioId).toBeUndefined()
     expect(batch?.basis.refinement).toEqual({ kind: 'request', text: '写一封邮件，说明延期' })
   })
+
+  it('tolerates a model that spells absent optional fields as null', () => {
+    const prepared = prepareTopicBatch(base)
+    const batch = finalizeTopicBatch(prepared, {
+      candidates: [
+        {
+          ...output.candidates[0]!,
+          scenarioId: null,
+          starter: null
+        }
+      ]
+    })
+    expect(batch?.candidates[0]?.starter).toBeUndefined()
+    expect(batch?.candidates[0]?.scenarioId).toBe('daily')
+  })
 })
