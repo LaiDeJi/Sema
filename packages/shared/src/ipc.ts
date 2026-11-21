@@ -1,6 +1,6 @@
 import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
 import type { Document, DocumentCreateDraft, DocumentSummary, TipTapDocument } from './documents'
-import type { ProfileDraft, ProfileList, ProfileSettings } from './profile'
+import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
 
 /**
@@ -18,6 +18,11 @@ export const IPC = {
   profileList: 'profile:list',
   profileCreate: 'profile:create',
   profileSetActive: 'profile:set-active',
+  /** The one partial-update channel for the active profile's preferences. */
+  profileUpdate: 'profile:update',
+  logsInfo: 'logs:info',
+  logsClear: 'logs:clear',
+  logsOpenFolder: 'logs:openFolder',
   documentsList: 'documents:list',
   documentsCreate: 'documents:create',
   documentsGet: 'documents:get',
@@ -64,6 +69,38 @@ export interface ProfileApi {
   create(draft: ProfileDraft): Promise<ProfileSettings>
   /** Persists the active profile across restarts; returns that profile. */
   setActive(id: string): Promise<ProfileSettings>
+  /**
+   * Saves the given preferences only, atomically, and returns the merged
+   * profile. The language pair and provider data are not writable here.
+   */
+  update(id: string, changes: ProfileUpdateChanges): Promise<ProfileSettings>
+}
+
+/** One log family's row in Settings: active + rotated segments on disk. */
+export interface LogFileInfo {
+  id: 'calls' | 'errors'
+  name: string
+  /** The rotation limit for one segment, in bytes. */
+  maxBytes: number
+  /** How many rotated segments this family keeps. */
+  rotated: number
+  /** Active file plus every rotated segment. */
+  totalBytes: number
+}
+
+export interface LogsInfo {
+  files: LogFileInfo[]
+  totalBytes: number
+}
+
+/** The global call-log row; logs never belong to one profile. */
+export interface LogsApi {
+  /** Sizes of the active and rotated segments; zero when nothing is written. */
+  info(): Promise<LogsInfo>
+  /** Deletes every segment through the log writer, then reports the empty row. */
+  clear(): Promise<LogsInfo>
+  /** Opens the log folder in the OS file manager, through main. */
+  openFolder(): Promise<void>
 }
 
 /**
@@ -127,6 +164,7 @@ export interface SemaApi {
   appInfo(): Promise<AppInfo>
   connection: ConnectionApi
   profiles: ProfileApi
+  logs: LogsApi
   documents: DocumentsApi
   feedback: FeedbackApi
   journal: JournalApi

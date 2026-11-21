@@ -3,6 +3,7 @@ import {
   PROFILE_SCHEMA_VERSION,
   ProfileDraftSchema,
   ProfileSettingsSchema,
+  ProfileUpdatePayloadSchema,
   defaultProfileDraft,
   languageFromLocale
 } from './profile'
@@ -147,6 +148,75 @@ describe('profile contract', () => {
       'level',
       'scenarios'
     ])
+  })
+})
+
+describe('profile update contract', () => {
+  it('accepts the four preference fields with the profile id', () => {
+    const parsed = ProfileUpdatePayloadSchema.parse({
+      id: 'profile-1',
+      name: '  林  ',
+      uiLanguage: 'ja',
+      level: { framework: 'cefr', level: 'B2' },
+      scenarios: [
+        { kind: 'preset', id: 'email' },
+        { kind: 'custom', text: '  旅行日记  ' }
+      ]
+    })
+
+    expect(parsed).toEqual({
+      id: 'profile-1',
+      name: '林',
+      uiLanguage: 'ja',
+      level: { framework: 'cefr', level: 'B2' },
+      scenarios: [
+        { kind: 'preset', id: 'email' },
+        { kind: 'custom', text: '旅行日记' }
+      ]
+    })
+  })
+
+  it('accepts one field alone, so a row saves without a whole profile', () => {
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', name: '林' }).success).toBe(true)
+    expect(
+      ProfileUpdatePayloadSchema.safeParse({ id: 'p1', level: { framework: 'hsk', level: '4' } })
+        .success
+    ).toBe(true)
+  })
+
+  it('rejects the language pair, provider data, and lifecycle fields', () => {
+    for (const forbidden of [
+      { l1: 'ja' },
+      { targetLanguage: 'ja' },
+      { provider: { id: 'deepseek' } },
+      { schemaVersion: 2 },
+      { createdAt: '2026-11-21T00:00:00.000Z' }
+    ]) {
+      expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', ...forbidden }).success).toBe(false)
+    }
+  })
+
+  it('rejects an empty update and unknown fields', () => {
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1' }).success).toBe(false)
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', name: undefined }).success).toBe(false)
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', theme: 'paper' }).success).toBe(false)
+    expect(ProfileUpdatePayloadSchema.safeParse({ name: '林' }).success).toBe(false)
+  })
+
+  it('validates each field with the profile rules', () => {
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', name: '   ' }).success).toBe(false)
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', name: '字'.repeat(25) }).success).toBe(
+      false
+    )
+    expect(
+      ProfileUpdatePayloadSchema.safeParse({ id: 'p1', uiLanguage: 'not a tag' }).success
+    ).toBe(false)
+    expect(
+      ProfileUpdatePayloadSchema.safeParse({
+        id: 'p1',
+        scenarios: [{ kind: 'preset', id: 'other' }]
+      }).success
+    ).toBe(false)
   })
 })
 
