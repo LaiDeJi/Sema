@@ -4,7 +4,8 @@ This directory is the destination artifact of the wayfinder map
 [#1](https://github.com/LaiDeJi/Sema/issues/1). It consolidates the settled
 resolutions of the closed decision tickets #2–#12 into one spec file per
 surface. It records decisions; it does not make new ones. The assembly ticket
-[#13](https://github.com/LaiDeJi/Sema/issues/13) stays open for review.
+[#13](https://github.com/LaiDeJi/Sema/issues/13) closed as completed on
+2026-11-21.
 
 - Inline `(#N)` citations point to the GitHub issue whose resolution, settle
   comment, or follow-up comment states the claim.
