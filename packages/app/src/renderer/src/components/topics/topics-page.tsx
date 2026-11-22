@@ -7,6 +7,7 @@ import {
   targetUnit,
   type DocumentSummary,
   type ProfileSettings,
+  type RunFailureKind,
   type ScenarioId,
   type TopicRefinement
 } from '@sema/shared'
@@ -31,7 +32,7 @@ export interface TopicsPageProps {
   profile: ProfileSettings
   /** `用这篇` hands the candidate to #26's prefilled new-document panel. */
   onUseTopic: (handoff: TopicHandoff) => void
-  onCheckConnection: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 const CHIP_CLASS =
@@ -443,7 +444,11 @@ export function TopicsPage({
             <Button variant="outline" size="sm" onClick={retry}>
               {t('topics.retry')}
             </Button>
-            <button type="button" className={LINK_CLASS} onClick={onCheckConnection}>
+            <button
+              type="button"
+              className={LINK_CLASS}
+              onClick={() => onCheckConnection(failure.kind)}
+            >
               {t('topics.checkConnection')}
             </button>
           </div>
@@ -474,7 +479,11 @@ export function TopicsPage({
       {state.blocked && !running && (
         <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
           <p className="text-[13px] text-ink-2">{t('topics.blocked')}</p>
-          <button type="button" className={cn(LINK_CLASS, 'mt-2')} onClick={onCheckConnection}>
+          <button
+            type="button"
+            className={cn(LINK_CLASS, 'mt-2')}
+            onClick={() => onCheckConnection()}
+          >
             {t('topics.checkConnection')}
           </button>
         </div>

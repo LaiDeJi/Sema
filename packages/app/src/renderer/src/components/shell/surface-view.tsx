@@ -4,15 +4,16 @@ import { JournalPage } from '../journal/journal-page'
 import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
-import type { DrillIntent, SettingsSection, SurfaceId } from '../../lib/shell'
+import type { ConnectionFocus, DrillIntent, SettingsSection, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
-import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
 
 export interface SurfaceViewProps {
   profile: ProfileSettings
   connection: ConnectionView | null
   surface: SurfaceId
   settingsSection: SettingsSection | null
+  connectionFocus: ConnectionFocus | null
   settingsRequest: number
   /** Pending drill scope for #24; the journal's one handoff. */
   drillIntent: DrillIntent | null
@@ -24,9 +25,12 @@ export interface SurfaceViewProps {
   /** #26 clears the pending handoff after opening the prefilled panel. */
   onTopicHandoffHandled: () => void
   onStartDrills: (intent: DrillIntent) => void
-  onCheckConnection: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
   onProfileUpdated: (profile: ProfileSettings) => void
   onAddProfile: () => void
+  onConnectionChanged: (connection: ConnectionView) => void
+  onConnectionDirtyChange: (dirty: boolean) => void
+  onConnectionFocusConsumed: () => void
 }
 
 /**
@@ -38,6 +42,7 @@ export function SurfaceView({
   connection,
   surface,
   settingsSection,
+  connectionFocus,
   settingsRequest,
   drillIntent,
   drillRequest,
@@ -48,7 +53,10 @@ export function SurfaceView({
   onStartDrills,
   onCheckConnection,
   onProfileUpdated,
-  onAddProfile
+  onAddProfile,
+  onConnectionChanged,
+  onConnectionDirtyChange,
+  onConnectionFocusConsumed
 }: SurfaceViewProps): JSX.Element {
   switch (surface) {
     case 'writing':
@@ -67,6 +75,7 @@ export function SurfaceView({
           key={profile.id}
           profile={profile}
           onStartDrills={onStartDrills}
+          onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}
         />
       )
@@ -96,9 +105,13 @@ export function SurfaceView({
           profile={profile}
           connection={connection}
           pendingSection={settingsSection}
+          connectionFocus={connectionFocus}
+          onConnectionFocusConsumed={onConnectionFocusConsumed}
           settingsRequest={settingsRequest}
           onProfileUpdated={onProfileUpdated}
           onAddProfile={onAddProfile}
+          onConnectionChanged={onConnectionChanged}
+          onConnectionDirtyChange={onConnectionDirtyChange}
         />
       )
   }

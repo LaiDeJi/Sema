@@ -12,28 +12,45 @@ import {
   type ConnectionView,
   type ProbeResult
 } from '@sema/shared'
+import {
+  advancedDraftFromConnection,
+  advancedDraftHasData,
+  advancedDraftMatchesConnection,
+  clearAdvancedDraft,
+  parseAdvancedDraft,
+  type AdvancedDraft,
+  type AdvancedDraftError,
+  type AdvancedPayload
+} from '../../lib/connection-form'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
+import { AdvancedFields, type AdvancedFieldsHandle } from './advanced-fields'
+
+export type ProviderFormFocus = 'key' | 'model' | null
 
 export interface ProviderFormProps {
   /** The saved connection when editing; null on first run. */
   connection: ConnectionView | null
   /** Settings passes true; onboarding keeps the escape hatches hidden. */
   advanced?: boolean
+  /** Settings' 高级选项 action opens the disclosure immediately. */
+  advancedDefaultOpen?: boolean
+  /** A `检查连接` deep link: focus the key or model field once. */
+  focusField?: ProviderFormFocus
+  /** Settings shows the save-effect note and the short unverified note. */
+  mode?: 'onboarding' | 'settings'
   onSaved: (connection: ConnectionView) => void
   onCancel?: () => void
+  /** Settings' unsaved-edit guard; onboarding does not use it. */
+  onDirtyChange?: (dirty: boolean) => void
+  /** The one-shot focus was applied, so a later reopen does not repeat it. */
+  onFocusHandled?: () => void
 }
 
 type ProbeStatus = 'idle' | 'probing' | 'ok' | 'empty' | 'error'
 type UrlError = 'scheme' | 'path' | null
 
 const DEFAULT_PRESET = presetById('deepseek') ?? PROVIDER_PRESETS[0]!
-
-function hasAdvancedData(connection: ConnectionView): boolean {
-  return Boolean(
-    connection.headers || connection.requestBody || connection.providerOptions || connection.quirks
-  )
-}
 
 function fieldClasses(hasError: boolean): string {
   return [
@@ -43,15 +60,21 @@ function fieldClasses(hasError: boolean): string {
 }
 
 /**
- * The provider form designed on onboarding and reused by Settings. The
- * `advanced` prop keeps the escape hatches out of this screen; #30 supplies the
- * controls. Advanced data already on the record is preserved on save.
+ * The onboarding provider form, reused inline by Settings. The `advanced`
+ * prop adds the escape hatches only on Settings; onboarding never shows them.
+ * The form owns its draft so a run-driven `connection:changed` can never
+ * clobber what the user is typing.
  */
 export function ProviderForm({
   connection,
   advanced = false,
+  advancedDefaultOpen = false,
+  focusField = null,
+  mode = 'onboarding',
   onSaved,
-  onCancel
+  onCancel,
+  onDirtyChange,
+  onFocusHandled
 }: ProviderFormProps): JSX.Element {
   const { t } = useTranslation()
   const initialPreset =
@@ -61,7 +84,7 @@ export function ProviderForm({
   const [baseUrl, setBaseUrl] = useState(connection?.baseUrl ?? initialPreset?.baseUrl ?? '')
   const [apiKey, setApiKey] = useState('')
   const [modelId, setModelId] = useState(connection?.modelId ?? '')
-  const [manualModel, setManualModel] = useState(connection !== null)
+  const [manualModel, setManualModel] = useState(connection !== null || focusField === 'model')
   const [models, setModels] = useState<string[]>([])
   const [probe, setProbe] = useState<ProbeResult | null>(null)
   const [status, setStatus] = useState<ProbeStatus>('idle')
@@ -73,9 +96,18 @@ export function ProviderForm({
   const [keyUnavailable, setKeyUnavailable] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(advancedDefaultOpen)
+  const [advancedDraft, setAdvancedDraft] = useState<AdvancedDraft>(() =>
+    advancedDraftFromConnection(connection)
+  )
+  const [advancedError, setAdvancedError] = useState<AdvancedDraftError | null>(null)
   const modelInputRef = useRef<HTMLInputElement>(null)
+  const keyInputRef = useRef<HTMLInputElement>(null)
+  const advancedRef = useRef<AdvancedFieldsHandle>(null)
   const focusManualRef = useRef(false)
   const typedKeyOriginRef = useRef<string | null>(null)
+  /** The connection at mount; a later `connection:changed` is render-visible. */
+  const [initialConnection] = useState(connection)
   const nameId = useId()
   const baseUrlId = useId()
   const keyId = useId()
@@ -86,13 +118,50 @@ export function ProviderForm({
   const savedKeyAvailable = originKeyState === 'saved' && connection?.hasKey === true
   const originChanged = originKeyState === 'changed'
   const busy = saving || status === 'probing'
+  const remoteUpdated = connection !== initialConnection
 
   useEffect(() => {
     if (focusManualRef.current && manualModel) {
       focusManualRef.current = false
       modelInputRef.current?.focus()
+      onFocusHandled?.()
     }
-  }, [manualModel, status])
+  }, [manualModel, status, onFocusHandled])
+
+  useEffect(() => {
+    if (advancedError) {
+      advancedRef.current?.focus(advancedError)
+    }
+  }, [advancedError, advancedOpen])
+
+  useEffect(() => {
+    if (focusField === 'key') {
+      keyInputRef.current?.focus()
+      onFocusHandled?.()
+      return
+    }
+    if (focusField === 'model') {
+      modelInputRef.current?.focus()
+      onFocusHandled?.()
+    }
+  }, [focusField, onFocusHandled])
+
+  const advancedDirty = advanced && !advancedDraftMatchesConnection(advancedDraft, connection)
+  const dirty = connection
+    ? name.trim() !== connection.name ||
+      baseUrl.trim() !== connection.baseUrl ||
+      modelId.trim() !== connection.modelId ||
+      apiKey.trim() !== '' ||
+      advancedDirty
+    : name.trim() !== '' ||
+      baseUrl.trim() !== '' ||
+      modelId.trim() !== '' ||
+      apiKey.trim() !== '' ||
+      (advanced && advancedDraftHasData(advancedDraft))
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   function resetProbe(): void {
     setProbe(null)
@@ -138,6 +207,32 @@ export function ProviderForm({
     focusManualRef.current = true
   }
 
+  function updateAdvanced(next: AdvancedDraft): void {
+    setAdvancedDraft(next)
+    setAdvancedError(null)
+    resetProbe()
+  }
+
+  function showAdvancedError(error: AdvancedDraftError): void {
+    setAdvancedOpen(true)
+    setAdvancedError(error)
+  }
+
+  function validateAdvanced(): AdvancedPayload | null {
+    if (!advanced) {
+      // Onboarding never edits the fields, but it preserves a saved record's
+      // advanced data on a 更换 round-trip.
+      const parsed = parseAdvancedDraft(advancedDraft)
+      return parsed.ok ? parsed.value : null
+    }
+    const parsed = parseAdvancedDraft(advancedDraft)
+    if (!parsed.ok) {
+      showAdvancedError(parsed.error)
+      return null
+    }
+    return parsed.value
+  }
+
   async function runProbe(): Promise<ProbeResult | null> {
     const normalized = normalizeBaseUrl(baseUrl)
     if (!normalized.ok) {
@@ -148,6 +243,8 @@ export function ProviderForm({
       setKeyError(true)
       return null
     }
+    const advancedPayload = validateAdvanced()
+    if (!advancedPayload) return null
 
     setUrlError(null)
     setKeyError(false)
@@ -162,7 +259,7 @@ export function ProviderForm({
         baseUrl: normalized.baseUrl,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         ...(!apiKey.trim() && savedKeyAvailable ? { useStoredKey: true } : {}),
-        ...(connection?.headers ? { headers: connection.headers } : {})
+        ...(advancedPayload.headers !== undefined ? { headers: advancedPayload.headers } : {})
       })
       setProbe(result)
 
@@ -219,19 +316,32 @@ export function ProviderForm({
     setKeyUnavailable(false)
     if (invalidName || invalidUrl || invalidKey) return
 
+    const advancedPayload = validateAdvanced()
+    if (!advancedPayload) return
+
     let modelToSave = modelId.trim()
-    if (!modelToSave) {
-      // A default provider should need only a key and one click: save probes
-      // itself and fills the first model in the same click.
-      const result = await runProbe()
-      if (!result || result.kind !== 'ok' || !result.models[0]) {
+    const reProbe = remoteUpdated
+    if (!modelToSave || reProbe) {
+      // A default provider needs only a key and one click: save probes itself
+      // and fills the first model in the same click. After a mid-edit
+      // connection:changed, save always re-probes even with a chosen model.
+      const probeResult = await runProbe()
+      if (!probeResult) {
+        if (!modelToSave) {
+          setModelError(true)
+          requestManualFocus()
+          return
+        }
+      } else if (probeResult.kind === 'ok' && !modelToSave && probeResult.models[0]) {
+        modelToSave = probeResult.models[0]
+        setModelId(modelToSave)
+        setModelError(false)
+      }
+      if (!modelToSave) {
         setModelError(true)
         requestManualFocus()
         return
       }
-      modelToSave = result.models[0]
-      setModelId(modelToSave)
-      setModelError(false)
     }
 
     const draft: ConnectionDraft = {
@@ -239,12 +349,7 @@ export function ProviderForm({
       baseUrl: normalized.ok ? normalized.baseUrl : baseUrl,
       modelId: modelToSave,
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-      ...(connection?.headers !== undefined ? { headers: connection.headers } : {}),
-      ...(connection?.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
-      ...(connection?.providerOptions !== undefined
-        ? { providerOptions: connection.providerOptions }
-        : {}),
-      ...(connection?.quirks !== undefined ? { quirks: connection.quirks } : {})
+      ...advancedPayload
     }
 
     setSaving(true)
@@ -259,6 +364,7 @@ export function ProviderForm({
       else if (message.includes('key-unavailable')) setKeyUnavailable(true)
       else if (message.includes('invalid-url')) setUrlError('scheme')
       else if (message.includes('name')) setNameError(true)
+      else if (message.includes('advanced')) setSaveError(true)
       else if (message.includes('model')) setModelError(true)
       else setSaveError(true)
     } finally {
@@ -312,6 +418,15 @@ export function ProviderForm({
       onSubmit={(event) => void handleSave(event)}
       noValidate
     >
+      {remoteUpdated && (
+        <p
+          className="mb-3 rounded-token border border-line bg-card px-2.5 py-1.5 text-[10.5px] leading-[1.65] text-ink-3"
+          role="status"
+        >
+          {t('connection.draftUpdated')}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
         <Picker
           label={t('connection.preset')}
@@ -379,6 +494,7 @@ export function ProviderForm({
         </label>
         <input
           id={keyId}
+          ref={keyInputRef}
           className={fieldClasses(keyError || keyUnavailable)}
           value={apiKey}
           type="password"
@@ -398,6 +514,7 @@ export function ProviderForm({
             typedKeyOriginRef.current = nextKey ? (originOf(baseUrl) ?? 'invalid') : null
             setKeyError(false)
             setKeyUnavailable(false)
+            resetProbe()
           }}
         />
         <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
@@ -526,10 +643,42 @@ export function ProviderForm({
         )
       )}
 
-      {advanced && connection && hasAdvancedData(connection) && (
-        <p className="mt-2 text-[10.5px] text-ink-3">
-          {t('connection.advanced')} · {t('connection.advancedSet')}
-        </p>
+      {advanced && (
+        <div className="mt-3 rounded-token border border-line">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-3 py-2 text-start text-[11.5px] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((open) => !open)}
+          >
+            <span>{t('connection.advanced')}</span>
+            {advancedDraftHasData(advancedDraft) && (
+              <span className="rounded-full border border-line-strong px-1.5 py-px text-[10px] text-ink-3">
+                {t('connection.advancedSet')}
+              </span>
+            )}
+            <span className="ms-auto text-ink-3" aria-hidden="true">
+              {advancedOpen ? '−' : '+'}
+            </span>
+          </button>
+          {advancedOpen && (
+            <AdvancedFields
+              ref={advancedRef}
+              draft={advancedDraft}
+              error={advancedError}
+              onChange={updateAdvanced}
+              onClear={() => {
+                setAdvancedDraft(clearAdvancedDraft())
+                setAdvancedError(null)
+                resetProbe()
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {mode === 'settings' && (
+        <p className="mt-3 text-[10.5px] leading-[1.65] text-ink-3">{t('settings.saveEffect')}</p>
       )}
 
       {saveError && <p className="mt-2 text-[11px] text-feedback">{t('connection.errorSave')}</p>}

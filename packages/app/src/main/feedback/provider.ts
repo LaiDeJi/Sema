@@ -1,6 +1,11 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { streamObject } from 'ai'
-import { FeedbackOutputSchema, type ConnectionQuirks, type FeedbackOutput } from '@sema/shared'
+import {
+  FeedbackOutputSchema,
+  RESERVED_REQUEST_BODY_KEYS,
+  type ConnectionQuirks,
+  type FeedbackOutput
+} from '@sema/shared'
 
 /**
  * The AI-SDK provider factory for feedback (docs/design/llm-call-states.md,
@@ -26,14 +31,7 @@ export interface ProviderSnapshot {
 }
 
 /** Reserved request-body keys the app owns; #30 rejects them on save too. */
-const RESERVED_BODY_KEYS = new Set([
-  'model',
-  'messages',
-  'stream',
-  'response_format',
-  'tools',
-  'tool_choice'
-])
+const RESERVED_BODY_KEYS = new Set<string>(RESERVED_REQUEST_BODY_KEYS)
 
 export interface ProviderSettings {
   baseURL: string
@@ -65,7 +63,13 @@ export function providerSettingsFor(snapshot: ProviderSnapshot): ProviderSetting
       : {}),
     transformRequestBody: (args) => {
       const merged = { ...args, ...extras }
-      if (snapshot.quirks === 'no-response-format') delete merged['response_format']
+      // The quirk is applied last: it replaces or removes whatever the extras
+      // or the adapter put there.
+      if (snapshot.quirks === 'json-object') {
+        merged['response_format'] = { type: 'json_object' }
+      } else if (snapshot.quirks === 'no-response-format') {
+        delete merged['response_format']
+      }
       return merged
     }
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
 import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
 import { Rail } from './rail'
@@ -28,8 +28,11 @@ export interface AppShellProps {
   onAddProfile: () => void
   onOpenConnectionSettings: () => void
   onConnectionChanged: (connection: ConnectionView) => void
-  /** The studio's `检查连接` failure action; opens Settings › connection. */
-  onCheckConnection: () => void
+  /** A `检查连接` failure action; opens Settings › connection at its field. */
+  onCheckConnection: (kind?: RunFailureKind) => void
+  /** Settings' unsaved connection edits guard. */
+  onConnectionDirtyChange: (dirty: boolean) => void
+  onConnectionFocusConsumed: () => void
 }
 
 /**
@@ -53,7 +56,9 @@ export function AppShell({
   onAddProfile,
   onOpenConnectionSettings,
   onConnectionChanged,
-  onCheckConnection
+  onCheckConnection,
+  onConnectionDirtyChange,
+  onConnectionFocusConsumed
 }: AppShellProps): JSX.Element {
   const { t } = useTranslation()
   const [showToast, setShowToast] = useState(toast)
@@ -96,6 +101,7 @@ export function AppShell({
           connection={connection}
           surface={navigation.surface}
           settingsSection={navigation.settingsSection}
+          connectionFocus={navigation.connectionFocus}
           settingsRequest={navigation.settingsRequest}
           drillIntent={navigation.drillIntent}
           drillRequest={navigation.drillRequest}
@@ -107,6 +113,9 @@ export function AppShell({
           onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}
           onAddProfile={onAddProfile}
+          onConnectionChanged={onConnectionChanged}
+          onConnectionDirtyChange={onConnectionDirtyChange}
+          onConnectionFocusConsumed={onConnectionFocusConsumed}
         />
       </main>
 

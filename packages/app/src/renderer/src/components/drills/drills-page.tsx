@@ -7,7 +7,8 @@ import {
   type DrillScope,
   type DrillSession,
   type DrillSessionSummary,
-  type ProfileSettings
+  type ProfileSettings,
+  type RunFailureKind
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import type { DrillResultEntry } from '../../lib/drills'
@@ -22,7 +23,7 @@ export interface DrillsPageProps {
   intent: DrillIntent | null
   request: number
   onNavigate: (surface: SurfaceId) => void
-  onCheckConnection: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 interface ActiveRound {

@@ -5,7 +5,8 @@ import {
   type DrillLength,
   type DrillMode,
   type DrillPreview,
-  type DrillScope
+  type DrillScope,
+  type RunFailureKind
 } from '@sema/shared'
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +32,7 @@ export interface DrillRangeProps {
   onRetryGeneration: () => void
   onHistory: () => void
   onNavigate: (surface: SurfaceId) => void
-  onCheckConnection: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 const SCOPE_KEYS: Record<DrillMode, { label: string; note: string }> = {
@@ -271,7 +272,7 @@ export function DrillRange({
                   key={action}
                   variant={index === 0 ? 'default' : 'outline'}
                   size="sm"
-                  onClick={onCheckConnection}
+                  onClick={() => onCheckConnection(generation.failure?.kind)}
                 >
                   {t('feedback.checkConnection')}
                 </Button>

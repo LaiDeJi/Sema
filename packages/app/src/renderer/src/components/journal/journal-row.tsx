@@ -3,6 +3,7 @@ import {
   type JournalExclusionOutcome,
   type JournalIssueRow,
   type LanguageId,
+  type RunFailureKind,
   type SecondOpinionState
 } from '@sema/shared'
 import type { JSX } from 'react'
@@ -29,6 +30,8 @@ export interface JournalRowProps {
   onCopyFix: () => void
   onStartSecondOpinion: () => void
   onCancelSecondOpinion: () => void
+  /** A failed second opinion can hand off to Settings › connection. */
+  onCheckConnection: (kind?: RunFailureKind) => void
   /** `仍然排除` / `照样标记`; the outcome comes from the settled run. */
   onExclude: (outcome: JournalExclusionOutcome) => void
   /** `保留这条`: closes the prompt and writes nothing. */
@@ -63,6 +66,7 @@ export function JournalRow({
   onCopyFix,
   onStartSecondOpinion,
   onCancelSecondOpinion,
+  onCheckConnection,
   onExclude,
   onKeep,
   onUnexclude
@@ -158,13 +162,24 @@ export function JournalRow({
             {t('journal.modelUnavailable')}
           </p>
           {opinionActions('unavailable')}
-          <button
-            type="button"
-            className="mt-2 rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-            onClick={onStartSecondOpinion}
-          >
-            {t('feedback.retry')}
-          </button>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              onClick={onStartSecondOpinion}
+            >
+              {t('feedback.retry')}
+            </button>
+            {secondOpinion.failure && (
+              <button
+                type="button"
+                className="rounded px-1 py-0.5 text-[10.5px] text-accent underline underline-offset-2 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                onClick={() => onCheckConnection(secondOpinion.failure?.kind)}
+              >
+                {t('feedback.checkConnection')}
+              </button>
+            )}
+          </div>
         </div>
       )
     }

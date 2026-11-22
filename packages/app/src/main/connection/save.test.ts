@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConnectionDraft, ConnectionRecord } from '@sema/shared'
 import {
+  fingerprintHeaders,
   fingerprintSecret,
   saveConnection,
   type ConnectionSaveDeps,
@@ -204,6 +205,7 @@ describe('connection save and credential lifecycle', () => {
       evidence: {
         baseUrl: 'https://api.deepseek.com',
         keyFingerprint: fingerprintSecret('sk-new'),
+        headersFingerprint: fingerprintHeaders(undefined),
         resolvedBaseUrl: 'https://api.deepseek.com/v1',
         modelCount: 2
       }
@@ -229,6 +231,7 @@ describe('connection save and credential lifecycle', () => {
       evidence: {
         baseUrl: 'https://api.deepseek.com',
         keyFingerprint: fingerprintSecret('sk-other'),
+        headersFingerprint: fingerprintHeaders(undefined),
         resolvedBaseUrl: 'https://api.deepseek.com/v1',
         modelCount: 2
       }
@@ -254,5 +257,117 @@ describe('connection save and credential lifecycle', () => {
     await expect(
       saveConnection({ ...baseDraft, baseUrl: 'https://api.deepseek.com/v1/models' }, env.deps)
     ).rejects.toMatchObject({ code: 'invalid-url', field: 'baseUrl' })
+  })
+
+  it('rejects advanced headers the app owns', async () => {
+    const env = setup({ key: 'sk-old' })
+
+    await expect(
+      saveConnection({ ...baseDraft, headers: { Authorization: 'Bearer nope' } }, env.deps)
+    ).rejects.toMatchObject({ code: 'advanced', field: 'headers' })
+    expect(env.operations).toEqual([])
+  })
+
+  it('rejects a reserved request-body key', async () => {
+    const env = setup({ key: 'sk-old' })
+
+    await expect(
+      saveConnection({ ...baseDraft, requestBody: { temperature: 0.2, messages: [] } }, env.deps)
+    ).rejects.toMatchObject({ code: 'advanced', field: 'requestBody' })
+    expect(env.operations).toEqual([])
+  })
+
+  it('stores advanced data as plain record fields', async () => {
+    const env = setup({ key: 'sk-old' })
+
+    const record = await saveConnection(
+      {
+        ...baseDraft,
+        headers: { 'X-Tenant': 'sema' },
+        requestBody: { top_k: 20 },
+        providerOptions: { reasoningEffort: 'low' },
+        quirks: 'json-object'
+      },
+      env.deps
+    )
+
+    expect(record.headers).toEqual({ 'X-Tenant': 'sema' })
+    expect(record.requestBody).toEqual({ top_k: 20 })
+    expect(record.providerOptions).toEqual({ reasoningEffort: 'low' })
+    expect(record.quirks).toBe('json-object')
+    expect(record).not.toHaveProperty('apiKey')
+  })
+
+  it('clears the stamp on every non-name advanced change, even with prior probe evidence', async () => {
+    for (const change of [
+      { headers: { 'X-Tenant': 'new' } },
+      { requestBody: { temperature: 0.2 } },
+      { providerOptions: { reasoningEffort: 'low' } },
+      { quirks: 'json-object' as const }
+    ]) {
+      const env = setup({
+        key: 'sk-old',
+        evidence: {
+          baseUrl: 'https://api.deepseek.com/v1',
+          keyFingerprint: fingerprintSecret('sk-old'),
+          headersFingerprint: fingerprintHeaders(undefined),
+          resolvedBaseUrl: null,
+          modelCount: 2
+        }
+      })
+
+      const record = await saveConnection({ ...baseDraft, ...change }, env.deps)
+      expect(record.verifiedAt).toBeNull()
+    }
+  })
+
+  it('stamps from a fresh probe that used the same extra headers', async () => {
+    const env = setup({
+      key: 'sk-old',
+      evidence: {
+        baseUrl: 'https://api.deepseek.com/v1',
+        keyFingerprint: fingerprintSecret('sk-old'),
+        headersFingerprint: fingerprintHeaders({ 'X-Tenant': 'sema' }),
+        resolvedBaseUrl: null,
+        modelCount: 2
+      }
+    })
+
+    const record = await saveConnection({ ...baseDraft, headers: { 'X-Tenant': 'sema' } }, env.deps)
+    expect(record.verifiedAt).toBe(NOW)
+  })
+
+  it('does not borrow evidence from a probe with different extra headers', async () => {
+    const env = setup({
+      key: 'sk-old',
+      evidence: {
+        baseUrl: 'https://api.deepseek.com/v1',
+        keyFingerprint: fingerprintSecret('sk-old'),
+        headersFingerprint: fingerprintHeaders({ 'X-Tenant': 'old' }),
+        resolvedBaseUrl: null,
+        modelCount: 2
+      }
+    })
+
+    const record = await saveConnection({ ...baseDraft, headers: { 'X-Tenant': 'new' } }, env.deps)
+    expect(record.verifiedAt).toBeNull()
+  })
+
+  it('clears the stamp on a base URL or key change without fresh evidence', async () => {
+    const crossOrigin = setup({ key: 'sk-old' })
+    const moved = await saveConnection(
+      {
+        name: 'OpenAI',
+        baseUrl: 'https://api.openai.com/v1',
+        modelId: 'gpt-5',
+        apiKey: 'sk-new'
+      },
+      crossOrigin.deps
+    )
+    expect(moved.verifiedAt).toBeNull()
+
+    const rotated = setup({ key: 'sk-old' })
+    const sameOrigin = await saveConnection({ ...baseDraft, apiKey: 'sk-rotated' }, rotated.deps)
+    expect(sameOrigin.verifiedAt).toBeNull()
   })
 })

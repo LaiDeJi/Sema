@@ -1,7 +1,7 @@
 import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView, ProfileSettings } from '@sema/shared'
-import type { SettingsSection } from '../../lib/shell'
+import type { ConnectionFocus, SettingsSection } from '../../lib/shell'
 import { settingsSectionId } from '../../lib/shell'
 import { PageHeader, PageSurface } from '../shell/page-shell'
 import { ConnectionSettingsSection } from './connection-settings'
@@ -13,11 +13,19 @@ export interface SettingsPageProps {
   connection: ConnectionView | null
   /** `模型与连接…` deep link; #27 consumes the section it names. */
   pendingSection: SettingsSection | null
+  /** #30's `检查连接` target inside that section. */
+  connectionFocus: ConnectionFocus | null
+  /** The one-shot focus is consumed, so a remount does not repeat it. */
+  onConnectionFocusConsumed: () => void
   settingsRequest: number
   /** The shell's active profile and rail card follow a successful preference write. */
   onProfileUpdated: (profile: ProfileSettings) => void
   /** `＋新建档案…`: App returns to this Settings surface when the flow finishes. */
   onAddProfile: () => void
+  /** `测试连接` and a successful save keep the rail dot and this page in sync. */
+  onConnectionChanged: (connection: ConnectionView) => void
+  /** Unsaved connection edits guard rail and add-profile navigation. */
+  onConnectionDirtyChange: (dirty: boolean) => void
 }
 
 /**
@@ -29,9 +37,13 @@ export function SettingsPage({
   profile,
   connection,
   pendingSection,
+  connectionFocus,
+  onConnectionFocusConsumed,
   settingsRequest,
   onProfileUpdated,
-  onAddProfile
+  onAddProfile,
+  onConnectionChanged,
+  onConnectionDirtyChange
 }: SettingsPageProps): JSX.Element {
   const { t } = useTranslation()
   const [version, setVersion] = useState<string | null>(null)
@@ -68,7 +80,14 @@ export function SettingsPage({
         onProfileUpdated={onProfileUpdated}
         onAddProfile={onAddProfile}
       />
-      <ConnectionSettingsSection connection={connection} />
+      <ConnectionSettingsSection
+        connection={connection}
+        focus={connectionFocus}
+        request={settingsRequest}
+        onFocusConsumed={onConnectionFocusConsumed}
+        onConnectionChanged={onConnectionChanged}
+        onDirtyChange={onConnectionDirtyChange}
+      />
       <LogsSettingsSection />
 
       <footer className="mt-10 border-t border-line pt-4 text-[10.5px] leading-[1.65] text-ink-3">

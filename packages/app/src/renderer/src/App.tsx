@@ -4,18 +4,22 @@ import {
   defaultProfileDraft,
   type ConnectionView,
   type ProfileDraft,
-  type ProfileSettings
+  type ProfileSettings,
+  type RunFailureKind
 } from '@sema/shared'
 import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
 import { AppShell } from './components/shell/app-shell'
+import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
 import { Button } from './components/ui/button'
 import { applyUiLanguage } from './lib/languages'
 import {
   INITIAL_NAVIGATION,
   navigateTo,
+  openConnectionSettings as openConnectionSettingsNavigation,
   openDrills,
   openSettingsSection,
+  connectionFocusForFailure,
   type DrillIntent,
   type ShellNavigation,
   type SurfaceId
@@ -54,6 +58,12 @@ export function App(): JSX.Element {
   const [journalRefresh, setJournalRefresh] = useState(0)
   /** `用这篇`: held at App level until #26's prefilled panel consumes it. */
   const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
+  /** Settings' inline connection form has edits that would be lost. */
+  const [connectionDirty, setConnectionDirty] = useState(false)
+  /** What to do after the user confirms discarding the connection draft. */
+  const [pendingLeave, setPendingLeave] = useState<
+    { type: 'navigate'; surface: SurfaceId } | { type: 'add-profile' } | null
+  >(null)
   const shellUiLanguage = gate.status === 'shell' ? gate.profile.uiLanguage : null
   const shellProfileId = gate.status === 'shell' ? gate.profile.id : null
   const shellSurface = gate.status === 'shell' ? gate.navigation.surface : null
@@ -220,13 +230,51 @@ export function App(): JSX.Element {
     )
   }
 
-  function navigate(surface: SurfaceId): void {
+  function navigateNow(surface: SurfaceId): void {
     if (surface !== 'writing') setPendingTopic(null)
     setGate((current) =>
       current.status === 'shell'
         ? { ...current, navigation: navigateTo(current.navigation, surface) }
         : current
     )
+  }
+
+  function navigate(surface: SurfaceId): void {
+    if (
+      gate.status === 'shell' &&
+      gate.navigation.surface === 'settings' &&
+      surface !== 'settings' &&
+      connectionDirty
+    ) {
+      setPendingLeave({ type: 'navigate', surface })
+      return
+    }
+    navigateNow(surface)
+  }
+
+  function requestAddProfile(): void {
+    if (gate.status !== 'shell') return
+    if (gate.navigation.surface === 'settings' && connectionDirty) {
+      setPendingLeave({ type: 'add-profile' })
+      return
+    }
+    openAddProfile(gate)
+  }
+
+  function stayOnSettings(): void {
+    setPendingLeave(null)
+  }
+
+  function discardConnectionDraft(): void {
+    const pending = pendingLeave
+    setPendingLeave(null)
+    setConnectionDirty(false)
+    if (!pending) return
+    if (pending.type === 'navigate') {
+      navigateNow(pending.surface)
+      return
+    }
+    if (gate.status === 'shell') openAddProfile(gate)
   }
 
   /** `用这篇` navigates to writing now; #26 opens the prefilled panel there. */
@@ -287,10 +335,29 @@ export function App(): JSX.Element {
     })
   }
 
-  function openConnectionSettings(): void {
+  function clearConnectionFocus(): void {
     setGate((current) =>
       current.status === 'shell'
-        ? { ...current, navigation: openSettingsSection(current.navigation, 'connection') }
+        ? {
+            ...current,
+            navigation: { ...current.navigation, connectionFocus: null }
+          }
+        : current
+    )
+  }
+
+  function openConnectionSettings(kind?: RunFailureKind): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? {
+            ...current,
+            navigation: kind
+              ? openConnectionSettingsNavigation(
+                  current.navigation,
+                  connectionFocusForFailure(kind)
+                )
+              : openSettingsSection(current.navigation, 'connection')
+          }
         : current
     )
   }
@@ -391,24 +458,31 @@ export function App(): JSX.Element {
   }
 
   return (
-    <AppShell
-      profile={gate.profile}
-      profiles={gate.profiles}
-      connection={gate.connection}
-      navigation={gate.navigation}
-      toast={gate.toast}
-      journalCount={journalCount}
-      pendingTopic={pendingTopic}
-      onNavigate={navigate}
-      onUseTopic={useTopic}
-      onTopicHandoffHandled={topicHandoffHandled}
-      onStartDrills={startDrills}
-      onProfileSwitched={switchProfile}
-      onProfileUpdated={updateProfile}
-      onAddProfile={() => openAddProfile(gate)}
-      onOpenConnectionSettings={openConnectionSettings}
-      onConnectionChanged={setConnection}
-      onCheckConnection={openConnectionSettings}
-    />
+    <>
+      <AppShell
+        profile={gate.profile}
+        profiles={gate.profiles}
+        connection={gate.connection}
+        navigation={gate.navigation}
+        toast={gate.toast}
+        journalCount={journalCount}
+        pendingTopic={pendingTopic}
+        onNavigate={navigate}
+        onUseTopic={useTopic}
+        onTopicHandoffHandled={topicHandoffHandled}
+        onStartDrills={startDrills}
+        onProfileSwitched={switchProfile}
+        onProfileUpdated={updateProfile}
+        onAddProfile={requestAddProfile}
+        onOpenConnectionSettings={() => openConnectionSettings()}
+        onConnectionChanged={setConnection}
+        onCheckConnection={openConnectionSettings}
+        onConnectionDirtyChange={setConnectionDirty}
+        onConnectionFocusConsumed={clearConnectionFocus}
+      />
+      {pendingLeave && (
+        <DiscardConnectionDialog onStay={stayOnSettings} onDiscard={discardConnectionDraft} />
+      )}
+    </>
   )
 }

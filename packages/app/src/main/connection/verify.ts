@@ -28,6 +28,14 @@ export function applyVerification(
     }
   }
 
+  if (probe.kind === 'empty' && probe.resolvedBaseUrl !== null) {
+    // The /v1 alternate answered, so keep it; an empty 200 never stamps.
+    return {
+      record: { ...record, resolvedBaseUrl: probe.resolvedBaseUrl },
+      changed: record.resolvedBaseUrl !== probe.resolvedBaseUrl
+    }
+  }
+
   if (probe.kind === 'auth' || probe.kind === 'not-found') {
     return {
       record: { ...record, resolvedBaseUrl: null, verifiedAt: null },

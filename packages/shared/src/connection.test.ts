@@ -4,10 +4,16 @@ import {
   ConnectionFileSchema,
   ConnectionRecordSchema,
   connectionKeyState,
+  findReservedRequestBodyKey,
+  hasAdvancedConnectionData,
+  headerIssue,
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
-  sanitizeConnectionFile
+  parseConnectionJsonObject,
+  sanitizeConnectionFile,
+  validateConnectionAdvanced,
+  validateConnectionHeaders
 } from './connection'
 
 const record = {
@@ -77,6 +83,123 @@ describe('connection draft', () => {
     expect(parsed).not.toHaveProperty('credentialId')
     expect(parsed).not.toHaveProperty('resolvedBaseUrl')
     expect(parsed).not.toHaveProperty('verifiedAt')
+  })
+})
+
+describe('advanced connection validation', () => {
+  it('accepts HTTP-token header names', () => {
+    expect(headerIssue('X-Tenant_1', 'sema')).toBeNull()
+    expect(headerIssue("x-custom!#$%&'*+-.^_`|~", 'v')).toBeNull()
+  })
+
+  it('rejects a header name that is not an HTTP token', () => {
+    expect(headerIssue('X Tenant', 'sema')?.kind).toBe('name')
+    expect(headerIssue('X-Tenant:', 'sema')?.kind).toBe('name')
+    expect(headerIssue('', 'sema')?.kind).toBe('name')
+  })
+
+  it('rejects a CR or LF in a header value', () => {
+    expect(headerIssue('X-Tenant', 'sem\ra')?.kind).toBe('value')
+    expect(headerIssue('X-Tenant', 'sem\na')?.kind).toBe('value')
+    expect(headerIssue('X-Tenant', 'sema')).toBeNull()
+  })
+
+  it('rejects duplicates case-insensitively', () => {
+    expect(headerIssue('X-Tenant', 'a', new Set(['x-tenant']))?.kind).toBe('duplicate')
+    expect(headerIssue('X-Other', 'a', new Set(['x-tenant']))).toBeNull()
+  })
+
+  it('rejects auth and transport headers that the app owns', () => {
+    for (const name of [
+      'authorization',
+      'Proxy-Authorization',
+      'x-api-key',
+      'API-KEY',
+      'content-type',
+      'Content-Length',
+      'host'
+    ]) {
+      expect(headerIssue(name, 'value')?.kind).toBe('protected')
+    }
+  })
+
+  it('reports the first bad header in the record order', () => {
+    expect(
+      validateConnectionHeaders({
+        'X-Tenant': 'sema',
+        'Bad Name': 'value'
+      })
+    ).toEqual({ kind: 'name', name: 'Bad Name' })
+
+    expect(
+      validateConnectionHeaders({
+        'X-Tenant': 'sema',
+        'x-tenant': 'again'
+      })
+    ).toEqual({ kind: 'duplicate', name: 'x-tenant' })
+  })
+
+  it('parses only a JSON object and treats a blank field as absent', () => {
+    expect(parseConnectionJsonObject('   ')).toEqual({ ok: true, value: undefined })
+    expect(parseConnectionJsonObject('{"temperature":0.2}')).toEqual({
+      ok: true,
+      value: { temperature: 0.2 }
+    })
+    expect(parseConnectionJsonObject('[]')).toEqual({ ok: false })
+    expect(parseConnectionJsonObject('null')).toEqual({ ok: false })
+    expect(parseConnectionJsonObject('"text"')).toEqual({ ok: false })
+    expect(parseConnectionJsonObject('{oops}')).toEqual({ ok: false })
+  })
+
+  it('names the first reserved request-body key', () => {
+    expect(findReservedRequestBodyKey({ temperature: 0.2, model: 'evil' })).toBe('model')
+    expect(findReservedRequestBodyKey({ tools: [], messages: [] })).toBe('tools')
+    expect(findReservedRequestBodyKey({ temperature: 0.2 })).toBeNull()
+  })
+
+  it('validates advanced fields in form order', () => {
+    expect(
+      validateConnectionAdvanced({
+        headers: { Authorization: 'Bearer nope' },
+        requestBody: { model: 'evil' }
+      })
+    ).toEqual({ field: 'headers', kind: 'protected', name: 'Authorization' })
+
+    expect(validateConnectionAdvanced({ requestBody: { top_k: 10 } })).toBeNull()
+    expect(validateConnectionAdvanced({ requestBody: { stream: true } })).toEqual({
+      field: 'requestBody',
+      kind: 'reserved',
+      key: 'stream'
+    })
+  })
+
+  it('marks advanced data only when a field is non-empty', () => {
+    expect(hasAdvancedConnectionData({})).toBe(false)
+    expect(hasAdvancedConnectionData({ headers: {} })).toBe(false)
+    expect(hasAdvancedConnectionData({ quirks: 'default' })).toBe(false)
+    expect(hasAdvancedConnectionData({ headers: { 'X-Tenant': 'sema' } })).toBe(true)
+    expect(hasAdvancedConnectionData({ requestBody: { temperature: 0.2 } })).toBe(true)
+    expect(hasAdvancedConnectionData({ providerOptions: { reasoningEffort: 'low' } })).toBe(true)
+    expect(hasAdvancedConnectionData({ quirks: 'json-object' })).toBe(true)
+  })
+
+  it('refuses invalid advanced data in a draft before it reaches main', () => {
+    expect(
+      ConnectionDraftSchema.safeParse({
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        modelId: 'deepseek-chat',
+        headers: { 'Bad Name': 'x' }
+      }).success
+    ).toBe(false)
+    expect(
+      ConnectionDraftSchema.safeParse({
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        modelId: 'deepseek-chat',
+        requestBody: { messages: [] }
+      }).success
+    ).toBe(false)
   })
 })
 

@@ -11,6 +11,7 @@ import {
   type LevelImpressionsRead,
   type LevelSuggestion,
   type ProfileSettings,
+  type RunFailureKind,
   type SecondOpinionState
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
@@ -61,6 +62,8 @@ export interface JournalPageProps {
   profile: ProfileSettings
   /** `开始专项练习` (常错优先) and `练这一类` (自己挑 + category) hand off to #24. */
   onStartDrills: (intent: DrillIntent) => void
+  /** A failed second opinion's `检查连接`; the failure kind picks the field. */
+  onCheckConnection: (kind?: RunFailureKind) => void
   /** Level apply/undo/dismiss replies feed the rail card and the next prompts. */
   onProfileUpdated: (profile: ProfileSettings) => void
 }
@@ -76,6 +79,7 @@ export interface JournalPageProps {
 export function JournalPage({
   profile,
   onStartDrills,
+  onCheckConnection,
   onProfileUpdated
 }: JournalPageProps): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -602,6 +606,7 @@ export function JournalPage({
         onCopyFix={() => void copyFix(row)}
         onStartSecondOpinion={() => void startSecondOpinion(row)}
         onCancelSecondOpinion={() => void cancelSecondOpinion(row)}
+        onCheckConnection={onCheckConnection}
         onExclude={(outcome) => void excludeRow(row, outcome)}
         onKeep={() => keepRow(row)}
         onUnexclude={() => void unexcludeRow(row)}

@@ -53,12 +53,17 @@ describe('models probe', () => {
   })
 
   it('maps 401 to auth without retrying', async () => {
-    const fetch = mockFetch(() => response(401, { error: 'bad key' }))
+    const fetch = mockFetch(() => response(401, { error: { message: 'bad key sk-secret' } }))
+    let providerMessage: string | null = null
 
     await expect(
-      probeModels({ baseUrl: 'https://api.example.com/v1', apiKey: 'sk-bad' }, { fetch })
+      probeModels(
+        { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-bad' },
+        { fetch, onProviderMessage: (message) => (providerMessage = message) }
+      )
     ).resolves.toEqual({ kind: 'auth', status: 401 })
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(providerMessage).toBe('bad key sk-secret')
   })
 
   it('maps a network failure to unreachable', async () => {
@@ -107,5 +112,23 @@ describe('models probe', () => {
     await probeModels({ baseUrl: 'http://127.0.0.1:11434/v1' }, { fetch })
 
     expect(fetch.mock.calls[0]?.[1].headers).not.toHaveProperty('Authorization')
+  })
+
+  it('sends the saved extra headers on the direct and alternate probe', async () => {
+    const fetch = mockFetch((url) =>
+      url === 'https://api.example.com/models'
+        ? response(404, {})
+        : response(200, { data: [{ id: 'mock-chat' }] })
+    )
+
+    await probeModels(
+      { baseUrl: 'https://api.example.com', apiKey: 'sk-test', headers: { 'X-Tenant': 'sema' } },
+      { fetch }
+    )
+
+    expect(fetch.mock.calls).toHaveLength(2)
+    for (const [, init] of fetch.mock.calls) {
+      expect(init.headers).toMatchObject({ 'X-Tenant': 'sema' })
+    }
   })
 })

@@ -1,4 +1,4 @@
-import type { Document, DocumentVersion, LanguageId, RunState } from '@sema/shared'
+import type { Document, DocumentVersion, LanguageId, RunFailureKind, RunState } from '@sema/shared'
 import { failureActions, failureCopy } from '@sema/shared'
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,7 +24,7 @@ export interface InspectorPaneProps {
   scrollCardToken: number
   onActivate: (issueId: string, source: ActivationSource) => void
   onStart: () => void
-  onCheckConnection: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 /**
@@ -150,7 +150,7 @@ export function InspectorPane({
                     key={action}
                     variant={index === 0 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={onCheckConnection}
+                    onClick={() => onCheckConnection(failure.kind)}
                   >
                     {t('feedback.checkConnection')}
                   </Button>
