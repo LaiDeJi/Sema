@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -150,6 +150,7 @@ async function fixture(
     journal,
     document,
     profile,
+    profilesDir,
     nextEventId: () => `e${++eventCounter}`,
     reader: createJournalReader({
       journal,
@@ -272,6 +273,12 @@ describe('journal reader', () => {
     })
     expect(read.dismissal).toBeNull()
     expect(read.dismissed).toBe(false)
+
+    // The read is evidence only: a visible suggestion never applies itself.
+    const stored = JSON.parse(
+      await readFile(join(f.profilesDir, 'p1', 'settings.json'), 'utf8')
+    ) as ProfileSettings
+    expect(stored.level).toEqual({ framework: 'cefr', level: 'B1' })
   })
 
   it('reports 再积累 N 次 under six impressions and a stored dismissal', async () => {
