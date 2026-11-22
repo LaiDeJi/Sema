@@ -25,6 +25,7 @@ import {
   type TipTapDocument
 } from '@sema/shared'
 import { writeFileAtomic } from '../connection/atomic-write'
+import { safeId } from '../ids'
 
 /**
  * One `profiles/<id>/documents/<documentId>.json` per document
@@ -80,7 +81,35 @@ export interface DocumentSummary {
   wordCount: number
 }
 
-const ID_PATTERN = /^[A-Za-z0-9_-]+$/
+/** The identity a report keeps when the same issue is found again. */
+function issueMatchKey(issue: Issue): string {
+  return [
+    issue.quote.normalize('NFKC').replace(/\s+/gu, ' ').trim(),
+    issue.start,
+    issue.end,
+    issue.category.normalize('NFKC').trim()
+  ].join('\u0000')
+}
+
+/**
+ * An unchanged re-run replaces the version's report but keeps the journal
+ * usable: an issue that still matches (normalized quote + span + category)
+ * keeps its previous id, so `documentVersionId + issue.id` links resolve.
+ */
+function preserveIssueIds(previous: readonly Issue[], next: readonly Issue[]): Issue[] {
+  const priorIds = new Map<string, string>()
+  for (const issue of previous) {
+    const key = issueMatchKey(issue)
+    if (!priorIds.has(key)) priorIds.set(key, issue.id)
+  }
+  const used = new Set<string>()
+  return next.map((issue) => {
+    const id = priorIds.get(issueMatchKey(issue))
+    if (id === undefined || used.has(id)) return issue
+    used.add(id)
+    return { ...issue, id }
+  })
+}
 
 export function createDocumentStore(
   profilesDir: string,
@@ -90,11 +119,6 @@ export function createDocumentStore(
   const newVersionId = options.newVersionId ?? (() => randomUUID())
   const now = options.now ?? (() => new Date().toISOString())
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
-
-  function safeId(value: string, label: string): string {
-    if (!ID_PATTERN.test(value)) throw new Error(`${label}-invalid`)
-    return value
-  }
 
   function documentsDir(profileId: string): string {
     return join(profilesDir, safeId(profileId, 'profile-id'), 'documents')
@@ -328,12 +352,13 @@ export function createDocumentStore(
       // Unchanged text replaces that version's report; the id and position stay,
       // so journal events already filed for it still address the same snapshot.
       const replaced = latest !== undefined && latest.text === review.text
+      const issues = replaced ? preserveIssueIds(latest.issues, review.issues) : review.issues
       const version = DocumentVersionSchema.parse({
         id: replaced ? latest.id : newVersionId(),
         documentId,
         reviewedAt,
         text: review.text,
-        issues: review.issues,
+        issues,
         summaryL1: review.summaryL1,
         estimatedLevel: review.estimatedLevel,
         wordCount: review.wordCount,

@@ -6,7 +6,7 @@ import type {
   StreamObjectOptionsLike,
   StreamObjectPartLike,
   StreamObjectResultLike
-} from '../feedback/provider'
+} from '../llm/provider'
 import { createSecondOpinionProvider } from './provider'
 
 const snapshot: ProviderSnapshot = {

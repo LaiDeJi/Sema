@@ -99,6 +99,7 @@ describe('settle a feedback run', () => {
     expect(result).toEqual({
       documentVersionId: 'v1',
       issueCount: 1,
+      filedIssueCount: 1,
       replaced: false
     })
 
@@ -158,6 +159,7 @@ describe('settle a feedback run', () => {
     })
 
     expect(result.issueCount).toBe(0)
+    expect(result.filedIssueCount).toBe(0)
     const { events } = await f.journal.read('p1')
     expect(events.map((event) => event.kind)).toEqual(['level'])
   })
@@ -184,11 +186,18 @@ describe('settle a feedback run', () => {
       elapsedMs: 2000
     })
 
-    expect(second).toEqual({ documentVersionId: 'v1', issueCount: 1, replaced: true })
+    expect(second).toEqual({
+      documentVersionId: 'v1',
+      issueCount: 1,
+      filedIssueCount: 0,
+      replaced: true
+    })
     const stored = await f.documents.get('p1', f.document.id)
     expect(stored.versions).toHaveLength(1)
     expect(stored.versions[0]?.summaryL1).toBe('第二次小结。')
     expect(stored.versions[0]?.model).toBe('model-b')
+    // The re-run reports the same issue under the id the journal already filed.
+    expect(stored.versions[0]?.issues[0]?.id).toBe('i1')
 
     const { events } = await f.journal.read('p1')
     // The first settle filed one issue + one level; the unchanged re-run adds
@@ -196,6 +205,10 @@ describe('settle a feedback run', () => {
     expect(events.filter((event) => event.kind === 'issue')).toHaveLength(1)
     expect(events.filter((event) => event.kind === 'level')).toHaveLength(2)
     expect(events.at(-1)).toMatchObject({ kind: 'level', documentVersionId: 'v1' })
+    const issueEvent = events.find((event) => event.kind === 'issue')
+    if (issueEvent?.kind !== 'issue') throw new Error('missing issue event')
+    expect(issueEvent.documentVersionId).toBe('v1')
+    expect(stored.versions[0]?.issues.some((issue) => issue.id === issueEvent.issue.id)).toBe(true)
   })
 
   it('restores the previous document when the journal append fails', async () => {
@@ -255,7 +268,12 @@ describe('settle a feedback run', () => {
       }
     })
 
-    expect(second).toEqual({ documentVersionId: 'v2', issueCount: 1, replaced: false })
+    expect(second).toEqual({
+      documentVersionId: 'v2',
+      issueCount: 1,
+      filedIssueCount: 1,
+      replaced: false
+    })
     const stored = await f.documents.get('p1', f.document.id)
     expect(stored.versions).toHaveLength(2)
     const { events } = await f.journal.read('p1')

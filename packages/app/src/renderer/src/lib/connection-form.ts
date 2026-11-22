@@ -1,9 +1,12 @@
+import type { TFunction } from 'i18next'
 import {
   findReservedRequestBodyKey,
   headerIssue,
   parseConnectionJsonObject,
+  stableJson,
   type ConnectionQuirks,
-  type ConnectionView
+  type ConnectionView,
+  type ProbeResult
 } from '@sema/shared'
 
 /**
@@ -70,10 +73,6 @@ export function advancedDraftFromConnection(connection: AdvancedSource | null): 
   }
 }
 
-export function clearAdvancedDraft(): AdvancedDraft {
-  return emptyAdvancedDraft()
-}
-
 export function advancedDraftHasData(draft: AdvancedDraft): boolean {
   return (
     draft.headers.some((row) => row.name.trim() !== '' || row.value.trim() !== '') ||
@@ -129,16 +128,6 @@ export function parseAdvancedDraft(draft: AdvancedDraft): AdvancedParseResult {
   }
 }
 
-function stableJson(value: unknown): string {
-  if (value === undefined) return 'undefined'
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
-  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-    a.localeCompare(b)
-  )
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`).join(',')}}`
-}
-
 function payloadFromConnection(connection: AdvancedSource): AdvancedPayload {
   return {
     ...(connection.headers && Object.keys(connection.headers).length > 0
@@ -151,6 +140,51 @@ function payloadFromConnection(connection: AdvancedSource): AdvancedPayload {
       ? { providerOptions: connection.providerOptions }
       : {}),
     ...(connection.quirks && connection.quirks !== 'default' ? { quirks: connection.quirks } : {})
+  }
+}
+
+/**
+ * One probe result's copy. `field` names the inline field that already carries
+ * the invalid URL or missing key, so a form can avoid a duplicate line.
+ */
+export interface ProbeCopy {
+  text: string
+  tone: 'info' | 'error'
+  field: 'url' | 'key' | null
+}
+
+export function probeCopy(probe: ProbeResult, t: TFunction): ProbeCopy {
+  switch (probe.kind) {
+    case 'ok':
+      return {
+        text: t('connection.modelsVerified', { count: probe.models.length }),
+        tone: 'info',
+        field: null
+      }
+    case 'empty':
+      return { text: t('connection.errorEmpty'), tone: 'info', field: null }
+    case 'auth':
+      return {
+        text: t('connection.errorAuth', { status: probe.status }),
+        tone: 'error',
+        field: null
+      }
+    case 'not-found':
+      return { text: t('connection.errorNotFound'), tone: 'error', field: null }
+    case 'unreachable':
+      return { text: t('connection.errorUnreachable'), tone: 'error', field: null }
+    case 'timeout':
+      return { text: t('connection.errorTimeout'), tone: 'error', field: null }
+    case 'http':
+      return {
+        text: t('connection.errorHttp', { status: probe.status }),
+        tone: 'error',
+        field: null
+      }
+    case 'invalid-url':
+      return { text: t('connection.errorUrlScheme'), tone: 'error', field: 'url' }
+    case 'missing-key':
+      return { text: t('connection.errorKey'), tone: 'error', field: 'key' }
   }
 }
 

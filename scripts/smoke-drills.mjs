@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
@@ -21,7 +22,7 @@ if (!userData) throw new Error('USER_DATA is required')
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9334'
 const mock = process.env.MOCK ?? 'http://127.0.0.1:9477'
 const outDir =
-  process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t24-shots'
+  process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't24-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -524,6 +525,12 @@ check(
     `[...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '跳过这题')`
   ),
   'a failed judging call offers 跳过这题'
+)
+check(
+  await evaluate(
+    `[...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '检查连接')`
+  ),
+  'a failed judging call offers 检查连接'
 )
 check((await answerValue()) !== null, 'the answer is kept after a failed judging call')
 await clickText('跳过这题')

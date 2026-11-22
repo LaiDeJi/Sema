@@ -16,8 +16,9 @@ import {
   advancedDraftFromConnection,
   advancedDraftHasData,
   advancedDraftMatchesConnection,
-  clearAdvancedDraft,
+  emptyAdvancedDraft,
   parseAdvancedDraft,
+  probeCopy,
   type AdvancedDraft,
   type AdvancedDraftError,
   type AdvancedPayload
@@ -386,31 +387,11 @@ export function ProviderForm({
   const showModelPicker = status === 'ok' && modelOptions.length > 0 && !manualModel
   const showManualModel = manualModel || status === 'empty' || status === 'error' || modelError
 
-  function probeFailureText(): string | null {
-    if (!probe) return null
-    switch (probe.kind) {
-      case 'auth':
-        return t('connection.errorAuth', { status: probe.status })
-      case 'unreachable':
-        return t('connection.errorUnreachable')
-      case 'timeout':
-        return t('connection.errorTimeout')
-      case 'not-found':
-        return t('connection.errorNotFound')
-      case 'http':
-        return t('connection.errorHttp', { status: probe.status })
-      case 'empty':
-        return t('connection.errorEmpty')
-      case 'invalid-url':
-      case 'missing-key':
-        // These render inline under their own field; no duplicate line.
-        return null
-      default:
-        return null
-    }
-  }
-
-  const failureText = probeFailureText()
+  const probeMessage = probe ? probeCopy(probe, t) : null
+  // The ok line is the existing modelsVerified span; invalid URL and missing
+  // key render inline under their own field, so neither adds a second line.
+  const failureText =
+    probeMessage && probeMessage.field === null && probe?.kind !== 'ok' ? probeMessage.text : null
 
   return (
     <form
@@ -568,7 +549,7 @@ export function ProviderForm({
       {failureText && (
         <p
           className={
-            probe?.kind === 'empty'
+            probeMessage?.tone === 'info'
               ? 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
               : 'mt-1.5 text-[11px] leading-[1.6] text-feedback'
           }
@@ -668,7 +649,7 @@ export function ProviderForm({
               error={advancedError}
               onChange={updateAdvanced}
               onClear={() => {
-                setAdvancedDraft(clearAdvancedDraft())
+                setAdvancedDraft(emptyAdvancedDraft())
                 setAdvancedError(null)
                 resetProbe()
               }}

@@ -72,8 +72,9 @@ Any OpenAI-compatible endpoint is a first-class provider (DeepSeek, GLM, Qwen,
 Kimi, OpenAI, Ollama, ...). Presets carry a display name + base URL; the base
 URL is user-editable; model lists are fetched from the endpoint's
 `/v1/models` with a manual model-ID fallback. Quirky endpoints get the escape
-hatches — `headers`, `transformRequestBody`, `providerOptions` — don't fork
-the adapter.
+hatches — `headers`, `requestBody`, and `providerOptions` as plain data, plus a
+`quirks` selector naming code in `src/main` (there is no
+`transformRequestBody` in the contract) — don't fork the adapter.
 
 ## Feedback contract (structured output)
 

@@ -7,7 +7,7 @@ import {
   type SecondOpinionSnapshot,
   type SecondOpinionController
 } from './run-controller'
-import type { RunTimers } from '../feedback/run-controller'
+import type { RunTimers } from '../llm/run-timers'
 
 const snapshot: SecondOpinionSnapshot = {
   profileId: 'p1',
@@ -146,17 +146,18 @@ async function flush(): Promise<void> {
 }
 
 function current(h: Harness): SecondOpinionState {
-  const state = h.controller.state({ profileId: 'p1', eventId: 'e1' })
+  const state = h.controller.state({ eventId: 'e1' })
   if (!state) throw new Error('no run state')
   return state
 }
 
-const identity = { profileId: 'p1', eventId: 'e1' }
+const identity = { eventId: 'e1' }
+const startIdentity = { ...identity, profileId: 'p1' }
 
 describe('second opinion run', () => {
   it('runs status-only and settles once as agreed', async () => {
     const h = harness()
-    const started = await h.controller.start(identity)
+    const started = await h.controller.start(startIdentity)
 
     expect(started).toMatchObject({
       runId: 'run-1',
@@ -195,7 +196,7 @@ describe('second opinion run', () => {
 
   it('settles as disagreed with the short L1 reason', async () => {
     const h = harness()
-    await h.controller.start(identity)
+    await h.controller.start(startIdentity)
     h.control.resolve(disagreed)
 
     expect(await h.controller.waitFor(identity)).toMatchObject({
@@ -207,7 +208,7 @@ describe('second opinion run', () => {
 
   it('settles an offline or failed call as unavailable and logs the raw reason', async () => {
     const h = harness()
-    await h.controller.start(identity)
+    await h.controller.start(startIdentity)
     h.control.reject(
       Object.assign(new TypeError('fetch failed'), {
         cause: { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }
@@ -232,7 +233,7 @@ describe('second opinion run', () => {
 
   it('treats invalid model output as unavailable, not as a crash', async () => {
     const h = harness()
-    await h.controller.start(identity)
+    await h.controller.start(startIdentity)
     h.control.resolve({ agrees: 'maybe', reasonL1: 42 })
 
     expect(await h.controller.waitFor(identity)).toMatchObject({
@@ -244,7 +245,7 @@ describe('second opinion run', () => {
 
   it('turns a missing event or snapshot into unavailable without a request', async () => {
     const h = harness({ loadError: new Error('journal-event-not-found') })
-    const started = await h.controller.start(identity)
+    const started = await h.controller.start(startIdentity)
 
     expect(started).toMatchObject({ status: 'settled', outcome: 'unavailable' })
     expect(h.control.calls).toBe(0)
@@ -253,7 +254,7 @@ describe('second opinion run', () => {
 
   it('cancels once, aborts the request, and never settles afterwards', async () => {
     const h = harness()
-    const started = await h.controller.start(identity)
+    const started = await h.controller.start(startIdentity)
     const cancelled = await h.controller.cancel({ ...identity, runId: started.runId })
 
     expect(cancelled).toMatchObject({ status: 'cancelled', outcome: null, failure: null })
@@ -268,7 +269,7 @@ describe('second opinion run', () => {
 
   it('is a no-op when cancelled after the settle', async () => {
     const h = harness()
-    const started = await h.controller.start(identity)
+    const started = await h.controller.start(startIdentity)
     h.control.resolve(disagreed)
     await h.controller.waitFor(identity)
 
@@ -279,7 +280,7 @@ describe('second opinion run', () => {
 
   it('ignores a cancel for a different run id', async () => {
     const h = harness()
-    await h.controller.start(identity)
+    await h.controller.start(startIdentity)
     const result = await h.controller.cancel({ ...identity, runId: 'someone-else' })
     expect(result.status).toBe('running')
     expect(h.control.input().signal.aborted).toBe(false)
@@ -287,21 +288,21 @@ describe('second opinion run', () => {
 
   it('returns the live run for a repeated start and starts a new run after settle', async () => {
     const h = harness()
-    const first = await h.controller.start(identity)
-    expect((await h.controller.start(identity)).runId).toBe(first.runId)
+    const first = await h.controller.start(startIdentity)
+    expect((await h.controller.start(startIdentity)).runId).toBe(first.runId)
     expect(h.control.calls).toBe(1)
 
     h.control.resolve(agreed)
     await h.controller.waitFor(identity)
 
-    const retried = await h.controller.start(identity)
+    const retried = await h.controller.start(startIdentity)
     expect(retried).toMatchObject({ runId: 'run-2', status: 'running', outcome: null })
     expect(h.control.calls).toBe(2)
   })
 
   it('times out at 45 seconds without bytes and reports unavailable', async () => {
     const h = harness()
-    await h.controller.start(identity)
+    await h.controller.start(startIdentity)
     h.clock.advance(45_000)
 
     expect(current(h)).toMatchObject({
@@ -315,7 +316,7 @@ describe('second opinion run', () => {
 
   it('marks the run slow at 20 seconds without settling it', async () => {
     const h = harness()
-    await h.controller.start(identity)
+    await h.controller.start(startIdentity)
     h.clock.advance(20_000)
 
     expect(current(h)).toMatchObject({ status: 'running', slow: true })

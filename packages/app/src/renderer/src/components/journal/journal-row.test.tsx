@@ -41,6 +41,7 @@ function render(value: JournalIssueRow, expanded = false): string {
     <JournalRow
       row={value}
       l1="zh-Hans"
+      targetLanguage="en"
       locale="zh-CN"
       expanded={expanded}
       sourceMissing={false}
@@ -68,6 +69,7 @@ describe('second opinion failure', () => {
       <JournalRow
         row={row()}
         l1="zh-Hans"
+        targetLanguage="en"
         locale="zh-CN"
         expanded
         sourceMissing={false}
@@ -101,6 +103,21 @@ describe('second opinion failure', () => {
     expect(html).toContain('这次没能复核')
     expect(html).toContain('检查连接')
     expect(html).toContain('照样标记')
+  })
+})
+
+describe('journal row script direction', () => {
+  it('keeps the L1 category and explanation apart from the target quote and fix', () => {
+    const html = render(row(), true)
+
+    expect(html).toMatch(/<span lang="zh-Hans"[^>]*class="prose-script[^"]*">时态<\/span>/)
+    expect(html).toMatch(
+      /<span lang="en"[^>]*class="prose-script[^"]*line-through[^"]*">go<\/span>/
+    )
+    expect(html).toMatch(/<span lang="en"[^>]*class="prose-script prose-fix">went<\/span>/)
+    expect(html).toMatch(
+      /<p lang="zh-Hans"[^>]*class="prose-script[^"]*">上周末的事用过去时。<\/p>/
+    )
   })
 })
 

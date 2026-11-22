@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-  RUN_HARD_CAP_MS,
-  RUN_SLOW_MS,
-  RUN_ZERO_BYTES_MS,
   DrillExerciseSchema,
   DrillSessionSchema,
   buildDrillGenerationMessages,
@@ -23,7 +20,14 @@ import {
   type ProfileSettings,
   type RunFailure
 } from '@sema/shared'
-import { mapRunFailure, type RunTimers, type VerificationOutcome } from '../feedback/run-controller'
+import { mapProviderFailure, type MappedFailure } from '../llm/failure'
+import {
+  createRunTimers,
+  defaultRunTimers,
+  type RunTimerSet,
+  type RunTimers
+} from '../llm/run-timers'
+import type { VerificationOutcome } from '../llm/verification'
 import type { LogRecord } from '../logging/log-writer'
 import type { DrillProvider } from './provider'
 import type { DrillStore } from './drill-store'
@@ -121,12 +125,6 @@ export interface DrillService {
   history(profileId: string): Promise<DrillHistoryResult>
 }
 
-const defaultTimers: RunTimers = {
-  now: () => Date.now(),
-  setTimeout: (run, ms) => setTimeout(run, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
-}
-
 interface ActiveRound {
   sessionId: string
   profileId: string
@@ -150,18 +148,15 @@ interface GenerationRun {
   candidates: DrillCandidate[]
   context: DrillCallContext
   abort: AbortController
-  handles: Set<unknown>
-  zeroTimer: unknown
+  clock: RunTimerSet | null
   startedAt: number
   terminal: boolean
-  slowReported: boolean
 }
 
 interface JudgeRun {
   profileId: string
   abort: AbortController
-  handles: Set<unknown>
-  zeroTimer: unknown
+  clock: RunTimerSet | null
   slow: boolean
   timedOut: boolean
   cancelled: boolean
@@ -172,7 +167,7 @@ function logRecord(
   surface: LogRecord['surface'],
   context: { endpointHost: string; modelId: string; apiKey: string | null },
   elapsedMs: number,
-  mapped: ReturnType<typeof mapRunFailure> | null
+  mapped: MappedFailure | null
 ): LogRecord {
   return {
     profileId,
@@ -192,7 +187,7 @@ function invalidExercise(message: string): Error {
 }
 
 export function createDrillService(deps: DrillServiceDeps): DrillService {
-  const timers = deps.timers ?? defaultTimers
+  const timers = deps.timers ?? defaultRunTimers
   const now = deps.now ?? (() => new Date())
   const newId = deps.newId ?? (() => randomUUID())
   const isoNow = (): string => now().toISOString()
@@ -211,21 +206,15 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     return run.state
   }
 
-  function clearGenerationTimers(run: GenerationRun): void {
-    for (const handle of run.handles) timers.clearTimeout(handle)
-    run.handles.clear()
-    if (run.zeroTimer !== undefined) {
-      timers.clearTimeout(run.zeroTimer)
-      run.zeroTimer = undefined
+  function generationClock(run: GenerationRun): RunTimerSet {
+    if (!run.clock) {
+      run.clock = createRunTimers(timers, {
+        onSlow: () => publish(run, { slow: true }),
+        onTimeout: () => timeoutGeneration(run),
+        inactive: () => run.terminal
+      })
     }
-  }
-
-  function armGeneration(run: GenerationRun, ms: number, callback: () => void): void {
-    const handle = timers.setTimeout(() => {
-      run.handles.delete(handle)
-      callback()
-    }, ms)
-    run.handles.add(handle)
+    return run.clock
   }
 
   function settleGeneration(
@@ -233,40 +222,35 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     patch: Partial<DrillGenerationState>
   ): DrillGenerationState {
     run.terminal = true
-    clearGenerationTimers(run)
+    run.clock?.stop()
     return publish(run, patch)
   }
 
-  function armZeroBytes(run: GenerationRun): void {
+  function timeoutGeneration(run: GenerationRun): void {
     if (run.terminal) return
-    if (run.zeroTimer !== undefined) timers.clearTimeout(run.zeroTimer)
-    run.zeroTimer = timers.setTimeout(() => {
-      run.zeroTimer = undefined
-      if (run.terminal) return
-      run.abort.abort()
-      if (run.terminal) return
-      const mapped = {
-        failure: { kind: 'timeout' } as RunFailure,
-        httpStatus: null,
-        providerMessage: 'run timed out'
-      }
-      settleGeneration(run, {
-        status: 'failed',
-        failure: mapped.failure,
-        sessionId: null,
-        exercises: []
-      })
-      void deps
-        .log(
-          logRecord(run.state.profileId, 'drills', run.context, elapsedSince(run.startedAt), mapped)
-        )
-        .catch(() => {})
-    }, RUN_ZERO_BYTES_MS)
+    run.abort.abort()
+    if (run.terminal) return
+    const mapped = {
+      failure: { kind: 'timeout' } as RunFailure,
+      httpStatus: null,
+      providerMessage: 'run timed out'
+    }
+    settleGeneration(run, {
+      status: 'failed',
+      failure: mapped.failure,
+      sessionId: null,
+      exercises: []
+    })
+    void deps
+      .log(
+        logRecord(run.state.profileId, 'drills', run.context, elapsedSince(run.startedAt), mapped)
+      )
+      .catch(() => {})
   }
 
   function failGeneration(run: GenerationRun, error: unknown): void {
     if (run.terminal) return
-    const mapped = mapRunFailure(error, run.context)
+    const mapped = mapProviderFailure(error, run.context.baseUrl)
     settleGeneration(run, {
       status: 'failed',
       failure: mapped.failure,
@@ -321,33 +305,8 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
       }))
     })
 
-    armGeneration(run, RUN_SLOW_MS, () => {
-      if (run.terminal || run.slowReported) return
-      run.slowReported = true
-      publish(run, { slow: true })
-    })
-    armZeroBytes(run)
-    armGeneration(run, RUN_HARD_CAP_MS, () => {
-      if (run.terminal) return
-      run.abort.abort()
-      if (run.terminal) return
-      const mapped = {
-        failure: { kind: 'timeout' } as RunFailure,
-        httpStatus: null,
-        providerMessage: 'run timed out'
-      }
-      settleGeneration(run, {
-        status: 'failed',
-        failure: mapped.failure,
-        sessionId: null,
-        exercises: []
-      })
-      void deps
-        .log(
-          logRecord(run.state.profileId, 'drills', run.context, elapsedSince(run.startedAt), mapped)
-        )
-        .catch(() => {})
-    })
+    const clock = generationClock(run)
+    clock.start()
 
     let output: Awaited<ReturnType<DrillProvider['generate']>>
     try {
@@ -355,7 +314,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         system: messages.system,
         prompt: messages.prompt,
         signal: run.abort.signal,
-        onBytes: () => armZeroBytes(run),
+        onBytes: () => clock.bytes(),
         onPartial: (partial) => {
           if (run.terminal) return
           const exercises = (partial as { exercises?: unknown } | null)?.exercises
@@ -366,12 +325,12 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
       })
     } catch (error) {
       if (run.terminal) return
-      clearGenerationTimers(run)
+      clock.stop()
       failGeneration(run, error)
       return
     }
     if (run.terminal) return
-    clearGenerationTimers(run)
+    clock.stop()
 
     if (output.exercises.length === 0) {
       // A real run with nothing to show is a neutral dead end, not a failure.
@@ -465,21 +424,17 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     return exercise
   }
 
-  function clearJudgeTimers(run: JudgeRun): void {
-    for (const handle of run.handles) timers.clearTimeout(handle)
-    run.handles.clear()
-    if (run.zeroTimer !== undefined) {
-      timers.clearTimeout(run.zeroTimer)
-      run.zeroTimer = undefined
+  function judgeClock(run: JudgeRun, timeout: () => void): RunTimerSet {
+    if (!run.clock) {
+      run.clock = createRunTimers(timers, {
+        onSlow: () => {
+          run.slow = true
+        },
+        onTimeout: timeout,
+        inactive: () => run.timedOut || run.cancelled
+      })
     }
-  }
-
-  function armJudge(run: JudgeRun, ms: number, callback: () => void): void {
-    const handle = timers.setTimeout(() => {
-      run.handles.delete(handle)
-      callback()
-    }, ms)
-    run.handles.add(handle)
+    return run.clock
   }
 
   return {
@@ -550,11 +505,9 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         candidates: set.candidates,
         context,
         abort: new AbortController(),
-        handles: new Set(),
-        zeroTimer: undefined,
+        clock: null,
         startedAt: timers.now(),
-        terminal: false,
-        slowReported: false
+        terminal: false
       }
       generationByProfile.set(request.profileId, run)
       deps.onGenerationChanged(run.state)
@@ -606,8 +559,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
       const judgeRun: JudgeRun = {
         profileId: options.profileId,
         abort: new AbortController(),
-        handles: new Set(),
-        zeroTimer: undefined,
+        clock: null,
         slow: false,
         timedOut: false,
         cancelled: false
@@ -621,14 +573,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         judgeRun.abort.abort()
       }
 
-      function armZero(): void {
-        if (judgeRun.zeroTimer !== undefined) timers.clearTimeout(judgeRun.zeroTimer)
-        judgeRun.zeroTimer = timers.setTimeout(() => {
-          judgeRun.zeroTimer = undefined
-          timeout()
-        }, RUN_ZERO_BYTES_MS)
-      }
-
+      let clock: RunTimerSet | null = null
       let context: DrillCallContext | null = null
       try {
         context = await deps.loadContext(options.profileId)
@@ -643,11 +588,8 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
             failure: null
           }
         }
-        armJudge(judgeRun, RUN_SLOW_MS, () => {
-          judgeRun.slow = true
-        })
-        armZero()
-        armJudge(judgeRun, RUN_HARD_CAP_MS, timeout)
+        clock = judgeClock(judgeRun, timeout)
+        clock.start()
 
         const messages = buildDrillJudgeMessages({
           l1: callContext.profile.l1,
@@ -664,10 +606,10 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
           system: messages.system,
           prompt: messages.prompt,
           signal: judgeRun.abort.signal,
-          onBytes: () => armZero(),
+          onBytes: () => clock?.bytes(),
           onPartial: () => {}
         })
-        clearJudgeTimers(judgeRun)
+        clock.stop()
 
         if (judgeRun.timedOut) throw new Error('judge-timeout')
         if (judgeRun.cancelled) {
@@ -715,7 +657,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
           failure: null
         }
       } catch (error) {
-        clearJudgeTimers(judgeRun)
+        clock?.stop()
         const failureContext = context ?? {
           endpointHost: round.endpointHost,
           modelId: round.modelId,
@@ -737,7 +679,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
               httpStatus: null,
               providerMessage: 'judge timed out'
             }
-          : mapRunFailure(error, context ?? { baseUrl: round.baseUrl })
+          : mapProviderFailure(error, context?.baseUrl ?? round.baseUrl)
         void deps
           .log(
             logRecord(options.profileId, 'drills', failureContext, elapsedSince(startedAt), mapped)
@@ -755,7 +697,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
           failure: mapped.failure
         }
       } finally {
-        clearJudgeTimers(judgeRun)
+        clock?.stop()
         judgingRuns.delete(options.runId)
       }
     },

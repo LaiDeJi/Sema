@@ -41,7 +41,7 @@ export function DiscardConnectionDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="discard-connection-title"
-        className="w-full max-w-[360px] rounded-token border border-line-strong bg-card px-5 py-4 shadow-[0_22px_48px_rgba(10,15,10,0.22)]"
+        className="w-full max-w-[360px] rounded-token border border-line-strong bg-card px-5 py-4 shadow-[var(--shadow-dialog)]"
       >
         <h2 id="discard-connection-title" className="text-[14px] font-medium">
           {t('settings.discardTitle')}

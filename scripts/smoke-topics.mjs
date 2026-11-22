@@ -1,10 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
 const mock = process.env.MOCK ?? 'http://127.0.0.1:11437'
 const outDir =
-  process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t23-shots'
+  process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't23-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -983,75 +984,71 @@ check(
 )
 await screenshot('topics-handoff-reopen')
 
-// 13e. A candidate whose topic key already has a document shows
-// 已开始 · N 词 / 继续写 and opens that document, never a new one.
+// 13e. Returning to 选题 keeps the batch across the handoff: the candidate
+// started through 用这篇 shows 已开始 · N 词 / 继续写 and opens that document.
 await nav('选题')
-await waitFor(settledRows(3), 'a batch is visible for the started-row check')
-const startedBatch = await evaluate(
-  `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.batch ?? null)`
-)
-const startedDocs = await evaluate(`(() => {
-  const batch = ${JSON.stringify(startedBatch)};
-  const make = (candidate) =>
-    window.sema.documents.openOrCreateFromTopic('p1', {
-      title: candidate.title,
-      targetWords: candidate.targetWords,
-      candidate,
-      generatedAt: batch.createdAt
-    });
-  return make(batch.candidates[1])
-    .then(() => new Promise((resolve) => setTimeout(resolve, 25)))
-    .then(() => make(batch.candidates[2]))
-    .then(async (last) => ({
-      newestId: last.id,
-      titles: [batch.candidates[1].title, batch.candidates[2].title],
-      count: (await window.sema.documents.list('p1')).length
-    }));
-})()`)
-check(
-  startedDocs.count === 6,
-  'two started topics added two practice documents',
-  String(startedDocs.count)
-)
-await evaluate(`window.dispatchEvent(new Event('focus'))`)
 await waitFor(
   `(() => {
-    const rows = [...document.querySelectorAll('main ol > li')];
-    return rows[1]?.innerText.includes('继续写') && rows[2]?.innerText.includes('继续写');
+    const main = document.querySelector('main');
+    if (!main) return false;
+    const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…');
+    return !busy && main.querySelectorAll('ol > li').length === 3;
   })()`,
-  'the started rows show 继续写 after the document list refreshes'
+  'returning from the handoff keeps the settled batch'
 )
-const startedRows = await readRows()
+const returnedRows = await readRows()
+const startedIndex = returnedRows.findIndex((row) => row.title === handoffRow.title)
 check(
-  startedRows[1]?.text.includes('已开始 · 0 词') && startedRows[2]?.text.includes('已开始 · 0 词'),
-  'the started rows show 已开始 · N 词 with the live count',
-  JSON.stringify(startedRows.map((row) => row.buttons))
+  startedIndex >= 0,
+  'the handed-off candidate is still in the returned batch',
+  returnedRows.map((row) => row.title).join(' | ')
 )
-await clickRowButton(1, '继续写')
+check(
+  returnedRows[startedIndex]?.text.includes('已开始 · 0 词'),
+  'the started row shows 已开始 · N 词 from the real handoff',
+  returnedRows[startedIndex]?.text
+)
+check(
+  returnedRows[startedIndex]?.buttons.includes('继续写'),
+  'the started row offers 继续写',
+  JSON.stringify(returnedRows[startedIndex]?.buttons)
+)
+const beforeContinue = await evaluate(
+  `window.sema.documents.list('p1').then((list) => list.length)`
+)
+await clickRowButton(startedIndex, '继续写')
 await waitFor(
-  `document.querySelector('main h1')?.innerText === ${JSON.stringify(startedDocs.titles[0])}`,
-  '继续写 opens the started document, not the newest one'
+  `document.querySelector('main h1')?.innerText === 'My market morning'`,
+  '继续写 opens the document created by 用这篇'
 )
 check(
   (await evaluate(`window.sema.documents.list('p1').then((list) => list.length)`)) ===
-    startedDocs.count,
+    beforeContinue,
   '继续写 never duplicates the started topic',
-  String(startedDocs.count)
+  String(beforeContinue)
 )
 await screenshot('topics-started-row')
 
-// 14. Leaving 选题 cancels an in-flight run; returning starts fresh.
+// 14. Returning to 选题 shows the retained batch; leaving still cancels an
+// in-flight reroll, and the cancelled batch is not replaced.
 await setMode('normal')
 await nav('选题')
-await waitFor(settledRows(3), 'returning to 选题 auto-runs a new batch')
+await waitFor(settledRows(3), 'returning shows the retained batch without a new run')
+const retainedRequests = (await mockJson('/state')).requests
+await sleep(250)
+check(
+  (await mockJson('/state')).requests === retainedRequests,
+  'returning to 选题 does not auto-start another batch',
+  String(retainedRequests)
+)
 await setMode('slow')
 const abandonRequests = (await mockJson('/state')).requests
 await clickText('换一批')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
-  'the run to abandon starts'
+  'the reroll to abandon starts'
 )
-await waitForMockRequests(abandonRequests + 1, 'the abandoned run reaches the provider')
+await waitForMockRequests(abandonRequests + 1, 'the abandoned reroll reaches the provider')
 await nav('错题本')
 await waitFor(
   `document.querySelector('main header')?.innerText.includes('错题本')`,
@@ -1066,9 +1063,15 @@ check(
 )
 check((await mockJson('/state')).aborted >= 2, 'leaving aborts the second provider request')
 await setMode('normal')
+const afterCancelRequests = (await mockJson('/state')).requests
 await nav('选题')
-await waitFor(settledRows(3), 'returning starts one fresh batch')
-check((await readRows()).length === 3, 'the cancelled batch is not resumed')
+await waitFor(settledRows(3), 'the retained batch is shown after a cancelled reroll')
+await sleep(250)
+check(
+  (await mockJson('/state')).requests === afterCancelRequests,
+  'the cancelled reroll did not start a replacement batch',
+  String(afterCancelRequests)
+)
 
 // 15. Empty journal + English chrome: still three, no focus chip, general topics.
 await evaluate(`document.querySelector('aside button[aria-haspopup="dialog"]').click()`)

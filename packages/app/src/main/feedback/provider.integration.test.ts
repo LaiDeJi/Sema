@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createFeedbackProvider, type ProviderSnapshot } from './provider'
+import type { ProviderSnapshot } from '../llm/provider'
+import { createFeedbackProvider } from './provider'
 
 const servers: Array<ReturnType<typeof createServer>> = []
 

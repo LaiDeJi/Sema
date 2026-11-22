@@ -12,11 +12,52 @@ import type { NewDocumentPrefill } from '../components/studio/new-document-panel
 /**
  * The topics surface's session state (docs/design/topics.md:57-71).
  *
- * A batch is renderer session state: entering starts one, leaving drops it.
+ * A batch is renderer session state: entering starts one only when the session
+ * holds none, and leaving keeps the last settled batch for the return.
  * Reroll-all keeps the old batch until the new one settles and leaves it as a
  * one-step undo; reroll-one swaps a single row and is never versioned.
  */
 export type TopicRunMode = 'initial' | 'reroll-one' | 'reroll-all'
+
+/**
+ * The last settled batch lives outside the mounted page for the app session:
+ * `用这篇` navigates to writing and unmounts 选题, and returning must still show
+ * the batch so its started rows (已开始 · N 词 / 继续写) are reachable. It is
+ * renderer-only and never persisted, so a restart starts fresh.
+ */
+export interface TopicBatchSession {
+  batch: TopicBatch | null
+  previousBatch: TopicBatch | null
+  refinement: TopicRefinement | null
+}
+
+let sessionCache: ({ profileId: string } & TopicBatchSession) | null = null
+
+export function readTopicBatchSession(profileId: string): TopicBatchSession | null {
+  if (sessionCache?.profileId !== profileId) return null
+  const { batch, previousBatch, refinement } = sessionCache
+  return { batch, previousBatch, refinement }
+}
+
+export function saveTopicBatchSession(profileId: string, session: TopicBatchSession): void {
+  sessionCache = { profileId, ...session }
+}
+
+/** A profile switch starts the next 选题 visit with no earlier batch. */
+export function clearTopicBatchSession(): void {
+  sessionCache = null
+}
+
+/** The surface state a mount starts from: a cached batch, or a fresh entry. */
+export function topicSurfaceForProfile(profileId: string): TopicSurfaceState {
+  const session = readTopicBatchSession(profileId)
+  return session ? { ...initialTopicSurfaceState, ...session } : initialTopicSurfaceState
+}
+
+/** Entering 选题 starts a batch only when the session has none to show. */
+export function needsInitialTopicBatch(state: Pick<TopicSurfaceState, 'batch'>): boolean {
+  return state.batch === null
+}
 
 export interface TopicSurfaceState {
   batch: TopicBatch | null
@@ -47,7 +88,6 @@ export type TopicSurfaceAction =
   | { type: 'refinement'; refinement: TopicRefinement | null }
   | { type: 'undo' }
   | { type: 'blocked' }
-  | { type: 'reset' }
 
 function sameRefinement(left: TopicRefinement | null, right: TopicRefinement | null): boolean {
   if (left === right) return true
@@ -150,8 +190,6 @@ export function topicSurfaceReducer(
       return { ...state, batch: state.previousBatch, previousBatch: null }
     case 'blocked':
       return { ...state, blocked: true }
-    case 'reset':
-      return initialTopicSurfaceState
   }
 }
 
@@ -184,14 +222,6 @@ export function initialTopicRequest(
     excludeCurrentKeys: currentKeys(batch),
     excludeTopicKeys: []
   }
-}
-
-export function rerollAllRequest(
-  profileId: string,
-  refinement: TopicRefinement | null,
-  batch: TopicBatch | null
-): TopicGenerateRequest {
-  return initialTopicRequest(profileId, refinement, batch)
 }
 
 /**

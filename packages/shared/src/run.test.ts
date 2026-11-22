@@ -19,7 +19,8 @@ const runningState = {
   slow: false,
   failure: null,
   documentVersionId: null,
-  issueCount: null
+  issueCount: null,
+  filedIssueCount: null
 }
 
 describe('run state envelope', () => {

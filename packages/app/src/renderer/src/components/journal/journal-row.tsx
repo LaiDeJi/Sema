@@ -13,8 +13,10 @@ import { Button } from '../ui/button'
 
 export interface JournalRowProps {
   row: JournalIssueRow
-  /** The profile's L1, for the explanation and source sentence. */
+  /** The profile's L1, for the explanation and category. */
   l1: LanguageId
+  /** The profile's target language, for quotes, fixes, and the source sentence. */
+  targetLanguage: LanguageId
   locale: string
   expanded: boolean
   sourceMissing: boolean
@@ -53,6 +55,7 @@ export interface JournalRowProps {
 export function JournalRow({
   row,
   l1,
+  targetLanguage,
   locale,
   expanded,
   sourceMissing,
@@ -79,6 +82,8 @@ export function JournalRow({
   const before = row.sentence.slice(0, row.targetStart)
   const marked = row.sentence.slice(row.targetStart, row.targetEnd)
   const after = row.sentence.slice(row.targetEnd)
+  const target = proseAttributes(targetLanguage)
+  const l1Attrs = proseAttributes(l1)
 
   const outcomeText =
     secondOpinion?.outcome === 'agreed'
@@ -242,7 +247,9 @@ export function JournalRow({
             <span className="text-[10.5px] tabular-nums text-ink-3">
               {journalDate(row.filedAt, locale)}
             </span>
-            <span className="text-[10.5px] tracking-[0.02em] text-ink-3">{row.category}</span>
+            <span {...l1Attrs} className="prose-script text-[10.5px] tracking-[0.02em] text-ink-3">
+              {row.category}
+            </span>
             {row.practiceCount > 0 && (
               <>
                 <span aria-hidden="true" className="text-[10.5px] text-ink-3">
@@ -261,17 +268,26 @@ export function JournalRow({
           </span>
 
           <span className="mt-1 block text-[12.5px] leading-[1.7] break-words">
-            <span className="text-ink-3 line-through decoration-feedback-line">{row.quote}</span>
+            <span
+              {...target}
+              className="prose-script text-ink-3 line-through decoration-feedback-line"
+            >
+              {row.quote}
+            </span>
             <span aria-hidden="true" className="px-1.5 text-ink-3">
               →
             </span>
-            <span className="prose-fix">{row.suggestedFix}</span>
+            <span {...target} className="prose-script prose-fix">
+              {row.suggestedFix}
+            </span>
           </span>
         </button>
       </div>
 
       <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[10.5px] text-ink-3">
-        <span className="min-w-0 max-w-full truncate">{row.documentTitle}</span>
+        <span {...target} className="prose-script min-w-0 max-w-full truncate">
+          {row.documentTitle}
+        </span>
         <span aria-hidden="true">·</span>
         <span>{kind}</span>
         <span aria-hidden="true">·</span>
@@ -308,13 +324,10 @@ export function JournalRow({
 
       {expanded && (
         <div className="mt-2.5 border-t border-dashed border-line-strong pt-2.5">
-          <p {...proseAttributes(l1)} className="prose-script text-[12px] leading-[1.8] text-ink-2">
+          <p {...l1Attrs} className="prose-script text-[12px] leading-[1.8] text-ink-2">
             {row.explanationL1}
           </p>
-          <p
-            {...proseAttributes(l1)}
-            className="prose-script mt-2 text-[12.5px] leading-[1.8] text-ink-2"
-          >
+          <p {...target} className="prose-script mt-2 text-[12.5px] leading-[1.8] text-ink-2">
             {before}
             <mark className="rounded-[2px] bg-feedback-soft text-ink underline decoration-feedback decoration-[1.5px] underline-offset-2">
               {marked}

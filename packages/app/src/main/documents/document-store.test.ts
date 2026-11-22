@@ -477,6 +477,56 @@ describe('document store', () => {
     })
   })
 
+  it('keeps a matching issue id when an unchanged report is replaced', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const text = 'Last weekend I go to a coffee shop.'
+    const issue = {
+      id: 'i-old',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
+    }
+    await store.applyReview('p1', created.id, {
+      text,
+      issues: [issue],
+      summaryL1: '第一次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-a',
+      elapsedMs: 1000
+    })
+
+    const second = await store.applyReview('p1', created.id, {
+      text,
+      issues: [
+        // Same normalized quote, span, and category under a fresh run id.
+        { ...issue, id: 'i-new', quote: '  go ' },
+        {
+          id: 'i-new-2',
+          quote: 'coffee',
+          start: 24,
+          end: 30,
+          category: '用词',
+          suggestedFix: 'café',
+          explanationL1: '更具体。'
+        }
+      ],
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B2' },
+      wordCount: 7,
+      model: 'model-b',
+      elapsedMs: 2000
+    })
+
+    expect(second.replaced).toBe(true)
+    expect(second.version.issues.map((entry) => entry.id)).toEqual(['i-old', 'i-new-2'])
+  })
+
   it('appends a new version when the text differs from the latest, even if it matches an older one', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')

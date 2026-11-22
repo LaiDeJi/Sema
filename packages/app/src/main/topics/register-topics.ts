@@ -15,6 +15,7 @@ import type { DocumentStore } from '../documents/document-store'
 import type { JournalReader } from '../journal/journal-reader'
 import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
+import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
 import { finalizeTopicBatch, prepareTopicBatch, type PreparedTopicBatch } from './batch'
 import { createTopicsProvider, type TopicsProvider } from './provider'
@@ -68,11 +69,6 @@ function usedTopics(documents: readonly DocumentSummary[]): UsedTopics {
     used.prompts.push(topic.prompt)
   }
   return used
-}
-
-function requiredId(value: unknown, code: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(code)
-  return value
 }
 
 function broadcastRun(state: TopicRunState): void {
@@ -197,8 +193,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): void {
   })
 
   ipcMain.handle(IPC.topicsCancel, async (_event, raw: unknown): Promise<TopicRunState> => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('topics-request-invalid')
-    const { profileId, runId } = raw as { profileId?: unknown; runId?: unknown }
+    const { profileId, runId } = objectBody(raw, 'topics-request-invalid')
     return controller.cancel({
       profileId: requiredId(profileId, 'profile-id-invalid'),
       runId: requiredId(runId, 'run-id-invalid')
@@ -206,8 +201,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): void {
   })
 
   ipcMain.handle(IPC.topicsState, (_event, raw: unknown): TopicRunState | null => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('topics-request-invalid')
-    const { profileId } = raw as { profileId?: unknown }
+    const { profileId } = objectBody(raw, 'topics-request-invalid')
     return controller.state({ profileId: requiredId(profileId, 'profile-id-invalid') })
   })
 }

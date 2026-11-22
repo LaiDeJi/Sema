@@ -35,13 +35,15 @@ import {
   type ProbeEvidence
 } from './connection/save'
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
-import { applyRunVerification, applyVerification } from './connection/verify'
+import { applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
 import { createDrillService } from './drills/drill-service'
 import { createDrillStore } from './drills/drill-store'
 import { createDrillProvider } from './drills/provider'
 import { registerDrillsIpc } from './drills/register-drills'
 import { registerFeedbackIpc } from './feedback/register-feedback'
+import { createRunVerifier } from './llm/verification'
+import { objectBody, requiredId } from './ipc-args'
 import { createJournalDecisions } from './journal/journal-decisions'
 import { createJournalReader } from './journal/journal-reader'
 import { createJournalStore } from './journal/journal-store'
@@ -304,11 +306,6 @@ export function registerIpc(): void {
     return profileStore.update(id, changes)
   })
 
-  function requiredId(raw: unknown, code: string): string {
-    if (typeof raw !== 'string' || raw.length === 0) throw new Error(code)
-    return raw
-  }
-
   // Documents are always scoped to one profile; every call names it and the
   // store validates that the profile exists before touching a path.
   ipcMain.handle(
@@ -318,8 +315,8 @@ export function registerIpc(): void {
   )
 
   ipcMain.handle(IPC.documentsCreate, async (_event, raw: unknown): Promise<Document> => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('document-draft-invalid')
-    const { profileId, draft } = raw as { profileId?: unknown; draft?: unknown }
+    const body = objectBody(raw, 'document-draft-invalid')
+    const { profileId, draft } = body
     return documentStore.create(
       requiredId(profileId, 'profile-id-invalid'),
       DocumentCreateDraftSchema.parse(draft)
@@ -329,8 +326,8 @@ export function registerIpc(): void {
   ipcMain.handle(
     IPC.documentsOpenOrCreateFromTopic,
     async (_event, raw: unknown): Promise<Document> => {
-      if (typeof raw !== 'object' || raw === null) throw new Error('document-draft-invalid')
-      const { profileId, draft } = raw as { profileId?: unknown; draft?: unknown }
+      const body = objectBody(raw, 'document-draft-invalid')
+      const { profileId, draft } = body
       return documentStore.openOrCreateFromTopic(
         requiredId(profileId, 'profile-id-invalid'),
         DocumentFromTopicDraftSchema.parse(draft)
@@ -339,8 +336,8 @@ export function registerIpc(): void {
   )
 
   ipcMain.handle(IPC.documentsGet, async (_event, raw: unknown): Promise<Document> => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('document-request-invalid')
-    const { profileId, documentId } = raw as { profileId?: unknown; documentId?: unknown }
+    const body = objectBody(raw, 'document-request-invalid')
+    const { profileId, documentId } = body
     return documentStore.get(
       requiredId(profileId, 'profile-id-invalid'),
       requiredId(documentId, 'document-id-invalid')
@@ -348,12 +345,8 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.documentsSaveWorking, async (_event, raw: unknown): Promise<Document> => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('document-request-invalid')
-    const { profileId, documentId, working } = raw as {
-      profileId?: unknown
-      documentId?: unknown
-      working?: unknown
-    }
+    const body = objectBody(raw, 'document-request-invalid')
+    const { profileId, documentId, working } = body
     return documentStore.saveWorking(
       requiredId(profileId, 'profile-id-invalid'),
       requiredId(documentId, 'document-id-invalid'),
@@ -376,6 +369,11 @@ export function registerIpc(): void {
     broadcastConnection
   })
 
+  const verifyDrillRun = createRunVerifier({
+    connectionStore,
+    secretStore,
+    broadcastConnection
+  })
   const drillService = createDrillService({
     journal: journalStore,
     drills: drillStore,
@@ -419,26 +417,7 @@ export function registerIpc(): void {
       await logWriter.writeCall(record)
       if (record.failureKind !== null) await logWriter.writeError(record)
     },
-    applyVerification: async (outcome, context) => {
-      const { connection } = await connectionStore.load()
-      if (!connection) return
-      // A Settings save during the call must not be verified by the old snapshot.
-      if (
-        connection.credentialId !== context.connectionId ||
-        connection.modelId !== context.modelId ||
-        connection.baseUrl !== context.baseUrl
-      ) {
-        return
-      }
-      const currentKey = await secretStore.read(connection.credentialId)
-      if (currentKey !== context.apiKey) return
-
-      const update = applyRunVerification(connection, outcome, new Date().toISOString())
-      if (!update.changed) return
-      await connectionStore.save(update.record)
-      const hasKey = (await secretStore.read(update.record.credentialId)) !== null
-      broadcastConnection(toConnectionView(update.record, hasKey))
-    },
+    applyVerification: verifyDrillRun,
     onGenerationChanged: broadcastDrillGeneration
   })
   registerDrillsIpc(drillService)

@@ -3,6 +3,7 @@ import {
   failureCopy,
   languageById,
   levelFor,
+  proseAttributes,
   suggestedWordTarget,
   targetUnit,
   type DocumentSummary,
@@ -17,7 +18,7 @@ import { copyLanguageFor } from '../../lib/languages'
 import {
   candidateScenarioLabel,
   initialTopicRequest,
-  rerollAllRequest,
+  needsInitialTopicBatch,
   rerollOneRequest,
   startedTopicDocuments,
   topicHandoff,
@@ -58,11 +59,12 @@ function refinementLabel(refinement: TopicRefinement, language: 'zh' | 'en'): st
 }
 
 /**
- * 选题 (docs/design/topics.md). Entering starts one batch; there is no page
- * primary action. The status line is the only thing that changes while a run
- * is live — candidates appear together at the one settle, always in returned
- * order. A full reroll keeps the old batch visible and dimmed and leaves it as
- * a one-step `上一批`; a single-row reroll is never versioned.
+ * 选题 (docs/design/topics.md). Entering starts one batch when the session has
+ * none; a return shows the retained batch with its started rows. There is no
+ * page primary action. The status line is the only thing that changes while a
+ * run is live — candidates appear together at the one settle, always in
+ * returned order. A full reroll keeps the old batch visible and dimmed and
+ * leaves it as a one-step `上一批`; a single-row reroll is never versioned.
  */
 export function TopicsPage({
   profile,
@@ -99,6 +101,8 @@ export function TopicsPage({
   const levelText = level.label[labelLanguage]
   const targetLanguage = languageById(profile.targetLanguage)
   const l1Language = languageById(profile.l1)
+  const target = proseAttributes(profile.targetLanguage)
+  const l1Attrs = proseAttributes(profile.l1)
   const pendingTarget = suggestedWordTarget(profile.level.framework, profile.level.level)
   const pendingUnit = targetUnit(profile.targetLanguage)
   const basisTarget = basis?.targetWords ?? pendingTarget
@@ -129,13 +133,15 @@ export function TopicsPage({
     void start(request, mode, index)
   }
 
-  // Entering 选题 is the intent: one batch starts immediately. StrictMode's
-  // second mount asks again and main returns the same live run.
+  // Entering 选题 is the intent only when the session holds no batch. A return
+  // from `用这篇` shows the settled batch (and its started rows) unchanged.
+  // StrictMode's second mount asks again and main returns the same live run.
   useEffect(() => {
+    if (!needsInitialTopicBatch({ batch: state.batch })) return
     const request = initialTopicRequest(profile.id, null, null)
     lastAttempt.current = { request, mode: 'initial', index: null }
     void start(request, 'initial')
-  }, [profile.id, start])
+  }, [profile.id, start, state.batch])
 
   // `已开始 · N 词` / `继续写` read the same document summaries the studio
   // uses. A creation navigates away and remounts this page; a focus refresh
@@ -169,7 +175,7 @@ export function TopicsPage({
   }
 
   function rerollAll(refinement: TopicRefinement | null = state.refinement): void {
-    launch(rerollAllRequest(profile.id, refinement, batch), 'reroll-all')
+    launch(initialTopicRequest(profile.id, refinement, batch), 'reroll-all')
   }
 
   function rerollOne(index: number): void {
@@ -514,7 +520,10 @@ export function TopicsPage({
                         {scenario ?? t('topics.scenarioNone')}
                       </span>
                       {candidate.focusCategory && (
-                        <span className="rounded-full border border-line px-2 py-0.5">
+                        <span
+                          {...l1Attrs}
+                          className="prose-script rounded-full border border-line px-2 py-0.5"
+                        >
                           {focusCount !== null
                             ? t('topics.focusChip', {
                                 category: candidate.focusCategory,
@@ -532,20 +541,20 @@ export function TopicsPage({
                     </div>
 
                     <h2
-                      lang={profile.targetLanguage}
-                      className="text-[17px] font-medium leading-[1.45] tracking-[-0.005em]"
+                      {...target}
+                      className="prose-script text-[17px] font-medium leading-[1.45] tracking-[-0.005em]"
                     >
                       {candidate.title}
                     </h2>
                     <p
-                      lang={profile.targetLanguage}
-                      className="mt-1.5 text-[13.5px] leading-[1.8] text-ink-2"
+                      {...target}
+                      className="prose-script mt-1.5 text-[13.5px] leading-[1.8] text-ink-2"
                     >
                       {candidate.prompt}
                     </p>
                     <p
-                      lang={profile.l1}
-                      className="mt-2.5 border-s-2 border-line-strong ps-2.5 text-[12px] leading-[1.8] text-ink-3"
+                      {...l1Attrs}
+                      className="prose-script mt-2.5 border-s-2 border-line-strong ps-2.5 text-[12px] leading-[1.8] text-ink-3"
                     >
                       {candidate.whyL1}
                     </p>
@@ -553,14 +562,14 @@ export function TopicsPage({
                     {starterOpen && candidate.starter && (
                       <div id={starterId} className="mt-3 rounded-token bg-panel px-3.5 py-2.5">
                         <p
-                          lang={profile.targetLanguage}
-                          className="text-[13.5px] leading-[1.8] text-ink"
+                          {...target}
+                          className="prose-script text-[13.5px] leading-[1.8] text-ink"
                         >
                           “{candidate.starter.text}”
                         </p>
                         <p
-                          lang={profile.l1}
-                          className="mt-1 text-[11.5px] leading-[1.7] text-ink-3"
+                          {...l1Attrs}
+                          className="prose-script mt-1 text-[11.5px] leading-[1.7] text-ink-3"
                         >
                           {candidate.starter.glossL1}
                         </p>

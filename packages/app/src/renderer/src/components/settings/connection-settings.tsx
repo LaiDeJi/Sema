@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { hasAdvancedConnectionData, type ConnectionView, type ProbeResult } from '@sema/shared'
+import { hasAdvancedConnectionData, type ConnectionView } from '@sema/shared'
+import { probeCopy } from '../../lib/connection-form'
 import type { ConnectionFocus } from '../../lib/shell'
 import { settingsSectionId } from '../../lib/shell'
 import { ProviderForm, type ProviderFormFocus } from '../connection/provider-form'
@@ -19,10 +20,7 @@ export interface ConnectionSettingsSectionProps {
   onDirtyChange: (dirty: boolean) => void
 }
 
-interface ProbeNote {
-  tone: 'info' | 'error'
-  text: string
-}
+type ProbeNote = ReturnType<typeof probeCopy>
 
 const LINK_CLASS =
   'rounded px-0.5 py-0.5 text-[11.5px] text-accent underline underline-offset-2 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-50'
@@ -109,32 +107,6 @@ export function ConnectionSettingsSection({
     onConnectionChanged(connection)
   }
 
-  function noteForProbe(probe: ProbeResult): ProbeNote | null {
-    switch (probe.kind) {
-      case 'ok':
-        return {
-          tone: 'info',
-          text: t('connection.modelsVerified', { count: probe.models.length })
-        }
-      case 'empty':
-        return { tone: 'info', text: t('connection.errorEmpty') }
-      case 'auth':
-        return { tone: 'error', text: t('connection.errorAuth', { status: probe.status }) }
-      case 'not-found':
-        return { tone: 'error', text: t('connection.errorNotFound') }
-      case 'unreachable':
-        return { tone: 'error', text: t('connection.errorUnreachable') }
-      case 'timeout':
-        return { tone: 'error', text: t('connection.errorTimeout') }
-      case 'http':
-        return { tone: 'error', text: t('connection.errorHttp', { status: probe.status }) }
-      case 'invalid-url':
-        return { tone: 'error', text: t('connection.errorUrlScheme') }
-      case 'missing-key':
-        return { tone: 'error', text: t('connection.errorKey') }
-    }
-  }
-
   async function testConnection(): Promise<void> {
     if (verifying) return
     setVerifying(true)
@@ -142,9 +114,9 @@ export function ConnectionSettingsSection({
     try {
       const result = await window.sema.connection.verify()
       onConnectionChanged(result.connection)
-      setProbeNote(noteForProbe(result.probe))
+      setProbeNote(probeCopy(result.probe, t))
     } catch {
-      setProbeNote({ tone: 'error', text: t('settings.testFailed') })
+      setProbeNote({ tone: 'error', text: t('settings.testFailed'), field: null })
     } finally {
       setVerifying(false)
     }

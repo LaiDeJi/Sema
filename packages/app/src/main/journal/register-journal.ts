@@ -8,26 +8,12 @@ import {
 } from '@sema/shared'
 import type { JournalReader } from './journal-reader'
 import type { JournalDecisions } from './journal-decisions'
+import { objectBody, optionalString, requiredString } from '../ipc-args'
 
 /**
  * The journal's typed IPC surface. Every handler validates its raw payload
  * before the reader touches a file; the renderer never receives a path.
  */
-function objectBody(raw: unknown, code: string): Record<string, unknown> {
-  if (typeof raw !== 'object' || raw === null) throw new Error(code)
-  return raw as Record<string, unknown>
-}
-
-function requiredString(value: unknown, code: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(code)
-  return value
-}
-
-function optionalString(value: unknown, code: string): string | null {
-  if (value === undefined || value === null) return null
-  if (typeof value !== 'string') throw new Error(code)
-  return value
-}
 
 function listRequest(raw: unknown): JournalListRequest {
   const body = objectBody(raw, 'journal-request-invalid')

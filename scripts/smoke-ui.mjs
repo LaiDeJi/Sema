@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
 const outDir =
-  process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t22-shots'
+  process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't22-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -291,7 +292,9 @@ await screenshot('journal-1024')
 const twoColumns = await evaluate(`(() => {
   const band = document.querySelector('section[aria-label="错题统计"], section[aria-label="Mistake statistics"]');
   const grid = [...(band?.querySelectorAll('div') ?? [])].find(
-    (entry) => getComputedStyle(entry).display === 'grid' && entry.children.length >= 4
+    (entry) =>
+      getComputedStyle(entry).display === 'grid' &&
+      [...entry.children].filter((child) => child.tagName === 'BUTTON').length >= 4
   );
   return grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : -1;
 })()`)
@@ -305,7 +308,9 @@ await sleep(200)
 const oneColumn = await evaluate(`(() => {
   const band = document.querySelector('section[aria-label="错题统计"], section[aria-label="Mistake statistics"]');
   const grid = [...(band?.querySelectorAll('div') ?? [])].find(
-    (entry) => getComputedStyle(entry).display === 'grid' && entry.children.length >= 4
+    (entry) =>
+      getComputedStyle(entry).display === 'grid' &&
+      [...entry.children].filter((child) => child.tagName === 'BUTTON').length >= 4
   );
   return grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : -1;
 })()`)
@@ -596,7 +601,7 @@ const empty = await evaluate(`(() => {
     header: document.querySelector('main header p')?.innerText ?? '',
     rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
     band: band?.innerText ?? '',
-    slots: band?.querySelector('div[aria-hidden="true"]')?.children.length ?? -1,
+    slots: band?.querySelectorAll('[data-level-slot]').length ?? -1,
     drill: [...document.querySelectorAll('main button')].some((button) =>
       /start drills/iu.test(button.innerText || '')
     )

@@ -130,7 +130,7 @@ export function Picker({
           role="listbox"
           aria-label={label}
           className={cn(
-            'absolute top-[calc(100%+4px)] z-30 flex max-h-[250px] w-[288px] max-w-[calc(100vw-48px)] flex-col rounded-[5px] border border-line-strong bg-card p-1.5 shadow-[0_14px_34px_rgba(10,15,10,0.18)]',
+            'absolute top-[calc(100%+4px)] z-30 flex max-h-[250px] w-[288px] max-w-[calc(100vw-48px)] flex-col rounded-[5px] border border-line-strong bg-card p-1.5 shadow-[var(--shadow-menu)]',
             align === 'end' ? 'right-0' : 'left-0'
           )}
         >

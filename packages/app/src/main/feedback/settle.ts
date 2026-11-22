@@ -103,6 +103,7 @@ export async function settleFeedbackRun(
   return {
     documentVersionId: review.version.id,
     issueCount: snapshot.feedback.issues.length,
+    filedIssueCount: review.replaced ? 0 : snapshot.feedback.issues.length,
     replaced: review.replaced
   }
 }

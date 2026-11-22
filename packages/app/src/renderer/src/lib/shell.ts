@@ -1,7 +1,6 @@
 /**
- * The shell's surface registry. #19 wires the writing/document entry, #22 the
- * journal count, #27 the settings sections; every rail destination is named
- * here once instead of in five scattered conditionals.
+ * The shell's surface registry: every rail destination is named here once
+ * instead of in five scattered conditionals.
  */
 import type { RunFailureKind } from '@sema/shared'
 

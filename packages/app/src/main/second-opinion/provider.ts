@@ -1,5 +1,5 @@
 import { SecondOpinionOutputSchema, type SecondOpinionOutput } from '@sema/shared'
-import { createObjectStream, type ProviderDeps, type ProviderSnapshot } from '../feedback/provider'
+import { createObjectStream, type ProviderDeps, type ProviderSnapshot } from '../llm/provider'
 import type { SecondOpinionProvider } from './run-controller'
 
 /**

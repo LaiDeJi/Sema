@@ -146,7 +146,7 @@ export function VersionMenu({
           ref={menuRef}
           role="menu"
           aria-label={t('feedback.versionMenu')}
-          className="absolute start-0 top-[calc(100%+6px)] z-20 max-h-[min(420px,60vh)] w-[280px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-token border border-line-strong bg-card py-1 shadow-[0_12px_28px_rgba(10,15,10,0.16)]"
+          className="absolute start-0 top-[calc(100%+6px)] z-20 max-h-[min(420px,60vh)] w-[280px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-token border border-line-strong bg-card py-1 shadow-[var(--shadow-menu)]"
           onKeyDown={onMenuKeyDown}
         >
           {rows.map((row) => {

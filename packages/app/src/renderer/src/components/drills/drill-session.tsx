@@ -6,7 +6,8 @@ import {
   type DrillExercise,
   type DrillScope,
   type ProfileSettings,
-  type RunFailure
+  type RunFailure,
+  type RunFailureKind
 } from '@sema/shared'
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +28,8 @@ export interface DrillSessionViewProps {
   saveFailed: boolean
   onResult: (sourceEventId: string, entry: DrillResultEntry) => void
   onEnd: () => void
+  /** A judging failure can hand off to Settings › connection with its kind. */
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 /**
@@ -43,7 +46,8 @@ export function DrillSessionView({
   results,
   saveFailed,
   onResult,
-  onEnd
+  onEnd,
+  onCheckConnection
 }: DrillSessionViewProps): JSX.Element {
   const { t } = useTranslation()
   const [index, setIndex] = useState(0)
@@ -134,9 +138,44 @@ export function DrillSessionView({
           onResult={onResult}
           onNext={() => setIndex((value) => Math.min(value + 1, total - 1))}
           onFinish={onEnd}
+          onCheckConnection={onCheckConnection}
         />
       )}
     </PageSurface>
+  )
+}
+
+export interface DrillJudgeFailureActionsProps {
+  failure: RunFailure
+  onRetry: () => void
+  onSkip: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
+}
+
+/**
+ * The shared failure actions after a judging call, plus the drill's own skip.
+ * `检查连接` carries the failure kind so Settings opens the key, model, or test
+ * field that can repair it.
+ */
+export function DrillJudgeFailureActions({
+  failure,
+  onRetry,
+  onSkip,
+  onCheckConnection
+}: DrillJudgeFailureActionsProps): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <>
+      <Button size="sm" onClick={onRetry}>
+        {t('feedback.retry')}
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => onCheckConnection(failure.kind)}>
+        {t('feedback.checkConnection')}
+      </Button>
+      <Button variant="ghost" size="sm" onClick={onSkip}>
+        {t('drills.skipAfterFailure')}
+      </Button>
+    </>
   )
 }
 
@@ -152,6 +191,7 @@ interface DrillQuestionProps {
   onResult: (sourceEventId: string, entry: DrillResultEntry) => void
   onNext: () => void
   onFinish: () => void
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 function DrillQuestion({
@@ -164,7 +204,8 @@ function DrillQuestion({
   isLast,
   onResult,
   onNext,
-  onFinish
+  onFinish,
+  onCheckConnection
 }: DrillQuestionProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
@@ -305,7 +346,9 @@ function DrillQuestion({
   return (
     <article aria-label={t('drills.position', { n: position, total })}>
       <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[10.5px] text-ink-3">
-        <span>{exercise.category}</span>
+        <span {...l1} className="prose-script">
+          {exercise.category}
+        </span>
         <span aria-hidden="true">·</span>
         <span className="tabular-nums">{journalDate(exercise.filedAt, locale)}</span>
         <span aria-hidden="true">·</span>
@@ -438,18 +481,24 @@ function DrillQuestion({
             </div>
           ) : (
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <Button size="sm" onClick={() => void submit()}>
-                {failure ? t('feedback.retry') : t('drills.submit')}
-              </Button>
-              {failure && (
-                <Button variant="outline" size="sm" onClick={() => void skip()}>
-                  {t('drills.skipAfterFailure')}
-                </Button>
-              )}
-              {!failure && entry && (
-                <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
-                  {t('drills.cancel')}
-                </Button>
+              {failure ? (
+                <DrillJudgeFailureActions
+                  failure={failure}
+                  onRetry={() => void submit()}
+                  onSkip={() => void skip()}
+                  onCheckConnection={onCheckConnection}
+                />
+              ) : (
+                <>
+                  <Button size="sm" onClick={() => void submit()}>
+                    {t('drills.submit')}
+                  </Button>
+                  {entry && (
+                    <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+                      {t('drills.cancel')}
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           )}

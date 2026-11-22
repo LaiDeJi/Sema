@@ -2,6 +2,8 @@ import { useCallback, useEffect, useReducer, useRef } from 'react'
 import type { TopicGenerateRequest, TopicRefinement, TopicRunState } from '@sema/shared'
 import {
   initialTopicSurfaceState,
+  saveTopicBatchSession,
+  topicSurfaceForProfile,
   topicSurfaceReducer,
   type TopicRunMode,
   type TopicSurfaceState
@@ -17,11 +19,15 @@ export interface TopicRunSession {
 
 /**
  * Binds the topics page to main's surface-scoped run registry. Entering starts
- * a run; leaving this page cancels the live one. The batch itself stays here:
- * main only ever carries the settled result, never partial candidates.
+ * a run only when the session has no settled batch; leaving this page cancels
+ * the live one. The last settled batch (and its 上一批 undo) lives in a
+ * profile-keyed session cache, so a `用这篇` handoff and a return do not lose
+ * the started-row state. Main only ever carries the settled result.
  */
 export function useTopicRun(profileId: string | null): TopicRunSession {
-  const [state, dispatch] = useReducer(topicSurfaceReducer, initialTopicSurfaceState)
+  const [state, dispatch] = useReducer(topicSurfaceReducer, profileId, (id) =>
+    id ? topicSurfaceForProfile(id) : initialTopicSurfaceState
+  )
   const runRef = useRef<TopicRunState | null>(null)
   const tokenRef = useRef(0)
   const disposedRef = useRef(false)
@@ -34,7 +40,6 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
 
   useEffect(() => {
     disposedRef.current = false
-    dispatch({ type: 'reset' })
     if (!profileId) return
 
     let active = true
@@ -43,8 +48,9 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
       accept(run)
     })
 
-    // A StrictMode remount or hot reload may find the run it already started;
-    // a settled batch from an earlier visit is deliberately not resurrected.
+    // A StrictMode remount or hot reload may find the run it already started.
+    // A settled run is not re-applied: the renderer's batch cache is the
+    // authority for what an earlier visit showed.
     void window.sema.topics
       .state({ profileId })
       .then((run) => {
@@ -63,6 +69,17 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
       }
     }
   }, [accept, profileId])
+
+  // The settled batch and its one-step undo outlive the page; a run never
+  // does, so a return shows the batch instead of starting over.
+  useEffect(() => {
+    if (!profileId) return
+    saveTopicBatchSession(profileId, {
+      batch: state.batch,
+      previousBatch: state.previousBatch,
+      refinement: state.refinement
+    })
+  }, [profileId, state.batch, state.previousBatch, state.refinement])
 
   const start = useCallback(
     async (request: TopicGenerateRequest, mode: TopicRunMode, index: number | null = null) => {

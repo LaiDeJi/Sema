@@ -5,6 +5,7 @@ import {
   DOCUMENT_TITLE_MAX,
   clampDocumentTarget,
   levelFor,
+  proseAttributes,
   suggestedWordTarget,
   targetUnit,
   type DocumentCreateDraft,
@@ -157,7 +158,7 @@ export function NewDocumentPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        className="w-full max-w-[480px] rounded-[6px] border border-line-strong bg-card p-5 shadow-[0_24px_60px_rgba(10,15,10,0.24)]"
+        className="w-full max-w-[480px] rounded-[6px] border border-line-strong bg-card p-5 shadow-[var(--shadow-dialog)]"
       >
         <h2 id={headingId} className="mb-4 text-[20px] font-medium tracking-[-0.01em]">
           {t('documents.title')}
@@ -230,12 +231,15 @@ export function NewDocumentPanel({
               <p className="mb-1.5 text-[10.5px] tracking-[0.02em] text-ink-3">
                 {t('documents.topicBlock')}
               </p>
-              <p lang={profile.targetLanguage} className="text-[13px] leading-[1.8] text-ink">
+              <p
+                {...proseAttributes(profile.targetLanguage)}
+                className="prose-script text-[13px] leading-[1.8] text-ink"
+              >
                 {topic.candidate.prompt}
               </p>
               <p
-                lang={profile.l1}
-                className="mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
+                {...proseAttributes(profile.l1)}
+                className="prose-script mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
               >
                 {topic.candidate.whyL1}
               </p>

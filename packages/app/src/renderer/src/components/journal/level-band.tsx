@@ -2,7 +2,7 @@ import type { LevelImpressionsRead, LevelRef, LevelSuggestion } from '@sema/shar
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { journalDate } from '../../lib/journal'
-import { qualifiedLevelLabel, type LevelLabelLanguage } from '../../lib/levels'
+import { bareLevelLabel, qualifiedLevelLabel, type LevelLabelLanguage } from '../../lib/levels'
 import { Button } from '../ui/button'
 
 export interface AppliedLevel {
@@ -43,7 +43,7 @@ export function LevelBand({
 }: LevelBandProps): JSX.Element {
   const { t } = useTranslation()
   const language: LevelLabelLanguage = locale === 'zh-CN' ? 'zh' : 'en'
-  const current = qualifiedLevelLabel(read.framework, read.currentLevel.level, language)
+  const current = bareLevelLabel(read.framework, read.currentLevel.level, language)
   // Slots fill left to right: oldest impression first, newest last.
   const slots = [...read.impressions].reverse()
   const emptySlots = Math.max(0, 6 - slots.length)
@@ -61,7 +61,7 @@ export function LevelBand({
     ? levelLabel({ framework: suggestion.framework, level: suggestion.evidenceLevel })
     : ''
   const target = suggestion
-    ? levelLabel({ framework: suggestion.framework, level: suggestion.suggestedLevel })
+    ? bareLevelLabel(suggestion.framework, suggestion.suggestedLevel, language)
     : ''
   const farther = suggestion !== null && suggestion.suggestedLevel !== suggestion.evidenceLevel
 
@@ -120,7 +120,9 @@ export function LevelBand({
       {applied !== null ? (
         <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="text-[11px] text-ink-2">
-            {t('journal.levelApplied', { level: levelLabel(applied.to) })}
+            {t('journal.levelApplied', {
+              level: bareLevelLabel(applied.to.framework, applied.to.level, language)
+            })}
           </p>
           <button
             type="button"

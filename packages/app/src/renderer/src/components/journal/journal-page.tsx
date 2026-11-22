@@ -1,5 +1,6 @@
 import {
   groupJournalRows,
+  proseAttributes,
   type JournalExclusionOutcome,
   type JournalGrouping,
   type JournalIssueRow,
@@ -16,9 +17,9 @@ import {
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { monthGroupLabel } from '../../lib/journal'
+import { journalRangeKey, monthGroupLabel } from '../../lib/journal'
 import { copyLanguageFor } from '../../lib/languages'
-import { qualifiedLevelLabel } from '../../lib/levels'
+import { bareLevelLabel } from '../../lib/levels'
 import type { DrillIntent } from '../../lib/shell'
 import { Button } from '../ui/button'
 import { JournalDetail } from './journal-detail'
@@ -120,7 +121,7 @@ export function JournalPage({
   const excludedRows = rows.filter((row) => row.excluded)
   const groups = groupJournalRows(activeRows, grouping)
   const groupSignature = groups.map((group) => group.key).join('\u0000')
-  const rangeLabel = t(`journal.range${range === '8w' ? '8w' : range === '6m' ? '6m' : 'All'}`)
+  const rangeLabel = t(journalRangeKey(range))
   const activeFilter = category !== null || query.trim().length > 0
   const reviewsText = t('journal.reviewCount', { count: totals?.reviews ?? 0 })
   const excludedText = t('journal.excludedCount', { count: totals?.excluded ?? 0 })
@@ -188,7 +189,7 @@ export function JournalPage({
     if (expandedRowId === null) return
     let active = true
     void window.sema.journal.secondOpinion
-      .state({ profileId: profile.id, eventId: expandedRowId })
+      .state({ eventId: expandedRowId })
       .then((state) => {
         if (!active || state === null) return
         setOpinions((current) => mergeOpinion(current, state))
@@ -403,11 +404,8 @@ export function JournalPage({
     if (startingOpinionId !== null) return
     setStartingOpinionId(row.eventId)
     try {
-      // The renderer sends ids only; main reads the stored sentence and span.
-      const state = await window.sema.journal.secondOpinion.start({
-        profileId: profile.id,
-        eventId: row.eventId
-      })
+      // The renderer sends only the event id; main reads the stored sentence.
+      const state = await window.sema.journal.secondOpinion.start({ eventId: row.eventId })
       setOpinions((current) => mergeOpinion(current, state))
     } catch {
       announce(t('journal.actionFailed'))
@@ -421,7 +419,6 @@ export function JournalPage({
     if (!state) return
     try {
       const next = await window.sema.journal.secondOpinion.cancel({
-        profileId: profile.id,
         eventId: row.eventId,
         runId: state.runId
       })
@@ -486,11 +483,12 @@ export function JournalPage({
     }
   }
 
-  function levelLabel(entry: {
+  /** Announcements follow the applied copy: bare level, no framework. */
+  function bareLevel(entry: {
     framework: LevelImpressionsRead['framework']
     level: string
   }): string {
-    return qualifiedLevelLabel(entry.framework, entry.level, locale === 'zh-CN' ? 'zh' : 'en')
+    return bareLevelLabel(entry.framework, entry.level, locale === 'zh-CN' ? 'zh' : 'en')
   }
 
   // Every level action is an explicit click through `profile:update`. The
@@ -510,7 +508,7 @@ export function JournalPage({
           : { ...current, currentLevel: updated.level, suggestion: null, dismissed: false }
       )
       onProfileUpdated(updated)
-      announce(t('journal.announceLevelApplied', { level: levelLabel(updated.level) }))
+      announce(t('journal.announceLevelApplied', { level: bareLevel(updated.level) }))
       setReloadToken((token) => token + 1)
     } catch {
       announce(t('journal.actionFailed'))
@@ -530,7 +528,7 @@ export function JournalPage({
         current === null ? current : { ...current, currentLevel: updated.level }
       )
       onProfileUpdated(updated)
-      announce(t('journal.announceLevelUndone', { level: levelLabel(previous) }))
+      announce(t('journal.announceLevelUndone', { level: bareLevel(previous) }))
       setReloadToken((token) => token + 1)
     } catch {
       announce(t('journal.actionFailed'))
@@ -591,6 +589,7 @@ export function JournalPage({
         key={row.eventId}
         row={row}
         l1={profile.l1}
+        targetLanguage={profile.targetLanguage}
         locale={locale}
         expanded={expandedRowId === row.eventId}
         sourceMissing={missingRowId === row.eventId}
@@ -662,9 +661,7 @@ export function JournalPage({
     'inline-flex items-center gap-0.5 rounded-token border border-line bg-panel/70 p-0.5'
   const segment = (active: boolean): string =>
     `rounded-[3px] px-2.5 py-1 text-[11.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
-      active
-        ? 'bg-card text-ink shadow-[0_1px_2px_rgba(10,15,10,0.06)]'
-        : 'text-ink-3 hover:text-ink'
+      active ? 'bg-card text-ink shadow-[var(--shadow-raise)]' : 'text-ink-3 hover:text-ink'
     }`
 
   return (
@@ -688,6 +685,7 @@ export function JournalPage({
 
         <StatsBand
           range={range}
+          l1={profile.l1}
           stats={stats}
           selectedCategory={category}
           onSelectCategory={selectCategory}
@@ -710,7 +708,7 @@ export function JournalPage({
                 className={segment(range === value)}
                 onClick={() => changeRange(value)}
               >
-                {t(`journal.range${value === '8w' ? '8w' : value === '6m' ? '6m' : 'All'}`)}
+                {t(journalRangeKey(value))}
               </button>
             ))}
           </div>
@@ -828,7 +826,12 @@ export function JournalPage({
                       <span aria-hidden="true" className="w-3 text-ink-3">
                         {open ? '▾' : '▸'}
                       </span>
-                      <span className="min-w-0 truncate">{group.category}</span>
+                      <span
+                        {...proseAttributes(profile.l1)}
+                        className="prose-script min-w-0 truncate"
+                      >
+                        {group.category}
+                      </span>
                       <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
                         {t('journal.groupCount', { count: group.count })}
                       </span>

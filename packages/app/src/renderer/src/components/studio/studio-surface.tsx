@@ -380,6 +380,7 @@ export function StudioSurface({
           run={run}
           version={reviewVersion}
           l1={profile.l1}
+          targetLanguage={profile.targetLanguage}
           activeIssueId={effectiveActiveIssueId}
           categoryFilter={categoryFilter}
           onCategoryFilter={(category) => updateReviewUi({ categoryFilter: category })}

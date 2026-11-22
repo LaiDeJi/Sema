@@ -34,8 +34,8 @@ export interface SurfaceViewProps {
 }
 
 /**
- * The one route switch. #19 wires document creation inside the studio, #22/#23/
- * #24 replace their placeholder page, and #27 replaces SettingsPage's sections.
+ * The one route switch: writing, journal, drills, topics, and settings each
+ * own their page; the shell passes ids, intents, and the active profile.
  */
 export function SurfaceView({
   profile,

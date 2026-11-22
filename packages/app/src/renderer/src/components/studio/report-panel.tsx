@@ -15,6 +15,13 @@ export interface ReportPanelProps {
   version: DocumentVersion
   /** The reviewed text's first language, for the L1 summary/explanation. */
   l1: LanguageId
+  /** The profile's target language, for quotes, fixes, and their stack. */
+  targetLanguage: LanguageId
+  /**
+   * The live settle's filed issue count. Null on a historical report: an old
+   * version has no run to claim, so the filing line is absent.
+   */
+  filedIssueCount: number | null
   activeIssueId: string | null
   /** `全部` when null; a chip only narrows the card list, never the queue. */
   categoryFilter: string | null
@@ -43,6 +50,8 @@ export interface ReportPanelProps {
 export function ReportPanel({
   version,
   l1,
+  targetLanguage,
+  filedIssueCount,
   activeIssueId,
   categoryFilter,
   onCategoryFilter,
@@ -137,6 +146,8 @@ export function ReportPanel({
   }
 
   const estimate = estimatedLevelLabel(version.estimatedLevel, labelLanguage)
+  const target = proseAttributes(targetLanguage)
+  const l1Attrs = proseAttributes(l1)
   const chipBase =
     'flex items-baseline gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
   const chipOn = 'border-line-strong bg-card text-ink'
@@ -170,7 +181,9 @@ export function ReportPanel({
               className={`${chipBase} ${categoryFilter === chip.category ? chipOn : chipOff}`}
               onClick={() => onCategoryFilter(chip.category)}
             >
-              <span>{chip.category}</span>
+              <span {...l1Attrs} className="prose-script">
+                {chip.category}
+              </span>
               <span className="tabular-nums opacity-70">{chip.count}</span>
             </button>
           ))}
@@ -214,7 +227,10 @@ export function ReportPanel({
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                          <span className="text-[10.5px] tracking-[0.02em] text-ink-3">
+                          <span
+                            {...l1Attrs}
+                            className="prose-script text-[10.5px] tracking-[0.02em] text-ink-3"
+                          >
                             {issue.category}
                           </span>
                           {seen !== null && (
@@ -224,13 +240,18 @@ export function ReportPanel({
                           )}
                         </span>
                         <span className="min-w-0 text-[12.5px] leading-[1.7] break-words">
-                          <span className="text-ink-3 line-through decoration-feedback-line">
+                          <span
+                            {...target}
+                            className="prose-script text-ink-3 line-through decoration-feedback-line"
+                          >
                             {issue.quote}
                           </span>
                           <span aria-hidden="true" className="px-1.5 text-ink-3">
                             →
                           </span>
-                          <span className="prose-fix">{issue.suggestedFix}</span>
+                          <span {...target} className="prose-script prose-fix">
+                            {issue.suggestedFix}
+                          </span>
                         </span>
                       </span>
                     </button>
@@ -316,16 +337,18 @@ export function ReportPanel({
           )}
         </div>
 
-        <p className="mt-1.5 text-[10.5px] text-ink-3">
-          {t('feedback.filedCount', { count: version.issues.length })}
-        </p>
+        {filedIssueCount !== null && (
+          <p className="mt-1.5 text-[10.5px] text-ink-3">
+            {t('feedback.filedCount', { count: filedIssueCount })}
+          </p>
+        )}
 
         {summaryOpen && (
           <div
             ref={summaryRef}
             role="dialog"
             aria-label={t('feedback.summary')}
-            className="mt-2 rounded-token border border-line-strong bg-card px-3 py-2.5 shadow-[0_12px_28px_rgba(10,15,10,0.14)]"
+            className="mt-2 rounded-token border border-line-strong bg-card px-3 py-2.5 shadow-[var(--shadow-panel)]"
           >
             <p
               {...proseAttributes(l1)}

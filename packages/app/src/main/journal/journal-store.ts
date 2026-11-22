@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { JournalEventSchema, type JournalEvent } from '@sema/shared'
+import { safeId } from '../ids'
 
 /**
  * The append-only journal (docs/design/journal-stats.md:242-245).
@@ -19,13 +20,6 @@ export interface JournalStoreOptions {
   onWarning?: (message: string) => void
 }
 
-const ID_PATTERN = /^[A-Za-z0-9_-]+$/
-
-function checkId(value: string, label: string): string {
-  if (!ID_PATTERN.test(value)) throw new Error(`${label}-invalid`)
-  return value
-}
-
 export function createJournalStore(
   profilesDir: string,
   options: JournalStoreOptions = {}
@@ -35,7 +29,7 @@ export function createJournalStore(
   let queue: Promise<void> = Promise.resolve()
 
   function journalFile(profileId: string): string {
-    return join(profilesDir, checkId(profileId, 'profile-id'), 'journal', 'events.jsonl')
+    return join(profilesDir, safeId(profileId, 'profile-id'), 'journal', 'events.jsonl')
   }
 
   return {
@@ -45,7 +39,7 @@ export function createJournalStore(
         const file = journalFile(profileId)
         // Validate before writing: one bad event must not poison the ledger.
         const lines = events.map((event) => JSON.stringify(JournalEventSchema.parse(event)))
-        await mkdir(join(profilesDir, checkId(profileId, 'profile-id'), 'journal'), {
+        await mkdir(join(profilesDir, safeId(profileId, 'profile-id'), 'journal'), {
           recursive: true
         })
         await appendFile(file, `${lines.join('\n')}\n`, 'utf8')

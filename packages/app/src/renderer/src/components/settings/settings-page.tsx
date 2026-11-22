@@ -11,9 +11,9 @@ import { ProfileSettingsSection } from './profile-settings'
 export interface SettingsPageProps {
   profile: ProfileSettings
   connection: ConnectionView | null
-  /** `模型与连接…` deep link; #27 consumes the section it names. */
+  /** `模型与连接…` deep link: the section to land on. */
   pendingSection: SettingsSection | null
-  /** #30's `检查连接` target inside that section. */
+  /** `检查连接` target inside that section. */
   connectionFocus: ConnectionFocus | null
   /** The one-shot focus is consumed, so a remount does not repeat it. */
   onConnectionFocusConsumed: () => void
@@ -30,8 +30,7 @@ export interface SettingsPageProps {
 
 /**
  * Settings is the documented exception to the page-header primary action:
- * preferences save inline and the connection form (later, #30) owns its own
- * save. One ~720px column, sections 当前档案 · 模型与连接 · 日志.
+ * preferences save inline and the connection form owns its own save. One ~720px column, sections 当前档案 · 模型与连接 · 日志.
  */
 export function SettingsPage({
   profile,

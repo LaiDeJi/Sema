@@ -3,6 +3,7 @@ import { failureActions, failureCopy } from '@sema/shared'
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { documentGate } from '../../lib/documents'
+import { liveFiledIssueCount } from '../../lib/review'
 import { Button } from '../ui/button'
 import { ReportPanel, type ActivationSource } from './report-panel'
 
@@ -14,6 +15,8 @@ export interface InspectorPaneProps {
   version: DocumentVersion | null
   /** First language for the report's summary and explanations. */
   l1: LanguageId
+  /** The profile's target language for quotes, fixes, and their stack. */
+  targetLanguage: LanguageId
   activeIssueId: string | null
   categoryFilter: string | null
   onCategoryFilter: (category: string | null) => void
@@ -39,6 +42,7 @@ export function InspectorPane({
   run,
   version,
   l1,
+  targetLanguage,
   activeIssueId,
   categoryFilter,
   onCategoryFilter,
@@ -65,6 +69,7 @@ export function InspectorPane({
   const running = run?.status === 'running'
   const failure = run?.status === 'failed' ? run.failure : null
   const cancelled = run?.status === 'cancelled'
+  const filedIssueCount = liveFiledIssueCount(run, version)
 
   // One polite announcement per settle/failure/cancel; nothing during streaming.
   // It is derived, so returning to the surface does not queue a second message.
@@ -163,6 +168,8 @@ export function InspectorPane({
         <ReportPanel
           version={version}
           l1={l1}
+          targetLanguage={targetLanguage}
+          filedIssueCount={filedIssueCount}
           activeIssueId={activeIssueId}
           categoryFilter={categoryFilter}
           onCategoryFilter={onCategoryFilter}
