@@ -124,4 +124,8 @@ Canonical defaults: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md` + `docs/adr/`, created lazily when terms or decisions actually land. See `docs/agents/domain.md`.
+
+### Smoke harness
+
+Development smoke scripts drive the real Electron app against mock endpoints; use them alongside, not instead of, `pnpm test`. See `docs/agents/smoke-harness.md`.
