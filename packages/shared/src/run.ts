@@ -78,7 +78,13 @@ export const RunStateSchema = z
     /** Set by a successful settle; addresses the immutable version. */
     documentVersionId: z.string().min(1).nullable(),
     /** Set by a successful settle; 0 is a real, successful result. */
-    issueCount: z.number().int().nonnegative().nullable()
+    issueCount: z.number().int().nonnegative().nullable(),
+    /**
+     * Set by a successful settle: how many `issue` events this run appended.
+     * An unchanged re-run reports its issues but files none, so this can be 0
+     * while `issueCount` is not.
+     */
+    filedIssueCount: z.number().int().nonnegative().nullable()
   })
   .strict()
 export type RunState = z.infer<typeof RunStateSchema>

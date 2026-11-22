@@ -1,5 +1,5 @@
 import { TopicGenerationOutputSchema, type TopicGenerationOutput } from '@sema/shared'
-import { createObjectStream, type ProviderDeps, type ProviderSnapshot } from '../feedback/provider'
+import { createObjectStream, type ProviderDeps, type ProviderSnapshot } from '../llm/provider'
 
 /**
  * The topic provider uses the shared structured-output adapter, so the quirks,

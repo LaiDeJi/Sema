@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-  RUN_HARD_CAP_MS,
-  RUN_SLOW_MS,
-  RUN_ZERO_BYTES_MS,
   attachFramework,
   assignIssueIds,
   sentenceForSpan,
@@ -17,6 +14,13 @@ import {
 } from '@sema/shared'
 import type { LogRecord } from '../logging/log-writer'
 import { mapProviderFailure } from '../llm/failure'
+import {
+  createRunTimers,
+  defaultRunTimers,
+  type RunTimerSet,
+  type RunTimers
+} from '../llm/run-timers'
+import type { VerificationOutcome } from '../llm/verification'
 import type { FeedbackProvider } from './provider'
 
 export type { FeedbackProvider } from './provider'
@@ -30,8 +34,6 @@ export type { FeedbackProvider } from './provider'
  * run survives navigation and profile switches; nothing is written to disk
  * until the settle succeeds, and nothing is persisted across a restart.
  */
-export type VerificationOutcome = 'success' | 'auth' | 'model'
-
 export interface FeedbackRunSnapshot {
   profileId: string
   documentId: string
@@ -63,14 +65,11 @@ export interface RunSettleInput {
 
 export interface RunSettleResult {
   documentVersionId: string
+  /** The report's issue count, including issues already filed by an earlier run. */
   issueCount: number
+  /** How many `issue` events this run appended; 0 for an unchanged re-run. */
+  filedIssueCount: number
   replaced: boolean
-}
-
-export interface RunTimers {
-  now(): number
-  setTimeout(run: () => void, ms: number): unknown
-  clearTimeout(handle: unknown): void
 }
 
 export interface FeedbackRunControllerDeps {
@@ -107,36 +106,22 @@ interface ActiveRun {
   key: string
   state: RunState
   abort: AbortController
-  handles: Set<unknown>
   startedAt: number
   terminal: boolean
   commitStarted: boolean
-  slowReported: boolean
-  timedOut: boolean
   resolveStarted: () => void
   started: Promise<void>
   waiters: Array<(state: RunState) => void>
   /** Present once the start-of-run snapshot has loaded. */
   snapshot: FeedbackRunSnapshot | null
-  zeroTimer: unknown
+  clock: RunTimerSet | null
 }
 
 function runKey(input: RunIdentity): string {
   return `${input.profileId}:${input.documentId}`
 }
 
-const defaultTimers: RunTimers = {
-  now: () => Date.now(),
-  setTimeout: (run, ms) => setTimeout(run, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
-}
-
 export type MappedFailure = import('../llm/failure').MappedFailure
-
-/** Seven kinds, reasons only; second opinion and topics share this mapping. */
-export function mapRunFailure(error: unknown, context: { baseUrl: string }): MappedFailure {
-  return mapProviderFailure(error, context.baseUrl)
-}
 
 function successRecord(snapshot: FeedbackRunSnapshot, elapsedMs: number): LogRecord {
   return {
@@ -173,7 +158,7 @@ function failureRecord(
 export function createFeedbackRunController(
   deps: FeedbackRunControllerDeps
 ): FeedbackRunController {
-  const timers = deps.timers ?? defaultTimers
+  const timers = deps.timers ?? defaultRunTimers
   const newRunId = deps.newRunId ?? (() => randomUUID())
   const newIssueId = deps.newIssueId ?? (() => randomUUID())
   const runs = new Map<string, ActiveRun>()
@@ -193,26 +178,20 @@ export function createFeedbackRunController(
     return next
   }
 
-  function clearTimers(run: ActiveRun): void {
-    for (const handle of run.handles) timers.clearTimeout(handle)
-    run.handles.clear()
-    if (run.zeroTimer !== undefined) {
-      timers.clearTimeout(run.zeroTimer)
-      run.zeroTimer = undefined
+  function timerSet(run: ActiveRun): RunTimerSet {
+    if (!run.clock) {
+      run.clock = createRunTimers(timers, {
+        onSlow: () => publish(run, { slow: true }),
+        onTimeout: () => timeout(run),
+        inactive: () => run.terminal || run.commitStarted
+      })
     }
-  }
-
-  function arm(run: ActiveRun, ms: number, callback: () => void): void {
-    const handle = timers.setTimeout(() => {
-      run.handles.delete(handle)
-      callback()
-    }, ms)
-    run.handles.add(handle)
+    return run.clock
   }
 
   function finish(run: ActiveRun, patch: Partial<RunState>, finalElapsed?: number): RunState {
     run.terminal = true
-    clearTimers(run)
+    run.clock?.stop()
     const state = publish(run, patch, finalElapsed)
     run.resolveStarted()
     for (const waiter of run.waiters.splice(0)) waiter(state)
@@ -222,13 +201,14 @@ export function createFeedbackRunController(
   function reportFailure(run: ActiveRun, error: unknown): void {
     const snapshot = run.snapshot
     const mapped = snapshot
-      ? mapRunFailure(error, snapshot)
+      ? mapProviderFailure(error, snapshot.baseUrl)
       : { failure: { kind: 'invalid' } as RunFailure, httpStatus: null, providerMessage: null }
     const elapsedMs = elapsed(run)
     finish(run, {
       status: 'failed',
       failure: mapped.failure,
       issueCount: null,
+      filedIssueCount: null,
       documentVersionId: null,
       slow: run.state.slow
     })
@@ -244,7 +224,6 @@ export function createFeedbackRunController(
     // Once the model answered and the commit is writing, a late timer must not
     // turn a successful settle into a failure.
     if (run.terminal || run.commitStarted) return
-    run.timedOut = true
     run.abort.abort()
     if (!run.snapshot) return
     const mapped: MappedFailure = {
@@ -257,18 +236,10 @@ export function createFeedbackRunController(
       status: 'failed',
       failure: mapped.failure,
       issueCount: null,
+      filedIssueCount: null,
       documentVersionId: null
     })
     void deps.log(failureRecord(run.snapshot, elapsedMs, mapped)).catch(() => {})
-  }
-
-  function armZeroBytesTimer(run: ActiveRun): void {
-    if (run.terminal) return
-    if (run.zeroTimer !== undefined) timers.clearTimeout(run.zeroTimer)
-    run.zeroTimer = timers.setTimeout(() => {
-      run.zeroTimer = undefined
-      timeout(run)
-    }, RUN_ZERO_BYTES_MS)
   }
 
   async function execute(run: ActiveRun, input: RunIdentity): Promise<void> {
@@ -282,20 +253,15 @@ export function createFeedbackRunController(
     run.snapshot = snapshot
     if (run.terminal) return
 
-    arm(run, RUN_SLOW_MS, () => {
-      if (run.terminal || run.slowReported) return
-      run.slowReported = true
-      publish(run, { slow: true })
-    })
-    armZeroBytesTimer(run)
-    arm(run, RUN_HARD_CAP_MS, () => timeout(run))
+    const clock = timerSet(run)
+    clock.start()
 
     const streamPromise = (async () => {
       return snapshot.provider.stream({
         system: snapshot.prompt.system,
         prompt: snapshot.prompt.prompt,
         signal: run.abort.signal,
-        onBytes: () => armZeroBytesTimer(run),
+        onBytes: () => clock.bytes(),
         onPartial: (partial) => {
           if (run.terminal) return
           const issues = (partial as { issues?: unknown } | null)?.issues
@@ -318,7 +284,7 @@ export function createFeedbackRunController(
     }
     if (run.terminal) return
     // The response is complete: no timeout can apply to validation or commit.
-    clearTimers(run)
+    clock.stop()
 
     let feedback: Feedback
     try {
@@ -362,6 +328,7 @@ export function createFeedbackRunController(
         status: settlement.issueCount === 0 ? 'settled-empty' : 'settled',
         failure: null,
         issueCount: settlement.issueCount,
+        filedIssueCount: settlement.filedIssueCount,
         documentVersionId: settlement.documentVersionId
       },
       elapsedMs
@@ -393,20 +360,18 @@ export function createFeedbackRunController(
           slow: false,
           failure: null,
           documentVersionId: null,
-          issueCount: null
+          issueCount: null,
+          filedIssueCount: null
         },
         abort: new AbortController(),
-        handles: new Set(),
         startedAt,
         terminal: false,
         commitStarted: false,
-        slowReported: false,
-        timedOut: false,
         resolveStarted,
         started,
         waiters: [],
         snapshot: null,
-        zeroTimer: undefined
+        clock: null
       }
       runs.set(key, run)
       deps.onChanged(run.state)
@@ -427,6 +392,7 @@ export function createFeedbackRunController(
         status: 'cancelled',
         failure: null,
         issueCount: null,
+        filedIssueCount: null,
         documentVersionId: null
       })
       if (run.snapshot) {

@@ -1,14 +1,14 @@
 import { APICallError, NoObjectGeneratedError } from 'ai'
 import { describe, expect, it } from 'vitest'
 import type { Feedback, FeedbackOutput, RunState } from '@sema/shared'
+import { mapProviderFailure } from '../llm/failure'
+import type { RunTimers } from '../llm/run-timers'
+import type { VerificationOutcome } from '../llm/verification'
 import type { LogRecord } from '../logging/log-writer'
 import {
   createFeedbackRunController,
-  mapRunFailure,
   type FeedbackProvider,
-  type FeedbackRunSnapshot,
-  type RunTimers,
-  type VerificationOutcome
+  type FeedbackRunSnapshot
 } from './run-controller'
 
 const text = 'Last weekend I go to a coffee shop.'
@@ -83,7 +83,7 @@ function controlledProvider(): ControlledProvider {
       return input
     },
     bytes: () => input?.onBytes(),
-    partial: (value) => input?.onPartial(value),
+    partial: (value) => input?.onPartial?.(value),
     resolve,
     reject,
     calls: 0
@@ -141,6 +141,7 @@ function harness(
     settle?: () => Promise<{
       documentVersionId: string
       issueCount: number
+      filedIssueCount: number
       replaced: boolean
     }>
   } = {}
@@ -170,6 +171,7 @@ function harness(
         overrides.settle?.() ?? {
           documentVersionId: 'v1',
           issueCount: feedback.issues.length,
+          filedIssueCount: feedback.issues.length,
           replaced: false
         }
       )
@@ -224,6 +226,7 @@ describe('feedback run success', () => {
       status: 'settled',
       issuesReceived: 2,
       issueCount: 1,
+      filedIssueCount: 1,
       documentVersionId: 'v1',
       failure: null
     })
@@ -248,9 +251,31 @@ describe('feedback run success', () => {
     h.control.resolve(emptyOutput)
 
     const settled = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
-    expect(settled).toMatchObject({ status: 'settled-empty', issueCount: 0 })
+    expect(settled).toMatchObject({ status: 'settled-empty', issueCount: 0, filedIssueCount: 0 })
     expect(h.settled).toHaveLength(1)
     expect(h.verifications).toEqual(['success'])
+  })
+
+  it('keeps the report count separate from what an unchanged re-run filed', async () => {
+    const h = harness({
+      settle: () =>
+        Promise.resolve({
+          documentVersionId: 'v1',
+          issueCount: 1,
+          filedIssueCount: 0,
+          replaced: true
+        })
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1' })
+    h.control.resolve(output)
+
+    const settled = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(settled).toMatchObject({
+      status: 'settled',
+      issueCount: 1,
+      filedIssueCount: 0,
+      documentVersionId: 'v1'
+    })
   })
 
   it('never lets the live count go backwards', async () => {
@@ -344,7 +369,13 @@ describe('cancel', () => {
         new Promise((resolve) => {
           resolveSnapshot = resolve
         }),
-      settle: () => Promise.resolve({ documentVersionId: 'v1', issueCount: 0, replaced: false }),
+      settle: () =>
+        Promise.resolve({
+          documentVersionId: 'v1',
+          issueCount: 0,
+          filedIssueCount: 0,
+          replaced: false
+        }),
       log: async () => {},
       applyVerification: async () => {},
       onChanged: (state) => states.push(state)
@@ -377,19 +408,21 @@ describe('failure mapping', () => {
   }
 
   it('maps HTTP statuses to the seven kinds', () => {
-    expect(mapRunFailure(apiError(401), snapshot).failure).toEqual({
+    expect(mapProviderFailure(apiError(401), snapshot.baseUrl).failure).toEqual({
       kind: 'auth',
       httpStatus: 401
     })
-    expect(mapRunFailure(apiError(403), snapshot).failure.kind).toBe('auth')
-    expect(mapRunFailure(apiError(404), snapshot).failure.kind).toBe('model')
-    expect(mapRunFailure(apiError(500), snapshot).failure.kind).toBe('server')
-    expect(mapRunFailure(apiError(503), snapshot).failure.kind).toBe('server')
-    expect(mapRunFailure(apiError(400), snapshot).failure.kind).toBe('invalid')
+    expect(mapProviderFailure(apiError(403), snapshot.baseUrl).failure.kind).toBe('auth')
+    expect(mapProviderFailure(apiError(404), snapshot.baseUrl).failure.kind).toBe('model')
+    expect(mapProviderFailure(apiError(500), snapshot.baseUrl).failure.kind).toBe('server')
+    expect(mapProviderFailure(apiError(503), snapshot.baseUrl).failure.kind).toBe('server')
+    expect(mapProviderFailure(apiError(400), snapshot.baseUrl).failure.kind).toBe('invalid')
   })
 
   it('reads Retry-After into the rate failure', () => {
-    expect(mapRunFailure(apiError(429, { 'retry-after': '30' }), snapshot).failure).toEqual({
+    expect(
+      mapProviderFailure(apiError(429, { 'retry-after': '30' }), snapshot.baseUrl).failure
+    ).toEqual({
       kind: 'rate',
       httpStatus: 429,
       retryAfterSeconds: 30
@@ -400,13 +433,14 @@ describe('failure mapping', () => {
     const network = Object.assign(new TypeError('fetch failed'), {
       cause: { code: 'ECONNREFUSED' }
     })
-    expect(mapRunFailure(network, snapshot).failure).toEqual({
+    expect(mapProviderFailure(network, snapshot.baseUrl).failure).toEqual({
       kind: 'network',
       scope: 'remote'
     })
-    expect(
-      mapRunFailure(network, { ...snapshot, baseUrl: 'http://127.0.0.1:11434' }).failure
-    ).toEqual({ kind: 'network', scope: 'local' })
+    expect(mapProviderFailure(network, 'http://127.0.0.1:11434').failure).toEqual({
+      kind: 'network',
+      scope: 'local'
+    })
   })
 
   it('maps a transport failure wrapped as an APICallError with no status to network', () => {
@@ -416,10 +450,14 @@ describe('failure mapping', () => {
       requestBodyValues: {},
       cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' })
     })
-    expect(
-      mapRunFailure(wrapped, { ...snapshot, baseUrl: 'http://127.0.0.1:11434' }).failure
-    ).toEqual({ kind: 'network', scope: 'local' })
-    expect(mapRunFailure(wrapped, snapshot).failure).toEqual({ kind: 'network', scope: 'remote' })
+    expect(mapProviderFailure(wrapped, 'http://127.0.0.1:11434').failure).toEqual({
+      kind: 'network',
+      scope: 'local'
+    })
+    expect(mapProviderFailure(wrapped, snapshot.baseUrl).failure).toEqual({
+      kind: 'network',
+      scope: 'remote'
+    })
   })
 
   it('maps structured-output failures to invalid', () => {
@@ -435,12 +473,12 @@ describe('failure mapping', () => {
       },
       finishReason: 'stop'
     })
-    expect(mapRunFailure(failure, snapshot).failure.kind).toBe('invalid')
-    expect(mapRunFailure(new Error('odd'), snapshot).failure.kind).toBe('invalid')
+    expect(mapProviderFailure(failure, snapshot.baseUrl).failure.kind).toBe('invalid')
+    expect(mapProviderFailure(new Error('odd'), snapshot.baseUrl).failure.kind).toBe('invalid')
   })
 
   it('keeps the raw provider text for the log only', () => {
-    const mapped = mapRunFailure(apiError(500), snapshot)
+    const mapped = mapProviderFailure(apiError(500), snapshot.baseUrl)
     expect(mapped.providerMessage).toContain('raw body')
     expect(mapped.failure).not.toHaveProperty('providerMessage')
   })
@@ -459,7 +497,7 @@ describe('failure mapping', () => {
       finishReason: 'stop',
       text: '{"issues":[{"quote":"go"'
     })
-    expect(mapRunFailure(noObject, snapshot).providerMessage).toContain('"quote":"go"')
+    expect(mapProviderFailure(noObject, snapshot.baseUrl).providerMessage).toContain('"quote":"go"')
   })
 
   it('tags logged failures with the run key for exact redaction', async () => {

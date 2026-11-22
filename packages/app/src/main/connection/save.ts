@@ -3,6 +3,7 @@ import {
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
+  stableJson,
   validateConnectionAdvanced,
   type ConnectionDraft,
   type ConnectionRecord
@@ -57,16 +58,6 @@ export function fingerprintHeaders(headers?: Record<string, string>): string {
     .map(([name, value]) => [name.toLowerCase(), value] as const)
     .sort(([left], [right]) => left.localeCompare(right))
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
-}
-
-function stableJson(value: unknown): string {
-  if (value === undefined) return 'undefined'
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
-  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-    a.localeCompare(b)
-  )
-  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`).join(',')}}`
 }
 
 function advancedFieldsEqual(existing: ConnectionRecord, draft: ConnectionDraft): boolean {

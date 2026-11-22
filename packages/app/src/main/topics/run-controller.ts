@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-  RUN_HARD_CAP_MS,
-  RUN_SLOW_MS,
-  RUN_ZERO_BYTES_MS,
   type RunFailure,
   type TopicBatch,
   type TopicGenerateRequest,
@@ -10,6 +7,12 @@ import {
 } from '@sema/shared'
 import type { LogRecord } from '../logging/log-writer'
 import { mapProviderFailure, type MappedFailure } from '../llm/failure'
+import {
+  createRunTimers,
+  defaultRunTimers,
+  type RunTimerSet,
+  type RunTimers
+} from '../llm/run-timers'
 import type { VerificationOutcome } from '../llm/verification'
 
 /**
@@ -41,11 +44,7 @@ export interface TopicGenerateInput {
   onBytes: () => void
 }
 
-export interface TopicRunTimers {
-  now(): number
-  setTimeout(run: () => void, ms: number): unknown
-  clearTimeout(handle: unknown): void
-}
+export type TopicRunTimers = RunTimers
 
 export interface TopicRunControllerDeps<Snapshot extends TopicRunSnapshot = TopicRunSnapshot> {
   /** Reads the profile, connection, key, journal read, and used keys at start. */
@@ -76,21 +75,13 @@ export interface TopicRunController {
 interface ActiveRun<Snapshot extends TopicRunSnapshot> {
   state: TopicRunState
   abort: AbortController
-  handles: Set<unknown>
   startedAt: number
   terminal: boolean
-  slowReported: boolean
   resolveStarted: () => void
   started: Promise<void>
   waiters: Array<(state: TopicRunState) => void>
   snapshot: Snapshot | null
-  zeroTimer: unknown
-}
-
-const defaultTimers: TopicRunTimers = {
-  now: () => Date.now(),
-  setTimeout: (run, ms) => setTimeout(run, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
+  clock: RunTimerSet | null
 }
 
 function successRecord(snapshot: TopicRunSnapshot, elapsedMs: number): LogRecord {
@@ -128,7 +119,7 @@ function failureRecord(
 export function createTopicRunController<Snapshot extends TopicRunSnapshot = TopicRunSnapshot>(
   deps: TopicRunControllerDeps<Snapshot>
 ): TopicRunController {
-  const timers = deps.timers ?? defaultTimers
+  const timers = deps.timers ?? defaultRunTimers
   const newRunId = deps.newRunId ?? (() => randomUUID())
   const runs = new Map<string, ActiveRun<Snapshot>>()
 
@@ -151,21 +142,15 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     return next
   }
 
-  function clearTimers(run: ActiveRun<Snapshot>): void {
-    for (const handle of run.handles) timers.clearTimeout(handle)
-    run.handles.clear()
-    if (run.zeroTimer !== undefined) {
-      timers.clearTimeout(run.zeroTimer)
-      run.zeroTimer = undefined
+  function timerSet(run: ActiveRun<Snapshot>): RunTimerSet {
+    if (!run.clock) {
+      run.clock = createRunTimers(timers, {
+        onSlow: () => publish(run, { slow: true }),
+        onTimeout: () => timeout(run),
+        inactive: () => run.terminal
+      })
     }
-  }
-
-  function arm(run: ActiveRun<Snapshot>, ms: number, callback: () => void): void {
-    const handle = timers.setTimeout(() => {
-      run.handles.delete(handle)
-      callback()
-    }, ms)
-    run.handles.add(handle)
+    return run.clock
   }
 
   function finish(
@@ -174,7 +159,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     finalElapsed?: number
   ): TopicRunState {
     run.terminal = true
-    clearTimers(run)
+    run.clock?.stop()
     const state = publish(run, patch, finalElapsed)
     run.resolveStarted()
     for (const waiter of run.waiters.splice(0)) waiter(state)
@@ -215,15 +200,6 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     void deps.log(failureRecord(run.snapshot, elapsedMs, mapped)).catch(() => {})
   }
 
-  function armZeroBytesTimer(run: ActiveRun<Snapshot>): void {
-    if (run.terminal) return
-    if (run.zeroTimer !== undefined) timers.clearTimeout(run.zeroTimer)
-    run.zeroTimer = timers.setTimeout(() => {
-      run.zeroTimer = undefined
-      timeout(run)
-    }, RUN_ZERO_BYTES_MS)
-  }
-
   async function execute(run: ActiveRun<Snapshot>, request: TopicGenerateRequest): Promise<void> {
     let snapshot: Snapshot
     try {
@@ -235,19 +211,14 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     run.snapshot = snapshot
     if (run.terminal) return
 
-    arm(run, RUN_SLOW_MS, () => {
-      if (run.terminal || run.slowReported) return
-      run.slowReported = true
-      publish(run, { slow: true })
-    })
-    armZeroBytesTimer(run)
-    arm(run, RUN_HARD_CAP_MS, () => timeout(run))
+    const clock = timerSet(run)
+    clock.start()
 
     let generation: Promise<TopicBatch | null>
     try {
       generation = deps.generate(snapshot, {
         signal: run.abort.signal,
-        onBytes: () => armZeroBytesTimer(run)
+        onBytes: () => clock.bytes()
       })
     } catch (error) {
       if (!run.terminal) reportFailure(run, error)
@@ -264,7 +235,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     }
     if (run.terminal) return
     // The response is complete: no timeout can apply to the finalize step.
-    clearTimers(run)
+    clock.stop()
 
     const elapsedMs = elapsed(run)
     finish(
@@ -302,15 +273,13 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
           batch: null
         },
         abort: new AbortController(),
-        handles: new Set(),
         startedAt,
         terminal: false,
-        slowReported: false,
         resolveStarted,
         started,
         waiters: [],
         snapshot: null,
-        zeroTimer: undefined
+        clock: null
       }
       runs.set(key, run)
       deps.onChanged(run.state)

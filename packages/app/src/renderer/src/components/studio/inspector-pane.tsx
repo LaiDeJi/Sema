@@ -14,6 +14,8 @@ export interface InspectorPaneProps {
   version: DocumentVersion | null
   /** First language for the report's summary and explanations. */
   l1: LanguageId
+  /** The profile's target language for quotes, fixes, and their stack. */
+  targetLanguage: LanguageId
   activeIssueId: string | null
   categoryFilter: string | null
   onCategoryFilter: (category: string | null) => void
@@ -39,6 +41,7 @@ export function InspectorPane({
   run,
   version,
   l1,
+  targetLanguage,
   activeIssueId,
   categoryFilter,
   onCategoryFilter,
@@ -65,6 +68,8 @@ export function InspectorPane({
   const running = run?.status === 'running'
   const failure = run?.status === 'failed' ? run.failure : null
   const cancelled = run?.status === 'cancelled'
+  const filedIssueCount =
+    run?.status === 'settled' || run?.status === 'settled-empty' ? run.filedIssueCount : null
 
   // One polite announcement per settle/failure/cancel; nothing during streaming.
   // It is derived, so returning to the surface does not queue a second message.
@@ -163,6 +168,8 @@ export function InspectorPane({
         <ReportPanel
           version={version}
           l1={l1}
+          targetLanguage={targetLanguage}
+          filedIssueCount={filedIssueCount}
           activeIssueId={activeIssueId}
           categoryFilter={categoryFilter}
           onCategoryFilter={onCategoryFilter}

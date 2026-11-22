@@ -1,4 +1,5 @@
 import type { JournalIssueRow, JournalSourceResolution, ProfileSettings } from '@sema/shared'
+import { proseAttributes } from '@sema/shared'
 import { useEffect, useMemo, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { categoryFilterAfterSelection } from '../../lib/review'
@@ -26,6 +27,7 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
   const { version, issue } = source
+  const target = proseAttributes(profile.targetLanguage)
   const [activeIssueId, setActiveIssueId] = useState(issue.id)
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
   const [showAllMarks, setShowAllMarks] = useState(true)
@@ -82,7 +84,9 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
           ← {t('journal.backToLedger')}
         </button>
         <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h1 className="min-w-0 truncate text-[18px] font-medium">{row.documentTitle}</h1>
+          <h1 {...target} className="prose-script min-w-0 truncate text-[18px] font-medium">
+            {row.documentTitle}
+          </h1>
           <p className="text-[10.5px] text-ink-3 tabular-nums">
             {t('journal.detailMeta', {
               kind: row.documentKind === 'practice' ? t('doc.practice') : t('doc.free'),
@@ -120,6 +124,8 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
           <ReportPanel
             version={version}
             l1={profile.l1}
+            targetLanguage={profile.targetLanguage}
+            filedIssueCount={null}
             activeIssueId={activeIssueId}
             categoryFilter={categoryFilter}
             onCategoryFilter={setCategoryFilter}

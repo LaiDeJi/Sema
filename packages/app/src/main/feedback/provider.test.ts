@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  createFeedbackProvider,
+  clearProviderCache,
+  providerFor,
   providerSettingsFor,
   type ProviderSnapshot,
   type StreamObjectLike,
   type StreamObjectOptionsLike,
   type StreamObjectPartLike,
   type StreamObjectResultLike
-} from './provider'
+} from '../llm/provider'
+import { createFeedbackProvider } from './provider'
 
 const snapshot: ProviderSnapshot = {
   name: 'Sema',
@@ -110,6 +112,39 @@ function fakeStream(parts: StreamObjectPartLike[], final: unknown): StreamObject
     object: Promise.resolve(final)
   }
 }
+
+describe('provider lifecycle', () => {
+  it('reuses one adapter for an identical configuration and key', () => {
+    clearProviderCache()
+    const first = providerFor(snapshot)
+    expect(providerFor({ ...snapshot })).toBe(first)
+    clearProviderCache()
+  })
+
+  it('creates a new adapter when the key or advanced data changes', () => {
+    clearProviderCache()
+    const base = providerFor(snapshot)
+    expect(providerFor({ ...snapshot, apiKey: 'sk-rotated' })).not.toBe(base)
+    expect(providerFor({ ...snapshot, headers: { 'X-Tenant': 'other' } })).not.toBe(base)
+    expect(providerFor({ ...snapshot, requestBody: { top_k: 5 } })).not.toBe(base)
+    expect(providerFor({ ...snapshot, providerOptions: { reasoningEffort: 'high' } })).not.toBe(
+      base
+    )
+    expect(providerFor({ ...snapshot, quirks: 'json-object' })).not.toBe(base)
+    clearProviderCache()
+  })
+
+  it('evicts the least recently used adapter once the cache is full', () => {
+    clearProviderCache()
+    const first = providerFor(snapshot)
+    for (let index = 0; index < 8; index += 1) {
+      providerFor({ ...snapshot, resolvedBaseUrl: `https://api${index}.example.com` })
+    }
+    // The first entry was pushed out; asking again builds a new instance.
+    expect(providerFor(snapshot)).not.toBe(first)
+    clearProviderCache()
+  })
+})
 
 describe('feedback provider', () => {
   const output = {

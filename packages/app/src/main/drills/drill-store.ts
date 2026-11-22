@@ -6,6 +6,7 @@ import {
   type DrillSession,
   type DrillSessionSummary
 } from '@sema/shared'
+import { safeId } from '../ids'
 import { writeFileAtomic } from '../connection/atomic-write'
 import { normalizeSentenceKey } from './set-builder'
 
@@ -28,13 +29,6 @@ export interface DrillStore {
 
 export interface DrillStoreOptions {
   onWarning?: (message: string) => void
-}
-
-const ID_PATTERN = /^[A-Za-z0-9_-]+$/
-
-function safeId(value: string, label: string): string {
-  if (!ID_PATTERN.test(value)) throw new Error(`${label}-invalid`)
-  return value
 }
 
 export function createDrillStore(profilesDir: string, options: DrillStoreOptions = {}): DrillStore {

@@ -2,26 +2,26 @@ import { BrowserWindow, ipcMain } from 'electron'
 import {
   IPC,
   buildSecondOpinionMessages,
-  toConnectionView,
   type ConnectionView,
   type JournalIssueEvent,
   type SecondOpinionState
 } from '@sema/shared'
-import { applyRunVerification } from '../connection/verify'
 import type { ConnectionStore } from '../connection/connections-store'
 import type { SecretStore } from '../connection/save'
 import type { JournalStore } from '../journal/journal-store'
 import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
+import { objectBody, requiredId } from '../ipc-args'
+import { createRunVerifier } from '../llm/verification'
 import { createSecondOpinionProvider } from './provider'
 import { createSecondOpinionController, type SecondOpinionSnapshot } from './run-controller'
 
 /**
  * The second opinion's main-process wiring (#9, #25).
  *
- * The renderer names only the event. Main reads the event's stored sentence and
- * span, the profile's L1, and the connection record + key at run start, then
- * owns the run. Nothing here writes a version, document, or journal event; the
+ * The renderer names only the event id. Main resolves the active profile, reads
+ * the event's stored sentence and span, that profile's L1, and the connection
+ * record + key at run start, then owns the run. Nothing here writes a version, document, or journal event; the
  * only side effect outside the log is the shared connection verification stamp.
  */
 export interface SecondOpinionIpcDeps {
@@ -33,18 +33,9 @@ export interface SecondOpinionIpcDeps {
   broadcastConnection: (view: ConnectionView) => void
 }
 
-function requiredId(value: unknown, code: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(code)
-  return value
-}
-
-function requestIds(raw: unknown): { profileId: string; eventId: string } {
-  if (typeof raw !== 'object' || raw === null) throw new Error('second-opinion-request-invalid')
-  const { profileId, eventId } = raw as { profileId?: unknown; eventId?: unknown }
-  return {
-    profileId: requiredId(profileId, 'profile-id-invalid'),
-    eventId: requiredId(eventId, 'journal-event-id-invalid')
-  }
+function requestIds(raw: unknown): { eventId: string } {
+  const { eventId } = objectBody(raw, 'second-opinion-request-invalid')
+  return { eventId: requiredId(eventId, 'journal-event-id-invalid') }
 }
 
 function broadcastState(state: SecondOpinionState): void {
@@ -54,16 +45,27 @@ function broadcastState(state: SecondOpinionState): void {
 }
 
 export function registerSecondOpinionIpc(deps: SecondOpinionIpcDeps): void {
+  /** Main resolves the active profile once, at start; the payload has no id. */
+  async function activeProfileId(): Promise<string> {
+    const { activeId, profiles } = await deps.profileStore.list()
+    if (!activeId || !profiles.some((entry) => entry.id === activeId)) {
+      throw new Error('profile-not-found')
+    }
+    return activeId
+  }
+
   const controller = createSecondOpinionController({
-    loadSnapshot: async ({ profileId, eventId }): Promise<SecondOpinionSnapshot> => {
+    loadSnapshot: async ({ eventId, profileId }): Promise<SecondOpinionSnapshot> => {
       const { profiles } = await deps.profileStore.list()
       const profile = profiles.find((entry) => entry.id === profileId)
       if (!profile) throw new Error('profile-not-found')
 
-      const { events } = await deps.journalStore.read(profileId)
+      // The event must belong to the profile resolved at run start; no other
+      // profile's row is addressable from this renderer.
+      const { events } = await deps.journalStore.read(profile.id)
       const event = events.find(
         (entry): entry is JournalIssueEvent =>
-          entry.kind === 'issue' && entry.id === eventId && entry.profileId === profileId
+          entry.kind === 'issue' && entry.id === eventId && entry.profileId === profile.id
       )
       if (!event) throw new Error('journal-event-not-found')
 
@@ -82,7 +84,7 @@ export function registerSecondOpinionIpc(deps: SecondOpinionIpcDeps): void {
       })
 
       return {
-        profileId,
+        profileId: profile.id,
         eventId,
         sentence,
         targetStart: event.targetStart,
@@ -115,40 +117,26 @@ export function registerSecondOpinionIpc(deps: SecondOpinionIpcDeps): void {
       if (record.failureKind !== null) await deps.logWriter.writeError(record)
     },
 
-    applyVerification: async (outcome, snapshot) => {
-      const { connection } = await deps.connectionStore.load()
-      if (!connection) return
-      // A Settings save during the run must not be verified by the old snapshot.
-      if (
-        connection.credentialId !== snapshot.connectionId ||
-        connection.modelId !== snapshot.modelId ||
-        connection.baseUrl !== snapshot.baseUrl
-      ) {
-        return
-      }
-      // A same-origin key rotation keeps the credential id; the run used the
-      // old key, so its evidence must not stamp the new one.
-      const currentKey = await deps.secretStore.read(connection.credentialId)
-      if (currentKey !== snapshot.apiKey) return
-
-      const update = applyRunVerification(connection, outcome, new Date().toISOString())
-      if (!update.changed) return
-      await deps.connectionStore.save(update.record)
-      const hasKey = (await deps.secretStore.read(update.record.credentialId)) !== null
-      deps.broadcastConnection(toConnectionView(update.record, hasKey))
-    },
+    applyVerification: createRunVerifier({
+      connectionStore: deps.connectionStore,
+      secretStore: deps.secretStore,
+      broadcastConnection: deps.broadcastConnection
+    }),
 
     onChanged: broadcastState
   })
 
-  ipcMain.handle(IPC.journalSecondOpinion, (_event, raw: unknown) => {
-    return controller.start(requestIds(raw))
+  ipcMain.handle(IPC.journalSecondOpinion, async (_event, raw: unknown) => {
+    const request = requestIds(raw)
+    return controller.start({ ...request, profileId: await activeProfileId() })
   })
 
   ipcMain.handle(IPC.journalSecondOpinionCancel, async (_event, raw: unknown) => {
     const request = requestIds(raw)
-    if (typeof raw !== 'object' || raw === null) throw new Error('second-opinion-request-invalid')
-    const runId = requiredId((raw as { runId?: unknown }).runId, 'run-id-invalid')
+    const runId = requiredId(
+      objectBody(raw, 'second-opinion-request-invalid')['runId'],
+      'run-id-invalid'
+    )
     return controller.cancel({ ...request, runId })
   })
 

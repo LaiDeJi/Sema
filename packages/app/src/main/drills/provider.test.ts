@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { StreamObjectLike } from '../feedback/provider'
+import type { StreamObjectLike } from '../llm/provider'
 import { createDrillProvider } from './provider'
 
 type DrillStreamOptionsLike = Parameters<StreamObjectLike>[0]

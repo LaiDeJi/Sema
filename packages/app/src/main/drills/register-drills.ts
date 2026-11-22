@@ -2,26 +2,13 @@ import { ipcMain } from 'electron'
 import { DrillLengthSchema, DrillScopeSchema, IPC } from '@sema/shared'
 import type { DrillService } from './drill-service'
 import type { DrillCancelOptions, DrillFinishOptions } from './drill-service'
+import { objectBody, requiredBoolean, requiredString } from '../ipc-args'
 
 /**
  * The drill surface's typed IPC. Every payload is validated before the service
  * reads a journal, calls a model, or writes a record; the renderer never
  * receives a path and never builds a prompt.
  */
-function objectBody(raw: unknown, code: string): Record<string, unknown> {
-  if (typeof raw !== 'object' || raw === null) throw new Error(code)
-  return raw as Record<string, unknown>
-}
-
-function requiredString(value: unknown, code: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(code)
-  return value
-}
-
-function requiredBoolean(value: unknown, code: string): boolean {
-  if (typeof value !== 'boolean') throw new Error(code)
-  return value
-}
 
 /** An answer may be empty: deleting everything is still an answer to judge. */
 function requiredAnswer(value: unknown): string {

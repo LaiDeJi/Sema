@@ -15,6 +15,7 @@ import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from '../journal/journal-store'
 import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
+import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
 import { createFeedbackProvider } from './provider'
 import { createFeedbackRunController, type FeedbackRunSnapshot } from './run-controller'
@@ -36,14 +37,8 @@ export interface FeedbackIpcDeps {
   broadcastConnection: (view: ConnectionView) => void
 }
 
-function requiredId(value: unknown, code: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(code)
-  return value
-}
-
 function requestIds(raw: unknown): { profileId: string; documentId: string } {
-  if (typeof raw !== 'object' || raw === null) throw new Error('feedback-request-invalid')
-  const { profileId, documentId } = raw as { profileId?: unknown; documentId?: unknown }
+  const { profileId, documentId } = objectBody(raw, 'feedback-request-invalid')
   return {
     profileId: requiredId(profileId, 'profile-id-invalid'),
     documentId: requiredId(documentId, 'document-id-invalid')
@@ -163,8 +158,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
 
   ipcMain.handle(IPC.feedbackCancel, async (_event, raw: unknown) => {
     const input = requestIds(raw)
-    if (typeof raw !== 'object' || raw === null) throw new Error('feedback-request-invalid')
-    const runId = requiredId((raw as { runId?: unknown }).runId, 'run-id-invalid')
+    const runId = requiredId(objectBody(raw, 'feedback-request-invalid')['runId'], 'run-id-invalid')
     return controller.cancel({ ...input, runId })
   })
 
@@ -175,12 +169,10 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
   ipcMain.handle(
     IPC.journalSeenCounts,
     async (_event, raw: unknown): Promise<JournalSeenCounts> => {
-      if (typeof raw !== 'object' || raw === null) throw new Error('journal-request-invalid')
-      const { profileId, documentId, documentVersionId } = raw as {
-        profileId?: unknown
-        documentId?: unknown
-        documentVersionId?: unknown
-      }
+      const { profileId, documentId, documentVersionId } = objectBody(
+        raw,
+        'journal-request-invalid'
+      )
       return seenCountsForVersion({
         documents: deps.documentStore,
         journal: deps.journalStore,

@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import {
-  RUN_HARD_CAP_MS,
-  RUN_SLOW_MS,
-  RUN_ZERO_BYTES_MS,
   SecondOpinionOutputSchema,
   secondOpinionVerdict,
   type RunFailure,
@@ -10,7 +7,13 @@ import {
   type SecondOpinionState
 } from '@sema/shared'
 import type { LogRecord } from '../logging/log-writer'
-import { mapRunFailure, type RunTimers } from '../feedback/run-controller'
+import { mapProviderFailure } from '../llm/failure'
+import {
+  createRunTimers,
+  defaultRunTimers,
+  type RunTimerSet,
+  type RunTimers
+} from '../llm/run-timers'
 
 /**
  * The 错题本 second opinion (#9, #25) in the shared run frame
@@ -49,7 +52,7 @@ export interface SecondOpinionSnapshot {
 }
 
 export interface SecondOpinionControllerDeps {
-  loadSnapshot(input: { profileId: string; eventId: string }): Promise<SecondOpinionSnapshot>
+  loadSnapshot(input: SecondOpinionStart): Promise<SecondOpinionSnapshot>
   log(record: LogRecord): Promise<void>
   /** Success stamps; auth and model clear; every other outcome leaves it. */
   applyVerification?: (
@@ -61,9 +64,18 @@ export interface SecondOpinionControllerDeps {
   newRunId?: () => string
 }
 
+/** The event a run addresses; the key for main's session registry. */
 export interface SecondOpinionIdentity {
-  profileId: string
   eventId: string
+}
+
+/**
+ * `start` also carries the active profile main resolved from the event id.
+ * It is not part of the renderer payload; it keeps every published state
+ * schema-valid from the first running broadcast.
+ */
+export interface SecondOpinionStart extends SecondOpinionIdentity {
+  profileId: string
 }
 
 export interface SecondOpinionCancelRequest extends SecondOpinionIdentity {
@@ -71,7 +83,7 @@ export interface SecondOpinionCancelRequest extends SecondOpinionIdentity {
 }
 
 export interface SecondOpinionController {
-  start(input: SecondOpinionIdentity): Promise<SecondOpinionState>
+  start(input: SecondOpinionStart): Promise<SecondOpinionState>
   cancel(input: SecondOpinionCancelRequest): Promise<SecondOpinionState>
   state(input: SecondOpinionIdentity): SecondOpinionState | null
   /** Resolves when the current run settles or cancels (or at once). */
@@ -82,24 +94,16 @@ interface ActiveRun {
   key: string
   state: SecondOpinionState
   abort: AbortController
-  handles: Set<unknown>
   startedAt: number
   terminal: boolean
-  slowReported: boolean
   resolveStarted: () => void
   waiters: Array<(state: SecondOpinionState) => void>
   snapshot: SecondOpinionSnapshot | null
-  zeroTimer: unknown
-}
-
-const defaultTimers: RunTimers = {
-  now: () => Date.now(),
-  setTimeout: (run, ms) => setTimeout(run, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>)
+  clock: RunTimerSet | null
 }
 
 function runKey(input: SecondOpinionIdentity): string {
-  return `${input.profileId}:${input.eventId}`
+  return input.eventId
 }
 
 function callRecord(
@@ -125,7 +129,7 @@ function callRecord(
 export function createSecondOpinionController(
   deps: SecondOpinionControllerDeps
 ): SecondOpinionController {
-  const timers = deps.timers ?? defaultTimers
+  const timers = deps.timers ?? defaultRunTimers
   const newRunId = deps.newRunId ?? (() => randomUUID())
   const runs = new Map<string, ActiveRun>()
 
@@ -140,26 +144,20 @@ export function createSecondOpinionController(
     return next
   }
 
-  function clearTimers(run: ActiveRun): void {
-    for (const handle of run.handles) timers.clearTimeout(handle)
-    run.handles.clear()
-    if (run.zeroTimer !== undefined) {
-      timers.clearTimeout(run.zeroTimer)
-      run.zeroTimer = undefined
+  function timerSet(run: ActiveRun): RunTimerSet {
+    if (!run.clock) {
+      run.clock = createRunTimers(timers, {
+        onSlow: () => publish(run, { slow: true }),
+        onTimeout: () => timeout(run),
+        inactive: () => run.terminal
+      })
     }
-  }
-
-  function arm(run: ActiveRun, ms: number, callback: () => void): void {
-    const handle = timers.setTimeout(() => {
-      run.handles.delete(handle)
-      callback()
-    }, ms)
-    run.handles.add(handle)
+    return run.clock
   }
 
   function finish(run: ActiveRun, patch: Partial<SecondOpinionState>): SecondOpinionState {
     run.terminal = true
-    clearTimers(run)
+    run.clock?.stop()
     const state = publish(run, patch)
     run.resolveStarted()
     for (const waiter of run.waiters.splice(0)) waiter(state)
@@ -169,7 +167,7 @@ export function createSecondOpinionController(
   function reportFailure(run: ActiveRun, error: unknown): void {
     const elapsedMs = elapsed(run)
     const mapped = run.snapshot
-      ? mapRunFailure(error, run.snapshot)
+      ? mapProviderFailure(error, run.snapshot.baseUrl)
       : { failure: { kind: 'invalid' } as RunFailure, httpStatus: null, providerMessage: null }
     finish(run, {
       status: 'settled',
@@ -212,16 +210,7 @@ export function createSecondOpinionController(
     }
   }
 
-  function armZeroBytesTimer(run: ActiveRun): void {
-    if (run.terminal) return
-    if (run.zeroTimer !== undefined) timers.clearTimeout(run.zeroTimer)
-    run.zeroTimer = timers.setTimeout(() => {
-      run.zeroTimer = undefined
-      timeout(run)
-    }, RUN_ZERO_BYTES_MS)
-  }
-
-  async function execute(run: ActiveRun, input: SecondOpinionIdentity): Promise<void> {
+  async function execute(run: ActiveRun, input: SecondOpinionStart): Promise<void> {
     let snapshot: SecondOpinionSnapshot
     try {
       snapshot = await deps.loadSnapshot(input)
@@ -232,13 +221,8 @@ export function createSecondOpinionController(
     run.snapshot = snapshot
     if (run.terminal) return
 
-    arm(run, RUN_SLOW_MS, () => {
-      if (run.terminal || run.slowReported) return
-      run.slowReported = true
-      publish(run, { slow: true })
-    })
-    armZeroBytesTimer(run)
-    arm(run, RUN_HARD_CAP_MS, () => timeout(run))
+    const clock = timerSet(run)
+    clock.start()
 
     run.resolveStarted()
     let output: SecondOpinionOutput
@@ -248,7 +232,7 @@ export function createSecondOpinionController(
           system: snapshot.prompt.system,
           prompt: snapshot.prompt.prompt,
           signal: run.abort.signal,
-          onBytes: () => armZeroBytesTimer(run)
+          onBytes: () => clock.bytes()
         })
       )
     } catch (error) {
@@ -256,6 +240,7 @@ export function createSecondOpinionController(
       return
     }
     if (run.terminal) return
+    clock.stop()
 
     const verdict = secondOpinionVerdict(output)
     const elapsedMs = elapsed(run)
@@ -294,14 +279,12 @@ export function createSecondOpinionController(
           failure: null
         },
         abort: new AbortController(),
-        handles: new Set(),
         startedAt,
         terminal: false,
-        slowReported: false,
         resolveStarted,
         waiters: [],
         snapshot: null,
-        zeroTimer: undefined
+        clock: null
       }
       runs.set(key, run)
       deps.onChanged(run.state)
