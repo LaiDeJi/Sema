@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Issue } from '@sema/shared'
+import type { Issue, RunState } from '@sema/shared'
 import {
   categoryCounts,
   categoryFilterAfterSelection,
   filteredIssues,
+  liveFiledIssueCount,
   reviewKeyAction,
   reviewParagraphs,
   seenCountForIssue,
@@ -181,5 +182,32 @@ describe('review paragraphs', () => {
   it('keeps an empty paragraph visible', () => {
     expect(reviewParagraphs('a\n\nb', [])).toHaveLength(3)
     expect(reviewParagraphs('a\n\nb', [])[1]?.segments).toEqual([{ text: '', issueId: null }])
+  })
+})
+
+describe('live filing line', () => {
+  const run: RunState = {
+    runId: 'r1',
+    profileId: 'p1',
+    documentId: 'd1',
+    status: 'settled',
+    issuesReceived: 1,
+    elapsedMs: 900,
+    slow: false,
+    failure: null,
+    documentVersionId: 'v1',
+    issueCount: 1,
+    filedIssueCount: 0
+  }
+
+  it('shows the count only for the version the live run settled', () => {
+    expect(liveFiledIssueCount(run, { id: 'v1' })).toBe(0)
+    expect(liveFiledIssueCount(run, { id: 'v0' })).toBeNull()
+  })
+
+  it('hides it when no run settled or the report is only restored', () => {
+    expect(liveFiledIssueCount({ ...run, status: 'failed' }, { id: 'v1' })).toBeNull()
+    expect(liveFiledIssueCount({ ...run, documentVersionId: null }, { id: 'v1' })).toBeNull()
+    expect(liveFiledIssueCount(null, { id: 'v1' })).toBeNull()
   })
 })

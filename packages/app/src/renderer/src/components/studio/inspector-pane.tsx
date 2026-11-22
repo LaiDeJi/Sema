@@ -3,6 +3,7 @@ import { failureActions, failureCopy } from '@sema/shared'
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { documentGate } from '../../lib/documents'
+import { liveFiledIssueCount } from '../../lib/review'
 import { Button } from '../ui/button'
 import { ReportPanel, type ActivationSource } from './report-panel'
 
@@ -68,8 +69,7 @@ export function InspectorPane({
   const running = run?.status === 'running'
   const failure = run?.status === 'failed' ? run.failure : null
   const cancelled = run?.status === 'cancelled'
-  const filedIssueCount =
-    run?.status === 'settled' || run?.status === 'settled-empty' ? run.filedIssueCount : null
+  const filedIssueCount = liveFiledIssueCount(run, version)
 
   // One polite announcement per settle/failure/cancel; nothing during streaming.
   // It is derived, so returning to the surface does not queue a second message.

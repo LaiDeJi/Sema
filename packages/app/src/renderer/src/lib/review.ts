@@ -1,4 +1,4 @@
-import type { Issue } from '@sema/shared'
+import type { Issue, RunState } from '@sema/shared'
 
 export interface ReviewSegment {
   text: string
@@ -15,6 +15,20 @@ export interface ReviewParagraph {
 /** Cards, marks, and the queue all number issues in document order. */
 export function orderIssues(issues: readonly Issue[]): Issue[] {
   return issues.slice().sort((left, right) => left.start - right.start || left.end - right.end)
+}
+
+/**
+ * The filing line belongs only to the version the live run just settled. An
+ * older version selected from the version menu is historical, so it shows
+ * nothing even while a newer run's state is in memory.
+ */
+export function liveFiledIssueCount(
+  run: RunState | null,
+  version: { id: string } | null
+): number | null {
+  if (!run || version === null) return null
+  if (run.status !== 'settled' && run.status !== 'settled-empty') return null
+  return run.documentVersionId === version.id ? run.filedIssueCount : null
 }
 
 export interface VersionLabel {
