@@ -8,8 +8,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 
-// The UI language drives the document language. Profiles own this value later;
-// prose keeps its own profile-derived lang/dir on the writing surface.
+// Chrome follows the active profile's UI language at runtime; this is the boot
+// fallback. Prose keeps its own profile-derived lang/dir on the writing surface.
 document.documentElement.lang = i18n.language
 
 createRoot(document.getElementById('root')!).render(
