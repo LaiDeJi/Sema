@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
-  Paper — the settled theme (prototype/sema-ui-prototype.html).
+  Paper — the settled theme (docs/design/README.md).
   Hierarchy comes from size, weight and leading; UI chrome stays on Inter.
   Prose uses one stack + one metric set per row of the typography table
   (docs/design/typography.md). shadcn/ui components consume these tokens

@@ -21,6 +21,10 @@ surface. It records decisions; it does not make new ones. The assembly ticket
 No application code, `prototype/`, or `AGENTS.md` is changed by this spec. The
 post-map contract work named in the tickets is carried forward as written.
 
+The `prototype/` review artifacts were retired after implementation. They remain
+retrievable at tag `prototype-final`; the surface files in this directory and
+the code in `packages/` are the design and behaviour record.
+
 ## Files
 
 | File                                             | Surface                                                                   | Source tickets                     |

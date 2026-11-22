@@ -2,6 +2,8 @@
 
 **Research note for Sema · 2026-11-19 · branch `prototype/ui-round-1`**
 
+_Paths under `prototype/` refer to tag `prototype-final`; the folder was removed from `main` after implementation._
+
 Scope: the five most popular open-source apps whose core job is writing prose, markdown, journals, novels, or academic text. Evidence is limited to official repositories (source, README, in-repo docs) and official sites. No listicles, no closed-source apps, no general-purpose code editors.
 
 Design citations are pinned to the commit I read; the star-table links point to the live repositories. Star counts were pulled from the GitHub/GitLab REST API on 2026-11-19 (UTC+8). Figures move; treat them as a snapshot.
