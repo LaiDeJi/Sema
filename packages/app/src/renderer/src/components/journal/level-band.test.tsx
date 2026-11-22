@@ -1,0 +1,150 @@
+import type { LevelImpressionsRead, LevelSuggestion } from '@sema/shared'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeAll, describe, expect, it } from 'vitest'
+import i18n from '../../i18n'
+import { LevelBand } from './level-band'
+
+beforeAll(async () => {
+  await i18n.changeLanguage('zh-CN')
+})
+
+function impression(index: number, level = 'B2'): LevelImpressionsRead['impressions'][number] {
+  return {
+    eventId: `e${index}`,
+    at: new Date(2026, 10, 1 + index * 3).toISOString(),
+    framework: 'cefr',
+    level
+  }
+}
+
+function read(overrides: Partial<LevelImpressionsRead> = {}): LevelImpressionsRead {
+  return {
+    framework: 'cefr',
+    currentLevel: { framework: 'cefr', level: 'B1' },
+    impressions: [],
+    remaining: 6,
+    suggestion: null,
+    dismissal: null,
+    dismissed: false,
+    ...overrides
+  }
+}
+
+const suggestion: LevelSuggestion = {
+  framework: 'cefr',
+  evidenceLevel: 'B2',
+  suggestedLevel: 'B2',
+  count: 5,
+  spanDays: 24
+}
+
+function render(value: LevelImpressionsRead, props: Partial<Parameters<typeof LevelBand>[0]> = {}) {
+  return renderToStaticMarkup(
+    <LevelBand
+      read={value}
+      locale="zh-CN"
+      busy={false}
+      applied={null}
+      onApply={() => undefined}
+      onUndo={() => undefined}
+      onDismiss={() => undefined}
+      onReview={() => undefined}
+      {...props}
+    />
+  )
+}
+
+describe('level impression band', () => {
+  it('shows the six evidence slots and 再积累 N 次 under five impressions', () => {
+    const markup = render(
+      read({
+        impressions: [impression(0), impression(1), impression(2), impression(3)],
+        remaining: 2
+      })
+    )
+
+    expect(markup.match(/data-level-slot="filled"/g)).toHaveLength(4)
+    expect(markup.match(/data-level-slot="empty"/g)).toHaveLength(2)
+    expect(markup).toContain('再积累 2 次')
+    expect(markup).toContain('你现在选的是 CEFR B1')
+    expect(markup).not.toContain('改为')
+  })
+
+  it('keeps six dashed slots for an empty profile and never computes an average', () => {
+    const markup = render(read())
+
+    expect(markup.match(/data-level-slot="empty"/g)).toHaveLength(6)
+    expect(markup).toContain('再积累 6 次')
+    expect(markup).not.toContain('%')
+  })
+
+  it('shows one quiet suggestion with the evidence, apply, and keep actions', () => {
+    const markup = render(
+      read({
+        impressions: Array.from({ length: 6 }, (_, index) => impression(index)),
+        remaining: 0,
+        suggestion
+      })
+    )
+
+    expect(markup).toContain('最近 6 次批改里，有 5 次认为你到了 CEFR B2。你现在选的是 CEFR B1。')
+    expect(markup).toContain('改为 CEFR B2')
+    expect(markup).toContain('先不改')
+    expect(markup).toContain('估算仅供参考，不会自动改动你的水平。')
+    expect(markup).not.toContain('一次只调一档')
+  })
+
+  it('says the move is one band when the estimates point farther', () => {
+    const markup = render(
+      read({
+        impressions: Array.from({ length: 6 }, (_, index) => impression(index, 'C1')),
+        remaining: 0,
+        suggestion: { ...suggestion, evidenceLevel: 'C1' }
+      })
+    )
+
+    expect(markup).toContain('认为你到了 CEFR C1')
+    expect(markup).toContain('改为 CEFR B2')
+    expect(markup).toContain('一次只调一档')
+  })
+
+  it('offers 重新查看 while the suggestion is dismissed', () => {
+    const markup = render(
+      read({
+        impressions: Array.from({ length: 6 }, (_, index) => impression(index)),
+        dismissal: { at: '2026-11-20T00:00:00.000Z', framework: 'cefr', level: 'B2' },
+        dismissed: true
+      })
+    )
+
+    expect(markup).toContain('重新查看')
+    expect(markup).toContain('已先不改')
+    expect(markup).not.toContain('改为 CEFR B2')
+  })
+
+  it('offers 撤销 after an applied level', () => {
+    const markup = render(read({ currentLevel: { framework: 'cefr', level: 'B2' } }), {
+      applied: { from: { framework: 'cefr', level: 'B1' }, to: { framework: 'cefr', level: 'B2' } }
+    })
+
+    expect(markup).toContain('已改为 CEFR B2。')
+    expect(markup).toContain('撤销')
+  })
+
+  it('authors the English band instead of falling back', async () => {
+    await i18n.changeLanguage('en')
+    const markup = render(
+      read({
+        impressions: Array.from({ length: 6 }, (_, index) => impression(index)),
+        remaining: 0,
+        suggestion
+      }),
+      { locale: 'en' }
+    )
+
+    expect(markup).toContain('5 of your last 6 reviews put you at CEFR B2')
+    expect(markup).toContain('Change to CEFR B2')
+    expect(markup).toContain('Not now')
+    await i18n.changeLanguage('zh-CN')
+  })
+})

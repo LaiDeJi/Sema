@@ -62,7 +62,14 @@ export function SurfaceView({
         />
       )
     case 'journal':
-      return <JournalPage key={profile.id} profile={profile} onStartDrills={onStartDrills} />
+      return (
+        <JournalPage
+          key={profile.id}
+          profile={profile}
+          onStartDrills={onStartDrills}
+          onProfileUpdated={onProfileUpdated}
+        />
+      )
     case 'drills':
       return (
         <DrillsPage
