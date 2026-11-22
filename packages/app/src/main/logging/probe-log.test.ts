@@ -66,12 +66,15 @@ describe('probe failure log records', () => {
     expect(record?.providerMessage).toContain('invalid-url')
   })
 
-  it('redacts the key from the message it writes', () => {
+  it('carries the provider message and the key as a redaction secret', () => {
     const record = probeLogRecord({
       ...base,
-      result: { kind: 'auth', status: 401 }
+      result: { kind: 'auth', status: 401 },
+      providerMessage: 'bad key sk-secret'
     })
-    expect(record?.providerMessage).not.toContain('sk-secret')
+    expect(record?.providerMessage).toBe('bad key sk-secret')
     expect(record?.secrets).toEqual(['sk-secret'])
+    // The writer redacts with that secret before the line lands on disk.
+    expect(record?.providerMessage).not.toContain('[redacted]')
   })
 })

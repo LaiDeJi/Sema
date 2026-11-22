@@ -14,6 +14,11 @@ export type FetchLike = (
 export interface ProbeDeps {
   fetch: FetchLike
   timeoutMs?: number
+  /**
+   * Main-only diagnostic seam. The provider's error text is logged (redacted
+   * there) but is deliberately not part of ProbeResult, which the renderer sees.
+   */
+  onProviderMessage?: (message: string | null) => void
 }
 
 const DEFAULT_TIMEOUT_MS = 8_000
@@ -72,6 +77,20 @@ function jsonBodyWithModels(response: FetchResponse): Promise<unknown> {
   return response.json()
 }
 
+/** The provider's own error text, when its JSON error body names one. */
+export function probeProviderMessage(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null
+  const record = payload as Record<string, unknown>
+  const error = record['error']
+  if (error && typeof error === 'object') {
+    const message = (error as Record<string, unknown>)['message']
+    if (typeof message === 'string' && message.trim() !== '') return message
+  }
+  if (typeof error === 'string' && error.trim() !== '') return error
+  const message = record['message']
+  return typeof message === 'string' && message.trim() !== '' ? message : null
+}
+
 function mapSuccess(
   response: FetchResponse,
   payload: unknown,
@@ -94,6 +113,7 @@ function mapSuccess(
  * This is the only connection test; it never writes anything.
  */
 export async function probeModels(request: ProbeRequest, deps: ProbeDeps): Promise<ProbeResult> {
+  deps.onProviderMessage?.(null)
   const normalized = normalizeBaseUrl(request.baseUrl)
   if (!normalized.ok) return { kind: 'invalid-url', reason: normalized.kind }
 
@@ -115,6 +135,7 @@ export async function probeModels(request: ProbeRequest, deps: ProbeDeps): Promi
     } catch {
       payload = null
     }
+    if (!direct.response.ok) deps.onProviderMessage?.(probeProviderMessage(payload))
     return mapSuccess(direct.response, payload, null)
   }
 
@@ -133,6 +154,7 @@ export async function probeModels(request: ProbeRequest, deps: ProbeDeps): Promi
   } catch {
     payload = null
   }
+  if (!alternate.response.ok) deps.onProviderMessage?.(probeProviderMessage(payload))
   const result = mapSuccess(alternate.response, payload, alternateUrl)
   return result
 }

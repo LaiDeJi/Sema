@@ -53,12 +53,17 @@ describe('models probe', () => {
   })
 
   it('maps 401 to auth without retrying', async () => {
-    const fetch = mockFetch(() => response(401, { error: 'bad key' }))
+    const fetch = mockFetch(() => response(401, { error: { message: 'bad key sk-secret' } }))
+    let providerMessage: string | null = null
 
     await expect(
-      probeModels({ baseUrl: 'https://api.example.com/v1', apiKey: 'sk-bad' }, { fetch })
+      probeModels(
+        { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-bad' },
+        { fetch, onProviderMessage: (message) => (providerMessage = message) }
+      )
     ).resolves.toEqual({ kind: 'auth', status: 401 })
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(providerMessage).toBe('bad key sk-secret')
   })
 
   it('maps a network failure to unreachable', async () => {

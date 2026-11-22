@@ -136,6 +136,7 @@ export function registerIpc(): void {
     baseUrl: string
     model: string
     elapsedMs: number
+    providerMessage?: string | null
     secrets?: readonly string[]
   }): Promise<void> {
     const record = probeLogRecord(input)
@@ -185,15 +186,17 @@ export function registerIpc(): void {
     }
 
     const started = Date.now()
+    let providerMessage: string | null = null
     const result = await probeModels(
       { baseUrl, apiKey, headers: request.headers },
-      { fetch: fetchImpl }
+      { fetch: fetchImpl, onProviderMessage: (message) => (providerMessage = message) }
     )
     await logProbeFailure({
       result,
       baseUrl,
       model: '',
       elapsedMs: Date.now() - started,
+      providerMessage,
       ...(apiKey !== undefined ? { secrets: [apiKey] } : {})
     })
 
@@ -248,6 +251,7 @@ export function registerIpc(): void {
     // A remote origin cannot be verified without its key; report it without a
     // network call and leave the stored evidence untouched.
     const started = Date.now()
+    let providerMessage: string | null = null
     const probe: ProbeResult =
       storedKey === null && !isLocalOrigin(connection.baseUrl)
         ? { kind: 'missing-key' }
@@ -257,13 +261,14 @@ export function registerIpc(): void {
               ...(storedKey !== null ? { apiKey: storedKey } : {}),
               ...(connection.headers !== undefined ? { headers: connection.headers } : {})
             },
-            { fetch: fetchImpl }
+            { fetch: fetchImpl, onProviderMessage: (message) => (providerMessage = message) }
           )
     await logProbeFailure({
       result: probe,
       baseUrl: connection.baseUrl,
       model: connection.modelId,
       elapsedMs: Date.now() - started,
+      providerMessage,
       ...(storedKey !== null ? { secrets: [storedKey] } : {})
     })
 

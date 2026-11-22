@@ -7,6 +7,8 @@ export interface ProbeLogInput {
   /** The saved model for `测试连接`; blank for a pre-save form probe. */
   model: string
   elapsedMs: number
+  /** The provider's own error text, redacted by the writer before it is stored. */
+  providerMessage?: string | null
   secrets?: readonly string[]
 }
 
@@ -62,10 +64,11 @@ export function probeLogRecord(input: ProbeLogInput): LogRecord | null {
 
   const status = probeHttpStatus(result)
   const failureKind = probeFailureKind(result)
-  const message =
+  const synthetic =
     status === null
       ? `models probe failed: ${result.kind}`
       : `models probe failed: ${result.kind} (HTTP ${status})`
+  const message = input.providerMessage?.trim() ? input.providerMessage : synthetic
 
   return {
     profileId: null,
