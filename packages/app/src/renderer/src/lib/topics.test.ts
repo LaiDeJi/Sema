@@ -7,12 +7,16 @@ import {
   type TopicRunState
 } from '@sema/shared'
 import {
+  clearTopicBatchSession,
   initialTopicSurfaceState,
-  rerollAllRequest,
+  needsInitialTopicBatch,
+  readTopicBatchSession,
   rerollOneRequest,
   initialTopicRequest,
+  saveTopicBatchSession,
   startedTopicDocuments,
   topicHandoff,
+  topicSurfaceForProfile,
   topicSurfaceReducer,
   type TopicSurfaceState
 } from './topics'
@@ -196,6 +200,47 @@ describe('topic surface reducer', () => {
   })
 })
 
+describe('topic session cache', () => {
+  const refinement = { kind: 'request' as const, text: '写一封邮件，说明延期' }
+
+  it('keeps the settled batch and one-step undo for the same profile', () => {
+    clearTopicBatchSession()
+    const first = batch('batch-1')
+    const second = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
+    saveTopicBatchSession('p1', { batch: first, previousBatch: second, refinement })
+
+    expect(readTopicBatchSession('p1')).toEqual({
+      batch: first,
+      previousBatch: second,
+      refinement
+    })
+    // The cache is session-only and profile-scoped: another profile starts fresh.
+    expect(readTopicBatchSession('p2')).toBeNull()
+    clearTopicBatchSession()
+    expect(readTopicBatchSession('p1')).toBeNull()
+  })
+
+  it('starts a profile with no batch from the initial surface state', () => {
+    clearTopicBatchSession()
+    expect(readTopicBatchSession('p1')).toBeNull()
+    expect(initialTopicSurfaceState.batch).toBeNull()
+    expect(topicSurfaceForProfile('p1')).toEqual(initialTopicSurfaceState)
+    expect(needsInitialTopicBatch(initialTopicSurfaceState)).toBe(true)
+  })
+
+  it('returns to a cached batch instead of starting a new one', () => {
+    clearTopicBatchSession()
+    const first = batch('batch-1')
+    saveTopicBatchSession('p1', { batch: first, previousBatch: null, refinement: null })
+
+    const restored = topicSurfaceForProfile('p1')
+    expect(restored.batch?.id).toBe('batch-1')
+    expect(restored.run).toBeNull()
+    expect(needsInitialTopicBatch(restored)).toBe(false)
+    clearTopicBatchSession()
+  })
+})
+
 describe('topic requests', () => {
   const first = batch('batch-1')
 
@@ -212,7 +257,7 @@ describe('topic requests', () => {
   })
 
   it('sends the applied refinement on 换一批 and every visible key as an exclusion', () => {
-    const request = rerollAllRequest('p1', { kind: 'scenario', scenarioId: 'email' }, first)
+    const request = initialTopicRequest('p1', { kind: 'scenario', scenarioId: 'email' }, first)
     expect(request.count).toBe(3)
     expect(request.scenarioId).toBe('email')
     expect(request.request).toBeUndefined()

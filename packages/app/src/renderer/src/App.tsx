@@ -26,6 +26,7 @@ import {
 } from './lib/shell'
 import { selectActiveProfile, upsertProfile } from './lib/shell-display'
 import type { TopicHandoff } from './lib/topics'
+import { clearTopicBatchSession } from './lib/topics'
 
 interface ShellState {
   status: 'shell'
@@ -56,7 +57,7 @@ export function App(): JSX.Element {
   const [reloadToken, setReloadToken] = useState(0)
   const [journalCount, setJournalCount] = useState(0)
   const [journalRefresh, setJournalRefresh] = useState(0)
-  /** `用这篇`: held at App level until #26's prefilled panel consumes it. */
+  /** `用这篇`: held at App level until the prefilled panel consumes it. */
   const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
   /** Settings' inline connection form has edits that would be lost. */
   const [connectionDirty, setConnectionDirty] = useState(false)
@@ -222,6 +223,7 @@ export function App(): JSX.Element {
   /** Rail switching is already persisted by `profiles.setActive` in the rail. */
   function switchProfile(profile: ProfileSettings): void {
     setPendingTopic(null)
+    clearTopicBatchSession()
     applyUiLanguage(profile.uiLanguage)
     setGate((current) =>
       current.status === 'shell'
@@ -446,6 +448,7 @@ export function App(): JSX.Element {
         }}
         onCreated={(profile) => {
           applyUiLanguage(profile.uiLanguage)
+          clearTopicBatchSession()
           setGate({
             ...gate.previous,
             profile,
