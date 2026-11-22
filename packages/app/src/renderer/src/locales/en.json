@@ -466,8 +466,7 @@
     "verifying": "Checking…",
     "verifyConnection": "Test connection",
     "switchFailed": "Could not switch profiles. Try again.",
-    "toastSaved": "Profile saved · all local",
-    "comingSoon": "Coming in a later build."
+    "toastSaved": "Profile saved · all local"
   },
   "documents": {
     "new": "＋ New document",

@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
@@ -7,8 +8,7 @@ import { join } from 'node:path'
  * fresh app process must show the same excluded section and counts.
  */
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
-const outDir =
-  process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t25-shots'
+const outDir = process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't25-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

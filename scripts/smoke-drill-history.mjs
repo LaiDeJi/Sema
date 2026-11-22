@@ -1,4 +1,5 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
@@ -22,8 +23,7 @@ import { join } from 'node:path'
 const userData = process.env.SEMA_USER_DATA
 if (!userData) throw new Error('SEMA_USER_DATA is required')
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9338'
-const outDir =
-  process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t28-shots'
+const outDir = process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't28-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
