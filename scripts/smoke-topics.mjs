@@ -4,7 +4,8 @@ import { join } from 'node:path'
 
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
 const mock = process.env.MOCK ?? 'http://127.0.0.1:11437'
-const outDir = process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't23-shots')
+const outDir =
+  process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't23-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

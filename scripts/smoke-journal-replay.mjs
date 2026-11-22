@@ -8,7 +8,8 @@ import { join } from 'node:path'
  * fresh app process must show the same excluded section and counts.
  */
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
-const outDir = process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't25-shots')
+const outDir =
+  process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't25-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
