@@ -1,11 +1,18 @@
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { registerIpc } from './ipc'
+import { migrateLegacyUserData } from './user-data'
 
 // Isolated userData for the Electron smoke run and manual debugging. Production
 // launches never set it, so the normal Electron path stays untouched.
 const userDataOverride = process.env['SEMA_USER_DATA']
-if (userDataOverride) app.setPath('userData', userDataOverride)
+if (userDataOverride) {
+  app.setPath('userData', userDataOverride)
+} else {
+  // Electron names userData after the app; older builds used the package name
+  // (`@sema/app`), so fold that folder into the productName path first.
+  migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'))
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
