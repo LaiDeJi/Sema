@@ -1,12 +1,13 @@
+import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
-import type { ConnectionView } from '@sema/shared'
+import type { ConnectionView, ProbeResult } from '@sema/shared'
 import {
-  clearAdvancedDraft,
   emptyAdvancedDraft,
   advancedDraftFromConnection,
   advancedDraftHasData,
   advancedDraftMatchesConnection,
-  parseAdvancedDraft
+  parseAdvancedDraft,
+  probeCopy
 } from './connection-form'
 
 const connection: ConnectionView = {
@@ -159,7 +160,34 @@ describe('advanced connection draft', () => {
   })
 
   it('clears all four fields', () => {
-    const cleared = clearAdvancedDraft()
+    const cleared = emptyAdvancedDraft()
     expect(cleared).toEqual({ ...emptyAdvancedDraft(), headers: [] })
+  })
+})
+
+describe('probe copy', () => {
+  const t = ((key: string, values?: Record<string, unknown>) =>
+    values ? `${key}:${JSON.stringify(values)}` : key) as unknown as TFunction
+
+  it('gives the saved form one message per probe kind', () => {
+    expect(probeCopy({ kind: 'ok', models: ['a', 'b'], resolvedBaseUrl: null }, t)).toEqual({
+      text: 'connection.modelsVerified:{"count":2}',
+      tone: 'info',
+      field: null
+    })
+    expect(probeCopy({ kind: 'auth', status: 401 }, t).tone).toBe('error')
+    expect(probeCopy({ kind: 'not-found', status: 404 }, t).text).toBe('connection.errorNotFound')
+    expect(probeCopy({ kind: 'unreachable' }, t).text).toBe('connection.errorUnreachable')
+    expect(probeCopy({ kind: 'timeout' }, t).text).toBe('connection.errorTimeout')
+    expect(probeCopy({ kind: 'http', status: 500 }, t).text).toBe(
+      'connection.errorHttp:{"status":500}'
+    )
+    expect(probeCopy({ kind: 'empty', resolvedBaseUrl: null }, t).tone).toBe('info')
+  })
+
+  it('names the inline field for an invalid URL or missing key', () => {
+    const invalid: ProbeResult = { kind: 'invalid-url', reason: 'scheme' }
+    expect(probeCopy(invalid, t).field).toBe('url')
+    expect(probeCopy({ kind: 'missing-key' }, t).field).toBe('key')
   })
 })

@@ -1,3 +1,4 @@
+import { proseAttributes, type LanguageId } from '@sema/shared'
 import type {
   JournalRange,
   JournalStats,
@@ -7,11 +8,13 @@ import type {
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
-import { bandRows, bucketLabel } from '../../lib/journal'
+import { bandRows, bucketLabel, journalRangeKey } from '../../lib/journal'
 import { LevelBand, type AppliedLevel } from './level-band'
 
 export interface StatsBandProps {
   range: JournalRange
+  /** The profile's L1: category names are model content. */
+  l1: LanguageId
   stats: JournalStats
   selectedCategory: string | null
   /** A row click sets the filter; clicking the pressed row clears it. */
@@ -37,6 +40,7 @@ const BAR_MIN = 1
  */
 export function StatsBand({
   range,
+  l1,
   stats,
   selectedCategory,
   onSelectCategory,
@@ -59,7 +63,7 @@ export function StatsBand({
   // still shows the honest range state below the level band.
   const emptyProfile =
     stats.totals.issues === 0 && stats.totals.excluded === 0 && stats.totals.reviews === 0
-  const rangeLabel = t(`journal.range${range === '8w' ? '8w' : range === '6m' ? '6m' : 'All'}`)
+  const rangeLabel = t(journalRangeKey(range))
   const partialTitle = t(range === '8w' ? 'journal.partialWeekTitle' : 'journal.partialMonthTitle')
 
   return (
@@ -138,7 +142,10 @@ export function StatsBand({
                   }`}
                   onClick={() => onSelectCategory(selected ? null : row.category)}
                 >
-                  <span className="min-w-0 truncate text-[12px] text-ink-2 group-hover:text-ink">
+                  <span
+                    {...proseAttributes(l1)}
+                    className="prose-script min-w-0 truncate text-[12px] text-ink-2 group-hover:text-ink"
+                  >
                     {row.category}
                   </span>
                   <span className="text-[11px] tabular-nums text-ink-2">{row.count}</span>

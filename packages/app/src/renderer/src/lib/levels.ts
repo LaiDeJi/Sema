@@ -18,3 +18,17 @@ export function qualifiedLevelLabel(
   const label = catalog.levels.find((level) => level.code === code)?.label[language] ?? code
   return label.startsWith(catalog.name) ? label : `${catalog.name} ${label}`
 }
+
+/**
+ * The bare level used by an action or the current selection, e.g. `B2` in
+ * `改为 B2` / `你现在选的是 B1.`; impressions and evidence stay qualified.
+ */
+export function bareLevelLabel(
+  framework: FrameworkId,
+  code: string,
+  language: LevelLabelLanguage
+): string {
+  const catalog = frameworkById(framework)
+  const label = catalog.levels.find((level) => level.code === code)?.label[language] ?? code
+  return label.startsWith(`${catalog.name} `) ? label.slice(catalog.name.length + 1) : label
+}

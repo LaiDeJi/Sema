@@ -50,7 +50,7 @@ export function ProfilePopover({
       role="dialog"
       aria-label={t('shell.profilesAria')}
       aria-busy={busy || undefined}
-      className="absolute bottom-[calc(100%+6px)] left-1.5 z-40 max-h-[70vh] w-[240px] overflow-y-auto rounded-[6px] border border-line-strong bg-card p-1.5 text-start shadow-[0_16px_40px_rgba(10,15,10,0.2)]"
+      className="absolute bottom-[calc(100%+6px)] left-1.5 z-40 max-h-[70vh] w-[240px] overflow-y-auto rounded-[6px] border border-line-strong bg-card p-1.5 text-start shadow-[var(--shadow-popover)]"
     >
       <p className="px-2 pb-1 pt-1.5 text-[10.5px] tracking-[0.04em] text-ink-3">
         {t('shell.profilesAria')}

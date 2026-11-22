@@ -125,7 +125,7 @@ export function AppShell({
           role="status"
           aria-live="polite"
         >
-          <p className="rounded-token border border-line-strong bg-card px-3.5 py-2 text-[12.5px] text-ink shadow-[0_14px_34px_rgba(10,15,10,0.18)]">
+          <p className="rounded-token border border-line-strong bg-card px-3.5 py-2 text-[12.5px] text-ink shadow-[var(--shadow-menu)]">
             {t('shell.toastSaved')}
           </p>
         </div>

@@ -9,8 +9,8 @@ import { RunFailureSchema } from './run'
  * It is status-only, cancellable, and settles exactly once as 认同 / 坚持 /
  * 不可用. These are the same three outcomes an exclusion event records, so the
  * decision survives restart replay. There is deliberately no field for the
- * sentence, prompt, key, or raw provider message: the renderer sends only ids
- * and receives this envelope.
+ * sentence, prompt, key, or raw provider message: the renderer sends only the
+ * event id and receives this envelope.
  */
 export const SECOND_OPINION_STATUSES = ['running', 'settled', 'cancelled'] as const
 export type SecondOpinionStatus = (typeof SECOND_OPINION_STATUSES)[number]

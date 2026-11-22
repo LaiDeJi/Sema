@@ -306,8 +306,12 @@ export interface JournalTopCategoriesRequest {
   limit?: number
 }
 
+/**
+ * The renderer sends only the event id (#25). Main resolves the active profile,
+ * loads that event, and keeps the ownership check; no sentence or profile id
+ * crosses the bridge.
+ */
 export interface JournalSecondOpinionRequest {
-  profileId: string
   eventId: string
 }
 
@@ -316,9 +320,10 @@ export interface JournalSecondOpinionCancelRequest extends JournalSecondOpinionR
 }
 
 /**
- * The second opinion's run API (#25). The renderer sends only ids. Main reads
- * the event's stored sentence + span and the profile's L1; the run never
- * writes a version, document, or event. Cancel after the settle is a no-op.
+ * The second opinion's run API (#25). The renderer sends only the event id.
+ * Main reads the event's stored sentence + span and the active profile's L1;
+ * the run never writes a version, document, or event. Cancel after the settle
+ * is a no-op.
  */
 export interface JournalSecondOpinionApi {
   start(request: JournalSecondOpinionRequest): Promise<SecondOpinionState>

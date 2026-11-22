@@ -1,4 +1,5 @@
 import type { LanguageId, TopicDocumentBlock } from '@sema/shared'
+import { proseAttributes } from '@sema/shared'
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/utils'
@@ -24,6 +25,8 @@ export function TopicBrief({
 }: TopicBriefProps): JSX.Element {
   const { t } = useTranslation()
   const [open, setOpen] = useState(defaultOpen)
+  const target = proseAttributes(targetLanguage)
+  const l1Attrs = proseAttributes(l1)
 
   return (
     <section
@@ -49,12 +52,12 @@ export function TopicBrief({
 
       {open && (
         <div className="border-t border-line px-3.5 py-3">
-          <p lang={targetLanguage} className="text-[13px] leading-[1.8] text-ink">
+          <p {...target} className="prose-script text-[13px] leading-[1.8] text-ink">
             {topic.prompt}
           </p>
           <p
-            lang={l1}
-            className="mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
+            {...l1Attrs}
+            className="prose-script mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
           >
             {topic.whyL1}
           </p>

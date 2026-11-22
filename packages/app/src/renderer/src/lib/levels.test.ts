@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { qualifiedLevelLabel } from './levels'
+import { bareLevelLabel, qualifiedLevelLabel } from './levels'
 
 describe('framework-qualified level labels', () => {
   it('prefixes CEFR, whose catalog labels are bare codes', () => {
@@ -16,5 +16,18 @@ describe('framework-qualified level labels', () => {
 
   it('keeps an unknown code readable instead of throwing', () => {
     expect(qualifiedLevelLabel('cefr', 'Z9', 'zh')).toBe('CEFR Z9')
+  })
+})
+
+describe('bare level labels', () => {
+  it('drops the framework from an action or current selection', () => {
+    expect(bareLevelLabel('cefr', 'B2', 'zh')).toBe('B2')
+    expect(bareLevelLabel('jlpt', 'N2', 'en')).toBe('N2')
+    expect(bareLevelLabel('hsk', '5', 'zh')).toBe('5')
+    expect(bareLevelLabel('hsk', '7-9', 'zh')).toBe('7–9')
+  })
+
+  it('leaves an unknown code readable', () => {
+    expect(bareLevelLabel('cefr', 'Z9', 'zh')).toBe('Z9')
   })
 })

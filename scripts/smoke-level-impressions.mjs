@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
@@ -19,8 +20,7 @@ import { join } from 'node:path'
 const userData = process.env.SEMA_USER_DATA
 if (!userData) throw new Error('SEMA_USER_DATA is required')
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9339'
-const outDir =
-  process.env.SHOT_DIR ?? '/var/folders/xw/b_24d3sx7bv18t2cfd2sr5sr0000gn/T/opencode/t29-shots'
+const outDir = process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't29-shots')
 await mkdir(outDir, { recursive: true })
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -218,15 +218,15 @@ try {
     60_000
   )
   await clickText('错题本')
-  await waitButton('改为 CEFR B2', 'six impressions show the suggestion')
+  await waitButton('改为 B2', 'six impressions show the suggestion')
 
   // p1: zero-issue reviews (six level events, no issue rows) still count, and
   // five of the six point at CEFR B2 over 24 days.
   const p1 = await mainText()
   check(p1.includes('0 条错题 · 6 次批改'), 'zero-issue reviews count', '0 issues · 6 reviews')
-  check(p1.includes('你现在选的是 CEFR B1'), 'the current level is shown')
+  check(p1.includes('你现在选的是 B1'), 'the current level is shown')
   check(
-    p1.includes('最近 6 次批改里，有 5 次认为你到了 CEFR B2。你现在选的是 CEFR B1。'),
+    p1.includes('最近 6 次批改里，有 5 次认为你到了 CEFR B2。你现在选的是 B1。'),
     'the evidence names five of six and the framework'
   )
   check(p1.includes('估算仅供参考，不会自动改动你的水平。'), 'the estimate is informative only')
@@ -241,8 +241,8 @@ try {
   const journalBefore = await readFile(journalFile('p1'), 'utf8')
   await screenshot('p1-suggestion')
 
-  await clickText('改为 CEFR B2')
-  await waitText('已改为 CEFR B2。', 'apply settles the level')
+  await clickText('改为 B2')
+  await waitText('已改为 B2。', 'apply settles the level')
   check(
     (await waitProfile(
       'p1',
@@ -259,7 +259,7 @@ try {
   await screenshot('p1-applied')
 
   await clickText('撤销')
-  await waitButton('改为 CEFR B2', 'undo restores the prior level')
+  await waitButton('改为 B2', 'undo restores the prior level')
   check(
     (await waitProfile('p1', (entry) => entry.level.level === 'B1', 'undo restores B1')) !== null,
     'undo restores B1'
@@ -290,7 +290,7 @@ try {
   await screenshot('p1-dismissed')
 
   await clickText('重新查看')
-  await waitButton('改为 CEFR B2', '重新查看 clears the dismissal')
+  await waitButton('改为 B2', '重新查看 clears the dismissal')
   check(
     (await waitProfile(
       'p1',
@@ -304,10 +304,10 @@ try {
   // p2: JLPT with four current-framework impressions; two CEFR events from an
   // older target must not fill the slots.
   await switchProfile('陳')
-  await waitText('你现在选的是 JLPT N3', 'profile switch reloads the band')
+  await waitText('你现在选的是 N3', 'profile switch reloads the band')
   await waitFor(`${filledSlotsExpr} === 4`, 'only current-framework impressions fill slots')
   await waitText('再积累 2 次', 'four impressions show progress')
-  check(!(await hasButton('改为 JLPT N2')), 'four impressions do not fire the rule')
+  check(!(await hasButton('改为 N2')), 'four impressions do not fire the rule')
   check((await filledSlots()) === 4, 'only current-framework impressions fill slots')
   check((await emptySlots()) === 2, 'two dashed slots remain')
   check(!(await mainText()).includes('CEFR'), 'CEFR evidence is excluded after the target change')
@@ -322,9 +322,9 @@ try {
   await waitText('已先不改。再有 5 次批改后，这条建议会重新出现。', 'stored dismissal is shown')
   await waitButton('重新查看', '重新查看 is available while dismissed')
   check(await hasButton('重新查看'), '重新查看 is available while dismissed')
-  check(!(await hasButton('改为 CEFR B2')), 'a dismissed suggestion stays hidden')
+  check(!(await hasButton('改为 B2')), 'a dismissed suggestion stays hidden')
   await clickText('重新查看')
-  await waitButton('改为 CEFR B2', '重新查看 reveals the suggestion again')
+  await waitButton('改为 B2', '重新查看 reveals the suggestion again')
   await screenshot('p3-review')
 
   // p4: six agreeing impressions inside five days never fire: the 14-day span
@@ -332,11 +332,11 @@ try {
   await switchProfile('短')
   await waitFor(`${railTextExpr}.includes('短')`, 'fourth profile loads')
   await waitFor(
-    `${filledSlotsExpr} === 6 && !${buttonTextExpr}.includes('改为 CEFR B2')`,
+    `${filledSlotsExpr} === 6 && !${buttonTextExpr}.includes('改为 B2')`,
     'span case settles without a suggestion'
   )
   check((await filledSlots()) === 6, 'span case still shows six impressions')
-  check(!(await hasButton('改为 CEFR B2')), 'a five-day span fires no suggestion')
+  check(!(await hasButton('改为 B2')), 'a five-day span fires no suggestion')
   check(!(await mainText()).includes('再积累'), 'no progress copy at six impressions')
   await screenshot('p4-span')
 

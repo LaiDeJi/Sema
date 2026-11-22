@@ -70,6 +70,17 @@
   --feedback-line: #c08a80;
 
   --radius: 4px;
+
+  /*
+    Paper's one shadow family: neutral ink at increasing elevation. Components
+    reference these tokens; no component invents its own rgba shadow.
+  */
+  --shadow-raise: 0 1px 2px rgba(10, 15, 10, 0.06);
+  --shadow-panel: 0 12px 28px rgba(10, 15, 10, 0.14);
+  --shadow-menu: 0 14px 34px rgba(10, 15, 10, 0.18);
+  --shadow-popover: 0 16px 40px rgba(10, 15, 10, 0.2);
+  --shadow-tooltip: 0 8px 20px rgba(10, 15, 10, 0.24);
+  --shadow-dialog: 0 24px 60px rgba(10, 15, 10, 0.24);
 }
 
 @theme inline {
@@ -327,7 +338,7 @@ body {
   inset-block: 0;
   inset-inline-start: 0;
   width: 34%;
-  background: var(--feedback);
+  background: var(--line-strong);
   animation: run-hairline-slide 1.35s ease-in-out infinite;
 }
 

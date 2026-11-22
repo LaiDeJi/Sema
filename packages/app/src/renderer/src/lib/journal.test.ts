@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JournalCategoryRow } from '@sema/shared'
-import { bandRows } from './journal'
+import { bandRows, journalRangeKey } from './journal'
 
 function row(category: string, count: number): JournalCategoryRow {
   return { category, count, bucketCounts: [count] }
@@ -55,5 +55,13 @@ describe('stats band rows', () => {
     const band = bandRows({ categories, other: { categories: 2, count: 5 } }, '已消失')
     expect(band.rows).toHaveLength(6)
     expect(band.other).toEqual({ categories: 2, count: 5 })
+  })
+})
+
+describe('journal range key', () => {
+  it('maps every range to its one copy key', () => {
+    expect(journalRangeKey('8w')).toBe('journal.range8w')
+    expect(journalRangeKey('6m')).toBe('journal.range6m')
+    expect(journalRangeKey('all')).toBe('journal.rangeAll')
   })
 })

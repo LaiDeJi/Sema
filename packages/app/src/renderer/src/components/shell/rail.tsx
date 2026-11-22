@@ -17,7 +17,7 @@ export interface RailProps {
   /** Boot/runtime connection view; `connection:changed` keeps it fresh. */
   connection: ConnectionView | null
   activeSurface: SurfaceId
-  /** All-time non-excluded `issue` count; #22 wires the real read, 0 until then. */
+  /** All-time non-excluded `issue` count; shared with the journal header. */
   journalCount: number
   onNavigate: (surface: SurfaceId) => void
   onProfileSwitched: (profile: ProfileSettings) => void

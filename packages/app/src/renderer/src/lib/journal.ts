@@ -32,6 +32,15 @@ export function bandRows(
   }
 }
 
+/** One locale key for the range control, the band meta, and the filter line. */
+export function journalRangeKey(range: JournalRange): string {
+  return range === '8w'
+    ? 'journal.range8w'
+    : range === '6m'
+      ? 'journal.range6m'
+      : 'journal.rangeAll'
+}
+
 /** One locale's medium date, e.g. `2026年11月20日` or `Nov 20, 2026`. */
 export function journalDate(iso: string, locale: string): string {
   const date = new Date(iso)

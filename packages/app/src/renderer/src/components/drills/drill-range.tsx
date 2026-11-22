@@ -73,9 +73,7 @@ export function DrillRange({
     'inline-flex items-center gap-0.5 rounded-token border border-line bg-panel/70 p-0.5'
   const segment = (active: boolean): string =>
     `rounded-[3px] px-2.5 py-1 text-[11.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-55 ${
-      active
-        ? 'bg-card text-ink shadow-[0_1px_2px_rgba(10,15,10,0.06)]'
-        : 'text-ink-3 hover:text-ink'
+      active ? 'bg-card text-ink shadow-[var(--shadow-raise)]' : 'text-ink-3 hover:text-ink'
     }`
   const categoryOptions = (preview?.categories ?? []).map((row) => ({
     value: row.category,

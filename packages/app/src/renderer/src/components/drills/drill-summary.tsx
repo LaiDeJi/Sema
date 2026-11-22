@@ -132,7 +132,7 @@ export function DrillSummary({
                     {attempt.answer}
                   </p>
                   <p className="mt-2.5 text-[10.5px] text-ink-3">{t('drills.detailReference')}</p>
-                  <p {...target} className="prose-fix mt-1 text-[13px] leading-[1.8]">
+                  <p {...target} className="prose-script prose-fix mt-1 text-[13px] leading-[1.8]">
                     {attempt.suggestedFix}
                   </p>
                   {attempt.noteL1 && (

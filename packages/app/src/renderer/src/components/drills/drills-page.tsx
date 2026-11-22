@@ -301,6 +301,7 @@ export function DrillsPage({
         saveFailed={saveFailed}
         onResult={recordResult}
         onEnd={() => void endRound()}
+        onCheckConnection={onCheckConnection}
       />
     )
   }

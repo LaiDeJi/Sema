@@ -210,7 +210,7 @@ export function ReviewPane({
       {visibleTooltip && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-30 max-w-[300px] rounded-token bg-ink px-2.5 py-1.5 text-[11px] leading-[1.55] text-card shadow-[0_8px_20px_rgba(10,15,10,0.24)]"
+          className="pointer-events-none fixed z-30 max-w-[300px] rounded-token bg-ink px-2.5 py-1.5 text-[11px] leading-[1.55] text-card shadow-[var(--shadow-tooltip)]"
           style={{
             left: visibleTooltip.left,
             top: visibleTooltip.top,
@@ -218,8 +218,15 @@ export function ReviewPane({
               visibleTooltip.placement === 'above' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
           }}
         >
-          <span className="block text-[10px] opacity-70">{visibleTooltip.issue.category}</span>
-          <span className="mt-0.5 block break-words">{visibleTooltip.issue.quote}</span>
+          <span
+            {...proseAttributes(profile.l1)}
+            className="prose-script block text-[10px] opacity-70"
+          >
+            {visibleTooltip.issue.category}
+          </span>
+          <span {...attributes} className="prose-script mt-0.5 block break-words">
+            {visibleTooltip.issue.quote}
+          </span>
         </div>
       )}
     </section>
