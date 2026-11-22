@@ -7,6 +7,7 @@ import {
   type LanguageId
 } from './languages'
 import { LevelRefSchema, defaultLevelForLanguage, frameworkForLanguage } from './levels'
+import { LevelSuggestionDismissalSchema } from './level-impressions'
 import { ScenarioIdSchema } from './scenarios'
 
 /**
@@ -53,7 +54,12 @@ const ProfileFieldsShape = {
   uiLanguage: UiLanguageSchema,
   /** Framework-scoped, e.g. `{ framework: 'hsk', level: '5' }`. */
   level: LevelRefSchema,
-  scenarios: z.array(ProfileScenarioSchema)
+  scenarios: z.array(ProfileScenarioSchema),
+  /**
+   * `先不改`: the suggestion the user has put aside. Optional so a pre-#29
+   * `settings.json` parses unchanged; `重新查看` removes it.
+   */
+  levelSuggestionDismissal: LevelSuggestionDismissalSchema.optional()
 }
 
 type ProfileFields = z.infer<z.ZodObject<typeof ProfileFieldsShape>>
@@ -124,7 +130,12 @@ const ProfileUpdateFieldsShape = {
   name: ProfileNameSchema.optional(),
   uiLanguage: UiLanguageSchema.optional(),
   level: LevelRefSchema.optional(),
-  scenarios: z.array(ProfileScenarioSchema).optional()
+  scenarios: z.array(ProfileScenarioSchema).optional(),
+  /**
+   * `null` is 重新查看: the store removes the dismissal. A write without this
+   * key leaves the stored dismissal untouched.
+   */
+  levelSuggestionDismissal: z.union([LevelSuggestionDismissalSchema, z.null()]).optional()
 }
 
 export const ProfileUpdateChangesSchema = z.strictObject(ProfileUpdateFieldsShape)

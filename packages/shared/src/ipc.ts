@@ -25,6 +25,7 @@ import type {
   JournalTotals
 } from './journal-reads'
 import type { JournalExclusionOutcome } from './journal'
+import type { LevelImpressionsRead } from './level-impressions'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
 import type { SecondOpinionState } from './second-opinion'
@@ -65,6 +66,8 @@ export const IPC = {
   journalList: 'journal:list',
   journalStats: 'journal:stats',
   journalCount: 'journal:count',
+  /** The band's level read: six 90-day impressions, suggestion, dismissal. */
+  journalLevelImpressions: 'journal:levelImpressions',
   journalResolveSource: 'journal:resolveSource',
   journalTopCategories: 'journal:topCategories',
   /** Append-only false-positive decisions; the ledger is never rewritten. */
@@ -253,6 +256,15 @@ export interface JournalCountRequest {
   profileId: string
 }
 
+/**
+ * The level band's read (#29): main resolves the profile's current framework
+ * and level, then projects the journal's `level` events. Level events never
+ * become ledger rows, and this read never writes.
+ */
+export interface JournalLevelImpressionsRequest {
+  profileId: string
+}
+
 /** `仍然排除` / `照样标记`: one append-only exclusion with its second opinion. */
 export interface JournalExcludeRequest {
   profileId: string
@@ -326,6 +338,8 @@ export interface JournalApi {
   stats(request: JournalStatsRequest): Promise<JournalStats>
   /** All-time non-excluded and excluded issue counts, plus settled reviews. */
   count(request: JournalCountRequest): Promise<JournalTotals>
+  /** The last six 90-day impressions for the current framework, plus the rule. */
+  levelImpressions(request: JournalLevelImpressionsRequest): Promise<LevelImpressionsRead>
   /** The exact version + issue, never a fuzzy match. */
   resolveSource(request: JournalResolveSourceRequest): Promise<JournalSourceResolution>
   /** The canonical 8-week top categories (#23, #24): names + counts only. */

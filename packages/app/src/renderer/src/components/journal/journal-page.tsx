@@ -8,6 +8,8 @@ import {
   type JournalSourceResolution,
   type JournalStats,
   type JournalTotals,
+  type LevelImpressionsRead,
+  type LevelSuggestion,
   type ProfileSettings,
   type SecondOpinionState
 } from '@sema/shared'
@@ -15,10 +17,12 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { monthGroupLabel } from '../../lib/journal'
 import { copyLanguageFor } from '../../lib/languages'
+import { qualifiedLevelLabel } from '../../lib/levels'
 import type { DrillIntent } from '../../lib/shell'
 import { Button } from '../ui/button'
 import { JournalDetail } from './journal-detail'
 import { JournalRow } from './journal-row'
+import type { AppliedLevel } from './level-band'
 import { StatsBand } from './stats-band'
 
 type ResolvedSource = Extract<JournalSourceResolution, { available: true }>
@@ -57,6 +61,8 @@ export interface JournalPageProps {
   profile: ProfileSettings
   /** `开始专项练习` (常错优先) and `练这一类` (自己挑 + category) hand off to #24. */
   onStartDrills: (intent: DrillIntent) => void
+  /** Level apply/undo/dismiss replies feed the rail card and the next prompts. */
+  onProfileUpdated: (profile: ProfileSettings) => void
 }
 
 /**
@@ -67,7 +73,11 @@ export interface JournalPageProps {
  * list. `打开原文` opens the exact version in the journal detail, and
  * `返回错题本` restores this page's filters, grouping, row, and scroll.
  */
-export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.Element {
+export function JournalPage({
+  profile,
+  onStartDrills,
+  onProfileUpdated
+}: JournalPageProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
   const [range, setRange] = useState<JournalRange>('8w')
@@ -89,6 +99,9 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
   const [opinions, setOpinions] = useState<Record<string, SecondOpinionState>>({})
   const [startingOpinionId, setStartingOpinionId] = useState<string | null>(null)
   const [decisionBusyId, setDecisionBusyId] = useState<string | null>(null)
+  const [levelRead, setLevelRead] = useState<LevelImpressionsRead | null>(null)
+  const [levelBusy, setLevelBusy] = useState(false)
+  const [appliedLevel, setAppliedLevel] = useState<AppliedLevel | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const savedScrollRef = useRef<number | null>(null)
@@ -214,6 +227,33 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
       active = false
     }
   }, [profile.id, range, reloadToken])
+
+  // The band's level read follows the profile's framework, level, and stored
+  // dismissal. A settle, an exclusion, or a profile switch bumps reloadToken /
+  // swaps the profile, so the same read refreshes everywhere it is shown.
+  useEffect(() => {
+    let active = true
+    void window.sema.journal
+      .levelImpressions({ profileId: profile.id })
+      .then((next) => {
+        if (active) setLevelRead(next)
+      })
+      .catch(() => {
+        // The ledger stays usable without the level band; the next reload tries.
+      })
+    return () => {
+      active = false
+    }
+  }, [profile.id, profile.level, profile.levelSuggestionDismissal, reloadToken])
+
+  // `撤销` is only offered for the level this card applied. A Settings edit or
+  // a later apply supersedes it, and the old level must not come back.
+  const undoableLevel =
+    appliedLevel !== null &&
+    profile.level.framework === appliedLevel.to.framework &&
+    profile.level.level === appliedLevel.to.level
+      ? appliedLevel
+      : null
 
   useEffect(() => {
     let active = true
@@ -442,6 +482,105 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
     }
   }
 
+  function levelLabel(entry: {
+    framework: LevelImpressionsRead['framework']
+    level: string
+  }): string {
+    return qualifiedLevelLabel(entry.framework, entry.level, locale === 'zh-CN' ? 'zh' : 'en')
+  }
+
+  // Every level action is an explicit click through `profile:update`. The
+  // journal is read-only evidence here; applying never rewrites an event.
+  async function applyLevelSuggestion(suggestion: LevelSuggestion): Promise<void> {
+    if (levelBusy) return
+    setLevelBusy(true)
+    const previous = profile.level
+    try {
+      const updated = await window.sema.profiles.update(profile.id, {
+        level: { framework: suggestion.framework, level: suggestion.suggestedLevel }
+      })
+      setAppliedLevel({ from: previous, to: updated.level })
+      setLevelRead((current) =>
+        current === null
+          ? current
+          : { ...current, currentLevel: updated.level, suggestion: null, dismissed: false }
+      )
+      onProfileUpdated(updated)
+      announce(t('journal.announceLevelApplied', { level: levelLabel(updated.level) }))
+      setReloadToken((token) => token + 1)
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setLevelBusy(false)
+    }
+  }
+
+  async function undoLevelChange(): Promise<void> {
+    if (levelBusy || undoableLevel === null) return
+    const previous = undoableLevel.from
+    setLevelBusy(true)
+    try {
+      const updated = await window.sema.profiles.update(profile.id, { level: previous })
+      setAppliedLevel(null)
+      setLevelRead((current) =>
+        current === null ? current : { ...current, currentLevel: updated.level }
+      )
+      onProfileUpdated(updated)
+      announce(t('journal.announceLevelUndone', { level: levelLabel(previous) }))
+      setReloadToken((token) => token + 1)
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setLevelBusy(false)
+    }
+  }
+
+  async function dismissLevelSuggestion(suggestion: LevelSuggestion): Promise<void> {
+    if (levelBusy) return
+    setLevelBusy(true)
+    const dismissal = {
+      at: new Date().toISOString(),
+      framework: suggestion.framework,
+      level: suggestion.suggestedLevel
+    }
+    try {
+      const updated = await window.sema.profiles.update(profile.id, {
+        levelSuggestionDismissal: dismissal
+      })
+      setLevelRead((current) =>
+        current === null ? current : { ...current, suggestion: null, dismissal, dismissed: true }
+      )
+      onProfileUpdated(updated)
+      announce(t('journal.announceLevelDismissed'))
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setLevelBusy(false)
+    }
+  }
+
+  async function reviewLevelSuggestion(): Promise<void> {
+    if (levelBusy) return
+    setLevelBusy(true)
+    try {
+      // 重新查看: null clears the stored dismissal; the read then shows the
+      // same suggestion again if the evidence still supports it.
+      const updated = await window.sema.profiles.update(profile.id, {
+        levelSuggestionDismissal: null
+      })
+      setLevelRead((current) =>
+        current === null ? current : { ...current, dismissal: null, dismissed: false }
+      )
+      onProfileUpdated(updated)
+      announce(t('journal.announceLevelReview'))
+      setReloadToken((token) => token + 1)
+    } catch {
+      announce(t('journal.actionFailed'))
+    } finally {
+      setLevelBusy(false)
+    }
+  }
+
   function rowElement(row: JournalIssueRow): JSX.Element {
     return (
       <JournalRow
@@ -547,6 +686,13 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
           stats={stats}
           selectedCategory={category}
           onSelectCategory={selectCategory}
+          levelRead={levelRead}
+          levelBusy={levelBusy}
+          appliedLevel={undoableLevel}
+          onApplyLevel={(suggestion) => void applyLevelSuggestion(suggestion)}
+          onUndoLevel={() => void undoLevelChange()}
+          onDismissLevel={(suggestion) => void dismissLevelSuggestion(suggestion)}
+          onReviewLevel={() => void reviewLevelSuggestion()}
         />
 
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">

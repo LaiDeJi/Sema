@@ -62,6 +62,7 @@ const api: SemaApi = {
     list: (request) => ipcRenderer.invoke(IPC.journalList, request),
     stats: (request) => ipcRenderer.invoke(IPC.journalStats, request),
     count: (request) => ipcRenderer.invoke(IPC.journalCount, request),
+    levelImpressions: (request) => ipcRenderer.invoke(IPC.journalLevelImpressions, request),
     resolveSource: (request) => ipcRenderer.invoke(IPC.journalResolveSource, request),
     topCategories: (request) => ipcRenderer.invoke(IPC.journalTopCategories, request),
     exclude: (request) => ipcRenderer.invoke(IPC.journalExclude, request),

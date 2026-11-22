@@ -1,8 +1,14 @@
-import type { JournalRange, JournalStats } from '@sema/shared'
+import type {
+  JournalRange,
+  JournalStats,
+  LevelImpressionsRead,
+  LevelSuggestion
+} from '@sema/shared'
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
 import { bandRows, bucketLabel } from '../../lib/journal'
+import { LevelBand, type AppliedLevel } from './level-band'
 
 export interface StatsBandProps {
   range: JournalRange
@@ -10,6 +16,14 @@ export interface StatsBandProps {
   selectedCategory: string | null
   /** A row click sets the filter; clicking the pressed row clears it. */
   onSelectCategory: (category: string | null) => void
+  /** The current level, six evidence slots, suggestion, and dismissal (#29). */
+  levelRead: LevelImpressionsRead | null
+  levelBusy: boolean
+  appliedLevel: AppliedLevel | null
+  onApplyLevel: (suggestion: LevelSuggestion) => void
+  onUndoLevel: () => void
+  onDismissLevel: (suggestion: LevelSuggestion) => void
+  onReviewLevel: () => void
 }
 
 const BAR_HEIGHT = 18
@@ -25,7 +39,14 @@ export function StatsBand({
   range,
   stats,
   selectedCategory,
-  onSelectCategory
+  onSelectCategory,
+  levelRead,
+  levelBusy,
+  appliedLevel,
+  onApplyLevel,
+  onUndoLevel,
+  onDismissLevel,
+  onReviewLevel
 }: StatsBandProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
@@ -33,9 +54,9 @@ export function StatsBand({
   // One scale for every row and bucket: the busiest category-bucket is full
   // height, so a low week is still visible beside a high one.
   const maxBucket = Math.max(1, ...stats.categories.flatMap((row) => row.bucketCounts))
-  // Six dashed slots are for a profile with no events at all. A profile whose
-  // issues are all excluded, or whose reviews found nothing, still shows the
-  // honest range state instead of an onboarding-like empty band.
+  // The stats empty copy is for a profile with no issues and no reviews at all.
+  // A profile whose issues are all excluded, or whose reviews found nothing,
+  // still shows the honest range state below the level band.
   const emptyProfile =
     stats.totals.issues === 0 && stats.totals.excluded === 0 && stats.totals.reviews === 0
   const rangeLabel = t(`journal.range${range === '8w' ? '8w' : range === '6m' ? '6m' : 'All'}`)
@@ -68,18 +89,22 @@ export function StatsBand({
         </p>
       </div>
 
+      {levelRead !== null && (
+        <LevelBand
+          read={levelRead}
+          locale={locale}
+          busy={levelBusy}
+          applied={appliedLevel}
+          onApply={onApplyLevel}
+          onUndo={onUndoLevel}
+          onDismiss={onDismissLevel}
+          onReview={onReviewLevel}
+        />
+      )}
+
       {emptyProfile ? (
         <div className="mt-4">
           <p className="text-[12px] leading-[1.8] text-ink-3">{t('journal.statsEmpty')}</p>
-          {/* Six dashed evidence slots; #29 fills the level-impression region. */}
-          <div className="mt-3 grid grid-cols-6 gap-2" aria-hidden="true">
-            {Array.from({ length: 6 }, (_, index) => (
-              <span
-                key={index}
-                className="h-5 rounded-token border border-dashed border-line-strong"
-              />
-            ))}
-          </div>
         </div>
       ) : copy.rows.length === 0 ? (
         <p className="mt-4 text-[12px] leading-[1.8] text-ink-3">{t('journal.rangeEmpty')}</p>
