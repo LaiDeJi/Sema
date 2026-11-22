@@ -40,6 +40,18 @@ describe('connection verification', () => {
     expect(result.record.resolvedBaseUrl).toBe('https://api.deepseek.com/v1')
   })
 
+  it('records an alternate that answered with an empty 200 without stamping it', () => {
+    const result = applyVerification(
+      { ...record, verifiedAt: null, resolvedBaseUrl: null },
+      { kind: 'empty', resolvedBaseUrl: 'https://api.deepseek.com/v1' },
+      now
+    )
+
+    expect(result.changed).toBe(true)
+    expect(result.record.verifiedAt).toBeNull()
+    expect(result.record.resolvedBaseUrl).toBe('https://api.deepseek.com/v1')
+  })
+
   it('clears the stamp and resolved endpoint on auth and not-found', () => {
     const auth = verify({ kind: 'auth', status: 401 })
     expect(auth.changed).toBe(true)

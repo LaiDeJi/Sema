@@ -3,6 +3,7 @@ import {
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
+  validateConnectionAdvanced,
   type ConnectionDraft,
   type ConnectionRecord
 } from '@sema/shared'
@@ -18,6 +19,8 @@ export interface SecretStore {
 export interface ProbeEvidence {
   baseUrl: string
   keyFingerprint: string | null
+  /** Canonical extra headers the probe sent; a different set is not evidence. */
+  headersFingerprint: string
   resolvedBaseUrl: string | null
   modelCount: number
 }
@@ -32,12 +35,12 @@ export interface ConnectionSaveDeps {
 }
 
 export type ConnectionSaveErrorCode =
-  'invalid-url' | 'missing-key' | 'key-unavailable' | 'name' | 'model'
+  'invalid-url' | 'missing-key' | 'key-unavailable' | 'name' | 'model' | 'advanced'
 
 export class ConnectionSaveError extends Error {
   constructor(
     readonly code: ConnectionSaveErrorCode,
-    readonly field: 'baseUrl' | 'apiKey' | 'name' | 'model'
+    readonly field: 'baseUrl' | 'apiKey' | 'name' | 'model' | 'headers' | 'requestBody'
   ) {
     super(code)
     this.name = 'ConnectionSaveError'
@@ -46,6 +49,14 @@ export class ConnectionSaveError extends Error {
 
 export function fingerprintSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex')
+}
+
+/** Header names are case-insensitive, so the fingerprint is lower-cased. */
+export function fingerprintHeaders(headers?: Record<string, string>): string {
+  const canonical = Object.entries(headers ?? {})
+    .map(([name, value]) => [name.toLowerCase(), value] as const)
+    .sort(([left], [right]) => left.localeCompare(right))
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
 }
 
 function stableJson(value: unknown): string {
@@ -87,6 +98,14 @@ export async function saveConnection(
   const modelId = draft.modelId.trim()
   if (!modelId) throw new ConnectionSaveError('model', 'model')
 
+  const advancedIssue = validateConnectionAdvanced(draft)
+  if (advancedIssue) {
+    throw new ConnectionSaveError(
+      'advanced',
+      advancedIssue.field === 'headers' ? 'headers' : 'requestBody'
+    )
+  }
+
   const baseUrl = normalized.baseUrl
   const origin = originOf(baseUrl)
   if (!origin) throw new ConnectionSaveError('invalid-url', 'baseUrl')
@@ -119,8 +138,21 @@ export async function saveConnection(
     advancedFieldsEqual(existing, draft)
 
   const evidence = deps.probeEvidence(baseUrl)
+  // A probe with different extra headers, or one made before a request-body,
+  // provider-options, or quirk change, is not evidence for this save. The
+  // model may be chosen after a probe, so it is deliberately not part of the
+  // match; an instant save without a probe has no evidence and stays unverified.
+  const nonHeaderAdvancedUnchanged =
+    existing === null ||
+    (stableJson(existing.requestBody) === stableJson(draft.requestBody) &&
+      stableJson(existing.providerOptions) === stableJson(draft.providerOptions) &&
+      stableJson(existing.quirks) === stableJson(draft.quirks))
   const evidenceMatches =
-    evidence !== null && evidence.modelCount > 0 && evidence.keyFingerprint === keyFingerprint
+    evidence !== null &&
+    evidence.modelCount > 0 &&
+    evidence.keyFingerprint === keyFingerprint &&
+    evidence.headersFingerprint === fingerprintHeaders(draft.headers) &&
+    nonHeaderAdvancedUnchanged
 
   const verifiedAt = onlyNameChanged ? existing.verifiedAt : evidenceMatches ? deps.now() : null
 

@@ -29,6 +29,7 @@ import { createConnectionStore } from './connection/connections-store'
 import { probeModels, type FetchLike } from './connection/probe'
 import {
   ConnectionSaveError,
+  fingerprintHeaders,
   fingerprintSecret,
   saveConnection,
   type ProbeEvidence
@@ -46,6 +47,7 @@ import { createJournalReader } from './journal/journal-reader'
 import { createJournalStore } from './journal/journal-store'
 import { registerJournalIpc } from './journal/register-journal'
 import { createLogWriter } from './logging/log-writer'
+import { probeLogRecord } from './logging/probe-log'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
 import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
@@ -127,6 +129,18 @@ export function registerIpc(): void {
   /** Evidence from the last successful probe, never a stamp on its own. */
   let lastProbe: ProbeEvidence | null = null
 
+  /** A failed probe writes one `surface: 'settings'` line; success writes none. */
+  async function logProbeFailure(input: {
+    result: ProbeResult
+    baseUrl: string
+    model: string
+    elapsedMs: number
+    secrets?: readonly string[]
+  }): Promise<void> {
+    const record = probeLogRecord(input)
+    if (record) await logWriter.writeError(record)
+  }
+
   ipcMain.handle(IPC.appInfo, (): AppInfo => ({
     version: app.getVersion(),
     platform: process.platform,
@@ -143,7 +157,15 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.connectionProbe, async (_event, raw: unknown): Promise<ProbeResult> => {
     const request = ProbeRequestSchema.parse(raw)
     const normalized = normalizeBaseUrl(request.baseUrl)
-    if (!normalized.ok) return { kind: 'invalid-url', reason: normalized.kind }
+    if (!normalized.ok) {
+      await logProbeFailure({
+        result: { kind: 'invalid-url', reason: normalized.kind },
+        baseUrl: request.baseUrl,
+        model: '',
+        elapsedMs: 0
+      })
+      return { kind: 'invalid-url', reason: normalized.kind }
+    }
     const baseUrl = normalized.baseUrl
 
     let apiKey = request.apiKey?.trim() || undefined
@@ -155,20 +177,36 @@ export function registerIpc(): void {
         apiKey = (await secretStore.read(connection.credentialId)) ?? undefined
       }
     }
-    if (!apiKey && !isLocalOrigin(baseUrl)) return { kind: 'missing-key' }
+    if (!apiKey && !isLocalOrigin(baseUrl)) {
+      const result: ProbeResult = { kind: 'missing-key' }
+      await logProbeFailure({ result, baseUrl, model: '', elapsedMs: 0 })
+      return result
+    }
 
+    const started = Date.now()
     const result = await probeModels(
       { baseUrl, apiKey, headers: request.headers },
       { fetch: fetchImpl }
     )
+    await logProbeFailure({
+      result,
+      baseUrl,
+      model: '',
+      elapsedMs: Date.now() - started,
+      ...(apiKey !== undefined ? { secrets: [apiKey] } : {})
+    })
 
     if (result.kind === 'ok') {
       lastProbe = {
         baseUrl,
         keyFingerprint: apiKey ? fingerprintSecret(apiKey) : null,
+        headersFingerprint: fingerprintHeaders(request.headers),
         resolvedBaseUrl: result.resolvedBaseUrl,
         modelCount: result.models.length
       }
+    } else {
+      // A later failure is not evidence for a save; only a success is.
+      lastProbe = null
     }
 
     return result
@@ -208,6 +246,7 @@ export function registerIpc(): void {
     const storedKey = await secretStore.read(connection.credentialId)
     // A remote origin cannot be verified without its key; report it without a
     // network call and leave the stored evidence untouched.
+    const started = Date.now()
     const probe: ProbeResult =
       storedKey === null && !isLocalOrigin(connection.baseUrl)
         ? { kind: 'missing-key' }
@@ -219,6 +258,13 @@ export function registerIpc(): void {
             },
             { fetch: fetchImpl }
           )
+    await logProbeFailure({
+      result: probe,
+      baseUrl: connection.baseUrl,
+      model: connection.modelId,
+      elapsedMs: Date.now() - started,
+      ...(storedKey !== null ? { secrets: [storedKey] } : {})
+    })
 
     const update = applyVerification(connection, probe, new Date().toISOString())
     if (update.changed) await connectionStore.save(update.record)

@@ -53,6 +53,29 @@ describe('provider settings', () => {
     expect(settings.transformRequestBody({ messages: [] }).top_k).toBe(20)
   })
 
+  it('json-object replaces response_format last, after extras and adapter args', () => {
+    const settings = providerSettingsFor({
+      ...snapshot,
+      quirks: 'json-object',
+      requestBody: { temperature: 0.2, response_format: { type: 'json_schema' } }
+    })
+    const body = settings.transformRequestBody({
+      messages: [],
+      response_format: { type: 'json_schema', json_schema: { name: 'x' } }
+    })
+    expect(body.response_format).toEqual({ type: 'json_object' })
+    expect(body.temperature).toBe(0.2)
+  })
+
+  it('default keeps the structured response_format the adapter asks for', () => {
+    const settings = providerSettingsFor({ ...snapshot, quirks: 'default' })
+    expect(settings.supportsStructuredOutputs).toBe(true)
+    expect(settings.transformRequestBody({ response_format: { type: 'json_schema' } })).toEqual({
+      response_format: { type: 'json_schema' },
+      top_k: 20
+    })
+  })
+
   it('no-response-format applies last, removing a response_format from extras', () => {
     const settings = providerSettingsFor({
       ...snapshot,
