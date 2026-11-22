@@ -4,33 +4,43 @@ import {
   type DrillSession,
   type ProfileSettings
 } from '@sema/shared'
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { drillTakeaway, verdictKey } from '../../lib/drills'
+import { drillLengthLine, drillTakeaway, verdictKey } from '../../lib/drills'
 import { Button } from '../ui/button'
 import { PageHeader, PageSurface } from '../shell/page-shell'
 
 export interface DrillSummaryProps {
   profile: ProfileSettings
   session: DrillSession
-  /** Completed rounds on this machine, shown on the 练习记录 link. */
-  historyCount: number
+  /** History detail replaces the length-only sub with date · scope · length. */
+  sub?: string
+  /** A breadcrumb above the header; used only by the stored-round detail. */
+  crumb?: ReactNode
   /** Same scope + chosen length, straight into a new generation run. */
-  onAgain: () => void
-  onBack: () => void
+  onAgain?: () => void
+  /** Live: `回到错题本`; history: `返回练习记录`. */
+  onBack?: () => void
+  backLabel?: string
+  /** Live only: opens 练习记录. A stored round cannot start another round. */
+  onHistory?: () => void
 }
 
 /**
  * The round summary: the plain save statement, counts, a locally derived
  * takeaway (no second model call), and expandable per-exercise details. Nothing
- * here accepts, applies, or rewrites the user's text.
+ * here accepts, applies, or rewrites the user's text. On a stored round the
+ * actions are optional, so the history detail passes only `返回练习记录`.
  */
 export function DrillSummary({
   profile,
   session,
-  historyCount,
+  sub,
+  crumb,
   onAgain,
-  onBack
+  onBack,
+  backLabel,
+  onHistory
 }: DrillSummaryProps): JSX.Element {
   const { t } = useTranslation()
   const counts = session.counts
@@ -38,16 +48,8 @@ export function DrillSummary({
   const l1 = proseAttributes(profile.l1)
   const takeaway = drillTakeaway(counts)
   const takeawayKey = `drills.takeaway${takeaway.key.charAt(0).toUpperCase()}${takeaway.key.slice(1)}`
-  const lengthLine = session.endedEarly
-    ? t('drills.summaryLengthEarly', {
-        chosen: session.chosenLength,
-        recorded: counts.recorded,
-        actual: session.actualLength
-      })
-    : t('drills.summaryLength', {
-        chosen: session.chosenLength,
-        actual: session.actualLength
-      })
+  const length = drillLengthLine(session)
+  const lengthLine = t(length.key, length.values)
   const countRows = [
     { key: 'countSolved', value: counts.solved },
     { key: 'countPartial', value: counts.partial },
@@ -62,15 +64,16 @@ export function DrillSummary({
 
   return (
     <PageSurface>
+      {crumb}
       <PageHeader
         title={t('drills.recorded', { count: counts.recorded })}
-        sub={lengthLine}
+        sub={sub ?? lengthLine}
         action={
-          <div className="text-end">
-            <Button variant="ghost" size="sm" disabled title={t('shell.comingSoon')}>
-              {t('drills.viewHistory')} · {historyCount}
+          onHistory ? (
+            <Button variant="ghost" size="sm" onClick={onHistory}>
+              {t('drills.viewHistory')}
             </Button>
-          </div>
+          ) : undefined
         }
       />
 
@@ -147,12 +150,16 @@ export function DrillSummary({
         </div>
       </section>
 
-      <div className="mt-8 flex flex-wrap gap-2">
-        <Button onClick={onAgain}>{t('drills.again')}</Button>
-        <Button variant="outline" onClick={onBack}>
-          {t('drills.backJournal')}
-        </Button>
-      </div>
+      {(onAgain || onBack) && (
+        <div className="mt-8 flex flex-wrap gap-2">
+          {onAgain && <Button onClick={onAgain}>{t('drills.again')}</Button>}
+          {onBack && (
+            <Button variant={onAgain ? 'outline' : 'default'} onClick={onBack}>
+              {backLabel ?? t('drills.backJournal')}
+            </Button>
+          )}
+        </div>
+      )}
     </PageSurface>
   )
 }

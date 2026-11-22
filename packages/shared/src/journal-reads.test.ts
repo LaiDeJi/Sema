@@ -186,6 +186,18 @@ describe('journal rows', () => {
     expect(rows[0]).toMatchObject({ excluded: true, practiceCount: 3 })
   })
 
+  it('never lets the practice count change the journal order', () => {
+    const rows = journalRows(
+      [
+        issueEvent('older', { filedAt: '2026-11-10T09:00:00.000Z' }),
+        issueEvent('newer', { filedAt: '2026-11-18T09:00:00.000Z' })
+      ],
+      { older: 9, newer: 1 }
+    )
+
+    expect(rows.map((row) => row.eventId)).toEqual(['newer', 'older'])
+  })
+
   it('counts non-excluded issues, excluded records, and settled reviews all-time', () => {
     const events: JournalEvent[] = [
       issueEvent('e1'),

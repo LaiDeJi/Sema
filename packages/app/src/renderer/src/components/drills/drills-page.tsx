@@ -6,11 +6,13 @@ import {
   type DrillPreview,
   type DrillScope,
   type DrillSession,
+  type DrillSessionSummary,
   type ProfileSettings
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import type { DrillResultEntry } from '../../lib/drills'
 import type { DrillIntent, SurfaceId } from '../../lib/shell'
+import { DrillHistory, DrillHistoryDetail } from './drill-history'
 import { DrillRange } from './drill-range'
 import { DrillSessionView } from './drill-session'
 import { DrillSummary } from './drill-summary'
@@ -56,11 +58,19 @@ export function DrillsPage({
   const [previewError, setPreviewError] = useState(false)
   const [generation, setGeneration] = useState<DrillGenerationState | null>(null)
   const [startError, setStartError] = useState(false)
-  const [screen, setScreen] = useState<'range' | 'session' | 'summary'>('range')
+  const [screen, setScreen] = useState<
+    'range' | 'session' | 'summary' | 'history' | 'history-detail'
+  >('range')
   const [round, setRound] = useState<ActiveRound | null>(null)
   const [results, setResults] = useState<Map<string, DrillResultEntry>>(new Map())
   const [summary, setSummary] = useState<DrillSession | null>(null)
   const [historyCount, setHistoryCount] = useState(0)
+  const [history, setHistory] = useState<DrillSessionSummary[] | null>(null)
+  const [historyError, setHistoryError] = useState(false)
+  const [openSessionId, setOpenSessionId] = useState<string | null>(null)
+  const [openSession, setOpenSession] = useState<DrillSession | null>(null)
+  const [detailError, setDetailError] = useState(false)
+  const [detailToken, setDetailToken] = useState(0)
   const [saveFailed, setSaveFailed] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
 
@@ -142,6 +152,74 @@ export function DrillsPage({
       active = false
     }
   }, [profile.id, scope, length, reloadToken])
+
+  const historyRequest = useRef(0)
+
+  function openHistory(): void {
+    const token = historyRequest.current + 1
+    historyRequest.current = token
+    setHistory(null)
+    setHistoryError(false)
+    setOpenSessionId(null)
+    setOpenSession(null)
+    setDetailError(false)
+    setScreen('history')
+    void window.sema.drills
+      .history({ profileId: profile.id })
+      .then((result) => {
+        if (historyRequest.current !== token) return
+        setHistory(result.sessions)
+        setHistoryCount(result.total)
+      })
+      .catch(() => {
+        if (historyRequest.current === token) setHistoryError(true)
+      })
+  }
+
+  function openRound(sessionId: string): void {
+    setOpenSessionId(sessionId)
+    setOpenSession(null)
+    setDetailError(false)
+    setScreen('history-detail')
+  }
+
+  function retryDetail(): void {
+    setOpenSession(null)
+    setDetailError(false)
+    setDetailToken((token) => token + 1)
+  }
+
+  // The detail is a read: `drills.get` only, never a re-judge or a write.
+  useEffect(() => {
+    if (screen !== 'history-detail' || openSessionId === null) return
+    let active = true
+    void window.sema.drills
+      .get({ profileId: profile.id, sessionId: openSessionId })
+      .then((session) => {
+        if (active) setOpenSession(session)
+      })
+      .catch(() => {
+        if (active) setDetailError(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [detailToken, openSessionId, profile.id, screen])
+
+  function backToRange(): void {
+    setScreen('range')
+    setOpenSessionId(null)
+    setOpenSession(null)
+    setDetailError(false)
+    setReloadToken((token) => token + 1)
+  }
+
+  function backToHistory(): void {
+    setScreen('history')
+    setOpenSessionId(null)
+    setOpenSession(null)
+    setDetailError(false)
+  }
 
   function startRound(runScope: DrillScope = scope, runLength: DrillLength = length): void {
     startedRef.current = { scope: runScope, length: runLength }
@@ -231,13 +309,37 @@ export function DrillsPage({
       <DrillSummary
         profile={profile}
         session={summary}
-        historyCount={historyCount}
         onAgain={() => {
           setScope(summary.scope)
           setLength(summary.chosenLength)
           startRound(summary.scope, summary.chosenLength)
         }}
         onBack={() => onNavigate('journal')}
+        onHistory={openHistory}
+      />
+    )
+  }
+
+  if (screen === 'history') {
+    return (
+      <DrillHistory
+        sessions={history}
+        error={historyError}
+        onOpen={openRound}
+        onBack={backToRange}
+        onRetry={openHistory}
+      />
+    )
+  }
+
+  if (screen === 'history-detail') {
+    return (
+      <DrillHistoryDetail
+        profile={profile}
+        session={openSession}
+        error={detailError}
+        onBack={backToHistory}
+        onRetry={retryDetail}
       />
     )
   }
@@ -258,6 +360,7 @@ export function DrillsPage({
       onCancel={cancelGeneration}
       onRetryPreview={() => setReloadToken((token) => token + 1)}
       onRetryGeneration={() => startRound()}
+      onHistory={openHistory}
       onNavigate={onNavigate}
       onCheckConnection={onCheckConnection}
     />

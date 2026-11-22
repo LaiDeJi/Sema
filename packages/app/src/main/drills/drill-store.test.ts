@@ -146,6 +146,22 @@ describe('drill store', () => {
     expect(await store.practiceCounts('p1')).toEqual({ e1: 2, e2: 1 })
   })
 
+  it('counts rounds, not attempts: a prepared exercise never reached still counts once', async () => {
+    const { profilesDir } = await tempProfiles()
+    const store = createDrillStore(profilesDir)
+    // The round prepared two sentences but 结束本轮 kept only the first attempt.
+    await store.save(
+      session({
+        attempts: [attempt({ sourceEventId: 'e1' })],
+        actualLength: 2,
+        sourceEventIds: ['e1', 'e2'],
+        endedEarly: true
+      })
+    )
+
+    expect(await store.practiceCounts('p1')).toEqual({ e1: 1, e2: 1 })
+  })
+
   it('never touches documents or the journal', async () => {
     const { profilesDir } = await tempProfiles()
     const profileDir = join(profilesDir, 'p1')

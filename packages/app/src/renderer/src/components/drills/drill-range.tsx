@@ -29,6 +29,7 @@ export interface DrillRangeProps {
   onCancel: () => void
   onRetryPreview: () => void
   onRetryGeneration: () => void
+  onHistory: () => void
   onNavigate: (surface: SurfaceId) => void
   onCheckConnection: () => void
 }
@@ -59,6 +60,7 @@ export function DrillRange({
   onCancel,
   onRetryPreview,
   onRetryGeneration,
+  onHistory,
   onNavigate,
   onCheckConnection
 }: DrillRangeProps): JSX.Element {
@@ -97,7 +99,7 @@ export function DrillRange({
         title={t('shell.navDrills')}
         sub={t('drills.sub')}
         action={
-          <Button variant="ghost" size="sm" disabled title={t('shell.comingSoon')}>
+          <Button variant="ghost" size="sm" onClick={onHistory}>
             {t('drills.historyCount', { count: historyCount })}
           </Button>
         }

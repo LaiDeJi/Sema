@@ -1,4 +1,4 @@
-import type { DrillCounts, DrillVerdict } from '@sema/shared'
+import type { DrillCounts, DrillScope, DrillVerdict } from '@sema/shared'
 
 /**
  * Renderer-only derivations for 专项练习. The summary takeaway is computed here
@@ -82,6 +82,46 @@ export function verdictKey(verdict: DrillVerdict): string {
   if (verdict === 'solved') return 'drills.verdictSolved'
   if (verdict === 'partial') return 'drills.verdictPartial'
   return 'drills.verdictOffTarget'
+}
+
+/** One scope's settled label; `自己挑` always carries its exact category. */
+export function drillScopeLabel(scope: DrillScope, translate: (key: string) => string): string {
+  if (scope.mode === 'weak-first') return translate('drills.scopeWeak')
+  if (scope.mode === 'all') return translate('drills.scopeAll')
+  return `${translate('drills.scopePick')} · ${scope.category ?? ''}`
+}
+
+export interface DrillLengthSource {
+  chosenLength: number
+  actualLength: number
+  endedEarly: boolean
+  counts: Pick<DrillCounts, 'recorded'>
+}
+
+export interface DrillLengthLine {
+  key: 'drills.summaryLength' | 'drills.summaryLengthEarly'
+  values: Record<string, number>
+}
+
+/**
+ * The settled length form: `12 选 · 7 题` when the set was capped, and
+ * `12 选 · 1 / 7 题` when the round was ended early after one record.
+ */
+export function drillLengthLine(source: DrillLengthSource): DrillLengthLine {
+  if (source.endedEarly) {
+    return {
+      key: 'drills.summaryLengthEarly',
+      values: {
+        chosen: source.chosenLength,
+        recorded: source.counts.recorded,
+        actual: source.actualLength
+      }
+    }
+  }
+  return {
+    key: 'drills.summaryLength',
+    values: { chosen: source.chosenLength, actual: source.actualLength }
+  }
 }
 
 export function pipStatusKey(status: DrillPipStatus): string {
