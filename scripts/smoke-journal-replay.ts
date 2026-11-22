@@ -12,9 +12,9 @@ const outDir =
   process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't25-shots')
 await mkdir(outDir, { recursive: true })
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const failures = []
-function check(condition, label, detail = '') {
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const failures: string[] = []
+function check(condition: unknown, label: string, detail: string | undefined = ''): void {
   if (condition) console.log(`PASS ${label}${detail ? ` — ${detail}` : ''}`)
   else {
     failures.push(label)
@@ -22,11 +22,54 @@ function check(condition, label, detail = '') {
   }
 }
 
-async function listTarget() {
+interface CdpTarget {
+  type: string
+  webSocketDebuggerUrl: string
+}
+
+interface CdpMessage {
+  id?: number
+  result?: unknown
+  error?: { message?: string }
+}
+
+interface PendingCall {
+  resolve: (value: unknown) => void
+  reject: (reason?: unknown) => void
+}
+
+interface RuntimeEvaluateResult {
+  exceptionDetails?: {
+    text?: string
+    exception?: { description?: string }
+  }
+  result?: { value?: unknown }
+}
+
+interface JournalRow {
+  text: string
+  badge: boolean
+  undo: boolean
+}
+
+interface JournalReplayState {
+  header: string
+  rail: string
+  band: string
+  excludedHeading: string
+  excludedRows: JournalRow[]
+  rows: JournalRow[]
+}
+
+interface ScreenshotResult {
+  data: string
+}
+
+async function listTarget(): Promise<CdpTarget> {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
+      const targets = (await response.json()) as CdpTarget[]
       const page = targets.find((target) => target.type === 'page')
       if (page) return page
     } catch {
@@ -39,24 +82,24 @@ async function listTarget() {
 
 const target = await listTarget()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((resolve, reject) => {
-  ws.addEventListener('open', resolve, { once: true })
+await new Promise<void>((resolve, reject) => {
+  ws.addEventListener('open', () => resolve(), { once: true })
   ws.addEventListener('error', reject, { once: true })
 })
 
 let nextId = 1
-const pending = new Map()
+const pending = new Map<number, PendingCall>()
 ws.addEventListener('message', (event) => {
-  const message = JSON.parse(event.data)
+  const message = JSON.parse(event.data as string) as CdpMessage
   if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const { resolve, reject } = pending.get(message.id)!
     pending.delete(message.id)
     if (message.error) reject(new Error(message.error.message))
     else resolve(message.result)
   }
 })
 
-function send(method, params = {}) {
+function send(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
   nextId += 1
   const id = nextId
   return new Promise((resolve, reject) => {
@@ -65,20 +108,20 @@ function send(method, params = {}) {
   })
 }
 
-async function evaluate(expression) {
-  const result = await send('Runtime.evaluate', {
+async function evaluate(expression: string): Promise<unknown> {
+  const result = (await send('Runtime.evaluate', {
     expression,
     awaitPromise: true,
     returnByValue: true,
     userGesture: true
-  })
+  })) as RuntimeEvaluateResult
   if (result.exceptionDetails) {
     throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
   }
   return result.result?.value
 }
 
-async function waitFor(expression, label, timeout = 15_000) {
+async function waitFor(expression: string, label: string, timeout = 15_000): Promise<boolean> {
   const started = Date.now()
   for (;;) {
     try {
@@ -103,7 +146,7 @@ await waitFor(
   'journal page opens after restart'
 )
 
-const state = await evaluate(`(() => {
+const state = (await evaluate(`(() => {
   const rows = [...document.querySelectorAll('main ul > li')].map((row) => ({
     text: row.innerText || '',
     badge: (row.innerText || '').includes('已排除'),
@@ -125,7 +168,7 @@ const state = await evaluate(`(() => {
     })),
     rows
   };
-})()`)
+})()`)) as JournalReplayState
 
 check(state.header === '11 条记录 · 4 条已排除', 'replay restores the header counts', state.header)
 check(state.rail === '错题本，11 条', 'replay restores the rail badge', state.rail)
@@ -165,7 +208,7 @@ check(
   'the disagreed row is not duplicated in the active ledger'
 )
 
-const shot = await send('Page.captureScreenshot', { format: 'png' })
+const shot = (await send('Page.captureScreenshot', { format: 'png' })) as ScreenshotResult
 await writeFile(join(outDir, 'journal-replay.png'), Buffer.from(shot.data, 'base64'))
 
 console.log(`\nReplay screenshot: ${outDir}`)

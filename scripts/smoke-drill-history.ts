@@ -1,12 +1,13 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { DrillSession } from '../packages/shared/src/drills.ts'
 
 /**
  * Electron smoke for 练习记录 and the journal's `练过 n 次` (#28).
  *
- * Expects a seeded profile (scripts/smoke-seed.mjs), a local mock endpoint
- * (scripts/mock-llm.mjs with MOCK_FAIL_FIRST_GENERATION=0), and the app running
+ * Expects a seeded profile (scripts/smoke-seed.ts), a local mock endpoint
+ * (scripts/mock-llm.ts with MOCK_FAIL_FIRST_GENERATION=0), and the app running
  * with CDP. It checks:
  *   - the settled empty state before any round;
  *   - two rounds (one full, one early-ended) in history, newest first;
@@ -17,23 +18,60 @@ import { join } from 'node:path'
  *
  * Usage:
  *   SEMA_USER_DATA=<dir> CDP=http://127.0.0.1:9338 \
- *     node scripts/smoke-drill-history.mjs
+ *     node scripts/smoke-drill-history.ts
  */
 
-const userData = process.env.SEMA_USER_DATA
+interface CdpTarget {
+  type: string
+  webSocketDebuggerUrl: string
+}
+
+interface CdpExceptionDetails {
+  text: string
+  exception?: { description?: string }
+}
+
+interface CdpResult {
+  exceptionDetails?: CdpExceptionDetails
+  result?: { value?: unknown }
+  data?: string
+}
+
+interface CdpMessage {
+  id?: number
+  error?: { message: string }
+  result?: CdpResult
+}
+
+interface PendingCall {
+  resolve: (value: CdpResult) => void
+  reject: (reason: Error) => void
+}
+
+interface PracticeMarker {
+  eventId: string
+  practiceCount: number
+}
+
+interface MarkerRow {
+  collapsed: boolean
+  text: string
+}
+
+const userData: string = process.env.SEMA_USER_DATA ?? ''
 if (!userData) throw new Error('SEMA_USER_DATA is required')
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9338'
 const outDir =
   process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't28-shots')
 await mkdir(outDir, { recursive: true })
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 setTimeout(() => {
   console.error('smoke timed out')
   process.exit(1)
 }, 150_000)
-const failures = []
-function check(condition, label, detail = '') {
+const failures: string[] = []
+function check(condition: unknown, label: string, detail: string | null | undefined = ''): void {
   if (condition) console.log(`PASS ${label}${detail ? ` — ${detail}` : ''}`)
   else {
     failures.push(label)
@@ -41,11 +79,11 @@ function check(condition, label, detail = '') {
   }
 }
 
-async function listTargets() {
+async function listTargets(): Promise<CdpTarget> {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
+      const targets = (await response.json()) as CdpTarget[]
       const page = targets.find((target) => target.type === 'page')
       if (page) return page
     } catch {
@@ -58,24 +96,24 @@ async function listTargets() {
 
 const target = await listTargets()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((resolve, reject) => {
-  ws.addEventListener('open', resolve, { once: true })
+await new Promise<void>((resolve, reject) => {
+  ws.addEventListener('open', () => resolve(), { once: true })
   ws.addEventListener('error', reject, { once: true })
 })
 
 let nextId = 1
-const pending = new Map()
+const pending = new Map<number, PendingCall>()
 ws.addEventListener('message', (event) => {
-  const message = JSON.parse(event.data)
+  const message = JSON.parse(event.data as string) as CdpMessage
   if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const call = pending.get(message.id)!
     pending.delete(message.id)
-    if (message.error) reject(new Error(message.error.message))
-    else resolve(message.result)
+    if (message.error) call.reject(new Error(message.error.message))
+    else call.resolve(message.result as CdpResult)
   }
 })
 
-function send(method, params = {}) {
+function send(method: string, params: Record<string, unknown> = {}): Promise<CdpResult> {
   nextId += 1
   const id = nextId
   return new Promise((resolve, reject) => {
@@ -84,7 +122,7 @@ function send(method, params = {}) {
   })
 }
 
-async function evaluate(expression) {
+async function evaluate<T = unknown>(expression: string): Promise<T> {
   const result = await send('Runtime.evaluate', {
     expression,
     awaitPromise: true,
@@ -94,10 +132,10 @@ async function evaluate(expression) {
   if (result.exceptionDetails) {
     throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
   }
-  return result.result?.value
+  return result.result?.value as T
 }
 
-async function waitFor(expression, label, timeout = 15_000) {
+async function waitFor(expression: string, label: string, timeout = 15_000): Promise<boolean> {
   const started = Date.now()
   for (;;) {
     try {
@@ -113,7 +151,7 @@ async function waitFor(expression, label, timeout = 15_000) {
   }
 }
 
-async function waitText(text, label, timeout = 15_000) {
+async function waitText(text: string, label: string, timeout = 15_000): Promise<boolean> {
   return waitFor(
     `document.querySelector('main')?.innerText.includes(${JSON.stringify(text)})`,
     label,
@@ -121,16 +159,16 @@ async function waitText(text, label, timeout = 15_000) {
   )
 }
 
-async function screenshot(name) {
+async function screenshot(name: string): Promise<void> {
   const result = await send('Page.captureScreenshot', { format: 'png' })
-  await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
+  await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data ?? '', 'base64'))
 }
 
-function mainText() {
+function mainText(): Promise<string> {
   return evaluate(`document.querySelector('main')?.innerText ?? ''`)
 }
 
-function clickText(text) {
+function clickText(text: string): Promise<boolean> {
   return evaluate(`(() => {
     const wanted = ${JSON.stringify(text)};
     const buttons = [...document.querySelectorAll('main button')];
@@ -143,7 +181,7 @@ function clickText(text) {
   })()`)
 }
 
-function setAnswer(value) {
+function setAnswer(value: string): Promise<boolean> {
   return evaluate(`(() => {
     const input = document.querySelector('main textarea');
     if (!input) return false;
@@ -154,16 +192,16 @@ function setAnswer(value) {
   })()`)
 }
 
-function answerValue() {
+function answerValue(): Promise<string | null> {
   return evaluate(`document.querySelector('main textarea')?.value ?? null`)
 }
 
-function historyRows() {
+function historyRows(): Promise<string[]> {
   return evaluate(`[...document.querySelectorAll('main ul > li')].map((row) => row.innerText)`)
 }
 
-async function drillRecords() {
-  let names
+async function drillRecords(): Promise<string[]> {
+  let names: string[]
   try {
     names = await readdir(join(userData, 'profiles', 'p1', 'drills'))
   } catch {
@@ -172,19 +210,21 @@ async function drillRecords() {
   return names.filter((name) => name.endsWith('.json')).sort()
 }
 
-async function readDrillRecords() {
-  const records = []
+async function readDrillRecords(): Promise<DrillSession[]> {
+  const records: DrillSession[] = []
   for (const name of await drillRecords()) {
     records.push(
-      JSON.parse(await readFile(join(userData, 'profiles', 'p1', 'drills', name), 'utf8'))
+      JSON.parse(
+        await readFile(join(userData, 'profiles', 'p1', 'drills', name), 'utf8')
+      ) as DrillSession
     )
   }
   return records
 }
 
-async function answerAndSubmit(mark = 'fixed') {
+async function answerAndSubmit(mark = 'fixed'): Promise<boolean> {
   const original = await answerValue()
-  await setAnswer(`${original} ${mark}`)
+  await setAnswer(`${String(original)} ${mark}`)
   await clickText('提交')
   return waitText('当时的建议', `judgement for ${mark}`)
 }
@@ -248,7 +288,7 @@ await waitFor(
   'early round starts',
   25_000
 )
-const preparedText = await evaluate(
+const preparedText = await evaluate<string>(
   `document.querySelector('main')?.innerText.match(/第 1 题 \\/ 共 (\\d+) 题/u)?.[1] ?? ''`
 )
 const prepared = Number(preparedText)
@@ -262,7 +302,7 @@ check(
   'hint use is recorded for the early round'
 )
 const partialOpened = await answerValue()
-await setAnswer(`${partialOpened} PARTIAL`)
+await setAnswer(`${String(partialOpened)} PARTIAL`)
 await clickText('提交')
 await waitText('还差一点', 'partial verdict', 20_000)
 await clickText('结束本轮')
@@ -332,7 +372,7 @@ await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
 await waitFor(`Boolean(document.querySelector('main input[type="search"]'))`, 'journal opens again')
 // 全部 keeps an older round's event on screen; the marker is all-time.
 await clickText('全部')
-const markerTarget = await evaluate(`window.sema.journal.list({
+const markerTarget = await evaluate<PracticeMarker | null>(`window.sema.journal.list({
   profileId: 'p1',
   range: 'all'
 }).then((result) => {
@@ -346,7 +386,7 @@ check(
 )
 const markText = `练过 ${markerTarget?.practiceCount ?? 1} 次`
 await waitText(markText, 'the collapsed journal row shows the practice mark')
-const markerRow = await evaluate(`(() => {
+const markerRow = await evaluate<MarkerRow | null>(`(() => {
   const row = [...document.querySelectorAll('main ul > li')].find((entry) =>
     (entry.innerText || '').includes(${JSON.stringify(markText)})
   );
@@ -364,7 +404,7 @@ check(
 )
 await screenshot('journal-marker')
 
-const excluded = await evaluate(`window.sema.journal.exclude({
+const excluded = await evaluate<boolean>(`window.sema.journal.exclude({
   profileId: 'p1',
   eventId: ${JSON.stringify(markerTarget?.eventId ?? '')},
   outcome: 'agreed'
@@ -377,7 +417,7 @@ await waitFor(
   )`,
   'the excluded row keeps the practice mark'
 )
-const excludedRow = await evaluate(`(() => {
+const excludedRow = await evaluate<string>(`(() => {
   const row = [...document.querySelectorAll('main ul > li')].find((entry) =>
     (entry.innerText || '').includes(${JSON.stringify(markText)}) &&
     (entry.innerText || '').includes('已排除')

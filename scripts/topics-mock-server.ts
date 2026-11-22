@@ -1,4 +1,6 @@
 import { createServer } from 'node:http'
+import type { ServerResponse } from 'node:http'
+import type { TopicGenerationOutput } from '../packages/shared/src/topics.ts'
 
 /**
  * Mock OpenAI-compatible endpoint for the topics Electron smoke. It streams
@@ -11,9 +13,19 @@ const port = Number(process.env.PORT ?? process.argv[2] ?? 11437)
 let mode = 'normal'
 let requests = 0
 let aborted = 0
-let last = null
 
-function candidates(count, batchNumber, l1Japanese) {
+interface LastRequest {
+  system: string
+  prompt: string
+  stream: boolean
+  responseFormat: unknown
+}
+
+let last: LastRequest | null = null
+
+type TopicDraft = TopicGenerationOutput['candidates'][number]
+
+function candidates(count: number, batchNumber: number, l1Japanese: boolean): TopicDraft[] {
   return Array.from({ length: count }, (_, index) => ({
     title: `Batch ${batchNumber} topic ${index + 1}: Morning at the market`,
     prompt: `Batch ${batchNumber} prompt ${index + 1}: Describe a morning at a busy market, what you bought, and who you met.`,
@@ -29,7 +41,7 @@ function candidates(count, batchNumber, l1Japanese) {
   }))
 }
 
-function payloadFor(system) {
+function payloadFor(system: string): TopicGenerationOutput {
   const l1Japanese = /first language is Japanese/u.test(system)
   if (mode === 'empty') return { candidates: [] }
   if (mode === 'short') return { candidates: candidates(2, requests, l1Japanese) }
@@ -37,13 +49,24 @@ function payloadFor(system) {
   return { candidates: candidates(3, requests, l1Japanese) }
 }
 
-function sendJson(res, status, value) {
+function sendJson(res: ServerResponse, status: number, value: unknown): void {
   const body = JSON.stringify(value)
   res.writeHead(status, {
     'content-type': 'application/json',
     'content-length': Buffer.byteLength(body)
   })
   res.end(body)
+}
+
+interface ChatMessage {
+  role?: string
+  content?: unknown
+}
+
+interface ChatRequestBody {
+  messages?: ChatMessage[]
+  stream?: unknown
+  response_format?: unknown
 }
 
 const server = createServer((req, res) => {
@@ -59,9 +82,9 @@ const server = createServer((req, res) => {
 
   if (url.pathname === '/control' && req.method === 'POST') {
     let body = ''
-    req.on('data', (chunk) => (body += chunk))
+    req.on('data', (chunk: Buffer) => (body += chunk.toString()))
     req.on('end', () => {
-      const parsed = JSON.parse(body || '{}')
+      const parsed = JSON.parse(body || '{}') as { mode?: string | number | boolean | null }
       mode = String(parsed.mode ?? 'normal')
       sendJson(res, 200, { mode })
     })
@@ -89,11 +112,11 @@ const server = createServer((req, res) => {
 
   if (url.pathname === '/v1/chat/completions' && req.method === 'POST') {
     let body = ''
-    req.on('data', (chunk) => (body += chunk))
+    req.on('data', (chunk: Buffer) => (body += chunk.toString()))
     req.on('end', () => {
-      let parsed = {}
+      let parsed: ChatRequestBody = {}
       try {
-        parsed = JSON.parse(body)
+        parsed = JSON.parse(body) as ChatRequestBody
       } catch {
         sendJson(res, 400, { error: { message: 'bad json' } })
         return
@@ -146,7 +169,7 @@ const server = createServer((req, res) => {
           'cache-control': 'no-cache',
           connection: 'keep-alive'
         })
-        const send = (payload) => {
+        const send = (payload: unknown) => {
           res.write(`data: ${JSON.stringify(payload)}\n\n`)
         }
         send({

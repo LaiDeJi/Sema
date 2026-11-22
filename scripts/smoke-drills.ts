@@ -2,22 +2,105 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { DrillSession } from '../packages/shared/src/drills.ts'
 
 /**
  * Electron smoke for 专项练习 (#24).
  *
- * Expects a seeded profile (scripts/smoke-seed.mjs), a local mock endpoint
- * (scripts/mock-llm.mjs), and the app running with CDP. It drives the range,
+ * Expects a seeded profile (scripts/smoke-seed.ts), a local mock endpoint
+ * (scripts/mock-llm.ts), and the app running with CDP. It drives the range,
  * every verdict, the unchanged guard, a failed judging call with skip, an
  * early end, the summary, the session record, navigation flush, and the
  * no-document/no-journal invariants.
  *
  * Usage:
  *   USER_DATA=<dir> CDP=http://127.0.0.1:9334 MOCK=http://127.0.0.1:9477 \
- *     node scripts/smoke-drills.mjs
+ *     node scripts/smoke-drills.ts
  */
 
-const userData = process.env.USER_DATA
+interface CdpTarget {
+  type: string
+  webSocketDebuggerUrl: string
+}
+
+interface CdpExceptionDetails {
+  text: string
+  exception?: { description?: string }
+}
+
+interface CdpResult {
+  exceptionDetails?: CdpExceptionDetails
+  result?: { value?: unknown }
+  data?: string
+}
+
+interface CdpMessage {
+  id?: number
+  error?: { message: string }
+  result?: CdpResult
+}
+
+interface PendingCall {
+  resolve: (value: CdpResult) => void
+  reject: (reason: Error) => void
+}
+
+interface TreeSnapshot {
+  files: string[]
+  hashes: Record<string, string>
+}
+
+interface RangeView {
+  header: string
+  weak: string | null | undefined
+  all: string | null | undefined
+  pick: string | null | undefined
+  length6: string | null | undefined
+  text: string
+}
+
+interface HandoffView {
+  trigger: string
+  note: string
+}
+
+interface ProgressView {
+  now: string | null
+  min: string | null
+  max: string | null
+  text: string | null
+}
+
+interface RoundBarView {
+  text: string
+  pips: number
+  marks: number
+  textarea: string | null
+  sentence: string | null
+  reference: boolean
+  explanationButton: boolean
+}
+
+interface VerdictView {
+  text: string
+  pips: (string | null)[]
+}
+
+interface SolvedView extends VerdictView {
+  progress: string | null | undefined
+}
+
+interface SummaryView {
+  text: string
+  counts: { label: string; value: string }[]
+  details: number
+}
+
+interface MockStats {
+  judgeCalls: number
+}
+
+const userData: string = process.env.USER_DATA ?? ''
 if (!userData) throw new Error('USER_DATA is required')
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9334'
 const mock = process.env.MOCK ?? 'http://127.0.0.1:9477'
@@ -25,9 +108,9 @@ const outDir =
   process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't24-shots')
 await mkdir(outDir, { recursive: true })
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const failures = []
-function check(condition, label, detail = '') {
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const failures: string[] = []
+function check(condition: unknown, label: string, detail: string | null | undefined = ''): void {
   if (condition) console.log(`PASS ${label}${detail ? ` — ${detail}` : ''}`)
   else {
     failures.push(label)
@@ -35,11 +118,11 @@ function check(condition, label, detail = '') {
   }
 }
 
-async function listTargets() {
+async function listTargets(): Promise<CdpTarget> {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
+      const targets = (await response.json()) as CdpTarget[]
       const page = targets.find((target) => target.type === 'page')
       if (page) return page
     } catch {
@@ -52,24 +135,24 @@ async function listTargets() {
 
 const target = await listTargets()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((resolve, reject) => {
-  ws.addEventListener('open', resolve, { once: true })
+await new Promise<void>((resolve, reject) => {
+  ws.addEventListener('open', () => resolve(), { once: true })
   ws.addEventListener('error', reject, { once: true })
 })
 
 let nextId = 1
-const pending = new Map()
+const pending = new Map<number, PendingCall>()
 ws.addEventListener('message', (event) => {
-  const message = JSON.parse(event.data)
+  const message = JSON.parse(event.data as string) as CdpMessage
   if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const call = pending.get(message.id)!
     pending.delete(message.id)
-    if (message.error) reject(new Error(message.error.message))
-    else resolve(message.result)
+    if (message.error) call.reject(new Error(message.error.message))
+    else call.resolve(message.result as CdpResult)
   }
 })
 
-function send(method, params = {}) {
+function send(method: string, params: Record<string, unknown> = {}): Promise<CdpResult> {
   nextId += 1
   const id = nextId
   return new Promise((resolve, reject) => {
@@ -78,7 +161,7 @@ function send(method, params = {}) {
   })
 }
 
-async function evaluate(expression) {
+async function evaluate<T = unknown>(expression: string): Promise<T> {
   const result = await send('Runtime.evaluate', {
     expression,
     awaitPromise: true,
@@ -88,10 +171,10 @@ async function evaluate(expression) {
   if (result.exceptionDetails) {
     throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
   }
-  return result.result?.value
+  return result.result?.value as T
 }
 
-async function waitFor(expression, label, timeout = 12_000) {
+async function waitFor(expression: string, label: string, timeout = 12_000): Promise<boolean> {
   const started = Date.now()
   for (;;) {
     try {
@@ -107,7 +190,7 @@ async function waitFor(expression, label, timeout = 12_000) {
   }
 }
 
-async function waitText(text, label, timeout = 12_000) {
+async function waitText(text: string, label: string, timeout = 12_000): Promise<boolean> {
   return waitFor(
     `document.querySelector('main')?.innerText.includes(${JSON.stringify(text)})`,
     label,
@@ -115,16 +198,16 @@ async function waitText(text, label, timeout = 12_000) {
   )
 }
 
-async function screenshot(name) {
+async function screenshot(name: string): Promise<void> {
   const result = await send('Page.captureScreenshot', { format: 'png' })
-  await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
+  await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data ?? '', 'base64'))
 }
 
-function mainText() {
+function mainText(): Promise<string> {
   return evaluate(`document.querySelector('main')?.innerText ?? ''`)
 }
 
-function clickText(text) {
+function clickText(text: string): Promise<boolean> {
   return evaluate(`(() => {
     const wanted = ${JSON.stringify(text)};
     const buttons = [...document.querySelectorAll('main button')];
@@ -137,7 +220,7 @@ function clickText(text) {
   })()`)
 }
 
-function pressed(text) {
+function pressed(text: string): Promise<boolean> {
   return evaluate(`(() => {
     const button = [...document.querySelectorAll('main button')].find(
       (entry) => (entry.innerText || '').trim() === ${JSON.stringify(text)}
@@ -146,7 +229,7 @@ function pressed(text) {
   })()`)
 }
 
-function setAnswer(value) {
+function setAnswer(value: string): Promise<boolean> {
   return evaluate(`(() => {
     const input = document.querySelector('main textarea');
     if (!input) return false;
@@ -157,17 +240,17 @@ function setAnswer(value) {
   })()`)
 }
 
-function answerValue() {
+function answerValue(): Promise<string | null> {
   return evaluate(`document.querySelector('main textarea')?.value ?? null`)
 }
 
-function explanationIsOpen() {
+function explanationIsOpen(): Promise<boolean> {
   return evaluate(
     `[...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '当时的解释')`
   )
 }
 
-async function waitForRecordCount(count, timeout = 8000) {
+async function waitForRecordCount(count: number, timeout = 8000): Promise<boolean> {
   const started = Date.now()
   while (Date.now() - started < timeout) {
     if ((await drillRecords()).length === count) return true
@@ -176,13 +259,13 @@ async function waitForRecordCount(count, timeout = 8000) {
   return false
 }
 
-function pipStatuses() {
+function pipStatuses(): Promise<(string | null)[]> {
   return evaluate(
     `[...document.querySelectorAll('main [data-drill-status]')].map((entry) => entry.getAttribute('data-drill-status'))`
   )
 }
 
-function progressState() {
+function progressState(): Promise<ProgressView | null> {
   return evaluate(`(() => {
     const bar = document.querySelector('main [role="progressbar"]');
     if (!bar) return null;
@@ -195,17 +278,17 @@ function progressState() {
   })()`)
 }
 
-async function mockStats() {
-  return await (await fetch(`${mock}/__stats`)).json()
+async function mockStats(): Promise<MockStats> {
+  return (await (await fetch(`${mock}/__stats`)).json()) as MockStats
 }
 
-async function chooseCategory(category) {
+async function chooseCategory(category: string): Promise<boolean> {
   const opened = await evaluate(
     `(() => { const trigger = document.querySelector('main button[aria-haspopup="listbox"]'); if (!trigger) return false; trigger.click(); return true; })()`
   )
   if (!opened) return false
   await waitFor(`Boolean(document.querySelector('main [role="listbox"]'))`, 'category picker opens')
-  const chosen = await evaluate(`(() => {
+  const chosen = await evaluate<boolean>(`(() => {
     const options = [...document.querySelectorAll('main [role="listbox"] button')];
     const option = options.find((entry) => (entry.innerText || '').includes(${JSON.stringify(category)}));
     if (!option) return false;
@@ -215,15 +298,15 @@ async function chooseCategory(category) {
   return chosen
 }
 
-async function snapshotTree(dir) {
-  let names
+async function snapshotTree(dir: string): Promise<TreeSnapshot> {
+  let names: string[]
   try {
     names = await readdir(dir, { recursive: true })
   } catch {
     return { files: [], hashes: {} }
   }
-  const files = []
-  const hashes = {}
+  const files: string[] = []
+  const hashes: Record<string, string> = {}
   for (const name of names.sort()) {
     const path = join(dir, name)
     const info = await stat(path)
@@ -236,8 +319,8 @@ async function snapshotTree(dir) {
   return { files, hashes }
 }
 
-async function drillRecords() {
-  let names
+async function drillRecords(): Promise<string[]> {
+  let names: string[]
   try {
     names = await readdir(join(userData, 'profiles', 'p1', 'drills'))
   } catch {
@@ -246,8 +329,10 @@ async function drillRecords() {
   return names.filter((name) => name.endsWith('.json')).sort()
 }
 
-async function readDrillRecord(name) {
-  return JSON.parse(await readFile(join(userData, 'profiles', 'p1', 'drills', name), 'utf8'))
+async function readDrillRecord(name: string): Promise<DrillSession> {
+  return JSON.parse(
+    await readFile(join(userData, 'profiles', 'p1', 'drills', name), 'utf8')
+  ) as DrillSession
 }
 
 await send('Runtime.enable')
@@ -262,7 +347,7 @@ await waitFor(
   `document.querySelector('main header')?.innerText.includes('专项练习')`,
   'drills range opens from the journal header'
 )
-const range = await evaluate(`({
+const range = await evaluate<RangeView>(`({
   header: document.querySelector('main header')?.innerText ?? '',
   weak: [...document.querySelectorAll('main button')].find((button) => (button.innerText || '').trim() === '常错优先')?.getAttribute('aria-pressed'),
   all: [...document.querySelectorAll('main button')].find((button) => (button.innerText || '').trim() === '全部错题')?.getAttribute('aria-pressed'),
@@ -309,7 +394,7 @@ await waitFor(
   `[...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '自己挑' && button.getAttribute('aria-pressed') === 'true')`,
   'row handoff preselects 自己挑'
 )
-const pickHandoff = await evaluate(`({
+const pickHandoff = await evaluate<HandoffView>(`({
   trigger: document.querySelector('main button[aria-haspopup="listbox"]')?.innerText ?? '',
   note: document.querySelector('main')?.innerText ?? ''
 })`)
@@ -328,7 +413,7 @@ await clickText('全部错题')
 await waitFor(`document.querySelector('main')?.innerText.includes('从最近的错题开始')`, 'all scope')
 await clickText('12 题')
 await waitText('这一轮会短一些', '12 caps to the distinct sentences')
-const capped = await evaluate(
+const capped = await evaluate<string>(
   `document.querySelector('main')?.innerText.match(/只有 \\d+ 句不同的句子/u)?.[0] ?? ''`
 )
 check(capped.length > 0, 'capped copy states the actual distinct count', capped)
@@ -373,7 +458,7 @@ await waitFor(
 check((await drillRecords()).length === 0, 'a cancelled generation writes no record')
 
 await clickText('开始练习')
-const observed = new Set()
+const observed = new Set<string>()
 const started = Date.now()
 while (Date.now() - started < 20_000) {
   const text = await mainText()
@@ -398,7 +483,7 @@ check(
 )
 check(observed.has('ready'), 'generation reaches the round', [...observed].join(' | '))
 
-const sessionBar = await evaluate(`({
+const sessionBar = await evaluate<RoundBarView>(`({
   text: document.querySelector('main')?.innerText ?? '',
   pips: document.querySelectorAll('main [data-drill-status]').length,
   marks: document.querySelectorAll('main mark').length,
@@ -452,10 +537,10 @@ check(
 
 // 6. 改对了, with the reference and hint use.
 let original = await answerValue()
-await setAnswer(`${original} again`)
+await setAnswer(`${String(original)} again`)
 await clickText('提交')
 await waitText('改对了', 'solved verdict', 15_000)
-const solvedView = await evaluate(`({
+const solvedView = await evaluate<SolvedView>(`({
   text: document.querySelector('main')?.innerText ?? '',
   pips: [...document.querySelectorAll('main [data-drill-status]')].map((entry) => entry.getAttribute('data-drill-status')),
   progress: (() => { const bar = document.querySelector('main [role="progressbar"]'); return bar?.getAttribute('aria-valuenow'); })()
@@ -476,7 +561,7 @@ await clickText('下一题')
 await waitText('第 2 题 / 共 6 题', 'second exercise')
 await clickText('当时的解释')
 original = await answerValue()
-await setAnswer(`${original} PARTIAL`)
+await setAnswer(`${String(original)} PARTIAL`)
 await clickText('提交')
 const pendingSeen = await waitText('正在判断…', 'judging shows a pending state', 4_000)
 check(pendingSeen, 'judging locks the answer with a pending line')
@@ -485,10 +570,13 @@ await waitFor(
   `![...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '取消') && [...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '提交')`,
   'cancel returns the answer to the form'
 )
-check((await answerValue()) === `${original} PARTIAL`, 'cancelling a judging call keeps the answer')
+check(
+  (await answerValue()) === `${String(original)} PARTIAL`,
+  'cancelling a judging call keeps the answer'
+)
 await clickText('提交')
 await waitText('还差一点', 'partial verdict', 15_000)
-const partialView = await evaluate(`({
+const partialView = await evaluate<VerdictView>(`({
   text: document.querySelector('main')?.innerText ?? '',
   pips: [...document.querySelectorAll('main [data-drill-status]')].map((entry) => entry.getAttribute('data-drill-status'))
 })`)
@@ -499,7 +587,7 @@ await clickText('再试一次')
 await waitFor(`Boolean(document.querySelector('main textarea'))`, 'retry returns to the form')
 const retryView = await mainText()
 check(retryView.includes('当时的建议'), 'retry keeps the reference visible')
-await setAnswer(`${original} FIXED`)
+await setAnswer(`${String(original)} FIXED`)
 await clickText('提交')
 await waitText('改对了', 'judgement replaces the partial', 15_000)
 check((await pipStatuses())[1] === 'solved', 'the last judgment wins in the pip')
@@ -508,7 +596,7 @@ check((await pipStatuses())[1] === 'solved', 'the last judgment wins in the pip'
 await clickText('下一题')
 await waitText('第 3 题 / 共 6 题', 'third exercise')
 original = await answerValue()
-await setAnswer(`${original} OFFTARGET`)
+await setAnswer(`${String(original)} OFFTARGET`)
 await clickText('提交')
 await waitText('意思变了', 'off-target verdict', 15_000)
 check((await pipStatuses())[2] === 'offTarget', 'the off-target pip is red')
@@ -517,7 +605,7 @@ check((await pipStatuses())[2] === 'offTarget', 'the off-target pip is red')
 await clickText('下一题')
 await waitText('第 4 题 / 共 6 题', 'fourth exercise')
 original = await answerValue()
-await setAnswer(`${original} FAILJUDGE`)
+await setAnswer(`${String(original)} FAILJUDGE`)
 await clickText('提交')
 await waitText('服务出错（5xx）', 'judging failure', 15_000)
 check(
@@ -535,7 +623,7 @@ check(
 check((await answerValue()) !== null, 'the answer is kept after a failed judging call')
 await clickText('跳过这题')
 await waitText('已跳过', 'skip recorded', 10_000)
-const skippedView = await evaluate(`({
+const skippedView = await evaluate<VerdictView>(`({
   text: document.querySelector('main')?.innerText ?? '',
   pips: [...document.querySelectorAll('main [data-drill-status]')].map((entry) => entry.getAttribute('data-drill-status'))
 })`)
@@ -548,12 +636,12 @@ await screenshot('assessed-skipped')
 await clickText('下一题')
 await waitText('第 5 题 / 共 6 题', 'fifth exercise')
 original = await answerValue()
-await setAnswer(`${original} fixed`)
+await setAnswer(`${String(original)} fixed`)
 await clickText('提交')
 await waitText('改对了', 'fifth solved', 15_000)
 await clickText('结束本轮')
 await waitText('已记录 5 题', 'early end opens the summary', 15_000)
-const summary = await evaluate(`({
+const summary = await evaluate<SummaryView>(`({
   text: document.querySelector('main')?.innerText ?? '',
   counts: [...document.querySelectorAll('main dl > div')].map((entry) => ({
     label: entry.querySelector('dt')?.innerText ?? '',
@@ -594,7 +682,7 @@ check(detail, 'a detail shows the reference after expanding')
 // 11. The session record and the no-write invariants.
 const records = await drillRecords()
 check(records.length === 1, 'one atomic session record was written', records.join(','))
-const record = await readDrillRecord(records[0])
+const record = await readDrillRecord(records[0]!)
 check(record.schemaVersion === 1, 'the record carries its schema version')
 check(record.profileId === 'p1', 'the record belongs to the profile')
 check(record.scope?.mode === 'weak-first', 'the record keeps the scope')
@@ -647,7 +735,7 @@ check(
 // 12. Back to the journal: practice marks and the history count.
 await clickText('回到错题本')
 await waitFor(`Boolean(document.querySelector('main input[type="search"]'))`, 'back to the journal')
-const practiceMarks = await evaluate(
+const practiceMarks = await evaluate<number>(
   `[...document.querySelectorAll('main ul > li')].filter((entry) => (entry.innerText || '').includes('练过 1 次')).length`
 )
 check(practiceMarks >= 1, 'the journal shows 练过 1 次 from the round', String(practiceMarks))
@@ -657,8 +745,8 @@ await waitText('练习记录 · 1', 'the range counts the saved round', 10_000)
 // 13. 再练一轮 keeps the scope and the chosen length; an empty round saves nothing.
 await clickText('开始练习')
 await waitText('第 1 题 / 共 6 题', 'a second round starts', 20_000)
-let secondOriginal = await answerValue()
-await setAnswer(`${secondOriginal} again`)
+const secondOriginal = await answerValue()
+await setAnswer(`${String(secondOriginal)} again`)
 await clickText('提交')
 await waitText('改对了', 'second round judgement', 15_000)
 await clickText('结束本轮')
@@ -679,8 +767,8 @@ check((await mainText()).includes('练习记录 · 2'), 'the history count stays
 // 14. Navigating away flushes a recorded round (结束本轮 on unmount).
 await clickText('开始练习')
 await waitText('第 1 题 / 共 6 题', 'a third round starts', 20_000)
-let thirdOriginal = await answerValue()
-await setAnswer(`${thirdOriginal} again`)
+const thirdOriginal = await answerValue()
+await setAnswer(`${String(thirdOriginal)} again`)
 await clickText('提交')
 await waitText('改对了', 'third round judgement', 15_000)
 await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)

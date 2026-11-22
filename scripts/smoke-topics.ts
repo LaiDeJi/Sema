@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Document, DocumentSummary } from '../packages/shared/src/documents.ts'
+import type { TopicRunState } from '../packages/shared/src/topics.ts'
 
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9333'
 const mock = process.env.MOCK ?? 'http://127.0.0.1:11437'
@@ -8,9 +10,54 @@ const outDir =
   process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't23-shots')
 await mkdir(outDir, { recursive: true })
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const failures = []
-function check(condition, label, detail = '') {
+interface MockState {
+  requests: number
+  aborted: number
+}
+
+interface MockRequest {
+  system: string
+  prompt: string
+}
+
+interface CdpTarget {
+  type: string
+  webSocketDebuggerUrl: string
+}
+
+interface CdpMessageError {
+  message?: string
+}
+
+interface CdpRemoteObject {
+  value?: unknown
+}
+
+interface CdpExceptionDetails {
+  text?: string
+  exception?: { description?: string }
+}
+
+interface CdpCallResult {
+  data?: string
+  result?: CdpRemoteObject
+  exceptionDetails?: CdpExceptionDetails
+}
+
+interface CdpMessage {
+  id?: number
+  error?: CdpMessageError
+  result?: CdpCallResult
+}
+
+interface PendingCall {
+  resolve: (result: CdpCallResult) => void
+  reject: (reason?: unknown) => void
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+const failures: string[] = []
+function check(condition: boolean | undefined, label: string, detail = ''): void {
   if (condition) console.log(`PASS ${label}${detail ? ` — ${detail}` : ''}`)
   else {
     failures.push(label)
@@ -18,12 +65,12 @@ function check(condition, label, detail = '') {
   }
 }
 
-async function mockJson(path, init) {
+async function mockJson<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${mock}${path}`, init)
-  return response.json()
+  return response.json() as Promise<T>
 }
 
-async function setMode(mode) {
+async function setMode(mode: string): Promise<void> {
   await mockJson('/control', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -31,10 +78,14 @@ async function setMode(mode) {
   })
 }
 
-async function waitForMockRequests(minimum, label, timeout = 5000) {
+async function waitForMockRequests(
+  minimum: number,
+  label: string,
+  timeout = 5000
+): Promise<boolean> {
   const started = Date.now()
   for (;;) {
-    const state = await mockJson('/state')
+    const state = await mockJson<MockState>('/state')
     if (state.requests >= minimum) return true
     if (Date.now() - started > timeout) {
       check(false, label, `mock never saw request ${minimum}`)
@@ -44,11 +95,11 @@ async function waitForMockRequests(minimum, label, timeout = 5000) {
   }
 }
 
-async function listTargets() {
+async function listTargets(): Promise<CdpTarget> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
       const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
+      const targets = (await response.json()) as CdpTarget[]
       const page = targets.find((target) => target.type === 'page')
       if (page) return page
     } catch {
@@ -61,24 +112,24 @@ async function listTargets() {
 
 const target = await listTargets()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((resolve, reject) => {
+await new Promise<Event>((resolve, reject) => {
   ws.addEventListener('open', resolve, { once: true })
   ws.addEventListener('error', reject, { once: true })
 })
 
 let nextId = 1
-const pending = new Map()
+const pending = new Map<number, PendingCall>()
 ws.addEventListener('message', (event) => {
-  const message = JSON.parse(event.data)
+  const message = JSON.parse(event.data as string) as CdpMessage
   if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const { resolve, reject } = pending.get(message.id)!
     pending.delete(message.id)
     if (message.error) reject(new Error(message.error.message))
-    else resolve(message.result)
+    else resolve(message.result!)
   }
 })
 
-function send(method, params = {}) {
+function send(method: string, params: Record<string, unknown> = {}): Promise<CdpCallResult> {
   nextId += 1
   const id = nextId
   return new Promise((resolve, reject) => {
@@ -87,7 +138,7 @@ function send(method, params = {}) {
   })
 }
 
-async function evaluate(expression) {
+async function evaluate<T = unknown>(expression: string): Promise<T> {
   const result = await send('Runtime.evaluate', {
     expression,
     awaitPromise: true,
@@ -97,10 +148,10 @@ async function evaluate(expression) {
   if (result.exceptionDetails) {
     throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
   }
-  return result.result?.value
+  return result.result?.value as T
 }
 
-async function waitFor(expression, label, timeout = 10_000) {
+async function waitFor(expression: string, label: string, timeout = 10_000): Promise<boolean> {
   const started = Date.now()
   for (;;) {
     try {
@@ -116,13 +167,63 @@ async function waitFor(expression, label, timeout = 10_000) {
   }
 }
 
-async function screenshot(name) {
+async function screenshot(name: string): Promise<void> {
   const result = await send('Page.captureScreenshot', { format: 'png' })
-  await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
+  await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data!, 'base64'))
 }
 
-function clickText(text, scope = 'main') {
-  return evaluate(`(() => {
+interface RowSnapshot {
+  index: number
+  text: string
+  title: string
+  titleLang: string
+  prompt: string
+  promptLang: string
+  why: string
+  whyLang: string
+  chips: string[]
+  target: string
+  buttons: string[]
+  useDisabled: boolean
+}
+
+interface HeaderSnapshot {
+  buttons: string[]
+  text: string
+}
+
+interface PanelSnapshot {
+  title: string
+  pressed: string[]
+  text: string
+  topicText: string
+  inputs: { label: string; value: string }[]
+}
+
+interface ChipSnapshot {
+  label: string
+  pressed: string | null
+}
+
+interface BriefSnapshot {
+  expanded?: string | null
+  text: string
+}
+
+interface CreatedDocument {
+  count: number
+  newest: DocumentSummary
+  document: Document
+}
+
+interface DuplicateDocument {
+  id: string
+  title: string
+  targetWords: number
+}
+
+function clickText(text: string, scope = 'main'): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const wanted = ${JSON.stringify(text)};
     const buttons = [...document.querySelectorAll(${JSON.stringify(scope)} + ' button')];
     const element =
@@ -134,8 +235,8 @@ function clickText(text, scope = 'main') {
   })()`)
 }
 
-function clickRowButton(index, text) {
-  return evaluate(`(() => {
+function clickRowButton(index: number, text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const row = document.querySelectorAll('main ol > li')[${index}];
     if (!row) return false;
     const button = [...row.querySelectorAll('button')].find(
@@ -147,8 +248,8 @@ function clickRowButton(index, text) {
   })()`)
 }
 
-function clickChip(text) {
-  return evaluate(`(() => {
+function clickChip(text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const panel = document.querySelector('main section[aria-label="调整出题条件"], main section[aria-label="Adjust topic conditions"]');
     if (!panel) return false;
     const button = [...panel.querySelectorAll('button[aria-pressed]')].find(
@@ -160,8 +261,8 @@ function clickChip(text) {
   })()`)
 }
 
-function setAdjustInput(value) {
-  return evaluate(`(() => {
+function setAdjustInput(value: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const panel = document.querySelector('main section[aria-label="调整出题条件"], main section[aria-label="Adjust topic conditions"]');
     const input = panel?.querySelector('input');
     if (!input) return false;
@@ -172,8 +273,8 @@ function setAdjustInput(value) {
   })()`)
 }
 
-function readRows() {
-  return evaluate(`(() => {
+function readRows(): Promise<RowSnapshot[]> {
+  return evaluate<RowSnapshot[]>(`(() => {
     return [...document.querySelectorAll('main ol > li')].map((row, index) => {
       const title = row.querySelector('h2');
       const why = row.querySelector('p.border-s-2');
@@ -207,8 +308,8 @@ function readRows() {
   })()`)
 }
 
-function readPanel() {
-  return evaluate(`(() => {
+function readPanel(): Promise<PanelSnapshot | null> {
+  return evaluate<PanelSnapshot | null>(`(() => {
     const dialog = document.querySelector('[role="dialog"]');
     if (!dialog) return null;
     const inputs = [...dialog.querySelectorAll('input')];
@@ -227,8 +328,8 @@ function readPanel() {
   })()`)
 }
 
-function setPanelTitle(value) {
-  return evaluate(`(() => {
+function setPanelTitle(value: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const input = document.querySelector('[role="dialog"] input');
     if (!input) return false;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -238,8 +339,8 @@ function setPanelTitle(value) {
   })()`)
 }
 
-function setPanelTarget(value) {
-  return evaluate(`(() => {
+function setPanelTarget(value: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const input = [...document.querySelectorAll('[role="dialog"] input')].find(
       (entry) => entry.getAttribute('aria-label') === '自定义字数目标' ||
         entry.getAttribute('aria-label') === 'Custom word target'
@@ -252,8 +353,8 @@ function setPanelTarget(value) {
   })()`)
 }
 
-function clickDialogButton(text) {
-  return evaluate(`(() => {
+function clickDialogButton(text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const dialog = document.querySelector('[role="dialog"]');
     if (!dialog) return false;
     const button = [...dialog.querySelectorAll('button')].find(
@@ -265,8 +366,8 @@ function clickDialogButton(text) {
   })()`)
 }
 
-function batchOpacity() {
-  return evaluate(
+function batchOpacity(): Promise<number> {
+  return evaluate<number>(
     `(() => {
       const batch = document.querySelector('main section[aria-label="题目批次"], main section[aria-label="Topic batch"]');
       return batch ? Number(getComputedStyle(batch).opacity) : -1;
@@ -274,8 +375,8 @@ function batchOpacity() {
   )
 }
 
-function nav(label) {
-  return evaluate(`(() => {
+function nav(label: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const button = [...document.querySelectorAll('aside nav button')].find((entry) =>
       (entry.innerText || '').includes(${JSON.stringify(label)})
     );
@@ -285,7 +386,7 @@ function nav(label) {
   })()`)
 }
 
-function settledRows(count) {
+function settledRows(count: number): string {
   return `(() => {
     const main = document.querySelector('main');
     if (!main) return false;
@@ -341,7 +442,7 @@ check(
   'rows use the B1 target from the level table'
 )
 
-const header = await evaluate(`(() => ({
+const header = await evaluate<HeaderSnapshot>(`(() => ({
   buttons: [...document.querySelectorAll('main header button')].map((button) => (button.innerText || '').trim()),
   text: document.querySelector('main header')?.innerText ?? ''
 }))()`)
@@ -363,7 +464,7 @@ await waitFor(
 )
 await clickText('生成依据')
 await waitFor(`Boolean(document.querySelector('main dl'))`, 'the basis expands')
-const basisText = await evaluate(`document.querySelector('main dl')?.innerText ?? ''`)
+const basisText = await evaluate<string>(`document.querySelector('main dl')?.innerText ?? ''`)
 check(basisText.includes('不读取你正在写的正文'), 'the basis names the unread draft')
 check(basisText.includes('近 8 周'), 'the basis names the canonical 8-week window')
 check(basisText.includes('避开 2 个已写过的题目'), 'the basis names the used-topic count')
@@ -377,7 +478,7 @@ await screenshot('topics-basis')
 await clickText('收起依据')
 
 // 3. The request main built carries used topics, categories, and no user text.
-const firstRequest = await mockJson('/last')
+const firstRequest = await mockJson<MockRequest>('/last')
 const firstPrompt = `${firstRequest.system}\n${firstRequest.prompt}`
 check(firstPrompt.includes('A used market story'), 'the prompt excludes a used topic title')
 check(firstPrompt.includes('2 total'), 'the prompt carries the used-topic count')
@@ -402,7 +503,7 @@ await waitFor(
   `document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 model sentence 1')`,
   'the model sentence opens'
 )
-const starterText = await evaluate(`document.querySelectorAll('main ol > li')[0].innerText`)
+const starterText = await evaluate<string>(`document.querySelectorAll('main ol > li')[0].innerText`)
 check(starterText.includes('第 1 批第 1 句的释义'), 'the model sentence carries its L1 gloss')
 check(!starterText.includes('用这篇 Batch'), 'the model sentence is not inserted anywhere')
 await screenshot('topics-starter')
@@ -431,7 +532,7 @@ check(
   'a full reroll replaces all three rows'
 )
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === true,
   'a successful same-brief reroll leaves 上一批'
@@ -442,7 +543,7 @@ await waitFor(
   'undo restores the previous batch'
 )
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === false,
   'undo is one step'
@@ -456,13 +557,13 @@ await waitFor(
 )
 await clickChip('工作邮件')
 check(
-  (await evaluate(
+  (await evaluate<string>(
     `document.querySelector('main section[aria-label="调整出题条件"] input')?.value ?? ''`
   )) === '',
   'picking a scenario leaves the request empty'
 )
 await setAdjustInput('关于我养的猫')
-const chipState = await evaluate(`(() => {
+const chipState = await evaluate<ChipSnapshot[]>(`(() => {
   const panel = document.querySelector('main section[aria-label="调整出题条件"]');
   return [...panel.querySelectorAll('button[aria-pressed]')].map((button) => ({
     label: (button.innerText || '').trim(),
@@ -491,18 +592,18 @@ check(
   JSON.stringify(pinned.map((row) => row.chips))
 )
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === false,
   'a changed refinement does not version the old brief'
 )
 check(
-  (await evaluate(`document.querySelector('main')?.innerText ?? ''`)).includes(
+  (await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)).includes(
     '本轮条件 · 旅行随笔'
   ),
   'the active refinement stays visible outside the expanded basis'
 )
-const pinnedRequest = await mockJson('/last')
+const pinnedRequest = await mockJson<MockRequest>('/last')
 check(
   (pinnedRequest.prompt.match(/Scenario: Travel notes/gu) ?? []).length === 3,
   'the pinned request uses the same scenario for all three rows'
@@ -520,7 +621,7 @@ await waitFor(
 )
 await waitFor(settledRows(3), 'the pinned reroll settles')
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === true,
   'a same-brief pinned reroll leaves 上一批'
@@ -552,12 +653,12 @@ check(
   JSON.stringify(freeText.map((row) => row.chips))
 )
 check(
-  (await evaluate(`document.querySelector('main')?.innerText ?? ''`)).includes(
+  (await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)).includes(
     '本轮条件 · 写一封邮件，说明项目延期'
   ),
   'the free-text refinement stays visible'
 )
-const freeRequest = await mockJson('/last')
+const freeRequest = await mockJson<MockRequest>('/last')
 check(
   freeRequest.prompt.includes('写一封邮件，说明项目延期'),
   'the free-text request reaches the prompt verbatim'
@@ -569,14 +670,14 @@ check(
 await clickText('生成依据')
 await waitFor(`Boolean(document.querySelector('main dl'))`, 'the basis expands for the request')
 check(
-  (await evaluate(`document.querySelector('main dl')?.innerText ?? ''`)).includes(
+  (await evaluate<string>(`document.querySelector('main dl')?.innerText ?? ''`)).includes(
     '写一封邮件，说明项目延期'
   ),
   'the basis names the applied refinement'
 )
 await clickText('收起依据')
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === false,
   'a free-text refinement does not version the old brief'
@@ -605,7 +706,7 @@ check(
   JSON.stringify(cleared.map((row) => row.chips))
 )
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === false,
   'clearing the refinement does not version either brief'
@@ -630,12 +731,12 @@ check(
   JSON.stringify(afterOne[1]?.chips)
 )
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === false,
   'single-row replacements are not versioned'
 )
-const oneRequest = await mockJson('/last')
+const oneRequest = await mockJson<MockRequest>('/last')
 check(
   oneRequest.prompt.includes('Scenario: Work email') &&
     oneRequest.prompt.includes('Focus category: 语序 (1 journal entries)'),
@@ -644,7 +745,7 @@ check(
 
 // 9. 换一批 with cancel restores the batch unchanged.
 await setMode('slow')
-const slowRequests = (await mockJson('/state')).requests
+const slowRequests = (await mockJson<MockState>('/state')).requests
 await clickText('换一批')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
@@ -669,7 +770,7 @@ check(
   'cancel leaves the batch unchanged'
 )
 await sleep(250)
-const cancelledState = await mockJson('/state')
+const cancelledState = await mockJson<MockState>('/state')
 check(
   cancelledState.aborted >= 1,
   'cancel aborts the provider request',
@@ -684,7 +785,7 @@ await waitFor(
   `document.querySelector('main')?.innerText.includes('服务出错（5xx）')`,
   'a provider failure names the reason'
 )
-const failureText = await evaluate(`document.querySelector('main')?.innerText ?? ''`)
+const failureText = await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)
 check(
   failureText.includes('重试') && failureText.includes('检查连接'),
   'failure offers 重试 / 检查连接'
@@ -704,7 +805,7 @@ await waitFor(
 )
 await waitFor(settledRows(3), 'retry settles a new batch')
 check(
-  (await evaluate(
+  (await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
   )) === true,
   'a successful retry is a reroll-all with undo'
@@ -733,7 +834,7 @@ await waitFor(
   `document.querySelector('main')?.innerText.includes('这次没有生成题目')`,
   '0 topics reaches the neutral dead end'
 )
-const emptyText = await evaluate(`document.querySelector('main')?.innerText ?? ''`)
+const emptyText = await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)
 check(
   emptyText.includes('重试') && emptyText.includes('换一个'),
   'the dead end offers 重试 / 换一个'
@@ -749,8 +850,8 @@ await waitFor(
 await waitFor(settledRows(3), '换一个 starts a fresh batch')
 
 // 13. 用这篇 hands off without creating anything; topics persists nothing.
-const handoffRow = (await readRows())[0]
-const documentCountBefore = await evaluate(
+const handoffRow = (await readRows())[0]!
+const documentCountBefore = await evaluate<number>(
   `window.sema.documents.list('p1').then((list) => list.length)`
 )
 await clickRowButton(0, '用这篇')
@@ -759,7 +860,7 @@ await waitFor(
   '用这篇 hands off to the writing surface'
 )
 await sleep(200)
-const documentCountAfter = await evaluate(
+const documentCountAfter = await evaluate<number>(
   `window.sema.documents.list('p1').then((list) => list.length)`
 )
 check(
@@ -768,7 +869,7 @@ check(
   `${documentCountBefore} -> ${documentCountAfter}`
 )
 check(
-  (await evaluate(
+  (await evaluate<TopicRunState['status'] | 'none'>(
     `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.status ?? 'none')`
   )) !== 'running',
   'leaving 选题 leaves no live run'
@@ -814,7 +915,7 @@ await waitFor(
 )
 const editedPanel = await readPanel()
 check(editedPanel?.pressed.includes('练习'), 'the topic prefill is not a separate creation path')
-const documentBeforeCreate = await evaluate(
+const documentBeforeCreate = await evaluate<number>(
   `window.sema.documents.list('p1').then((list) => list.length)`
 )
 await clickDialogButton('开始写作')
@@ -823,7 +924,8 @@ await waitFor(
     document.querySelector('main h1')?.innerText === 'My market morning'`,
   '开始写作 creates the practice document and opens the studio'
 )
-const created = await evaluate(`window.sema.documents.list('p1').then(async (list) => {
+const created =
+  await evaluate<CreatedDocument>(`window.sema.documents.list('p1').then(async (list) => {
   const newest = list[0];
   const document = await window.sema.documents.get('p1', newest.id);
   return { count: list.length, newest, document };
@@ -865,7 +967,7 @@ check(
     !JSON.stringify(created.document.working).includes(created.document.meta.topic?.prompt ?? ''),
   'the prompt and model sentence are metadata, never body content'
 )
-const studioText = await evaluate(
+const studioText = await evaluate<string>(
   `document.querySelector('main section[aria-label="写作正文"]')?.innerText ?? ''`
 )
 check(
@@ -874,16 +976,18 @@ check(
   studioText.split('\n').slice(0, 3).join(' | ')
 )
 check(
-  (await evaluate(`document.querySelector('main header')?.innerText ?? ''`)).includes(
+  (await evaluate<string>(`document.querySelector('main header')?.innerText ?? ''`)).includes(
     'My market morning'
   ),
   'the docbar carries the practice document identity'
 )
 check(
-  (await evaluate(`document.querySelector('main header')?.innerText ?? ''`)).includes('练习'),
+  (await evaluate<string>(`document.querySelector('main header')?.innerText ?? ''`)).includes(
+    '练习'
+  ),
   'the docbar marks the practice kind'
 )
-const briefState = await evaluate(`(() => {
+const briefState = await evaluate<BriefSnapshot>(`(() => {
   const brief = document.querySelector('main section[aria-label="题目"]');
   const button = brief?.querySelector('button[aria-expanded]');
   return { expanded: button?.getAttribute('aria-expanded'), text: brief?.innerText ?? '' };
@@ -893,14 +997,14 @@ check(
   'the 题目 block is expanded on creation',
   JSON.stringify(briefState)
 )
-const gateText = await evaluate(`document.querySelector('main aside')?.innerText ?? ''`)
+const gateText = await evaluate<string>(`document.querySelector('main aside')?.innerText ?? ''`)
 check(
   gateText.includes('先写满 150 个词再获取反馈。还差 150 个。'),
   'the inspector starts blocked with the target gate',
   gateText
 )
 check(
-  await evaluate(`(() => {
+  await evaluate<boolean>(`(() => {
     const button = [...document.querySelectorAll('main header button')].find(
       (entry) => (entry.innerText || '').trim() === '获取反馈'
     );
@@ -909,14 +1013,14 @@ check(
   '获取反馈 stays disabled until the target'
 )
 check(
-  (await evaluate(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
+  (await evaluate<string>(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
   'the writing surface itself is empty'
 )
 await screenshot('topics-handoff-studio')
 
 // 13c. The IPC is idempotent end to end: the same topic key with another title
 // and target returns the original document and writes no second file.
-const duplicate = await evaluate(`(() => {
+const duplicate = await evaluate<DuplicateDocument>(`(() => {
   const document = ${JSON.stringify(created.document)};
   const topic = document.meta.topic;
   return window.sema.documents.openOrCreateFromTopic('p1', {
@@ -941,7 +1045,7 @@ const duplicate = await evaluate(`(() => {
     targetWords: next.meta.targetWords
   }));
 })()`)
-const duplicateCount = await evaluate(
+const duplicateCount = await evaluate<number>(
   `window.sema.documents.list('p1').then((list) => list.length)`
 )
 check(
@@ -968,7 +1072,7 @@ await waitFor(
   `document.querySelector('main h1')?.innerText === 'My market morning'`,
   'the started document reopens'
 )
-const reopenedBrief = await evaluate(`(() => {
+const reopenedBrief = await evaluate<BriefSnapshot>(`(() => {
   const brief = document.querySelector('main section[aria-label="题目"]');
   const button = brief?.querySelector('button[aria-expanded]');
   return { expanded: button?.getAttribute('aria-expanded'), text: brief?.innerText ?? '' };
@@ -979,7 +1083,7 @@ check(
   JSON.stringify(reopenedBrief)
 )
 check(
-  (await evaluate(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
+  (await evaluate<string>(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
   'reopening keeps the body empty, so the count still excludes the prompt'
 )
 await screenshot('topics-handoff-reopen')
@@ -1013,7 +1117,7 @@ check(
   'the started row offers 继续写',
   JSON.stringify(returnedRows[startedIndex]?.buttons)
 )
-const beforeContinue = await evaluate(
+const beforeContinue = await evaluate<number>(
   `window.sema.documents.list('p1').then((list) => list.length)`
 )
 await clickRowButton(startedIndex, '继续写')
@@ -1022,7 +1126,7 @@ await waitFor(
   '继续写 opens the document created by 用这篇'
 )
 check(
-  (await evaluate(`window.sema.documents.list('p1').then((list) => list.length)`)) ===
+  (await evaluate<number>(`window.sema.documents.list('p1').then((list) => list.length)`)) ===
     beforeContinue,
   '继续写 never duplicates the started topic',
   String(beforeContinue)
@@ -1034,15 +1138,15 @@ await screenshot('topics-started-row')
 await setMode('normal')
 await nav('选题')
 await waitFor(settledRows(3), 'returning shows the retained batch without a new run')
-const retainedRequests = (await mockJson('/state')).requests
+const retainedRequests = (await mockJson<MockState>('/state')).requests
 await sleep(250)
 check(
-  (await mockJson('/state')).requests === retainedRequests,
+  (await mockJson<MockState>('/state')).requests === retainedRequests,
   'returning to 选题 does not auto-start another batch',
   String(retainedRequests)
 )
 await setMode('slow')
-const abandonRequests = (await mockJson('/state')).requests
+const abandonRequests = (await mockJson<MockState>('/state')).requests
 await clickText('换一批')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
@@ -1056,19 +1160,22 @@ await waitFor(
 )
 await sleep(350)
 check(
-  (await evaluate(
+  (await evaluate<TopicRunState['status'] | 'none'>(
     `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.status ?? 'none')`
   )) === 'cancelled',
   'leaving 选题 cancels the live run'
 )
-check((await mockJson('/state')).aborted >= 2, 'leaving aborts the second provider request')
+check(
+  (await mockJson<MockState>('/state')).aborted >= 2,
+  'leaving aborts the second provider request'
+)
 await setMode('normal')
-const afterCancelRequests = (await mockJson('/state')).requests
+const afterCancelRequests = (await mockJson<MockState>('/state')).requests
 await nav('选题')
 await waitFor(settledRows(3), 'the retained batch is shown after a cancelled reroll')
 await sleep(250)
 check(
-  (await mockJson('/state')).requests === afterCancelRequests,
+  (await mockJson<MockState>('/state')).requests === afterCancelRequests,
   'the cancelled reroll did not start a replacement batch',
   String(afterCancelRequests)
 )
@@ -1105,7 +1212,7 @@ check(
   emptyJournal.every((row) => row.target === 'Suggested 80 words'),
   'A2 picks the 80-word target'
 )
-const emptyHeader = await evaluate(`document.querySelector('main header')?.innerText ?? ''`)
+const emptyHeader = await evaluate<string>(`document.querySelector('main header')?.innerText ?? ''`)
 check(
   emptyHeader.includes('Topics'),
   'chrome follows the English UI language',
@@ -1113,13 +1220,13 @@ check(
 )
 await clickText('Show basis')
 await waitFor(`Boolean(document.querySelector('main dl'))`, 'the English basis expands')
-const emptyBasis = await evaluate(`document.querySelector('main dl')?.innerText ?? ''`)
+const emptyBasis = await evaluate<string>(`document.querySelector('main dl')?.innerText ?? ''`)
 check(
   emptyBasis.includes('No mistakes yet · using level and scenarios'),
   'an empty journal basis says so'
 )
 check(emptyBasis.includes('The text you are writing'), 'the English basis names the unread draft')
-const emptyRequest = await mockJson('/last')
+const emptyRequest = await mockJson<MockRequest>('/last')
 check(
   emptyRequest.prompt.includes('the journal is empty') && !emptyRequest.prompt.includes('时态'),
   'an empty journal sends no category claims'

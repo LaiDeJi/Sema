@@ -1,5 +1,27 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ConnectionFile } from '../packages/shared/src/connection.ts'
+import type {
+  Document,
+  DocumentKind,
+  DocumentTimestamp,
+  TipTapDocument
+} from '../packages/shared/src/documents.ts'
+import type { Issue } from '../packages/shared/src/feedback.ts'
+import type {
+  JournalEvent,
+  JournalIssueEvent,
+  JournalLevelEvent
+} from '../packages/shared/src/journal.ts'
+import type { ProfileSettings } from '../packages/shared/src/profile.ts'
+import type { ScenarioId } from '../packages/shared/src/scenarios.ts'
+
+/** The one app-level `profiles.json`; shared has no schema for this file. */
+interface ProfilesFile {
+  schemaVersion: 1
+  activeId: string
+  order: string[]
+}
 
 const root = process.argv[2]
 if (!root) throw new Error('usage: seed.mjs <userDataDir> [mockBaseUrl]')
@@ -12,28 +34,33 @@ await mkdir(join(root, 'profiles', 'p2'), { recursive: true })
 await mkdir(join(root, 'profiles', 'p3', 'documents'), { recursive: true })
 await mkdir(join(root, 'profiles', 'p3', 'journal'), { recursive: true })
 
-function localIso(year, monthIndex, day, hour = 12) {
+function localIso(year: number, monthIndex: number, day: number, hour = 12): string {
   return new Date(year, monthIndex, day, hour).toISOString()
 }
 
-function snapshot(text, start, end) {
+type TargetSnapshot = Pick<
+  JournalIssueEvent,
+  'sentence' | 'sentenceStart' | 'sentenceEnd' | 'targetStart' | 'targetEnd'
+>
+
+function snapshot(text: string, start: number, end: number): TargetSnapshot {
   let boundary = -1
   for (let i = Math.min(start - 1, text.length - 1); i >= 0; i -= 1) {
-    if (/[.!?。！？…\n]/u.test(text[i])) {
+    if (/[.!?。！？…\n]/u.test(text[i]!)) {
       boundary = i
       break
     }
   }
   let sentenceStart = boundary < 0 ? 0 : boundary + 1
-  while (sentenceStart < text.length && /\s/u.test(text[sentenceStart])) sentenceStart += 1
+  while (sentenceStart < text.length && /\s/u.test(text[sentenceStart]!)) sentenceStart += 1
   let sentenceEnd = text.length
   for (let i = end; i < text.length; i += 1) {
-    if (/[.!?。！？…\n]/u.test(text[i])) {
+    if (/[.!?。！？…\n]/u.test(text[i]!)) {
       sentenceEnd = i + 1
       break
     }
   }
-  while (sentenceEnd > sentenceStart && /\s/u.test(text[sentenceEnd - 1])) sentenceEnd -= 1
+  while (sentenceEnd > sentenceStart && /\s/u.test(text[sentenceEnd - 1]!)) sentenceEnd -= 1
   return {
     sentence: text.slice(sentenceStart, sentenceEnd),
     sentenceStart,
@@ -43,7 +70,16 @@ function snapshot(text, start, end) {
   }
 }
 
-function makeIssue(text, spec) {
+interface IssueSpec {
+  id: string
+  quote: string
+  category: string
+  fix: string
+  explanation: string
+  from?: number
+}
+
+function makeIssue(text: string, spec: IssueSpec): Issue {
   const start = text.indexOf(spec.quote, spec.from ?? 0)
   if (start < 0) throw new Error(`quote not found: ${spec.quote}`)
   const end = start + spec.quote.length
@@ -166,11 +202,11 @@ const issues2 = [
   })
 ]
 
-function working(text) {
+function working(text: string): TipTapDocument {
   return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }
 }
 
-const doc1 = {
+const doc1: Document = {
   schemaVersion: 1,
   id: 'doc1',
   meta: {
@@ -217,7 +253,14 @@ await writeFile(
 
 // Practice documents that already used a topic: #23 must exclude these keys
 // and show their titles as "do not repeat" to the generator.
-function usedTopicDocument(id, key, title, prompt, scenarioId, updatedAt) {
+function usedTopicDocument(
+  id: string,
+  key: string,
+  title: string,
+  prompt: string,
+  scenarioId: ScenarioId,
+  updatedAt: DocumentTimestamp
+): Document {
   return {
     schemaVersion: 1,
     id,
@@ -267,9 +310,27 @@ await writeFile(
   `${JSON.stringify(usedDoc2, null, 2)}\n`
 )
 
-const events = []
+interface SeedIssueEventInput {
+  documentId: string
+  versionId: string
+  title: string
+  kind: DocumentKind
+  text: string
+  issue: Issue
+  filedAt: DocumentTimestamp
+}
+
+const events: JournalEvent[] = []
 let eventCounter = 0
-function buildIssueEvent({ documentId, versionId, title, kind, text, issue, filedAt }) {
+function buildIssueEvent({
+  documentId,
+  versionId,
+  title,
+  kind,
+  text,
+  issue,
+  filedAt
+}: SeedIssueEventInput): JournalIssueEvent {
   eventCounter += 1
   return {
     v: 1,
@@ -287,7 +348,11 @@ function buildIssueEvent({ documentId, versionId, title, kind, text, issue, file
   }
 }
 
-function levelEvent(filedAt, documentId = 'doc1', versionId = 'v2-seed') {
+function levelEvent(
+  filedAt: DocumentTimestamp,
+  documentId = 'doc1',
+  versionId = 'v2-seed'
+): JournalLevelEvent {
   eventCounter += 1
   return {
     v: 1,
@@ -303,8 +368,8 @@ function levelEvent(filedAt, documentId = 'doc1', versionId = 'v2-seed') {
   }
 }
 
-const byIssue = new Map(issues2.map((issue) => [issue.id, issue]))
-const recent = [
+const byIssue = new Map<string, Issue>(issues2.map((issue) => [issue.id, issue]))
+const recent: ReadonlyArray<readonly [string, string]> = [
   ['2026-11-18', 'i2-buyed'],
   ['2026-11-15', 'i2-hot'],
   ['2026-11-12', 'i2-ask'],
@@ -327,8 +392,8 @@ for (const [day, issueId] of recent) {
       title: 'A Late Latte',
       kind: 'free',
       text: text2,
-      issue: byIssue.get(issueId),
-      filedAt: localIso(year, month - 1, date)
+      issue: byIssue.get(issueId)!,
+      filedAt: localIso(year!, month! - 1, date!)
     })
   )
 }
@@ -369,7 +434,7 @@ events.push(
     title: 'A Late Latte',
     kind: 'free',
     text: text1,
-    issue: issues1[0],
+    issue: issues1[0]!,
     filedAt: localIso(2026, 7, 12)
   }),
   buildIssueEvent({
@@ -378,7 +443,7 @@ events.push(
     title: 'A Late Latte',
     kind: 'free',
     text: text1,
-    issue: issues1[1],
+    issue: issues1[1]!,
     filedAt: localIso(2026, 4, 1, 11)
   })
 )
@@ -394,7 +459,7 @@ events.push(
 )
 
 // The 形容词 row is excluded. The header, band, and badge must all drop it.
-const excludedTarget = events.find((event) => event.issue?.id === 'i2-hot')
+const excludedTarget = events.find((event) => event.kind === 'issue' && event.issue.id === 'i2-hot')
 events.push({
   v: 1,
   id: 'seed-x1',
@@ -403,7 +468,7 @@ events.push({
   documentId: 'doc1',
   filedAt: localIso(2026, 10, 18, 13),
   source: 'feedback',
-  targetEventId: excludedTarget.id,
+  targetEventId: excludedTarget!.id,
   action: 'exclude',
   outcome: 'agreed',
   reasonL1: '模型也认为这里不算错误。',
@@ -415,7 +480,7 @@ await writeFile(
   events.map((event) => JSON.stringify(event)).join('\n') + '\n'
 )
 
-const p1 = {
+const p1: ProfileSettings = {
   schemaVersion: 1,
   id: 'p1',
   name: '林',
@@ -429,7 +494,7 @@ const p1 = {
     { kind: 'preset', id: 'travel' }
   ]
 }
-const p2 = {
+const p2: ProfileSettings = {
   schemaVersion: 1,
   id: 'p2',
   name: 'Empty',
@@ -443,7 +508,7 @@ await writeFile(join(root, 'profiles', 'p1', 'settings.json'), `${JSON.stringify
 await writeFile(join(root, 'profiles', 'p2', 'settings.json'), `${JSON.stringify(p2, null, 2)}\n`)
 
 // A profile with one ordinary issue and no exclusions: the first header form.
-const p3 = {
+const p3: ProfileSettings = {
   schemaVersion: 1,
   id: 'p3',
   name: '小周',
@@ -460,7 +525,7 @@ const issue3 = makeIssue(text1, {
   fix: 'went',
   explanation: '过去的事用 went。'
 })
-const doc3 = {
+const doc3: Document = {
   schemaVersion: 1,
   id: 'doc3',
   meta: {
@@ -502,7 +567,7 @@ const event3 = buildIssueEvent({
   filedAt: localIso(2026, 10, 1, 10)
 })
 event3.profileId = 'p3'
-const level3 = {
+const level3: JournalLevelEvent = {
   v: 1,
   id: 'p3-l1',
   kind: 'level',
@@ -521,7 +586,11 @@ await writeFile(
 
 await writeFile(
   join(root, 'profiles.json'),
-  `${JSON.stringify({ schemaVersion: 1, activeId: 'p1', order: ['p1', 'p2', 'p3'] }, null, 2)}\n`
+  `${JSON.stringify(
+    { schemaVersion: 1, activeId: 'p1', order: ['p1', 'p2', 'p3'] } satisfies ProfilesFile,
+    null,
+    2
+  )}\n`
 )
 await writeFile(
   join(root, 'connections.json'),
@@ -536,7 +605,7 @@ await writeFile(
         credentialId: 'cred-1',
         verifiedAt: '2026-11-01T00:00:00.000Z'
       }
-    },
+    } satisfies ConnectionFile,
     null,
     2
   )}\n`

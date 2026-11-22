@@ -1,15 +1,17 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { LevelSuggestionDismissal } from '../packages/shared/src/level-impressions.ts'
+import type { ProfileSettings } from '../packages/shared/src/profile.ts'
 
 /**
  * Electron smoke for #29 (level impressions, one-step suggestion).
  *
- * Seed with `node scripts/seed-level-impressions.mjs <SEMA_USER_DATA>`, start
+ * Seed with `node scripts/seed-level-impressions.ts <SEMA_USER_DATA>`, start
  * the built app with CDP, then:
  *
  *   SEMA_USER_DATA=<dir> CDP=http://127.0.0.1:9339 \
- *     node scripts/smoke-level-impressions.mjs
+ *     node scripts/smoke-level-impressions.ts
  *
  * Covers: six impressions -> suggestion; zero-issue reviews still count; apply
  * and undo through profile:update only (the journal file is byte-identical);
@@ -24,13 +26,13 @@ const outDir =
   process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't29-shots')
 await mkdir(outDir, { recursive: true })
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 setTimeout(() => {
   console.error('smoke timed out')
   process.exit(1)
 }, 150_000)
-const failures = []
-function check(condition, label, detail = '') {
+const failures: string[] = []
+function check(condition: unknown, label: string, detail: string | undefined = ''): void {
   if (condition) console.log(`PASS ${label}${detail ? ` — ${detail}` : ''}`)
   else {
     failures.push(label)
@@ -38,11 +40,39 @@ function check(condition, label, detail = '') {
   }
 }
 
-async function listTargets() {
+interface CdpTarget {
+  type: string
+  webSocketDebuggerUrl: string
+}
+
+interface CdpMessage {
+  id?: number
+  result?: unknown
+  error?: { message?: string }
+}
+
+interface PendingCall {
+  resolve: (value: unknown) => void
+  reject: (reason?: unknown) => void
+}
+
+interface RuntimeEvaluateResult {
+  exceptionDetails?: {
+    text?: string
+    exception?: { description?: string }
+  }
+  result?: { value?: unknown }
+}
+
+interface ScreenshotResult {
+  data: string
+}
+
+async function listTargets(): Promise<CdpTarget> {
   for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
+      const targets = (await response.json()) as CdpTarget[]
       const page = targets.find((target) => target.type === 'page')
       if (page) return page
     } catch {
@@ -55,24 +85,24 @@ async function listTargets() {
 
 const target = await listTargets()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((resolve, reject) => {
-  ws.addEventListener('open', resolve, { once: true })
+await new Promise<void>((resolve, reject) => {
+  ws.addEventListener('open', () => resolve(), { once: true })
   ws.addEventListener('error', reject, { once: true })
 })
 
 let nextId = 1
-const pending = new Map()
+const pending = new Map<number, PendingCall>()
 ws.addEventListener('message', (event) => {
-  const message = JSON.parse(event.data)
+  const message = JSON.parse(event.data as string) as CdpMessage
   if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const { resolve, reject } = pending.get(message.id)!
     pending.delete(message.id)
     if (message.error) reject(new Error(message.error.message))
     else resolve(message.result)
   }
 })
 
-function send(method, params = {}) {
+function send(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
   nextId += 1
   const id = nextId
   return new Promise((resolve, reject) => {
@@ -81,20 +111,20 @@ function send(method, params = {}) {
   })
 }
 
-async function evaluate(expression) {
-  const result = await send('Runtime.evaluate', {
+async function evaluate(expression: string): Promise<unknown> {
+  const result = (await send('Runtime.evaluate', {
     expression,
     awaitPromise: true,
     returnByValue: true,
     userGesture: true
-  })
+  })) as RuntimeEvaluateResult
   if (result.exceptionDetails) {
     throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
   }
   return result.result?.value
 }
 
-async function waitFor(expression, label, timeout = 15_000) {
+async function waitFor(expression: string, label: string, timeout = 15_000): Promise<boolean> {
   const started = Date.now()
   for (;;) {
     try {
@@ -115,19 +145,19 @@ const railTextExpr = `document.querySelector('aside')?.innerText ?? ''`
 const buttonTextExpr = `[...document.querySelectorAll('button')].map((entry) => (entry.innerText || '').trim())`
 const filledSlotsExpr = `document.querySelectorAll('[data-level-slot="filled"]').length`
 
-function waitText(text, label, timeout = 15_000) {
+function waitText(text: string, label: string, timeout = 15_000): Promise<boolean> {
   return waitFor(`${mainTextExpr}.includes(${JSON.stringify(text)})`, label, timeout)
 }
 
-function waitButton(text, label, timeout = 15_000) {
+function waitButton(text: string, label: string, timeout = 15_000): Promise<boolean> {
   return waitFor(`${buttonTextExpr}.includes(${JSON.stringify(text)})`, label, timeout)
 }
 
-async function mainText() {
-  return evaluate(mainTextExpr)
+async function mainText(): Promise<string> {
+  return (await evaluate(mainTextExpr)) as string
 }
 
-function clickText(text) {
+function clickText(text: string): Promise<unknown> {
   return evaluate(`(() => {
     const wanted = ${JSON.stringify(text)};
     const buttons = [...document.querySelectorAll('button')];
@@ -140,33 +170,42 @@ function clickText(text) {
   })()`)
 }
 
-function hasButton(text) {
-  return evaluate(`${buttonTextExpr}.includes(${JSON.stringify(text)})`)
+function hasButton(text: string): Promise<boolean> {
+  return evaluate(`${buttonTextExpr}.includes(${JSON.stringify(text)})`) as Promise<boolean>
 }
 
-function filledSlots() {
-  return evaluate(`document.querySelectorAll('[data-level-slot="filled"]').length`)
+function filledSlots(): Promise<number> {
+  return evaluate(
+    `document.querySelectorAll('[data-level-slot="filled"]').length`
+  ) as Promise<number>
 }
 
-function emptySlots() {
-  return evaluate(`document.querySelectorAll('[data-level-slot="empty"]').length`)
+function emptySlots(): Promise<number> {
+  return evaluate(
+    `document.querySelectorAll('[data-level-slot="empty"]').length`
+  ) as Promise<number>
 }
 
-async function screenshot(name) {
-  const result = await send('Page.captureScreenshot', { format: 'png' })
+async function screenshot(name: string): Promise<void> {
+  const result = (await send('Page.captureScreenshot', { format: 'png' })) as ScreenshotResult
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
 }
 
-function profileFile(id) {
-  return join(userData, 'profiles', id, 'settings.json')
+function profileFile(id: string): string {
+  return join(userData!, 'profiles', id, 'settings.json')
 }
 
-async function readProfile(id) {
-  return JSON.parse(await readFile(profileFile(id), 'utf8'))
+async function readProfile(id: string): Promise<ProfileSettings> {
+  return JSON.parse(await readFile(profileFile(id), 'utf8')) as ProfileSettings
 }
 
 /** Poll the profile file for a settled store write; IPC has already resolved. */
-async function waitProfile(id, predicate, label, timeout = 5_000) {
+async function waitProfile(
+  id: string,
+  predicate: (profile: ProfileSettings) => boolean,
+  label: string,
+  timeout = 5_000
+): Promise<ProfileSettings | null> {
   const started = Date.now()
   for (;;) {
     try {
@@ -183,11 +222,11 @@ async function waitProfile(id, predicate, label, timeout = 5_000) {
   }
 }
 
-function journalFile(id) {
-  return join(userData, 'profiles', id, 'journal', 'events.jsonl')
+function journalFile(id: string): string {
+  return join(userData!, 'profiles', id, 'journal', 'events.jsonl')
 }
 
-async function switchProfile(name) {
+async function switchProfile(name: string): Promise<unknown> {
   await evaluate(`(() => {
     const trigger = document.querySelector('aside button[aria-haspopup="dialog"]');
     if (trigger) trigger.click();
@@ -235,7 +274,7 @@ try {
   check(!p1.includes('再积累'), 'no progress copy at six impressions')
   check((await filledSlots()) === 6, 'six evidence slots are filled')
   check(
-    (await railTextExpr) !== null && (await evaluate(railTextExpr)).includes('· B1'),
+    railTextExpr !== null && ((await evaluate(railTextExpr)) as string).includes('· B1'),
     'rail shows B1'
   )
 
@@ -273,7 +312,7 @@ try {
 
   await clickText('先不改')
   await waitButton('重新查看', 'dismiss stores the suggestion state')
-  const dismissal = (
+  const dismissal: LevelSuggestionDismissal | undefined = (
     await waitProfile(
       'p1',
       (entry) => entry.levelSuggestionDismissal !== undefined,

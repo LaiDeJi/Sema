@@ -7,9 +7,10 @@ const outDir =
   process.env.SEMA_SMOKE_SHOTS ?? process.env.SHOT_DIR ?? join(tmpdir(), 'sema-smoke', 't22-shots')
 await mkdir(outDir, { recursive: true })
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const failures = []
-function check(condition, label, detail = '') {
+const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+const failures: string[] = []
+function check(condition: unknown, label: string, detail: string | undefined = ''): void {
   if (condition) console.log(`PASS ${label}${detail ? ` — ${detail}` : ''}`)
   else {
     failures.push(label)
@@ -17,11 +18,16 @@ function check(condition, label, detail = '') {
   }
 }
 
-async function listTargets() {
+interface CdpTarget {
+  type: string
+  webSocketDebuggerUrl: string
+}
+
+async function listTargets(): Promise<CdpTarget> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
       const response = await fetch(`${endpoint}/json/list`)
-      const targets = await response.json()
+      const targets = (await response.json()) as CdpTarget[]
       const page = targets.find((target) => target.type === 'page')
       if (page) return page
     } catch {
@@ -32,36 +38,63 @@ async function listTargets() {
   throw new Error('CDP target never appeared')
 }
 
+interface CdpMessage {
+  id?: number
+  error?: { message?: string }
+  result?: unknown
+}
+
+interface PendingCall {
+  resolve: (value: unknown) => void
+  reject: (reason?: unknown) => void
+}
+
+interface EvaluateResponse {
+  exceptionDetails?: {
+    text?: string
+    exception?: { description?: string }
+  }
+  result?: { value?: unknown }
+}
+
+interface ScreenshotResponse {
+  data: string
+}
+
+interface MockModeResponse {
+  mode: string
+}
+
 const target = await listTargets()
 const ws = new WebSocket(target.webSocketDebuggerUrl)
-await new Promise((resolve, reject) => {
+await new Promise<Event>((resolve, reject) => {
   ws.addEventListener('open', resolve, { once: true })
   ws.addEventListener('error', reject, { once: true })
 })
 
 let nextId = 1
-const pending = new Map()
-ws.addEventListener('message', (event) => {
-  const message = JSON.parse(event.data)
+const pending = new Map<number, PendingCall>()
+ws.addEventListener('message', (event: MessageEvent<string>) => {
+  const message = JSON.parse(event.data) as CdpMessage
   if (message.id && pending.has(message.id)) {
-    const { resolve, reject } = pending.get(message.id)
+    const { resolve, reject } = pending.get(message.id)!
     pending.delete(message.id)
     if (message.error) reject(new Error(message.error.message))
     else resolve(message.result)
   }
 })
 
-function send(method, params = {}) {
+function send<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   nextId += 1
   const id = nextId
-  return new Promise((resolve, reject) => {
+  return new Promise<unknown>((resolve, reject) => {
     pending.set(id, { resolve, reject })
     ws.send(JSON.stringify({ id, method, params }))
-  })
+  }) as Promise<T>
 }
 
-async function evaluate(expression) {
-  const result = await send('Runtime.evaluate', {
+async function evaluate<T = unknown>(expression: string): Promise<T> {
+  const result = await send<EvaluateResponse>('Runtime.evaluate', {
     expression,
     awaitPromise: true,
     returnByValue: true,
@@ -70,10 +103,10 @@ async function evaluate(expression) {
   if (result.exceptionDetails) {
     throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
   }
-  return result.result?.value
+  return result.result?.value as T
 }
 
-async function waitFor(expression, label, timeout = 10_000) {
+async function waitFor(expression: string, label: string, timeout = 10_000): Promise<boolean> {
   const started = Date.now()
   for (;;) {
     try {
@@ -89,13 +122,13 @@ async function waitFor(expression, label, timeout = 10_000) {
   }
 }
 
-async function screenshot(name) {
-  const result = await send('Page.captureScreenshot', { format: 'png' })
+async function screenshot(name: string): Promise<void> {
+  const result = await send<ScreenshotResponse>('Page.captureScreenshot', { format: 'png' })
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
 }
 
-function clickText(text) {
-  return evaluate(`(() => {
+function clickText(text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const wanted = ${JSON.stringify(text)};
     const buttons = [...document.querySelectorAll('button')];
     const element =
@@ -111,8 +144,8 @@ function clickText(text) {
   })()`)
 }
 
-function clickRowButton(rowText, buttonText, index = 0) {
-  return evaluate(`(() => {
+function clickRowButton(rowText: string, buttonText: string, index = 0): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const row = [...document.querySelectorAll('main ul > li')].find((entry) =>
       (entry.innerText || '').includes(${JSON.stringify(rowText)})
     );
@@ -127,8 +160,8 @@ function clickRowButton(rowText, buttonText, index = 0) {
   })()`)
 }
 
-function setSearch(value) {
-  return evaluate(`(() => {
+function setSearch(value: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const input = document.querySelector('input[type="search"]');
     if (!input) return false;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -138,8 +171,8 @@ function setSearch(value) {
   })()`)
 }
 
-function setCategoryFilter(value) {
-  return evaluate(`(() => {
+function setCategoryFilter(value: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const select = document.querySelector('main select');
     if (!select) return false;
     const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
@@ -149,8 +182,8 @@ function setCategoryFilter(value) {
   })()`)
 }
 
-function clickGroupHeader(category) {
-  return evaluate(`(() => {
+function clickGroupHeader(category: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
     const button = [...document.querySelectorAll('main button[aria-expanded]')].find((entry) =>
       (entry.innerText || '').includes(${JSON.stringify(category)})
     );
@@ -160,14 +193,100 @@ function clickGroupHeader(category) {
   })()`)
 }
 
-async function setMockMode(mode) {
+async function setMockMode(mode: string): Promise<string> {
   const response = await fetch(`http://127.0.0.1:11435/__mode?value=${mode}`)
   if (!response.ok) throw new Error(`mock mode failed: ${response.status}`)
-  return (await response.json()).mode
+  return ((await response.json()) as MockModeResponse).mode
 }
 
-function rowSnapshot(text) {
-  return evaluate(`(() => {
+interface BandRowSnapshot {
+  label: string
+  pressed: string | null
+  text: string
+}
+
+interface InitialJournalSnapshot {
+  header: string
+  rail: string
+  band: string
+  bandRows: BandRowSnapshot[]
+  listItems: number
+  pressed: string[]
+  svgCanvas: number
+  bars: number
+}
+
+interface HeaderBandSnapshot {
+  header: string
+  band: string
+}
+
+interface PlainHeaderSnapshot {
+  header: string
+  rail: string
+  band: string
+}
+
+interface GroupedSnapshot {
+  expanded: { text: string; open: string | null }[]
+  items: number
+}
+
+interface FilteredSnapshot {
+  band: string
+  pressed: string[]
+  items: number
+}
+
+interface JournalDetailSnapshot {
+  text: string
+  activeMark: string
+  markInView: boolean
+  activeCards: number
+  marks: number
+  rail: string
+}
+
+interface RestoredSnapshot {
+  category: boolean | undefined
+  groups: { label: string | null; pressed: string[] }[]
+  expanded: string | null
+}
+
+interface MissingSourceSnapshot {
+  detail: boolean | undefined
+  practice: boolean
+  title: boolean | undefined
+}
+
+interface EmptyJournalSnapshot {
+  header: string
+  rail: string
+  band: string
+  slots: number
+  drill: boolean
+}
+
+interface RowSnapshot {
+  text: string
+  expanded: string | null
+  badge: boolean
+  undo: boolean
+}
+
+interface JournalCounts {
+  header: string
+  rail: string
+  band: string
+  excludedSection: string
+  excludedRows: number
+  search: string
+  category: string
+  pressed: string[]
+}
+
+function rowSnapshot(text: string): Promise<RowSnapshot | null> {
+  return evaluate<RowSnapshot | null>(`(() => {
     const row = [...document.querySelectorAll('main ul > li')].find((entry) =>
       (entry.innerText || '').includes(${JSON.stringify(text)})
     );
@@ -183,8 +302,8 @@ function rowSnapshot(text) {
   })()`)
 }
 
-function journalCounts() {
-  return evaluate(`(() => ({
+function journalCounts(): Promise<JournalCounts> {
+  return evaluate<JournalCounts>(`(() => ({
     header: document.querySelector('main header p')?.innerText ?? '',
     rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
     band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? '',
@@ -209,7 +328,7 @@ await waitFor(
   'journal page opens'
 )
 
-const initial = await evaluate(`(() => {
+const initial = await evaluate<InitialJournalSnapshot>(`(() => {
   const band = document.querySelector('section[aria-label="错题统计"]');
   return {
     header: document.querySelector('main header p')?.innerText ?? '',
@@ -289,7 +408,7 @@ await send('Emulation.setDeviceMetricsOverride', {
 })
 await sleep(200)
 await screenshot('journal-1024')
-const twoColumns = await evaluate(`(() => {
+const twoColumns = await evaluate<number>(`(() => {
   const band = document.querySelector('section[aria-label="错题统计"], section[aria-label="Mistake statistics"]');
   const grid = [...(band?.querySelectorAll('div') ?? [])].find(
     (entry) =>
@@ -305,7 +424,7 @@ await send('Emulation.setDeviceMetricsOverride', {
   mobile: false
 })
 await sleep(200)
-const oneColumn = await evaluate(`(() => {
+const oneColumn = await evaluate<number>(`(() => {
   const band = document.querySelector('section[aria-label="错题统计"], section[aria-label="Mistake statistics"]');
   const grid = [...(band?.querySelectorAll('div') ?? [])].find(
     (entry) =>
@@ -327,7 +446,7 @@ await waitFor(
   '6-month stats'
 )
 await waitFor(`document.querySelectorAll('main ul > li').length === 14`, '6-month list')
-const sixMonths = await evaluate(`({
+const sixMonths = await evaluate<HeaderBandSnapshot>(`({
   header: document.querySelector('main header p')?.innerText ?? '',
   band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? ''
 })`)
@@ -342,7 +461,7 @@ check(
   sixMonths.header
 )
 check(
-  (await evaluate(
+  (await evaluate<number>(
     `document.querySelectorAll('section[aria-label="错题统计"] button[aria-pressed] span[aria-hidden="true"] span').length`
   )) === 36,
   '6-month band has one bar per month for six visible rows'
@@ -350,7 +469,7 @@ check(
 
 await clickText('全部')
 await waitFor(`document.querySelectorAll('main ul > li').length === 15`, 'all-range list')
-const allRange = await evaluate(
+const allRange = await evaluate<string>(
   `document.querySelector('section[aria-label="错题统计"]')?.innerText ?? ''`
 )
 check(allRange.includes('全部 · 6 次批改'), 'all-range band review count')
@@ -363,7 +482,7 @@ await waitFor(
   `Boolean([...document.querySelectorAll('main button[aria-expanded]')].find((button) => (button.innerText || '').includes('时态')))`,
   'category groups render'
 )
-const grouped = await evaluate(`(() => {
+const grouped = await evaluate<GroupedSnapshot>(`(() => {
   const buttons = [...document.querySelectorAll('main button[aria-expanded]')];
   return {
     expanded: buttons.map((button) => ({
@@ -402,7 +521,7 @@ await waitFor(
   `document.querySelectorAll('main ul > li').length === 3`,
   'category filter list settles'
 )
-const filtered = await evaluate(`({
+const filtered = await evaluate<FilteredSnapshot>(`({
   band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? '',
   pressed: [...document.querySelectorAll('section[aria-label="错题统计"] button[aria-pressed="true"]')].map((button) => (button.innerText || '').trim()),
   items: document.querySelectorAll('main ul > li').length
@@ -432,7 +551,7 @@ await waitFor(
   'free-text match becomes visible'
 )
 check(
-  (await evaluate(`document.querySelectorAll('main ul > li').length`)) === 1,
+  (await evaluate<number>(`document.querySelectorAll('main ul > li').length`)) === 1,
   'free text searches the document title'
 )
 await clickText('清除筛选')
@@ -446,7 +565,7 @@ await waitFor(
   'empty result copy'
 )
 check(
-  await evaluate(
+  await evaluate<boolean>(
     `[...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '清除筛选')`
   ),
   'empty result offers 清除筛选'
@@ -474,7 +593,7 @@ await waitFor(
   `Boolean([...document.querySelectorAll('main button')].find((button) => (button.innerText || '').includes('返回错题本')))`,
   'journal detail opens'
 )
-const detail = await evaluate(`(() => {
+const detail = await evaluate<JournalDetailSnapshot>(`(() => {
   const activeMark = document.querySelector('[data-issue-id][data-active="true"]');
   const activeCard = [...document.querySelectorAll('main button[aria-expanded="true"]')];
   return {
@@ -501,7 +620,7 @@ await waitFor(
   `document.querySelector('main header')?.innerText.includes('错题本')`,
   'back to ledger'
 )
-const restored = await evaluate(`(() => {
+const restored = await evaluate<RestoredSnapshot>(`(() => {
   const groups = [...document.querySelectorAll('main [role="group"]')].map((group) => ({
     label: group.getAttribute('aria-label'),
     pressed: [...group.querySelectorAll('button[aria-pressed="true"]')].map((button) => (button.innerText || '').trim())
@@ -538,7 +657,7 @@ await evaluate(`(() => {
   return scroller?.scrollTop ?? -1;
 })()`)
 await sleep(150)
-const beforeScroll = await evaluate(`(() => {
+const beforeScroll = await evaluate<number>(`(() => {
   const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
   return scroller?.scrollTop ?? 0;
 })()`)
@@ -553,7 +672,7 @@ await waitFor(
   'ledger after scroll test'
 )
 await sleep(200)
-const afterScroll = await evaluate(`(() => {
+const afterScroll = await evaluate<number>(`(() => {
   const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
   return scroller?.scrollTop ?? 0;
 })()`)
@@ -570,7 +689,7 @@ await waitFor(
   `document.querySelector('main')?.innerText.includes('原文已不可用 · 记录仍保留')`,
   'missing source fallback'
 )
-const missing = await evaluate(`({
+const missing = await evaluate<MissingSourceSnapshot>(`({
   detail: document.querySelector('main')?.innerText.includes('返回错题本'),
   practice: [...document.querySelectorAll('main ul > li')]
     .find((row) => (row.innerText || '').includes('Lost Draft'))
@@ -595,7 +714,7 @@ await waitFor(
   `document.querySelector('main header')?.innerText.includes('0 mistakes')`,
   'empty profile journal'
 )
-const empty = await evaluate(`(() => {
+const empty = await evaluate<EmptyJournalSnapshot>(`(() => {
   const band = document.querySelector('section[aria-label="Mistake statistics"]');
   return {
     header: document.querySelector('main header p')?.innerText ?? '',
@@ -628,7 +747,7 @@ await waitFor(
   `document.querySelector('main header')?.innerText.includes('1 条错题 · 1 次批改')`,
   'first header form'
 )
-const plainHeader = await evaluate(`({
+const plainHeader = await evaluate<PlainHeaderSnapshot>(`({
   header: document.querySelector('main header p')?.innerText ?? '',
   rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
   band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? ''
@@ -671,14 +790,14 @@ await waitFor(
 )
 check(
   (
-    await evaluate(
+    await evaluate<string>(
       `document.querySelector('aside nav button[aria-current="page"]')?.getAttribute('aria-label') ?? ''`
     )
   ).includes('专项练习'),
   'header handoff opens drills'
 )
 check(
-  (await evaluate(`document.querySelector('main')?.innerText ?? ''`)).includes(
+  (await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)).includes(
     '练习记录存在本机；不会改文档，也不会写错题本'
   ),
   'drill range keeps the local-save line'
@@ -701,7 +820,7 @@ await waitFor(
   'row handoff is 自己挑'
 )
 check(
-  await evaluate(
+  await evaluate<boolean>(
     `document.querySelector('main button[aria-haspopup="listbox"]')?.innerText.includes('时态') ?? false`
   ),
   'row handoff carries its category'
@@ -762,7 +881,7 @@ check(
   'excluded section holds both excluded rows',
   String(counts.excludedRows)
 )
-const bandShiTai = await evaluate(`(() => {
+const bandShiTai = await evaluate<string>(`(() => {
   const button = [...document.querySelectorAll('section[aria-label="错题统计"] button[aria-pressed]')]
     .find((entry) => (entry.getAttribute('aria-label') || '').startsWith('时态'));
   return button?.getAttribute('aria-label') ?? '';
@@ -911,7 +1030,7 @@ await evaluate(`(() => {
   return scroller?.scrollTop ?? -1;
 })()`)
 await sleep(150)
-const beforeExcludeScroll = await evaluate(`(() => {
+const beforeExcludeScroll = await evaluate<number>(`(() => {
   const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
   return scroller?.scrollTop ?? 0;
 })()`)
@@ -952,7 +1071,7 @@ check(
   JSON.stringify(counts.pressed)
 )
 await sleep(200)
-const afterExcludeScroll = await evaluate(`(() => {
+const afterExcludeScroll = await evaluate<number>(`(() => {
   const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
   return scroller?.scrollTop ?? 0;
 })()`)

@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 
 /**
  * The Electron smoke's OpenAI-compatible endpoint. It answers the real AI SDK
@@ -9,9 +10,17 @@ import { createServer } from 'node:http'
  * One server for the whole run; no key is required.
  */
 const port = Number(process.env.MOCK_PORT ?? '11435')
-let mode = 'agreed'
 
-function json(response, status, body) {
+const SMOKE_MODES = ['agreed', 'disagreed', 'error', 'slow'] as const
+type SmokeMode = (typeof SMOKE_MODES)[number]
+
+let mode: SmokeMode = 'agreed'
+
+function isSmokeMode(value: string): value is SmokeMode {
+  return (SMOKE_MODES as readonly string[]).includes(value)
+}
+
+function json(response: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body)
   response.writeHead(status, {
     'content-type': 'application/json',
@@ -20,7 +29,7 @@ function json(response, status, body) {
   response.end(text)
 }
 
-function chunk(delta, finishReason = null) {
+function chunk(delta: Record<string, unknown>, finishReason: string | null = null): string {
   return `data: ${JSON.stringify({
     id: 'chatcmpl-smoke',
     object: 'chat.completion.chunk',
@@ -30,21 +39,21 @@ function chunk(delta, finishReason = null) {
   })}\n\n`
 }
 
-function contentForMode() {
+function contentForMode(): string {
   if (mode === 'disagreed') {
     return JSON.stringify({ agrees: false, reasonL1: '这里用过去式也对。' })
   }
   return JSON.stringify({ agrees: true })
 }
 
-function readBody(request) {
+function readBody(request: IncomingMessage): Promise<unknown> {
   return new Promise((resolve) => {
-    const chunks = []
-    request.on('data', (part) => chunks.push(part))
+    const chunks: Buffer[] = []
+    request.on('data', (part: Buffer) => chunks.push(part))
     request.on('end', () => {
       const text = Buffer.concat(chunks).toString('utf8')
       try {
-        resolve(text ? JSON.parse(text) : {})
+        resolve(text ? (JSON.parse(text) as unknown) : {})
       } catch {
         resolve({})
       }
@@ -53,13 +62,13 @@ function readBody(request) {
   })
 }
 
-const server = createServer(async (request, response) => {
+async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
 
   if (url.pathname === '/__mode') {
     if (request.method === 'POST' || url.searchParams.has('value')) {
       const next = url.searchParams.get('value') ?? ''
-      if (['agreed', 'disagreed', 'error', 'slow'].includes(next)) mode = next
+      if (isSmokeMode(next)) mode = next
     }
     return json(response, 200, { mode })
   }
@@ -75,14 +84,14 @@ const server = createServer(async (request, response) => {
     return json(response, 404, { error: { message: 'not found' } })
   }
 
-  const body = await readBody(request)
+  const body = (await readBody(request)) as { stream?: boolean }
   if (mode === 'error') {
     return json(response, 500, { error: { message: 'smoke endpoint failed' } })
   }
 
   // Cancel needs a request that is still open when the click happens.
   if (mode === 'slow') {
-    await new Promise((resolve) => setTimeout(resolve, 3000))
+    await new Promise<void>((resolve) => setTimeout(resolve, 3000))
   }
   if (response.writableEnded || response.destroyed) return
 
@@ -107,6 +116,10 @@ const server = createServer(async (request, response) => {
   response.write(chunk({}, 'stop'))
   response.write('data: [DONE]\n\n')
   response.end()
+}
+
+const server = createServer((request, response) => {
+  void handle(request, response)
 })
 
 server.listen(port, '127.0.0.1', () => {

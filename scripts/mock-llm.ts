@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 
 /**
  * A tiny OpenAI-compatible mock for the drill Electron smoke.
@@ -7,7 +8,7 @@ import { createServer } from 'node:http'
  * L1 instruction per requested id, and turns answer markers into verdicts so the
  * smoke can drive 改对了 / 还差一点 / 意思变了 / a failed judging call.
  *
- * Usage: node scripts/mock-llm.mjs [port]
+ * Usage: node scripts/mock-llm.ts [port]
  *   MOCK_FAIL_FIRST_GENERATION=0 keeps the first generation green.
  */
 
@@ -15,28 +16,41 @@ const port = Number(process.argv[2] ?? 9477)
 const failFirstGeneration = process.env['MOCK_FAIL_FIRST_GENERATION'] !== '0'
 let generationCalls = 0
 let judgeCalls = 0
-const requests = []
 
-function readBody(request) {
+interface RequestRecord {
+  at: string
+  kind: 'judge' | 'generate'
+  stream: boolean
+  call?: number
+}
+
+const requests: RequestRecord[] = []
+
+function readBody(request: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    const chunks = []
-    request.on('data', (chunk) => chunks.push(chunk))
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
     request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
     request.on('error', reject)
   })
 }
 
-function parseGenerationItems(prompt) {
-  const items = []
+interface GenerationItem {
+  id: string
+  category: string
+}
+
+function parseGenerationItems(prompt: string): GenerationItem[] {
+  const items: GenerationItem[] = []
   const pattern = /id: (\S+)\n\s+category: ([^\n]+)/gu
-  let match
+  let match: RegExpExecArray | null
   while ((match = pattern.exec(prompt)) !== null) {
-    items.push({ id: match[1], category: match[2].trim() })
+    items.push({ id: match[1]!, category: match[2]!.trim() })
   }
   return items
 }
 
-function generationOutput(prompt) {
+function generationOutput(prompt: string): string {
   const items = parseGenerationItems(prompt)
   return JSON.stringify({
     exercises: items.map((item) => ({
@@ -47,9 +61,12 @@ function generationOutput(prompt) {
   })
 }
 
-function judgeOutput(prompt) {
+type JudgeOutput =
+  { fail: string } | { verdict: 'solved' | 'partial' | 'offTarget'; noteL1: string }
+
+function judgeOutput(prompt: string): JudgeOutput {
   const answerMatch = prompt.match(/The learner's answer[^\n]*\n"""\n([\s\S]*?)\n"""/u)
-  const answer = answerMatch ? answerMatch[1] : prompt
+  const answer = answerMatch ? answerMatch[1]! : prompt
   if (answer.includes('FAILJUDGE')) {
     return { fail: 'mock judge failure' }
   }
@@ -68,14 +85,14 @@ function judgeOutput(prompt) {
   return { verdict: 'solved', noteL1: '改对了，意思没有变。' }
 }
 
-function sse(res, content) {
+function sse(res: ServerResponse, content: string): void {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no'
   })
-  const chunks = []
+  const chunks: string[] = []
   for (let index = 0; index < content.length; index += 16) {
     chunks.push(content.slice(index, index + 16))
   }
@@ -105,7 +122,7 @@ function sse(res, content) {
         choices: [
           {
             index: 0,
-            delta: { role: 'assistant', content: chunks[index] },
+            delta: { role: 'assistant', content: chunks[index]! },
             finish_reason: null
           }
         ]
@@ -116,7 +133,17 @@ function sse(res, content) {
   }, 350)
 }
 
-const server = createServer(async (request, response) => {
+interface ChatMessage {
+  role?: string
+  content?: string
+}
+
+interface ChatRequestBody {
+  messages?: ChatMessage[]
+  stream?: boolean
+}
+
+async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`)
 
   if (request.method === 'GET' && url.pathname === '/__stats') {
@@ -138,9 +165,9 @@ const server = createServer(async (request, response) => {
   }
 
   const raw = await readBody(request)
-  let body
+  let body: ChatRequestBody
   try {
-    body = JSON.parse(raw)
+    body = JSON.parse(raw) as ChatRequestBody
   } catch {
     body = {}
   }
@@ -154,7 +181,7 @@ const server = createServer(async (request, response) => {
     .map((message) => message.content)
     .join('\n')
   const judging = /judge one rewrite exercise/iu.test(system)
-  const requestRecord = {
+  const requestRecord: RequestRecord = {
     at: new Date().toISOString(),
     kind: judging ? 'judge' : 'generate',
     stream: body.stream !== false
@@ -208,6 +235,10 @@ const server = createServer(async (request, response) => {
     return
   }
   sse(response, content)
+}
+
+const server = createServer((request, response) => {
+  void handle(request, response)
 })
 
 server.listen(port, '127.0.0.1', () => {

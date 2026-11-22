@@ -98,7 +98,7 @@ the two features separate.
     pnpm install                     # workspace install (pnpm 12; packageManager pinned in package.json)
     pnpm dev                         # Electron app via electron-vite (renderer HMR)
     pnpm build                       # main, preload, renderer → packages/app/out
-    pnpm typecheck                   # tsc over every package
+    pnpm typecheck                   # tsc over every package and scripts/
     pnpm test                        # vitest — shared contract tests
     pnpm lint                        # ESLint (type-checked) + project invariants
     pnpm format                      # Prettier write (format:check to verify)

@@ -1,13 +1,25 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ConnectionFile } from '../packages/shared/src/connection.ts'
+import type { DocumentTimestamp } from '../packages/shared/src/documents.ts'
+import type { JournalLevelEvent } from '../packages/shared/src/journal.ts'
+import type { FrameworkId } from '../packages/shared/src/levels.ts'
+import type { ProfileSettings } from '../packages/shared/src/profile.ts'
+
+/** The one app-level `profiles.json`; shared has no schema for this file. */
+interface ProfilesFile {
+  schemaVersion: 1
+  activeId: string
+  order: string[]
+}
 
 /**
  * Seed for the #29 Electron smoke: level impressions, one-step suggestions,
  * dismissal, framework mismatch, and zero-issue reviews (level events with no
- * issue rows). Usage: node scripts/seed-level-impressions.mjs <userDataDir>
+ * issue rows). Usage: node scripts/seed-level-impressions.ts <userDataDir>
  */
 const root = process.argv[2]
-if (!root) throw new Error('usage: seed-level-impressions.mjs <userDataDir> [mockBaseUrl]')
+if (!root) throw new Error('usage: seed-level-impressions.ts <userDataDir> [mockBaseUrl]')
 const mockBaseUrl = process.argv[3] ?? 'http://127.0.0.1:11435'
 
 await rm(root, { recursive: true, force: true })
@@ -17,13 +29,19 @@ for (const id of ['p1', 'p2', 'p3', 'p4']) {
 
 const now = new Date()
 const DAY = 24 * 60 * 60 * 1000
-function daysAgo(days, hour = 12) {
+function daysAgo(days: number, hour = 12): string {
   const date = new Date(now.getTime() - days * DAY)
   date.setHours(hour, 0, 0, 0)
   return date.toISOString()
 }
 
-function levelEvent(id, profileId, at, framework, level) {
+function levelEvent(
+  id: string,
+  profileId: string,
+  at: DocumentTimestamp,
+  framework: FrameworkId,
+  level: string
+): JournalLevelEvent {
   return {
     v: 1,
     id,
@@ -81,19 +99,20 @@ const p4Events = [
   levelEvent('p4-l6', 'p4', daysAgo(0), 'cefr', 'B2')
 ]
 
-for (const [id, events] of [
+const eventGroups: ReadonlyArray<readonly [string, JournalLevelEvent[]]> = [
   ['p1', p1Events],
   ['p2', p2Events],
   ['p3', p3Events],
   ['p4', p4Events]
-]) {
+]
+for (const [id, events] of eventGroups) {
   await writeFile(
     join(root, 'profiles', id, 'journal', 'events.jsonl'),
     `${events.map((event) => JSON.stringify(event)).join('\n')}\n`
   )
 }
 
-const profiles = [
+const profiles: ProfileSettings[] = [
   {
     schemaVersion: 1,
     id: 'p1',
@@ -151,7 +170,11 @@ for (const profile of profiles) {
 await writeFile(
   join(root, 'profiles.json'),
   `${JSON.stringify(
-    { schemaVersion: 1, activeId: 'p1', order: profiles.map((profile) => profile.id) },
+    {
+      schemaVersion: 1,
+      activeId: 'p1',
+      order: profiles.map((profile) => profile.id)
+    } satisfies ProfilesFile,
     null,
     2
   )}\n`
@@ -170,7 +193,7 @@ await writeFile(
         credentialId: 'cred-1',
         verifiedAt: '2026-11-01T00:00:00.000Z'
       }
-    },
+    } satisfies ConnectionFile,
     null,
     2
   )}\n`
