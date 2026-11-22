@@ -4,6 +4,7 @@ import {
   journalRows,
   journalStats,
   journalTopCategories,
+  levelImpressions as readLevelImpressions,
   resolveJournalSource,
   type JournalListRequest,
   type JournalListResult,
@@ -12,7 +13,9 @@ import {
   type JournalTopCategories,
   type JournalTotals,
   type JournalEvent,
-  type Document
+  type Document,
+  type LevelImpressionsRead,
+  type ProfileSettings
 } from '@sema/shared'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from './journal-store'
@@ -28,6 +31,8 @@ import type { JournalStore } from './journal-store'
 export interface JournalReaderDeps {
   journal: Pick<JournalStore, 'read'>
   documents: Pick<DocumentStore, 'get'>
+  /** The level band reads the profile's current framework, level and dismissal. */
+  profiles: { list(): Promise<{ profiles: ProfileSettings[] }> }
   now?: () => Date
   practiceCounts?: (input: {
     profileId: string
@@ -39,6 +44,7 @@ export interface JournalReader {
   list(request: JournalListRequest): Promise<JournalListResult>
   stats(request: { profileId: string; range: JournalListRequest['range'] }): Promise<JournalStats>
   count(request: { profileId: string }): Promise<JournalTotals>
+  levelImpressions(request: { profileId: string }): Promise<LevelImpressionsRead>
   resolveSource(request: {
     profileId: string
     documentId: string
@@ -114,6 +120,22 @@ export function createJournalReader(deps: JournalReaderDeps): JournalReader {
 
     async count(request) {
       return journalCount(await read(request.profileId))
+    },
+
+    async levelImpressions(request) {
+      const { profiles } = await deps.profiles.list()
+      const profile = profiles.find((entry) => entry.id === request.profileId)
+      if (!profile) throw new Error('profile-not-found')
+
+      // The band always follows today's framework and level. Another
+      // framework's events (after a target change) stay out of the evidence,
+      // and a stored `先不改` only hides its own suggestion.
+      return readLevelImpressions(
+        await read(request.profileId),
+        profile.level,
+        profile.levelSuggestionDismissal ?? null,
+        now()
+      )
     },
 
     async resolveSource(request) {

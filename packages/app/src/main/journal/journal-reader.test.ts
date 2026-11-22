@@ -21,7 +21,12 @@ function localIso(year: number, monthIndex: number, day: number, hour = 12): str
   return new Date(year, monthIndex, day, hour).toISOString()
 }
 
-async function fixture() {
+async function fixture(
+  options: {
+    extraLevels?: { id: string; at: string; level: string; framework: 'cefr' | 'jlpt' }[]
+    profile?: Partial<ProfileSettings>
+  } = {}
+) {
   const dir = await mkdtemp(join(tmpdir(), 'sema-journal-reader-'))
   tempDirs.push(dir)
   const profilesDir = join(dir, 'profiles')
@@ -33,7 +38,8 @@ async function fixture() {
     targetLanguage: 'en',
     uiLanguage: 'zh-Hans',
     level: { framework: 'cefr', level: 'B1' },
-    scenarios: []
+    scenarios: [],
+    ...options.profile
   }
   await mkdir(join(profilesDir, 'p1'), { recursive: true })
   await writeFile(
@@ -124,7 +130,18 @@ async function fixture() {
       action: 'exclude',
       outcome: 'agreed',
       at: localIso(2026, 9, 2)
-    }
+    },
+    ...(options.extraLevels ?? []).map((entry) =>
+      buildLevelJournalEvent({
+        id: entry.id,
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: 'v1',
+        filedAt: entry.at,
+        framework: entry.framework,
+        level: entry.level
+      })
+    )
   ]
   await journal.append('p1', events)
 
@@ -132,10 +149,14 @@ async function fixture() {
     documents,
     journal,
     document,
+    profile,
     nextEventId: () => `e${++eventCounter}`,
     reader: createJournalReader({
       journal,
       documents,
+      profiles: {
+        list: () => Promise.resolve({ activeId: 'p1', profiles: [profile], warnings: [] })
+      },
       now: () => now,
       practiceCounts: () => Promise.resolve({ e1: 2 })
     })
@@ -220,6 +241,67 @@ describe('journal reader', () => {
     expect(await f.reader.topCategories({ profileId: 'p1' })).toEqual({
       categories: [{ category: '时态', count: 1 }]
     })
+  })
+
+  it('reads level impressions against the profile current framework and level', async () => {
+    const f = await fixture({
+      extraLevels: [
+        { id: 'b1', at: localIso(2026, 9, 20), level: 'B2', framework: 'cefr' },
+        { id: 'b2', at: localIso(2026, 9, 25), level: 'B2', framework: 'cefr' },
+        { id: 'b3', at: localIso(2026, 9, 30), level: 'B2', framework: 'cefr' },
+        { id: 'b4', at: localIso(2026, 10, 4), level: 'B2', framework: 'cefr' },
+        { id: 'b5', at: localIso(2026, 10, 9), level: 'B2', framework: 'cefr' },
+        { id: 'b6', at: localIso(2026, 10, 14), level: 'B2', framework: 'cefr' },
+        { id: 'j1', at: localIso(2026, 9, 12), level: 'N2', framework: 'jlpt' }
+      ]
+    })
+
+    const read = await f.reader.levelImpressions({ profileId: 'p1' })
+
+    expect(read.framework).toBe('cefr')
+    expect(read.currentLevel).toEqual({ framework: 'cefr', level: 'B1' })
+    expect(read.impressions).toHaveLength(6)
+    expect(read.impressions.every((entry) => entry.framework === 'cefr')).toBe(true)
+    expect(read.remaining).toBe(0)
+    expect(read.suggestion).toEqual({
+      framework: 'cefr',
+      evidenceLevel: 'B2',
+      suggestedLevel: 'B2',
+      count: 5,
+      spanDays: 24
+    })
+    expect(read.dismissal).toBeNull()
+    expect(read.dismissed).toBe(false)
+  })
+
+  it('reports 再积累 N 次 under six impressions and a stored dismissal', async () => {
+    const f = await fixture({
+      profile: {
+        levelSuggestionDismissal: {
+          at: localIso(2026, 10, 20),
+          framework: 'cefr',
+          level: 'B2'
+        }
+      },
+      extraLevels: [
+        { id: 'b1', at: localIso(2026, 10, 1), level: 'B2', framework: 'cefr' },
+        { id: 'b2', at: localIso(2026, 10, 5), level: 'B2', framework: 'cefr' }
+      ]
+    })
+
+    const read = await f.reader.levelImpressions({ profileId: 'p1' })
+
+    expect(read.impressions).toHaveLength(3)
+    expect(read.remaining).toBe(3)
+    expect(read.suggestion).toBeNull()
+    expect(read.dismissal).toMatchObject({ framework: 'cefr', level: 'B2' })
+  })
+
+  it('rejects an unknown profile instead of guessing a level', async () => {
+    const f = await fixture()
+    await expect(f.reader.levelImpressions({ profileId: 'gone' })).rejects.toThrow(
+      'profile-not-found'
+    )
   })
 
   it('resolves the exact version and issue, or reports it unavailable', async () => {
