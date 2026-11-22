@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import en from './locales/en.json'
 import zhCN from './locales/zh-CN.json'
 
-// Profile-scoped language selection comes later; zh-CN matches the settled prototype.
+// App applies the active profile's UI language; zh-CN is the boot fallback.
 void i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },

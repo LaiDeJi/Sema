@@ -1,9 +1,104 @@
+import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
+import type {
+  Document,
+  DocumentCreateDraft,
+  DocumentFromTopicDraft,
+  DocumentSummary,
+  TipTapDocument
+} from './documents'
+import type {
+  DrillAttempt,
+  DrillGenerationState,
+  DrillJudgeState,
+  DrillLength,
+  DrillPreview,
+  DrillScope,
+  DrillSession,
+  DrillSessionSummary
+} from './drills'
+import type {
+  JournalIssueRow,
+  JournalRange,
+  JournalSourceResolution,
+  JournalStats,
+  JournalTopCategories,
+  JournalTotals
+} from './journal-reads'
+import type { JournalExclusionOutcome } from './journal'
+import type { LevelImpressionsRead } from './level-impressions'
+import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
+import type { RunState } from './run'
+import type { SecondOpinionState } from './second-opinion'
+import type { TopicGenerateRequest, TopicRunState } from './topics'
+
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
  * everything goes through these channels, implemented in the main process.
  */
 export const IPC = {
-  appInfo: 'app:info'
+  appInfo: 'app:info',
+  connectionGet: 'connection:get',
+  connectionProbe: 'connection:probe',
+  connectionSave: 'connection:save',
+  connectionVerify: 'connection:verify',
+  /** main → renderer; carries the renderer-safe view, never a key. */
+  connectionChanged: 'connection:changed',
+  profileList: 'profile:list',
+  profileCreate: 'profile:create',
+  profileSetActive: 'profile:set-active',
+  /** The one partial-update channel for the active profile's preferences. */
+  profileUpdate: 'profile:update',
+  logsInfo: 'logs:info',
+  logsClear: 'logs:clear',
+  logsOpenFolder: 'logs:openFolder',
+  documentsList: 'documents:list',
+  documentsCreate: 'documents:create',
+  /** #26: idempotent for `(profileId, topic.key)`. */
+  documentsOpenOrCreateFromTopic: 'documents:openOrCreateFromTopic',
+  documentsGet: 'documents:get',
+  documentsSaveWorking: 'documents:save-working',
+  feedbackStart: 'feedback:start',
+  feedbackCancel: 'feedback:cancel',
+  feedbackState: 'feedback:state',
+  /** main → renderer; one run's whole renderer-safe state, keyed by run id. */
+  feedbackChanged: 'feedback:changed',
+  journalSeenCounts: 'journal:seenCounts',
+  journalList: 'journal:list',
+  journalStats: 'journal:stats',
+  journalCount: 'journal:count',
+  /** The band's level read: six 90-day impressions, suggestion, dismissal. */
+  journalLevelImpressions: 'journal:levelImpressions',
+  journalResolveSource: 'journal:resolveSource',
+  journalTopCategories: 'journal:topCategories',
+  /** Append-only false-positive decisions; the ledger is never rewritten. */
+  journalExclude: 'journal:exclude',
+  journalUnexclude: 'journal:unexclude',
+  /** main → renderer after either decision, so every count refreshes. */
+  journalChanged: 'journal:changed',
+  /** One lightweight second-opinion run over an event's stored sentence. */
+  journalSecondOpinion: 'journal:secondOpinion',
+  journalSecondOpinionCancel: 'journal:secondOpinion:cancel',
+  journalSecondOpinionState: 'journal:secondOpinion:state',
+  /** main → renderer; one run's renderer-safe state, keyed by run id. */
+  journalSecondOpinionChanged: 'journal:secondOpinion:changed',
+  drillsPreview: 'drills:preview',
+  drillsStart: 'drills:start',
+  drillsCancel: 'drills:cancel',
+  /** main → renderer; `已准备 n / N`, then ready/empty/failed. */
+  drillsChanged: 'drills:changed',
+  drillsJudge: 'drills:judge',
+  drillsJudgeCancel: 'drills:judgeCancel',
+  drillsSkip: 'drills:skip',
+  drillsFinish: 'drills:finish',
+  drillsAbandon: 'drills:abandon',
+  drillsGet: 'drills:get',
+  drillsHistory: 'drills:history',
+  topicsGenerate: 'topics:generate',
+  topicsCancel: 'topics:cancel',
+  /** Null when this app session has no topic run state for the profile. */
+  topicsState: 'topics:state',
+  /** main → renderer; one topic run's renderer-safe state, keyed by run id. */
+  topicsChanged: 'topics:changed'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -14,7 +109,390 @@ export interface AppInfo {
   electron: string
 }
 
+/** `connection:verify` result: the fresh view plus what the probe proved. */
+export interface ConnectionVerifyResult {
+  connection: ConnectionView
+  probe: ProbeResult
+}
+
+export interface ConnectionApi {
+  /** The one app-level connection, or null on first run. Never includes a key. */
+  get(): Promise<ConnectionView | null>
+  /** `获取模型列表`: a read-only `/models` probe; writes nothing. */
+  probe(request: ProbeRequest): Promise<ProbeResult>
+  /** Commits the record; the key crosses the bridge only here and on probe. */
+  save(draft: ConnectionDraft): Promise<ConnectionView>
+  /** `测试连接` / `重试`: re-probes the saved record and stamps the result. */
+  verify(): Promise<ConnectionVerifyResult>
+  /** Subscribes to main's `connection:changed`; returns the unsubscribe. */
+  onChanged(listener: (connection: ConnectionView) => void): () => void
+}
+
+export interface ProfileApi {
+  /** Scans the profile directory and reads the persisted active pointer. */
+  list(): Promise<ProfileList>
+  /** Writes one profile atomically and makes it active. */
+  create(draft: ProfileDraft): Promise<ProfileSettings>
+  /** Persists the active profile across restarts; returns that profile. */
+  setActive(id: string): Promise<ProfileSettings>
+  /**
+   * Saves the given preferences only, atomically, and returns the merged
+   * profile. The language pair and provider data are not writable here.
+   */
+  update(id: string, changes: ProfileUpdateChanges): Promise<ProfileSettings>
+}
+
+/** One log family's row in Settings: active + rotated segments on disk. */
+export interface LogFileInfo {
+  id: 'calls' | 'errors'
+  name: string
+  /** The rotation limit for one segment, in bytes. */
+  maxBytes: number
+  /** How many rotated segments this family keeps. */
+  rotated: number
+  /** Active file plus every rotated segment. */
+  totalBytes: number
+}
+
+export interface LogsInfo {
+  files: LogFileInfo[]
+  totalBytes: number
+}
+
+/** The global call-log row; logs never belong to one profile. */
+export interface LogsApi {
+  /** Sizes of the active and rotated segments; zero when nothing is written. */
+  info(): Promise<LogsInfo>
+  /** Deletes every segment through the log writer, then reports the empty row. */
+  clear(): Promise<LogsInfo>
+  /** Opens the log folder in the OS file manager, through main. */
+  openFolder(): Promise<void>
+}
+
+/**
+ * Document storage for one profile. Main owns the paths, ids, unit and
+ * timestamps; the renderer only sends the draft and the live working JSON.
+ */
+export interface DocumentsApi {
+  /** Scans `profiles/<id>/documents/`, newest first. */
+  list(profileId: string): Promise<DocumentSummary[]>
+  /** One blank draft at the chosen target; empty title becomes 无标题. */
+  create(profileId: string, draft: DocumentCreateDraft): Promise<Document>
+  /**
+   * `用这篇` (#26): returns the existing practice document for this topic key,
+   * otherwise creates exactly one. Main writes the topic block as metadata and
+   * starts the TipTap body blank.
+   */
+  openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
+  get(profileId: string, documentId: string): Promise<Document>
+  /** Autosave: replaces only `working` and bumps `updatedAt`. */
+  saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
+}
+
+/**
+ * One feedback run per document. Main owns the run registry, so a run keeps
+ * going across navigation and profile switches; the renderer rehydrates with
+ * `state` and follows `onChanged`. A run id is required to cancel, so a late
+ * cancel for an older run cannot touch a newer one. Cancel after settle is a
+ * no-op that returns the settled state.
+ */
+export interface FeedbackStartRequest {
+  profileId: string
+  documentId: string
+}
+
+export interface FeedbackCancelRequest extends FeedbackStartRequest {
+  runId: string
+}
+
+export interface FeedbackApi {
+  /** Starts the run, or returns the live one for this document unchanged. */
+  start(request: FeedbackStartRequest): Promise<RunState>
+  cancel(request: FeedbackCancelRequest): Promise<RunState>
+  /** Null when this app session has no run state for the document. */
+  state(request: FeedbackStartRequest): Promise<RunState | null>
+  /** Subscribes to every run's state changes; returns the unsubscribe. */
+  onChanged(listener: (state: RunState) => void): () => void
+}
+
+export interface JournalSeenCountsRequest {
+  profileId: string
+  documentId: string
+  /** The settled version whose issues are asked about. */
+  documentVersionId: string
+}
+
+/** `见过 N 次`: issue id → count, including the current issue. */
+export type JournalSeenCounts = Record<string, number>
+
+export interface JournalListRequest {
+  profileId: string
+  range: JournalRange
+  /** One exact trimmed category string; absent or null means every category. */
+  category?: string | null
+  /** Free text over quote, fix, category, explanation, and document title. */
+  query?: string | null
+}
+
+/** One ledger read: rows, the filtered count, and the all-time header totals. */
+export interface JournalListResult {
+  rows: JournalIssueRow[]
+  /** Rows after the category and free-text filters, inside the range. */
+  filteredCount: number
+  totals: JournalTotals
+  range: JournalRange
+  /** Non-excluded issues in the range before the list filters. */
+  rangeTotal: number
+  /** Excluded records in the range. */
+  rangeExcluded: number
+}
+
+export interface JournalStatsRequest {
+  profileId: string
+  range: JournalRange
+}
+
+export interface JournalCountRequest {
+  profileId: string
+}
+
+/**
+ * The level band's read (#29): main resolves the profile's current framework
+ * and level, then projects the journal's `level` events. Level events never
+ * become ledger rows, and this read never writes.
+ */
+export interface JournalLevelImpressionsRequest {
+  profileId: string
+}
+
+/** `仍然排除` / `照样标记`: one append-only exclusion with its second opinion. */
+export interface JournalExcludeRequest {
+  profileId: string
+  eventId: string
+  outcome: JournalExclusionOutcome
+  /** The model's short L1 reason when it disagreed; absent otherwise. */
+  reasonL1?: string
+}
+
+/** `撤销排除`: one append-only undo; no call, no re-ask. */
+export interface JournalUnexcludeRequest {
+  profileId: string
+  eventId: string
+}
+
+/** The decision's result and the new all-time counts (header and rail badge). */
+export interface JournalDecisionResult {
+  eventId: string
+  excluded: boolean
+  totals: JournalTotals
+}
+
+/** main → renderer after an exclusion/undo; the page keeps its own view state. */
+export interface JournalChanged {
+  profileId: string
+  totals: JournalTotals
+}
+
+export interface JournalResolveSourceRequest {
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  issueId: string
+}
+
+export interface JournalTopCategoriesRequest {
+  profileId: string
+  /** Defaults to 3; the canonical 8-week read. */
+  limit?: number
+}
+
+/**
+ * The renderer sends only the event id (#25). Main resolves the active profile,
+ * loads that event, and keeps the ownership check; no sentence or profile id
+ * crosses the bridge.
+ */
+export interface JournalSecondOpinionRequest {
+  eventId: string
+}
+
+export interface JournalSecondOpinionCancelRequest extends JournalSecondOpinionRequest {
+  runId: string
+}
+
+/**
+ * The second opinion's run API (#25). The renderer sends only the event id.
+ * Main reads the event's stored sentence + span and the active profile's L1;
+ * the run never writes a version, document, or event. Cancel after the settle
+ * is a no-op.
+ */
+export interface JournalSecondOpinionApi {
+  start(request: JournalSecondOpinionRequest): Promise<SecondOpinionState>
+  cancel(request: JournalSecondOpinionCancelRequest): Promise<SecondOpinionState>
+  /** Null when this app session has no state for the event. */
+  state(request: JournalSecondOpinionRequest): Promise<SecondOpinionState | null>
+  /** Subscribes to every second-opinion state change; returns the unsubscribe. */
+  onChanged(listener: (state: SecondOpinionState) => void): () => void
+}
+
+export interface JournalApi {
+  /** Main reads the journal and normalizes quotes; the renderer never aggregates. */
+  seenCounts(request: JournalSeenCountsRequest): Promise<JournalSeenCounts>
+  /** One range for the band and the list; level events never become rows. */
+  list(request: JournalListRequest): Promise<JournalListResult>
+  /** Buckets, exact category rows, excluded/total counts, no average. */
+  stats(request: JournalStatsRequest): Promise<JournalStats>
+  /** All-time non-excluded and excluded issue counts, plus settled reviews. */
+  count(request: JournalCountRequest): Promise<JournalTotals>
+  /** The last six 90-day impressions for the current framework, plus the rule. */
+  levelImpressions(request: JournalLevelImpressionsRequest): Promise<LevelImpressionsRead>
+  /** The exact version + issue, never a fuzzy match. */
+  resolveSource(request: JournalResolveSourceRequest): Promise<JournalSourceResolution>
+  /** The canonical 8-week top categories (#23, #24): names + counts only. */
+  topCategories(request: JournalTopCategoriesRequest): Promise<JournalTopCategories>
+  /** `仍然排除` / `照样标记`: appends an exclusion with the recorded outcome. */
+  exclude(request: JournalExcludeRequest): Promise<JournalDecisionResult>
+  /** `撤销排除`: appends an undo; no call, no re-ask. */
+  unexclude(request: JournalUnexcludeRequest): Promise<JournalDecisionResult>
+  /** Subscribes to exclusion/undo counts so the page and rail stay current. */
+  onChanged(listener: (change: JournalChanged) => void): () => void
+  /** One lightweight second-opinion run; it settles once and writes nothing. */
+  secondOpinion: JournalSecondOpinionApi
+}
+
+/**
+ * 专项练习: the range preview, one generation call, one judging call per
+ * answer, and the round record. Main builds the set from the journal, owns both
+ * LLM calls, and writes `profiles/<id>/drills/<sessionId>.json`; the renderer
+ * sends ids, scope, length, and the answer only.
+ */
+export interface DrillPreviewRequest {
+  profileId: string
+  scope: DrillScope
+  length: DrillLength
+}
+
+/** Starting is the preview's scope + length; main recomputes the set. */
+export type DrillStartRequest = DrillPreviewRequest
+
+export interface DrillCancelRequest {
+  profileId: string
+  runId: string
+}
+
+export interface DrillJudgeRequest {
+  profileId: string
+  sessionId: string
+  /** The round's exercise key; one judging call per answer. */
+  sourceEventId: string
+  answer: string
+  /** Whether `当时的解释` was opened for this exercise. */
+  hintUsed: boolean
+  /** Renderer-supplied so cancel can address this call before it settles. */
+  runId: string
+}
+
+export interface DrillJudgeCancelRequest {
+  profileId: string
+  runId: string
+}
+
+export interface DrillSkipRequest {
+  profileId: string
+  sessionId: string
+  sourceEventId: string
+  answer: string
+  hintUsed: boolean
+}
+
+export interface DrillFinishRequest {
+  profileId: string
+  sessionId: string
+}
+
+/** `session` is null when nothing was judged or skipped, so nothing is saved. */
+export interface DrillFinishResult {
+  session: DrillSession | null
+  recorded: number
+}
+
+export interface DrillAbandonRequest {
+  profileId: string
+  sessionId: string
+}
+
+export interface DrillGetRequest {
+  profileId: string
+  sessionId: string
+}
+
+export interface DrillHistoryRequest {
+  profileId: string
+}
+
+/** Newest first, no pagination in v1 (docs/design/drill-mode.md:115-138). */
+export interface DrillHistoryResult {
+  sessions: DrillSessionSummary[]
+  total: number
+}
+
+export interface DrillsApi {
+  /** Counts, dedupe rule, capped round length, and the history count. */
+  preview(request: DrillPreviewRequest): Promise<DrillPreview>
+  /** One generation run; progressive states arrive on `onGenerationChanged`. */
+  start(request: DrillStartRequest): Promise<DrillGenerationState>
+  /** The only exit from generation; returns the range. */
+  cancel(request: DrillCancelRequest): Promise<DrillGenerationState>
+  /** Subscribes to every generation state; returns the unsubscribe. */
+  onGenerationChanged(listener: (state: DrillGenerationState) => void): () => void
+  /** One model call per answer; the unchanged sentence never leaves the app. */
+  judge(request: DrillJudgeRequest): Promise<DrillJudgeState>
+  /** Aborts a pending judging call; the answer stays with the user. */
+  cancelJudge(request: DrillJudgeCancelRequest): Promise<void>
+  /** Records a skip and reveals the explanation + reference. */
+  skip(request: DrillSkipRequest): Promise<DrillAttempt>
+  /** Atomic session write; resolves with null when nothing was recorded. */
+  finish(request: DrillFinishRequest): Promise<DrillFinishResult>
+  /** Drops an unrecorded round without writing anything. */
+  abandon(request: DrillAbandonRequest): Promise<void>
+  /** Reads one stored round; #28 renders it read-only. */
+  get(request: DrillGetRequest): Promise<DrillSession>
+  history(request: DrillHistoryRequest): Promise<DrillHistoryResult>
+}
+
 /** Shape exposed on window.sema by the preload bridge. */
 export interface SemaApi {
   appInfo(): Promise<AppInfo>
+  connection: ConnectionApi
+  profiles: ProfileApi
+  logs: LogsApi
+  documents: DocumentsApi
+  feedback: FeedbackApi
+  journal: JournalApi
+  drills: DrillsApi
+  topics: TopicsApi
+}
+
+/**
+ * Session-scoped topic generation (docs/design/topics.md). The renderer sends
+ * only ids, options, and the current batch's keys; main reads the profile, the
+ * journal's 8-week top categories, used topic keys, and builds the prompt.
+ */
+export interface TopicsCancelRequest {
+  profileId: string
+  runId: string
+}
+
+export interface TopicsStateRequest {
+  profileId: string
+}
+
+export interface TopicsApi {
+  /** Starts a batch, or returns the live one for this profile unchanged. */
+  generate(request: TopicGenerateRequest): Promise<TopicRunState>
+  /** Leaving 选题 cancels an in-flight run; a late cancel is a no-op. */
+  cancel(request: TopicsCancelRequest): Promise<TopicRunState>
+  /** Null when this app session has no topic state for the profile. */
+  state(request: TopicsStateRequest): Promise<TopicRunState | null>
+  /** Subscribes to every topic run's state changes; returns the unsubscribe. */
+  onChanged(listener: (state: TopicRunState) => void): () => void
 }

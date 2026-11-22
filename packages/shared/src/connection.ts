@@ -1,0 +1,368 @@
+import { z } from 'zod'
+
+/**
+ * The one app-level model connection. Secrets are never part of this record:
+ * the key lives in Electron safeStorage under `connection:<credentialId>`.
+ */
+export const CONNECTION_SCHEMA_VERSION = 1
+
+export const ConnectionQuirksSchema = z.enum(['default', 'json-object', 'no-response-format'])
+export type ConnectionQuirks = z.infer<typeof ConnectionQuirksSchema>
+
+export const ConnectionNameSchema = z.string().trim().min(1).max(24)
+
+const HttpUrlSchema = z.url({ protocol: /^https?$/ })
+
+/** Request-body keys the app owns; extra fields may never take them. */
+export const RESERVED_REQUEST_BODY_KEYS = [
+  'model',
+  'messages',
+  'stream',
+  'response_format',
+  'tools',
+  'tool_choice'
+] as const
+
+/**
+ * Auth and transport headers the app owns. The key has exactly one home — the
+ * API-key field — and the adapter sets content type and length itself.
+ */
+export const PROTECTED_HEADER_NAMES = [
+  'authorization',
+  'proxy-authorization',
+  'x-api-key',
+  'api-key',
+  'content-type',
+  'content-length',
+  'host'
+] as const
+
+const HTTP_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+const PROTECTED_HEADERS = new Set<string>(PROTECTED_HEADER_NAMES)
+const RESERVED_BODY_KEYS = new Set<string>(RESERVED_REQUEST_BODY_KEYS)
+
+export type ConnectionHeaderIssue = {
+  kind: 'name' | 'value' | 'duplicate' | 'protected'
+  name: string
+}
+
+/**
+ * One header row's problem, if any. `seen` holds lower-cased names already
+ * accepted, so duplicates are rejected case-insensitively. Empty values are
+ * legal; an empty row is dropped by the editor instead.
+ */
+export function headerIssue(
+  name: string,
+  value: string,
+  seen?: ReadonlySet<string>
+): ConnectionHeaderIssue | null {
+  if (!HTTP_TOKEN.test(name)) return { kind: 'name', name }
+  if (/[\r\n]/u.test(value)) return { kind: 'value', name }
+  const lower = name.toLowerCase()
+  if (PROTECTED_HEADERS.has(lower)) return { kind: 'protected', name }
+  if (seen?.has(lower)) return { kind: 'duplicate', name }
+  return null
+}
+
+/** Validates a stored/probe header map; reports the first bad entry. */
+export function validateConnectionHeaders(
+  headers: Readonly<Record<string, string>>
+): ConnectionHeaderIssue | null {
+  const seen = new Set<string>()
+  for (const [name, value] of Object.entries(headers)) {
+    const issue = headerIssue(name, value, seen)
+    if (issue) return issue
+    seen.add(name.toLowerCase())
+  }
+  return null
+}
+
+export type ParsedConnectionJson =
+  { ok: true; value: Record<string, unknown> | undefined } | { ok: false }
+
+/**
+ * A JSON-object field: blank is absent, and arrays, null, and scalars are not
+ * objects. The raw text is a draft concern; the record stores the parsed value.
+ */
+export function parseConnectionJsonObject(text: string): ParsedConnectionJson {
+  if (text.trim() === '') return { ok: true, value: undefined }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false }
+  return { ok: true, value: parsed as Record<string, unknown> }
+}
+
+/** The first reserved request-body key, in the object's own order. */
+export function findReservedRequestBodyKey(body: Readonly<Record<string, unknown>>): string | null {
+  for (const key of Object.keys(body)) {
+    if (RESERVED_BODY_KEYS.has(key)) return key
+  }
+  return null
+}
+
+export type ConnectionAdvancedIssue =
+  | ({ field: 'headers' } & ConnectionHeaderIssue)
+  | { field: 'requestBody'; kind: 'reserved'; key: string }
+
+/** Main's last line of defense; the form focuses the same field first. */
+export function validateConnectionAdvanced(fields: {
+  headers?: Readonly<Record<string, string>>
+  requestBody?: Readonly<Record<string, unknown>>
+}): ConnectionAdvancedIssue | null {
+  if (fields.headers) {
+    const issue = validateConnectionHeaders(fields.headers)
+    if (issue) return { field: 'headers', ...issue }
+  }
+  if (fields.requestBody) {
+    const key = findReservedRequestBodyKey(fields.requestBody)
+    if (key) return { field: 'requestBody', kind: 'reserved', key }
+  }
+  return null
+}
+
+/** `已设置` only when at least one advanced field carries real data. */
+export function hasAdvancedConnectionData(fields: {
+  headers?: Readonly<Record<string, string>>
+  requestBody?: Readonly<Record<string, unknown>>
+  providerOptions?: Readonly<Record<string, unknown>>
+  quirks?: ConnectionQuirks
+}): boolean {
+  return Boolean(
+    (fields.headers && Object.keys(fields.headers).length > 0) ||
+    (fields.requestBody && Object.keys(fields.requestBody).length > 0) ||
+    (fields.providerOptions && Object.keys(fields.providerOptions).length > 0) ||
+    (fields.quirks !== undefined && fields.quirks !== 'default')
+  )
+}
+
+const HeadersSchema = z.record(z.string(), z.string()).superRefine((headers, ctx) => {
+  const issue = validateConnectionHeaders(headers)
+  if (!issue) return
+  ctx.addIssue({
+    code: 'custom',
+    message: `invalid header (${issue.kind}): ${issue.name}`
+  })
+})
+
+const AdvancedFieldsShape = {
+  /** Extra request headers, sent on the `/models` probe and inference. */
+  headers: HeadersSchema.optional(),
+  /** Extra inference request body fields, as data. */
+  requestBody: z.record(z.string(), z.unknown()).optional(),
+  /** Provider-specific options passed through the adapter. */
+  providerOptions: z.record(z.string(), z.unknown()).optional(),
+  /** Compatibility escape hatch handled by code in src/main. */
+  quirks: ConnectionQuirksSchema.optional()
+}
+
+function refineAdvanced(
+  value: { headers?: Record<string, string>; requestBody?: Record<string, unknown> },
+  ctx: z.RefinementCtx
+): void {
+  const issue = validateConnectionAdvanced(value)
+  if (!issue) return
+  ctx.addIssue({
+    code: 'custom',
+    message:
+      issue.field === 'headers'
+        ? `invalid header (${issue.kind}): ${issue.name}`
+        : `reserved request body key: ${issue.key}`
+  })
+}
+
+const ConnectionRecordBase = z.object({
+  name: ConnectionNameSchema,
+  baseUrl: HttpUrlSchema,
+  /** The endpoint that actually answered the probe, e.g. the `/v1` alternate. */
+  resolvedBaseUrl: HttpUrlSchema.nullable(),
+  modelId: z.string().min(1),
+  /** Generated by main, never from the URL and never supplied by the renderer. */
+  credentialId: z.string().min(1),
+  verifiedAt: z.iso.datetime().nullable(),
+  ...AdvancedFieldsShape
+})
+
+export const ConnectionRecordSchema = ConnectionRecordBase.superRefine(refineAdvanced)
+export type ConnectionRecord = z.infer<typeof ConnectionRecordSchema>
+
+/** The renderer's save payload: a write-only key, no lifecycle fields. */
+export const ConnectionDraftSchema = z
+  .object({
+    name: ConnectionNameSchema,
+    baseUrl: HttpUrlSchema,
+    modelId: z.string().min(1),
+    apiKey: z.string().min(1).optional(),
+    ...AdvancedFieldsShape
+  })
+  .superRefine(refineAdvanced)
+export type ConnectionDraft = z.infer<typeof ConnectionDraftSchema>
+
+/** What the renderer may see: no credential id, no key, derived state only. */
+export const ConnectionViewSchema = ConnectionRecordBase.omit({ credentialId: true }).extend({
+  verified: z.boolean(),
+  requiresKey: z.boolean(),
+  hasKey: z.boolean()
+})
+export type ConnectionView = z.infer<typeof ConnectionViewSchema>
+
+/** userData/connections.json holds exactly one record. */
+export const ConnectionFileSchema = z.object({
+  schemaVersion: z.literal(CONNECTION_SCHEMA_VERSION),
+  connection: ConnectionRecordSchema.nullable()
+})
+export type ConnectionFile = z.infer<typeof ConnectionFileSchema>
+
+const FILE_KEYS = new Set(['schemaVersion', 'connection'])
+const RECORD_KEYS = new Set(Object.keys(ConnectionRecordBase.shape))
+
+/**
+ * Drops unknown keys instead of failing the load, and records one warning per
+ * dropped key. Advanced data is open by contract, so its nested keys stay.
+ */
+export function sanitizeConnectionFile(raw: unknown): {
+  value: unknown
+  warnings: string[]
+} {
+  const warnings: string[] = []
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { value: raw, warnings }
+  }
+
+  const source = raw as Record<string, unknown>
+  const value: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(source)) {
+    if (FILE_KEYS.has(key)) value[key] = entry
+    else warnings.push(`connections.json: dropped unknown key "${key}"`)
+  }
+
+  if (
+    value.connection &&
+    typeof value.connection === 'object' &&
+    !Array.isArray(value.connection)
+  ) {
+    const connection = value.connection as Record<string, unknown>
+    const cleaned: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(connection)) {
+      if (RECORD_KEYS.has(key)) cleaned[key] = entry
+      else warnings.push(`connections.json: dropped unknown key "connection.${key}"`)
+    }
+    value.connection = cleaned
+  }
+
+  return { value, warnings }
+}
+
+export type NormalizedBaseUrl =
+  { ok: true; baseUrl: string } | { ok: false; kind: 'scheme' | 'path' }
+
+/**
+ * Trim, strip trailing slashes, accept http/https only, and reject URLs that
+ * already point at an endpoint instead of the service root.
+ */
+export function normalizeBaseUrl(raw: string): NormalizedBaseUrl {
+  const trimmed = raw.trim().replace(/\/+$/, '')
+  if (!/^https?:\/\/\S+$/i.test(trimmed)) return { ok: false, kind: 'scheme' }
+
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    return { ok: false, kind: 'scheme' }
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return { ok: false, kind: 'scheme' }
+  }
+
+  const path = url.pathname.replace(/\/+$/, '')
+  if (/\/(models|chat\/completions)$/i.test(path)) return { ok: false, kind: 'path' }
+
+  return { ok: true, baseUrl: `${url.protocol}//${url.host}${path}${url.search}` }
+}
+
+/**
+ * Credential scope: scheme + host + port, with default ports normalized by the
+ * URL parser. Two URLs with the same origin share one credential.
+ */
+export function originOf(raw: string): string | null {
+  try {
+    const url = new URL(raw.trim())
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return `${url.protocol}//${url.host}`
+  } catch {
+    return null
+  }
+}
+
+/** Hosts that may run without an API key. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1'])
+
+export function isLocalOrigin(raw: string): boolean {
+  try {
+    const hostname = new URL(raw.trim()).hostname.replace(/^\[|\]$/g, '').toLowerCase()
+    return LOCAL_HOSTS.has(hostname)
+  } catch {
+    return false
+  }
+}
+
+export type ConnectionKeyState = 'none' | 'saved' | 'changed'
+
+/**
+ * Derived key state for a draft: the saved key belongs to the saved origin.
+ * Editing within that origin keeps it; moving to another origin clears it.
+ */
+export function connectionKeyState(
+  draftBaseUrl: string,
+  saved: Pick<ConnectionRecord, 'baseUrl'> | null
+): ConnectionKeyState {
+  if (!saved) return 'none'
+  const draftOrigin = originOf(draftBaseUrl)
+  const savedOrigin = originOf(saved.baseUrl)
+  if (!draftOrigin || !savedOrigin) return 'none'
+  return draftOrigin === savedOrigin ? 'saved' : 'changed'
+}
+
+/** The renderer-safe projection of a stored record. */
+export function toConnectionView(record: ConnectionRecord, hasKey: boolean): ConnectionView {
+  return {
+    name: record.name,
+    baseUrl: record.baseUrl,
+    resolvedBaseUrl: record.resolvedBaseUrl,
+    modelId: record.modelId,
+    verifiedAt: record.verifiedAt,
+    ...(record.headers !== undefined ? { headers: record.headers } : {}),
+    ...(record.requestBody !== undefined ? { requestBody: record.requestBody } : {}),
+    ...(record.providerOptions !== undefined ? { providerOptions: record.providerOptions } : {}),
+    ...(record.quirks !== undefined ? { quirks: record.quirks } : {}),
+    verified: record.verifiedAt !== null,
+    requiresKey: !isLocalOrigin(record.baseUrl),
+    hasKey
+  }
+}
+
+/** `获取模型列表` request: no credential id, no stored-key handle. */
+export const ProbeRequestSchema = z.object({
+  baseUrl: z.string(),
+  apiKey: z.string().min(1).optional(),
+  useStoredKey: z.boolean().optional(),
+  headers: HeadersSchema.optional()
+})
+export type ProbeRequest = z.infer<typeof ProbeRequestSchema>
+
+export type ProbeFailureKind =
+  'auth' | 'not-found' | 'unreachable' | 'timeout' | 'invalid-url' | 'missing-key' | 'http'
+
+export type ProbeResult =
+  | { kind: 'ok'; models: string[]; resolvedBaseUrl: string | null }
+  | { kind: 'empty'; resolvedBaseUrl: string | null }
+  | { kind: 'auth'; status: number }
+  | { kind: 'not-found'; status: number }
+  | { kind: 'unreachable' }
+  | { kind: 'timeout' }
+  | { kind: 'invalid-url'; reason: 'scheme' | 'path' }
+  | { kind: 'missing-key' }
+  | { kind: 'http'; status: number }

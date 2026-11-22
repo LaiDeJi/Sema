@@ -1,16 +1,491 @@
-import type { JSX } from 'react'
-import { TopBar } from './components/studio/top-bar'
-import { EditorPane } from './components/studio/editor-pane'
-import { InspectorPane } from './components/studio/inspector-pane'
+import { useCallback, useEffect, useState, type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  defaultProfileDraft,
+  type ConnectionView,
+  type ProfileDraft,
+  type ProfileSettings,
+  type RunFailureKind
+} from '@sema/shared'
+import { OnboardingScreen } from './components/onboarding/onboarding-screen'
+import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
+import { AppShell } from './components/shell/app-shell'
+import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
+import { Button } from './components/ui/button'
+import { applyUiLanguage } from './lib/languages'
+import {
+  INITIAL_NAVIGATION,
+  navigateTo,
+  openConnectionSettings as openConnectionSettingsNavigation,
+  openDrills,
+  openSettingsSection,
+  connectionFocusForFailure,
+  type DrillIntent,
+  type ShellNavigation,
+  type SurfaceId
+} from './lib/shell'
+import { selectActiveProfile, upsertProfile } from './lib/shell-display'
+import type { TopicHandoff } from './lib/topics'
+import { clearTopicBatchSession } from './lib/topics'
+
+interface ShellState {
+  status: 'shell'
+  profile: ProfileSettings
+  profiles: ProfileSettings[]
+  connection: ConnectionView | null
+  navigation: ShellNavigation
+  toast: boolean
+}
+
+type GateState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | {
+      status: 'connect'
+      connection: ConnectionView | null
+      /** A profile draft survives 返回 from screen 2. */
+      draft: ProfileDraft | null
+      uiLanguage: string
+    }
+  | { status: 'create-profile'; connection: ConnectionView; draft: ProfileDraft }
+  | ShellState
+  | { status: 'add-profile'; previous: ShellState; draft: ProfileDraft }
 
 export function App(): JSX.Element {
+  const { t } = useTranslation()
+  const [gate, setGate] = useState<GateState>({ status: 'loading' })
+  const [reloadToken, setReloadToken] = useState(0)
+  const [journalCount, setJournalCount] = useState(0)
+  const [journalRefresh, setJournalRefresh] = useState(0)
+  /** `用这篇`: held at App level until the prefilled panel consumes it. */
+  const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
+  /** Settings' inline connection form has edits that would be lost. */
+  const [connectionDirty, setConnectionDirty] = useState(false)
+  /** What to do after the user confirms discarding the connection draft. */
+  const [pendingLeave, setPendingLeave] = useState<
+    { type: 'navigate'; surface: SurfaceId } | { type: 'add-profile' } | null
+  >(null)
+  const shellUiLanguage = gate.status === 'shell' ? gate.profile.uiLanguage : null
+  const shellProfileId = gate.status === 'shell' ? gate.profile.id : null
+  const shellSurface = gate.status === 'shell' ? gate.navigation.surface : null
+
+  // The active profile's UI language drives the whole chrome. Settings applies
+  // it optimistically; this keeps every other update path on the same rule.
+  useEffect(() => {
+    if (shellUiLanguage) applyUiLanguage(shellUiLanguage)
+  }, [shellUiLanguage])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([window.sema.connection.get(), window.sema.profiles.list()])
+      .then(([connection, list]) => {
+        if (!active) return
+
+        if (!connection) {
+          setGate({
+            status: 'connect',
+            connection: null,
+            draft: null,
+            uiLanguage: 'zh-Hans'
+          })
+          return
+        }
+
+        const activeProfile = selectActiveProfile(list)
+        if (!activeProfile) {
+          const draft = defaultProfileDraft(navigator.language)
+          applyUiLanguage(draft.uiLanguage)
+          setGate({ status: 'create-profile', connection, draft })
+          return
+        }
+
+        applyUiLanguage(activeProfile.uiLanguage)
+        setGate({
+          status: 'shell',
+          profile: activeProfile,
+          profiles: list.profiles,
+          connection,
+          navigation: INITIAL_NAVIGATION,
+          toast: false
+        })
+      })
+      .catch(() => {
+        if (active) setGate({ status: 'error' })
+      })
+    return () => {
+      active = false
+    }
+  }, [reloadToken])
+
+  // Main remains the source of truth for the stored verification stamp.
+  useEffect(
+    () =>
+      window.sema.connection.onChanged((connection) => {
+        setGate((current) => {
+          if (current.status === 'shell') return { ...current, connection }
+          // A run-driven stamp can land while add-profile is open; returning
+          // to the shell must not show a stale rail dot.
+          if (current.status === 'add-profile') {
+            return { ...current, previous: { ...current.previous, connection } }
+          }
+          return current
+        })
+      }),
+    []
+  )
+
+  // The rail badge is the same all-time non-excluded count as the page header.
+  // It refreshes on mount, on a surface change, and after a settle — never by
+  // polling. The settle event is already broadcast by main to the studio.
+  useEffect(() => {
+    if (!shellProfileId) return
+    let active = true
+    void window.sema.journal
+      .count({ profileId: shellProfileId })
+      .then((totals) => {
+        if (active) setJournalCount(totals.issues)
+      })
+      .catch(() => {
+        if (active) setJournalCount(0)
+      })
+    return () => {
+      active = false
+    }
+  }, [shellProfileId, shellSurface, journalRefresh])
+
+  useEffect(
+    () =>
+      window.sema.feedback.onChanged((state) => {
+        if (state.status === 'settled' || state.status === 'settled-empty') {
+          setJournalRefresh((token) => token + 1)
+        }
+      }),
+    []
+  )
+
+  // Exclusions and undos change the all-time non-excluded badge immediately;
+  // main broadcasts the new totals once the append succeeds.
+  useEffect(
+    () =>
+      window.sema.journal.onChanged((change) => {
+        if (change.profileId !== shellProfileId) return
+        setJournalCount(change.totals.issues)
+      }),
+    [shellProfileId]
+  )
+
+  const retry = useCallback(() => {
+    setGate({ status: 'loading' })
+    setReloadToken((token) => token + 1)
+  }, [])
+
+  function finishConnection(connection: ConnectionView, draft: ProfileDraft | null): void {
+    if (draft) {
+      applyUiLanguage(draft.uiLanguage)
+      setGate({ status: 'create-profile', connection, draft })
+      return
+    }
+
+    // A partial reset can have profiles but no connection: after saving one,
+    // return to the existing profile instead of asking for a new one.
+    void window.sema.profiles
+      .list()
+      .then((list) => {
+        const existing = selectActiveProfile(list)
+        if (existing) {
+          applyUiLanguage(existing.uiLanguage)
+          setGate({
+            status: 'shell',
+            profile: existing,
+            profiles: list.profiles,
+            connection,
+            navigation: INITIAL_NAVIGATION,
+            toast: false
+          })
+          return
+        }
+        const nextDraft = defaultProfileDraft(navigator.language)
+        applyUiLanguage(nextDraft.uiLanguage)
+        setGate({ status: 'create-profile', connection, draft: nextDraft })
+      })
+      .catch(() => setGate({ status: 'error' }))
+  }
+
+  function openAddProfile(previous: ShellState): void {
+    setPendingTopic(null)
+    setGate({
+      status: 'add-profile',
+      previous,
+      draft: defaultProfileDraft(navigator.language)
+    })
+  }
+
+  /** Rail switching is already persisted by `profiles.setActive` in the rail. */
+  function switchProfile(profile: ProfileSettings): void {
+    setPendingTopic(null)
+    clearTopicBatchSession()
+    applyUiLanguage(profile.uiLanguage)
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, profile, profiles: upsertProfile(current.profiles, profile) }
+        : current
+    )
+  }
+
+  function navigateNow(surface: SurfaceId): void {
+    if (surface !== 'writing') setPendingTopic(null)
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: navigateTo(current.navigation, surface) }
+        : current
+    )
+  }
+
+  function navigate(surface: SurfaceId): void {
+    if (
+      gate.status === 'shell' &&
+      gate.navigation.surface === 'settings' &&
+      surface !== 'settings' &&
+      connectionDirty
+    ) {
+      setPendingLeave({ type: 'navigate', surface })
+      return
+    }
+    navigateNow(surface)
+  }
+
+  function requestAddProfile(): void {
+    if (gate.status !== 'shell') return
+    if (gate.navigation.surface === 'settings' && connectionDirty) {
+      setPendingLeave({ type: 'add-profile' })
+      return
+    }
+    openAddProfile(gate)
+  }
+
+  function stayOnSettings(): void {
+    setPendingLeave(null)
+  }
+
+  function discardConnectionDraft(): void {
+    const pending = pendingLeave
+    setPendingLeave(null)
+    setConnectionDirty(false)
+    if (!pending) return
+    if (pending.type === 'navigate') {
+      navigateNow(pending.surface)
+      return
+    }
+    if (gate.status === 'shell') openAddProfile(gate)
+  }
+
+  /** `用这篇` navigates to writing now; #26 opens the prefilled panel there. */
+  function useTopic(handoff: TopicHandoff): void {
+    setPendingTopic(handoff)
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: navigateTo(current.navigation, 'writing') }
+        : current
+    )
+  }
+
+  /** #26 calls this once the prefilled panel is open. */
+  function topicHandoffHandled(): void {
+    setPendingTopic(null)
+  }
+
+  function setConnection(connection: ConnectionView): void {
+    setGate((current) => (current.status === 'shell' ? { ...current, connection } : current))
+  }
+
+  /** `开始专项练习` and `练这一类` hand one scope to #24; never the journal's view. */
+  function startDrills(intent: DrillIntent): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: openDrills(current.navigation, intent) }
+        : current
+    )
+  }
+
+  /**
+   * One path for `profile:update`: the active profile and the profile list both
+   * refresh, so the rail card, its popover, and the next generation inputs see
+   * the new name, level, UI language, or scenarios immediately.
+   */
+  function updateProfile(updated: ProfileSettings): void {
+    setGate((state) => {
+      if (state.status === 'shell' && state.profile.id === updated.id) {
+        return {
+          ...state,
+          profile: updated,
+          profiles: upsertProfile(state.profiles, updated)
+        }
+      }
+      // A save can settle while add-profile is open; keep the snapshot that
+      // Settings will return to in sync with what was just written.
+      if (state.status === 'add-profile' && state.previous.profile.id === updated.id) {
+        return {
+          ...state,
+          previous: {
+            ...state.previous,
+            profile: updated,
+            profiles: upsertProfile(state.previous.profiles, updated)
+          }
+        }
+      }
+      return state
+    })
+  }
+
+  function clearConnectionFocus(): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? {
+            ...current,
+            navigation: { ...current.navigation, connectionFocus: null }
+          }
+        : current
+    )
+  }
+
+  function openConnectionSettings(kind?: RunFailureKind): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? {
+            ...current,
+            navigation: kind
+              ? openConnectionSettingsNavigation(
+                  current.navigation,
+                  connectionFocusForFailure(kind)
+                )
+              : openSettingsSection(current.navigation, 'connection')
+          }
+        : current
+    )
+  }
+
+  if (gate.status === 'loading') {
+    return (
+      <div className="grid h-full place-items-center bg-desk">
+        <p className="text-[12.5px] text-ink-3">{t('onboarding.bootLoading')}</p>
+      </div>
+    )
+  }
+
+  if (gate.status === 'error') {
+    return (
+      <div className="grid h-full place-items-center bg-desk px-6">
+        <div className="text-center">
+          <p className="mb-4 text-[12.5px] text-ink-3">{t('onboarding.bootError')}</p>
+          <Button variant="outline" onClick={retry}>
+            {t('onboarding.retry')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (gate.status === 'connect') {
+    return (
+      <OnboardingScreen
+        initialConnection={gate.connection}
+        uiLanguage={gate.uiLanguage}
+        onUiLanguageChange={(code) => {
+          applyUiLanguage(code)
+          setGate((current) =>
+            current.status === 'connect' ? { ...current, uiLanguage: code } : current
+          )
+        }}
+        onDone={(connection) => finishConnection(connection, gate.draft)}
+      />
+    )
+  }
+
+  if (gate.status === 'create-profile') {
+    return (
+      <ProfileFormScreen
+        mode="first-run"
+        draft={gate.draft}
+        onDraftChange={(draft) =>
+          setGate((current) =>
+            current.status === 'create-profile' ? { ...current, draft } : current
+          )
+        }
+        onBack={() =>
+          setGate({
+            status: 'connect',
+            connection: gate.connection,
+            draft: gate.draft,
+            uiLanguage: gate.draft.uiLanguage
+          })
+        }
+        onCreated={(profile) => {
+          applyUiLanguage(profile.uiLanguage)
+          setGate({
+            status: 'shell',
+            profile,
+            profiles: [profile],
+            connection: gate.connection,
+            navigation: INITIAL_NAVIGATION,
+            toast: true
+          })
+        }}
+      />
+    )
+  }
+
+  if (gate.status === 'add-profile') {
+    return (
+      <ProfileFormScreen
+        mode="add"
+        draft={gate.draft}
+        onDraftChange={(draft) =>
+          setGate((current) => (current.status === 'add-profile' ? { ...current, draft } : current))
+        }
+        onBack={() => {
+          applyUiLanguage(gate.previous.profile.uiLanguage)
+          setGate(gate.previous)
+        }}
+        onCreated={(profile) => {
+          applyUiLanguage(profile.uiLanguage)
+          clearTopicBatchSession()
+          setGate({
+            ...gate.previous,
+            profile,
+            profiles: upsertProfile(gate.previous.profiles, profile),
+            toast: false
+          })
+        }}
+      />
+    )
+  }
+
   return (
-    <div className="flex h-full flex-col bg-desk text-ink">
-      <TopBar />
-      <main className="flex min-h-0 flex-1 max-[1100px]:flex-col">
-        <EditorPane />
-        <InspectorPane />
-      </main>
-    </div>
+    <>
+      <AppShell
+        profile={gate.profile}
+        profiles={gate.profiles}
+        connection={gate.connection}
+        navigation={gate.navigation}
+        toast={gate.toast}
+        journalCount={journalCount}
+        pendingTopic={pendingTopic}
+        onNavigate={navigate}
+        onUseTopic={useTopic}
+        onTopicHandoffHandled={topicHandoffHandled}
+        onStartDrills={startDrills}
+        onProfileSwitched={switchProfile}
+        onProfileUpdated={updateProfile}
+        onAddProfile={requestAddProfile}
+        onOpenConnectionSettings={() => openConnectionSettings()}
+        onConnectionChanged={setConnection}
+        onCheckConnection={openConnectionSettings}
+        onConnectionDirtyChange={setConnectionDirty}
+        onConnectionFocusConsumed={clearConnectionFocus}
+      />
+      {pendingLeave && (
+        <DiscardConnectionDialog onStay={stayOnSettings} onDiscard={discardConnectionDraft} />
+      )}
+    </>
   )
 }

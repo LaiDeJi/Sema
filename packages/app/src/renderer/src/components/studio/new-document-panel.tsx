@@ -1,0 +1,353 @@
+import {
+  DOCUMENT_TARGET_MAX,
+  DOCUMENT_TARGET_MIN,
+  DOCUMENT_TARGET_STEP,
+  DOCUMENT_TITLE_MAX,
+  clampDocumentTarget,
+  levelFor,
+  proseAttributes,
+  suggestedWordTarget,
+  targetUnit,
+  type DocumentCreateDraft,
+  type DocumentKind,
+  type ProfileSettings,
+  type ScenarioId,
+  type TopicCandidate
+} from '@sema/shared'
+import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { copyLanguageFor } from '../../lib/languages'
+import { Button } from '../ui/button'
+import { cn } from '../../lib/utils'
+
+/**
+ * What a topic handoff (#26) may prefill. The candidate and batch time travel
+ * beside the draft, never inside it; main writes them as `meta.topic`.
+ */
+export interface NewDocumentPrefill {
+  title?: string
+  targetWords?: number
+  scenarioId?: ScenarioId
+  topic?: {
+    candidate: TopicCandidate
+    generatedAt: string
+  }
+}
+
+/** One form submission; a topic prefill adds the block main stores as metadata. */
+export interface NewDocumentSubmission {
+  draft: DocumentCreateDraft
+  topic?: {
+    candidate: TopicCandidate
+    generatedAt: string
+  }
+}
+
+export interface NewDocumentPanelProps {
+  profile: ProfileSettings
+  /** #26's `用这篇` passes a prefill; the fresh `＋新文档` panel passes none. */
+  prefill?: NewDocumentPrefill | null
+  onClose: () => void
+  onGoToTopics: () => void
+  onCreate: (submission: NewDocumentSubmission) => Promise<void>
+}
+
+const FIELD_CLASS =
+  'w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+const CHIP_CLASS =
+  'inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+const STEP_BUTTON_CLASS =
+  'grid h-9 w-9 shrink-0 place-items-center rounded-token border border-line-strong text-[16px] leading-none text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45'
+
+/**
+ * The only creation path (#19, docs/design/new-document-panel.md). A topic
+ * prefill (#26) sets `练习` itself; a manual `练习` without a topic points at
+ * 选题 instead of inventing a prompt.
+ */
+export function NewDocumentPanel({
+  profile,
+  prefill = null,
+  onClose,
+  onGoToTopics,
+  onCreate
+}: NewDocumentPanelProps): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const titleId = useId()
+  const headingId = useId()
+  const titleRef = useRef<HTMLInputElement>(null)
+  const creatingRef = useRef(false)
+
+  const suggested = suggestedWordTarget(profile.level.framework, profile.level.level)
+  const level = levelFor(profile.level.framework, profile.level.level)
+  const copy = copyLanguageFor(i18n.language)
+  const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
+  const unit = targetUnit(profile.targetLanguage)
+  const topic = prefill?.topic ?? null
+  const hasTopic = topic !== null
+  const [title, setTitle] = useState(prefill?.title ?? '')
+  const [kind, setKind] = useState<DocumentKind>(hasTopic ? 'practice' : 'free')
+  const [custom, setCustom] = useState(
+    prefill?.targetWords !== undefined && prefill.targetWords !== suggested
+  )
+  const [customText, setCustomText] = useState(
+    String(clampDocumentTarget(prefill?.targetWords ?? suggested))
+  )
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState(false)
+
+  const customTarget = clampDocumentTarget(Number(customText))
+  const targetWords = custom ? customTarget : suggested
+  const practiceBlocked = kind === 'practice' && !hasTopic
+  const unitLabel = t(`doc.unit.${unit}`, { count: targetWords })
+
+  useEffect(() => {
+    titleRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || creatingRef.current) return
+      event.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  function step(delta: number): void {
+    setCustom(true)
+    setCustomText(String(clampDocumentTarget(customTarget + delta)))
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (creatingRef.current || practiceBlocked) return
+
+    creatingRef.current = true
+    setCreating(true)
+    setCreateError(false)
+    try {
+      await onCreate({
+        draft: {
+          title: title.trim() || t('documents.untitled'),
+          kind,
+          targetWords,
+          ...(kind === 'practice' && prefill?.scenarioId !== undefined
+            ? { scenarioId: prefill.scenarioId }
+            : {})
+        },
+        ...(kind === 'practice' && topic ? { topic } : {})
+      })
+    } catch {
+      creatingRef.current = false
+      setCreating(false)
+      setCreateError(true)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(16,22,18,0.34)] p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !creatingRef.current) onClose()
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        className="w-full max-w-[480px] rounded-[6px] border border-line-strong bg-card p-5 shadow-[var(--shadow-dialog)]"
+      >
+        <h2 id={headingId} className="mb-4 text-[20px] font-medium tracking-[-0.01em]">
+          {t('documents.title')}
+        </h2>
+
+        <form noValidate onSubmit={(event) => void handleSubmit(event)}>
+          <div className="mb-[13px]">
+            <label
+              htmlFor={titleId}
+              className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+            >
+              {t('documents.titleLabel')}{' '}
+              <span className="opacity-75">{t('documents.optional')}</span>
+            </label>
+            <input
+              ref={titleRef}
+              id={titleId}
+              className={FIELD_CLASS}
+              value={title}
+              maxLength={DOCUMENT_TITLE_MAX}
+              placeholder={t('documents.untitled')}
+              autoComplete="off"
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </div>
+
+          <div className="mb-[15px]">
+            <p className="mb-[5px] text-[10.5px] tracking-[0.02em] text-ink-3">
+              {t('documents.type')}
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('documents.type')}>
+              {(['free', 'practice'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={kind === option}
+                  className={cn(
+                    CHIP_CLASS,
+                    kind === option
+                      ? 'border-accent bg-accent text-accent-ink'
+                      : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                  )}
+                  onClick={() => setKind(option)}
+                >
+                  {option === 'free' ? t('documents.free') : t('documents.practice')}
+                </button>
+              ))}
+            </div>
+            {practiceBlocked && (
+              <div className="mt-2 rounded-token border border-line-strong bg-desk px-3 py-2">
+                <p className="text-[11px] leading-[1.7] text-ink-2">
+                  {t('documents.practiceNeedsTopic')}{' '}
+                  <button
+                    type="button"
+                    className="underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    onClick={onGoToTopics}
+                  >
+                    {t('documents.goToTopics')}
+                  </button>
+                </p>
+              </div>
+            )}
+          </div>
+
+          {kind === 'practice' && topic && (
+            <section
+              aria-label={t('documents.topicBlock')}
+              className="mb-[18px] rounded-token border border-line bg-panel px-3.5 py-3"
+            >
+              <p className="mb-1.5 text-[10.5px] tracking-[0.02em] text-ink-3">
+                {t('documents.topicBlock')}
+              </p>
+              <p
+                {...proseAttributes(profile.targetLanguage)}
+                className="prose-script text-[13px] leading-[1.8] text-ink"
+              >
+                {topic.candidate.prompt}
+              </p>
+              <p
+                {...proseAttributes(profile.l1)}
+                className="prose-script mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
+              >
+                {topic.candidate.whyL1}
+              </p>
+            </section>
+          )}
+
+          <div className="mb-[18px]">
+            <div className="mb-[5px] flex items-center gap-2">
+              <p className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('documents.target')}</p>
+              <span className="ms-auto text-[10.5px] text-ink-3 tabular-nums">{unitLabel}</span>
+            </div>
+
+            <button
+              type="button"
+              aria-pressed={!custom}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-token border px-3 py-2 text-start text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+                !custom
+                  ? 'border-accent bg-accent text-accent-ink'
+                  : 'border-line-strong bg-card text-ink hover:bg-hover'
+              )}
+              onClick={() => setCustom(false)}
+            >
+              <span>
+                {t('documents.suggested', {
+                  target: suggested,
+                  band: level.label[labelLanguage]
+                })}
+              </span>
+            </button>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={custom}
+                className={cn(
+                  CHIP_CLASS,
+                  custom
+                    ? 'border-accent bg-accent text-accent-ink'
+                    : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                )}
+                onClick={() => setCustom(true)}
+              >
+                {t('documents.custom')}
+              </button>
+
+              {custom && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className={STEP_BUTTON_CLASS}
+                    aria-label={t('documents.decrease')}
+                    disabled={customTarget <= DOCUMENT_TARGET_MIN}
+                    onClick={() => step(-DOCUMENT_TARGET_STEP)}
+                  >
+                    −
+                  </button>
+                  <input
+                    className="w-[74px] rounded-token border border-line-strong bg-card px-2 py-1.5 text-center text-[13px] text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    inputMode="numeric"
+                    value={customText}
+                    aria-label={t('documents.customTarget')}
+                    onChange={(event) => setCustomText(event.target.value.replace(/[^\d]/g, ''))}
+                    onBlur={() => setCustomText(String(customTarget))}
+                  />
+                  <button
+                    type="button"
+                    className={STEP_BUTTON_CLASS}
+                    aria-label={t('documents.increase')}
+                    disabled={customTarget >= DOCUMENT_TARGET_MAX}
+                    onClick={() => step(DOCUMENT_TARGET_STEP)}
+                  >
+                    ＋
+                  </button>
+                  <span className="text-[10.5px] text-ink-3">{t('documents.range')}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {createError && (
+              <p className="me-auto text-[11px] leading-[1.6] text-feedback" role="alert">
+                {t('documents.createError')}
+              </p>
+            )}
+            <div className="ms-auto flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={creating}
+                onClick={onClose}
+              >
+                {t('connection.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={creating || practiceBlocked}
+                aria-busy={creating || undefined}
+              >
+                {creating ? t('documents.creating') : t('documents.start')}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

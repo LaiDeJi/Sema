@@ -2,11 +2,17 @@ import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { registerIpc } from './ipc'
 
+// Isolated userData for the Electron smoke run and manual debugging. Production
+// launches never set it, so the normal Electron path stays untouched.
+const userDataOverride = process.env['SEMA_USER_DATA']
+if (userDataOverride) app.setPath('userData', userDataOverride)
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 900,
+    // Rail collapses to 64px below 900; 720 keeps the studio usable at 800.
+    minWidth: 720,
     minHeight: 620,
     title: 'Sema',
     backgroundColor: '#F7F9F4',

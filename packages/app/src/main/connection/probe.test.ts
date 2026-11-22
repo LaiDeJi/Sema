@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest'
+import { probeModels, type FetchLike, type FetchResponse } from './probe'
+
+function response(status: number, body: unknown): FetchResponse {
+  return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) }
+}
+
+function mockFetch(
+  handler: (url: string, init: Parameters<FetchLike>[1]) => FetchResponse | Promise<FetchResponse>
+) {
+  return vi.fn<FetchLike>((url, init) => Promise.resolve().then(() => handler(url, init)))
+}
+
+describe('models probe', () => {
+  it('gets {base}/models with the bearer key and returns the model ids', async () => {
+    const fetch = mockFetch(() => response(200, { data: [{ id: 'deepseek-chat' }] }))
+
+    const result = await probeModels(
+      { baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-test' },
+      { fetch }
+    )
+
+    expect(result).toEqual({
+      kind: 'ok',
+      models: ['deepseek-chat'],
+      resolvedBaseUrl: null
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://api.deepseek.com/v1/models')
+    expect(fetch.mock.calls[0]?.[1].headers).toMatchObject({
+      Authorization: 'Bearer sk-test'
+    })
+  })
+
+  it('retries the /v1 alternate once on 404 and keeps the resolved endpoint', async () => {
+    const fetch = mockFetch((url) =>
+      url === 'https://api.deepseek.com/models'
+        ? response(404, { error: 'not found' })
+        : response(200, { data: [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }] })
+    )
+
+    const result = await probeModels({ baseUrl: 'https://api.deepseek.com' }, { fetch })
+
+    expect(result).toEqual({
+      kind: 'ok',
+      models: ['deepseek-chat', 'deepseek-reasoner'],
+      resolvedBaseUrl: 'https://api.deepseek.com/v1'
+    })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.deepseek.com/models',
+      'https://api.deepseek.com/v1/models'
+    ])
+  })
+
+  it('maps 401 to auth without retrying', async () => {
+    const fetch = mockFetch(() => response(401, { error: { message: 'bad key sk-secret' } }))
+    let providerMessage: string | null = null
+
+    await expect(
+      probeModels(
+        { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-bad' },
+        { fetch, onProviderMessage: (message) => (providerMessage = message) }
+      )
+    ).resolves.toEqual({ kind: 'auth', status: 401 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(providerMessage).toBe('bad key sk-secret')
+  })
+
+  it('maps a network failure to unreachable', async () => {
+    const fetch = mockFetch(() => {
+      throw new Error('ECONNREFUSED')
+    })
+
+    await expect(probeModels({ baseUrl: 'http://localhost:11434/v1' }, { fetch })).resolves.toEqual(
+      { kind: 'unreachable' }
+    )
+  })
+
+  it('reports an empty model list', async () => {
+    const fetch = mockFetch(() => response(200, { data: [] }))
+
+    await expect(
+      probeModels({ baseUrl: 'https://api.example.com/v1', apiKey: 'sk-test' }, { fetch })
+    ).resolves.toEqual({ kind: 'empty', resolvedBaseUrl: null })
+  })
+
+  it('times out an endpoint that never answers', async () => {
+    const fetch = mockFetch(
+      (_url, init) =>
+        new Promise<FetchResponse>((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+    )
+
+    await expect(
+      probeModels({ baseUrl: 'http://localhost:11434/v1' }, { fetch, timeoutMs: 20 })
+    ).resolves.toEqual({ kind: 'timeout' })
+  })
+
+  it('rejects an invalid base URL before fetching', async () => {
+    const fetch = mockFetch(() => response(200, { data: [] }))
+
+    await expect(
+      probeModels({ baseUrl: 'https://api.example.com/v1/models', apiKey: 'sk-test' }, { fetch })
+    ).resolves.toEqual({ kind: 'invalid-url', reason: 'path' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('runs keyless against a local origin', async () => {
+    const fetch = mockFetch(() => response(200, { data: [{ id: 'llama3.2:3b' }] }))
+
+    await probeModels({ baseUrl: 'http://127.0.0.1:11434/v1' }, { fetch })
+
+    expect(fetch.mock.calls[0]?.[1].headers).not.toHaveProperty('Authorization')
+  })
+
+  it('sends the saved extra headers on the direct and alternate probe', async () => {
+    const fetch = mockFetch((url) =>
+      url === 'https://api.example.com/models'
+        ? response(404, {})
+        : response(200, { data: [{ id: 'mock-chat' }] })
+    )
+
+    await probeModels(
+      { baseUrl: 'https://api.example.com', apiKey: 'sk-test', headers: { 'X-Tenant': 'sema' } },
+      { fetch }
+    )
+
+    expect(fetch.mock.calls).toHaveLength(2)
+    for (const [, init] of fetch.mock.calls) {
+      expect(init.headers).toMatchObject({ 'X-Tenant': 'sema' })
+    }
+  })
+})

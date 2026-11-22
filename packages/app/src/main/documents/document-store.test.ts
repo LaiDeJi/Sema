@@ -1,0 +1,605 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type {
+  DocumentCreateDraft,
+  DocumentFromTopicDraft,
+  ProfileSettings,
+  TopicCandidate
+} from '@sema/shared'
+import { extractTextFromTipTap } from '@sema/shared'
+import { createDocumentStore } from './document-store'
+
+const tempDirs: string[] = []
+
+interface FixtureOptions {
+  ids?: string[]
+  versionIds?: string[]
+  now?: string[]
+}
+
+async function storeAtTemp({
+  ids = ['d1', 'd2'],
+  versionIds = ['v1', 'v2', 'v3'],
+  now = []
+}: FixtureOptions = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'sema-documents-'))
+  tempDirs.push(dir)
+  const profilesDir = join(dir, 'profiles')
+  let idIndex = 0
+  let versionIndex = 0
+  let nowIndex = 0
+  return {
+    dir,
+    profilesDir,
+    store: createDocumentStore(profilesDir, {
+      newId: () => ids[idIndex++] ?? `d${idIndex}`,
+      newVersionId: () => versionIds[versionIndex++] ?? `v${versionIndex}`,
+      now: () => now[nowIndex++] ?? '2026-11-21T08:00:00.000Z'
+    })
+  }
+}
+
+async function writeProfile(
+  profilesDir: string,
+  id: string,
+  targetLanguage: ProfileSettings['targetLanguage'] = 'en'
+): Promise<ProfileSettings> {
+  const profile: ProfileSettings = {
+    schemaVersion: 1,
+    id,
+    name: '林',
+    l1: targetLanguage === 'zh-Hans' ? 'en' : 'zh-Hans',
+    targetLanguage,
+    uiLanguage: 'zh-Hans',
+    level:
+      targetLanguage === 'zh-Hans'
+        ? { framework: 'hsk', level: '5' }
+        : { framework: 'cefr', level: 'B1' },
+    scenarios: [{ kind: 'preset', id: 'daily' }]
+  }
+  const dir = join(profilesDir, id)
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'settings.json'), `${JSON.stringify(profile, null, 2)}\n`, 'utf8')
+  return profile
+}
+
+const freeDraft: DocumentCreateDraft = {
+  title: 'A Late Latte',
+  kind: 'free',
+  targetWords: 100
+}
+
+function topicCandidate(overrides: Partial<TopicCandidate> = {}): TopicCandidate {
+  return {
+    key: 'topic-1',
+    title: 'A morning at the market',
+    prompt: 'Describe a morning at a busy market and what you bought.',
+    scenarioId: 'daily',
+    focusCategory: '时态',
+    whyL1: '用日常叙事练过去时。',
+    starter: { text: 'I had arrived early.', glossL1: '我到得很早。' },
+    targetWords: 100,
+    unit: 'word',
+    ...overrides
+  }
+}
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+describe('document store', () => {
+  it('creates one document file with a derived unit and atomic content', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+
+    const document = await store.create('p1', freeDraft)
+
+    expect(document).toEqual({
+      schemaVersion: 1,
+      id: 'd1',
+      meta: {
+        title: 'A Late Latte',
+        kind: 'free',
+        targetWords: 100,
+        unit: 'word',
+        createdAt: '2026-11-21T08:00:00.000Z',
+        updatedAt: '2026-11-21T08:00:00.000Z'
+      },
+      working: { type: 'doc', content: [{ type: 'paragraph' }] },
+      versions: []
+    })
+
+    const documentDir = join(profilesDir, 'p1', 'documents')
+    expect(await readdir(documentDir)).toEqual(['d1.json'])
+    expect(JSON.parse(await readFile(join(documentDir, 'd1.json'), 'utf8'))).toEqual(document)
+  })
+
+  it('turns an empty title into 无标题 and trims a supplied one', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+
+    const untitled = await store.create('p1', { kind: 'free', targetWords: 100 })
+    const trimmed = await store.create('p1', {
+      title: '  A Late Latte  ',
+      kind: 'free',
+      targetWords: 100
+    })
+
+    expect(untitled.meta.title).toBe('无标题')
+    expect(trimmed.meta.title).toBe('A Late Latte')
+  })
+
+  it('derives the unit from the profile target, never from the caller', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    await writeProfile(profilesDir, 'p2', 'zh-Hans')
+
+    const english = await store.create('p1', freeDraft)
+    const chinese = await store.create('p2', freeDraft)
+
+    expect(english.meta.unit).toBe('word')
+    expect(chinese.meta.unit).toBe('character')
+  })
+
+  it('keeps practice metadata while the body starts blank', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+
+    const document = await store.create('p1', {
+      title: 'A Late Latte',
+      kind: 'practice',
+      scenarioId: 'daily',
+      targetWords: 150
+    })
+
+    expect(document.meta.kind).toBe('practice')
+    expect(document.meta.scenarioId).toBe('daily')
+    expect(document.working).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+  })
+
+  it('creates one practice document from a topic with metadata outside the body', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const candidate = topicCandidate()
+
+    const document = await store.openOrCreateFromTopic('p1', {
+      title: 'My market morning',
+      targetWords: 150,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    expect(document).toEqual({
+      schemaVersion: 1,
+      id: 'd1',
+      meta: {
+        title: 'My market morning',
+        kind: 'practice',
+        scenarioId: 'daily',
+        targetWords: 150,
+        unit: 'word',
+        topic: {
+          key: 'topic-1',
+          title: 'A morning at the market',
+          prompt: 'Describe a morning at a busy market and what you bought.',
+          whyL1: '用日常叙事练过去时。',
+          focusCategory: '时态',
+          starter: { text: 'I had arrived early.', glossL1: '我到得很早。' },
+          generatedAt: '2026-11-22T08:00:00.000Z'
+        },
+        createdAt: '2026-11-21T08:00:00.000Z',
+        updatedAt: '2026-11-21T08:00:00.000Z'
+      },
+      working: { type: 'doc', content: [{ type: 'paragraph' }] },
+      versions: []
+    })
+
+    // The prompt is metadata: the stored body is empty, so the count is zero.
+    expect(extractTextFromTipTap(document.working)).toBe('')
+    expect(JSON.stringify(document.working)).not.toContain(candidate.prompt)
+    expect(await store.list('p1')).toEqual([{ id: 'd1', meta: document.meta, wordCount: 0 }])
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('counts only the working draft, never the stored topic block', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.openOrCreateFromTopic('p1', {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    await store.saveWorking('p1', created.id, {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'I went to the market.' }]
+        }
+      ]
+    })
+
+    const [summary] = await store.list('p1')
+    expect(summary?.wordCount).toBe(5)
+    expect((await store.get('p1', created.id)).meta.topic).toEqual(created.meta.topic)
+  })
+
+  it('is idempotent for one topic key, even after the panel edits title and target', async () => {
+    const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
+    await writeProfile(profilesDir, 'p1')
+    const candidate = topicCandidate()
+
+    const first = await store.openOrCreateFromTopic('p1', {
+      title: 'My market morning',
+      targetWords: 150,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+    const repeated = await store.openOrCreateFromTopic('p1', {
+      title: 'My market morning',
+      targetWords: 150,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+    const edited = await store.openOrCreateFromTopic('p1', {
+      title: 'A different title',
+      targetWords: 400,
+      candidate,
+      generatedAt: '2026-11-22T09:00:00.000Z'
+    })
+
+    expect(repeated.id).toBe(first.id)
+    expect(edited.id).toBe(first.id)
+    expect(edited.meta.title).toBe('My market morning')
+    expect(edited.meta.targetWords).toBe(150)
+    expect(edited.meta.topic).toEqual(first.meta.topic)
+    expect(await store.list('p1')).toHaveLength(1)
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('creates exactly one document when the same topic is requested twice at once', async () => {
+    const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
+    await writeProfile(profilesDir, 'p1')
+    const draft: DocumentFromTopicDraft = {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    }
+
+    const [left, right] = await Promise.all([
+      store.openOrCreateFromTopic('p1', draft),
+      store.openOrCreateFromTopic('p1', draft)
+    ])
+
+    expect(left.id).toBe(right.id)
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('stores a custom scenario label and derives the character unit', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1', 'zh-Hans')
+    const candidate = topicCandidate({
+      scenarioId: undefined,
+      scenarioLabel: '给邻居的便条',
+      targetWords: 80,
+      unit: 'character'
+    })
+
+    const document = await store.openOrCreateFromTopic('p1', {
+      targetWords: 90,
+      candidate,
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    })
+
+    expect(document.meta.title).toBe('无标题')
+    expect(document.meta.scenarioId).toBeUndefined()
+    expect(document.meta.targetWords).toBe(90)
+    expect(document.meta.unit).toBe('character')
+    expect(document.meta.topic?.scenarioLabel).toBe('给邻居的便条')
+  })
+
+  it('scopes one topic key to each profile', async () => {
+    const { store, profilesDir } = await storeAtTemp({ ids: ['d1', 'd2'] })
+    await writeProfile(profilesDir, 'p1')
+    await writeProfile(profilesDir, 'p2')
+    const draft: DocumentFromTopicDraft = {
+      targetWords: 100,
+      candidate: topicCandidate(),
+      generatedAt: '2026-11-22T08:00:00.000Z'
+    }
+
+    const first = await store.openOrCreateFromTopic('p1', draft)
+    const second = await store.openOrCreateFromTopic('p2', draft)
+
+    expect(first.id).toBe('d1')
+    expect(second.id).toBe('d2')
+    expect(await store.list('p1')).toHaveLength(1)
+    expect(await store.list('p2')).toHaveLength(1)
+  })
+
+  it('rejects an out-of-range target, an unknown profile and an unsafe id', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+
+    await expect(store.create('p1', { kind: 'free', targetWords: 49 })).rejects.toThrow()
+    await expect(store.create('p1', { kind: 'free', targetWords: 2001 })).rejects.toThrow()
+    await expect(store.create('missing', freeDraft)).rejects.toThrow('profile-not-found')
+    await expect(store.create('../p1', freeDraft)).rejects.toThrow('profile-id-invalid')
+  })
+
+  it('saves the working draft atomically and keeps meta and versions intact', async () => {
+    const { store, profilesDir, dir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+
+    const working = {
+      type: 'doc' as const,
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Last weekend I went to a coffee shop.' }]
+        }
+      ]
+    }
+    const saved = await store.saveWorking('p1', created.id, working)
+
+    expect(saved.working).toEqual(working)
+    expect(saved.meta.createdAt).toBe('2026-11-21T08:00:00.000Z')
+    expect(saved.meta.updatedAt).toBe('2026-11-21T08:10:00.000Z')
+    expect(saved.meta.title).toBe(created.meta.title)
+    expect(saved.versions).toEqual([])
+
+    // A fresh store reads the same bytes: persistence survives a restart.
+    const restarted = createDocumentStore(join(dir, 'profiles'))
+    expect((await restarted.get('p1', created.id)).working).toEqual(working)
+    expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('rejects an unknown document and an unsafe document id', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+
+    await expect(store.get('p1', 'missing')).rejects.toThrow('document-not-found')
+    await expect(store.get('p1', '../p2')).rejects.toThrow('document-id-invalid')
+    await expect(
+      store.saveWorking('p1', 'missing', { type: 'doc', content: [{ type: 'paragraph' }] })
+    ).rejects.toThrow('document-not-found')
+  })
+
+  it('keeps documents isolated per profile', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    await writeProfile(profilesDir, 'p2')
+    const document = await store.create('p1', freeDraft)
+
+    await expect(store.get('p2', document.id)).rejects.toThrow('document-not-found')
+    expect(await store.list('p2')).toEqual([])
+  })
+
+  it('appends one flat version for changed text', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+
+    const result = await store.applyReview('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [
+        {
+          id: 'i1',
+          quote: 'go',
+          start: 15,
+          end: 17,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'deepseek-chat',
+      elapsedMs: 4200
+    })
+
+    expect(result.replaced).toBe(false)
+    expect(result.version).toEqual({
+      id: 'v1',
+      documentId: created.id,
+      reviewedAt: '2026-11-21T08:10:00.000Z',
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [
+        {
+          id: 'i1',
+          quote: 'go',
+          start: 15,
+          end: 17,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'deepseek-chat',
+      elapsedMs: 4200
+    })
+    expect(result.document.versions).toHaveLength(1)
+    expect(result.document.meta.updatedAt).toBe('2026-11-21T08:00:00.000Z')
+  })
+
+  it('replaces the report of the latest version when the text is unchanged', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z', '2026-11-21T08:20:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const text = 'Last weekend I go to a coffee shop.'
+    const first = await store.applyReview('p1', created.id, {
+      text,
+      issues: [],
+      summaryL1: '第一次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-a',
+      elapsedMs: 1000
+    })
+
+    const second = await store.applyReview('p1', created.id, {
+      text,
+      issues: [],
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B2' },
+      wordCount: 7,
+      model: 'model-b',
+      elapsedMs: 2000
+    })
+
+    expect(second.replaced).toBe(true)
+    expect(second.version.id).toBe(first.version.id)
+    expect(second.document.versions).toHaveLength(1)
+    expect(second.document.versions[0]).toMatchObject({
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B2' },
+      model: 'model-b',
+      elapsedMs: 2000,
+      reviewedAt: '2026-11-21T08:20:00.000Z'
+    })
+  })
+
+  it('keeps a matching issue id when an unchanged report is replaced', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const text = 'Last weekend I go to a coffee shop.'
+    const issue = {
+      id: 'i-old',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
+    }
+    await store.applyReview('p1', created.id, {
+      text,
+      issues: [issue],
+      summaryL1: '第一次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-a',
+      elapsedMs: 1000
+    })
+
+    const second = await store.applyReview('p1', created.id, {
+      text,
+      issues: [
+        // Same normalized quote, span, and category under a fresh run id.
+        { ...issue, id: 'i-new', quote: '  go ' },
+        {
+          id: 'i-new-2',
+          quote: 'coffee',
+          start: 24,
+          end: 30,
+          category: '用词',
+          suggestedFix: 'café',
+          explanationL1: '更具体。'
+        }
+      ],
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B2' },
+      wordCount: 7,
+      model: 'model-b',
+      elapsedMs: 2000
+    })
+
+    expect(second.replaced).toBe(true)
+    expect(second.version.issues.map((entry) => entry.id)).toEqual(['i-old', 'i-new-2'])
+  })
+
+  it('appends a new version when the text differs from the latest, even if it matches an older one', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const review = (text: string) => ({
+      text,
+      issues: [],
+      summaryL1: '小结。',
+      estimatedLevel: { framework: 'cefr' as const, level: 'B1' },
+      wordCount: 5,
+      model: 'm',
+      elapsedMs: 10
+    })
+
+    await store.applyReview('p1', created.id, review('First text.'))
+    await store.applyReview('p1', created.id, review('Second text.'))
+    const third = await store.applyReview('p1', created.id, review('First text.'))
+
+    expect(third.replaced).toBe(false)
+    expect(third.document.versions.map((version) => version.text)).toEqual([
+      'First text.',
+      'Second text.',
+      'First text.'
+    ])
+  })
+
+  it('keeps the version in the file across a restart', async () => {
+    const { store, profilesDir, dir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    await store.applyReview('p1', created.id, {
+      text: 'Some text.',
+      issues: [],
+      summaryL1: '小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 2,
+      model: 'm',
+      elapsedMs: 10
+    })
+
+    const restarted = createDocumentStore(join(dir, 'profiles'))
+    const reloaded = await restarted.get('p1', created.id)
+    expect(reloaded.versions).toHaveLength(1)
+    expect(reloaded.versions[0]?.text).toBe('Some text.')
+  })
+
+  it('lists newest first with live word counts and skips a corrupt file', async () => {
+    const warnings: string[] = []
+    const { store, profilesDir, dir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z', '2026-11-21T08:20:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const first = await store.create('p1', freeDraft)
+    await store.saveWorking('p1', first.id, {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'one two three' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'four five' }] }
+      ]
+    })
+    const second = await store.create('p1', { ...freeDraft, title: 'Second' })
+
+    await writeFile(join(dir, 'profiles', 'p1', 'documents', 'broken.json'), '{', 'utf8')
+    const restarted = createDocumentStore(join(dir, 'profiles'), {
+      onWarning: (m) => warnings.push(m)
+    })
+    const list = await restarted.list('p1')
+
+    expect(list.map((entry) => entry.id)).toEqual([second.id, first.id])
+    expect(list[0]?.meta.title).toBe('Second')
+    expect(list[0]?.wordCount).toBe(0)
+    expect(list[1]?.wordCount).toBe(5)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('broken.json')
+  })
+})

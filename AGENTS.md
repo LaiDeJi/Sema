@@ -53,13 +53,18 @@ scenarios.
 - Build/package: electron-vite + electron-builder; GitHub Releases +
   electron-updater.
 
-## Data layout (per profile, under Electron `userData`)
+## Data layout (under Electron `userData`)
 
     profiles/<id>/
-      settings.json         # L1, target, UI language, level, scenarios, provider config (no secrets)
+      settings.json         # L1, target, UI language, level, scenarios (no secrets)
       documents/*.json      # TipTap doc + metadata (kind: free|practice, scenario, timestamps)
+      drills/*.json         # one drill session record per round, local only
       journal/events.jsonl  # append-only error events
+    connections.json       # one app-level model connection, no secret
+    profiles.json          # active profile id + profile order, no secrets
     index.db               # better-sqlite3, derived and rebuildable
+    logs/llm-calls.jsonl   # global call log, 5 MB × 3 rotated (userData, not per profile)
+    logs/llm-errors.jsonl  # global failure log, 2 MB × 2 rotated
 
 ## Provider model
 
@@ -67,8 +72,9 @@ Any OpenAI-compatible endpoint is a first-class provider (DeepSeek, GLM, Qwen,
 Kimi, OpenAI, Ollama, ...). Presets carry a display name + base URL; the base
 URL is user-editable; model lists are fetched from the endpoint's
 `/v1/models` with a manual model-ID fallback. Quirky endpoints get the escape
-hatches — `headers`, `transformRequestBody`, `providerOptions` — don't fork
-the adapter.
+hatches — `headers`, `requestBody`, and `providerOptions` as plain data, plus a
+`quirks` selector naming code in `src/main` (there is no
+`transformRequestBody` in the contract) — don't fork the adapter.
 
 ## Feedback contract (structured output)
 
@@ -119,4 +125,3 @@ Canonical defaults: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
-

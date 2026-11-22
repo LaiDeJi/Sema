@@ -1,95 +1,101 @@
 import { describe, expect, it } from 'vitest'
-import { FeedbackSchema, IssueSchema } from './feedback'
-import { JournalEventSchema } from './journal'
-import { buildFeedbackMessages, buildTopicMessages } from './prompts'
+import { DocumentSchema, DocumentVersionSchema, type DocumentVersion } from './documents'
+import { buildIssueJournalEvent, buildLevelJournalEvent, JournalEventSchema } from './journal'
+import { buildFeedbackMessages } from './prompts'
 
-const validIssue = {
-  id: 'i1',
-  quote: 'I go to',
-  start: 14,
-  end: 21,
-  category: '时态',
-  suggestedFix: 'I went to',
-  explanationL1: '这段在讲上周末的事，动词要用一般过去时。'
-}
-
-const validFeedback = {
-  issues: [validIssue],
-  summaryL1: '整体意思清楚，问题集中在过去时。',
-  estimatedLevel: 'B1' as const
-}
-
-describe('feedback contract', () => {
-  it('parses a valid payload', () => {
-    const parsed = FeedbackSchema.parse(validFeedback)
-    expect(parsed.issues).toHaveLength(1)
-    expect(parsed.issues[0]?.category).toBe('时态')
-  })
-
-  it('rejects a summary over 200 characters', () => {
-    const long = { ...validFeedback, summaryL1: '字'.repeat(201) }
-    expect(FeedbackSchema.safeParse(long).success).toBe(false)
-  })
-
-  it('rejects negative spans', () => {
-    const bad = { ...validIssue, start: -1 }
-    expect(IssueSchema.safeParse(bad).success).toBe(false)
-  })
+/**
+ * Cross-contract smoke: one settled review must be representable in the
+ * document file, the journal union, and the prompt inputs without a shape
+ * mismatch. Focused behavior lives in documents.test.ts, feedback.test.ts,
+ * journal.test.ts, and prompts.test.ts.
+ */
+const version: DocumentVersion = DocumentVersionSchema.parse({
+  id: 'v1',
+  documentId: 'd1',
+  reviewedAt: '2026-11-21T08:10:00.000Z',
+  text: 'Last weekend I go to a coffee shop. Then I stayed home.',
+  issues: [
+    {
+      id: 'i1',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
+    }
+  ],
+  summaryL1: '整体清楚，问题集中在过去时。',
+  estimatedLevel: { framework: 'cefr', level: 'B1' },
+  wordCount: 10,
+  model: 'deepseek-chat',
+  elapsedMs: 4200
 })
 
-describe('journal events', () => {
-  it('parses a filed issue', () => {
-    const event = {
-      v: 1,
-      id: 'evt-1',
-      profileId: 'p1',
-      documentId: 'doc-1',
-      filedAt: '2026-11-19T08:00:00.000Z',
-      source: 'feedback',
-      issue: validIssue
-    }
-    expect(JournalEventSchema.parse(event).issue.quote).toBe('I go to')
-  })
-
-  it('rejects a malformed timestamp', () => {
-    const event = {
-      v: 1,
-      id: 'evt-1',
-      profileId: 'p1',
-      documentId: 'doc-1',
-      filedAt: 'yesterday',
-      source: 'feedback',
-      issue: validIssue
-    }
-    expect(JournalEventSchema.safeParse(event).success).toBe(false)
-  })
-})
-
-describe('prompt templates', () => {
-  const input = {
-    text: 'Last weekend I go to a coffee shop.',
-    l1: 'Chinese',
-    targetLanguage: 'English',
-    level: 'B1' as const,
-    scenarios: ['daily diary']
-  }
-
-  it('asks for L1 explanations and includes the text', () => {
-    const { system, prompt } = buildFeedbackMessages(input)
-    expect(system).toContain('Chinese')
-    expect(system).toContain('English')
-    expect(prompt).toContain(input.text)
-  })
-
-  it('shapes topics around weak categories when they exist', () => {
-    const { prompt } = buildTopicMessages({
-      l1: 'Chinese',
-      targetLanguage: 'English',
-      level: 'B1',
-      scenarios: ['daily diary'],
-      weakCategories: ['时态', '介词']
+describe('settled review contract', () => {
+  it('stores the flat version on the document file', () => {
+    const document = DocumentSchema.parse({
+      schemaVersion: 1,
+      id: 'd1',
+      meta: {
+        title: 'A Late Latte',
+        kind: 'free',
+        targetWords: 100,
+        unit: 'word',
+        createdAt: '2026-11-21T08:00:00.000Z',
+        updatedAt: '2026-11-21T08:10:00.000Z'
+      },
+      working: { type: 'doc', content: [{ type: 'paragraph' }] },
+      versions: [version]
     })
-    expect(prompt).toContain('时态')
-    expect(prompt).toContain('介词')
+    expect(document.versions).toHaveLength(1)
+    expect(document.versions[0]?.text).toBe(version.text)
+  })
+
+  it('files an issue event whose snapshot slices back to the issue', () => {
+    const event = JournalEventSchema.parse(
+      buildIssueJournalEvent({
+        id: 'evt-1',
+        profileId: 'p1',
+        documentId: 'd1',
+        documentVersionId: version.id,
+        documentTitle: 'A Late Latte',
+        documentKind: 'free',
+        filedAt: '2026-11-21T08:10:01.000Z',
+        text: version.text,
+        issue: version.issues[0]!
+      })
+    )
+    if (event.kind !== 'issue') throw new Error('expected issue')
+    expect(event.sentence).toBe('Last weekend I go to a coffee shop.')
+    expect(version.text.slice(event.sentenceStart, event.sentenceEnd)).toBe(event.sentence)
+    expect(event.sentence.slice(event.targetStart, event.targetEnd)).toBe('go')
+  })
+
+  it('files one level event carrying the framework-qualified estimate', () => {
+    const event = JournalEventSchema.parse(
+      buildLevelJournalEvent({
+        id: 'evt-2',
+        profileId: 'p1',
+        documentId: 'd1',
+        documentVersionId: version.id,
+        filedAt: '2026-11-21T08:10:01.000Z',
+        framework: version.estimatedLevel.framework,
+        level: version.estimatedLevel.level
+      })
+    )
+    expect(event.kind).toBe('level')
+  })
+
+  it('builds a prompt over the same immutable text and profile level', () => {
+    const { system, prompt } = buildFeedbackMessages({
+      text: version.text,
+      l1: '简体中文',
+      targetLanguage: 'en',
+      level: version.estimatedLevel,
+      scenarios: ['daily']
+    })
+    expect(prompt).toContain(version.text)
+    expect(system).toContain('CEFR B1')
   })
 })

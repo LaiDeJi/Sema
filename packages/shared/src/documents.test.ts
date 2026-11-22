@@ -1,0 +1,292 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DOCUMENT_TARGET_MAX,
+  DOCUMENT_TARGET_MIN,
+  DocumentCreateDraftSchema,
+  DocumentFromTopicDraftSchema,
+  DocumentSchema,
+  DocumentVersionSchema,
+  clampDocumentTarget,
+  countWritingUnits,
+  emptyWorkingDocument,
+  extractTextFromTipTap
+} from './documents'
+
+const validDocument = {
+  schemaVersion: 1 as const,
+  id: 'd1',
+  meta: {
+    title: 'A Late Latte',
+    kind: 'free' as const,
+    targetWords: 100,
+    unit: 'word' as const,
+    createdAt: '2026-11-21T08:00:00.000Z',
+    updatedAt: '2026-11-21T08:05:00.000Z'
+  },
+  working: {
+    type: 'doc' as const,
+    content: [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'Last weekend I went to a coffee shop.' }]
+      }
+    ]
+  },
+  versions: []
+}
+
+const validVersion = {
+  id: 'v1',
+  documentId: 'd1',
+  reviewedAt: '2026-11-21T08:10:00.000Z',
+  text: 'Last weekend I go to a coffee shop.',
+  issues: [
+    {
+      id: 'i1',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
+    }
+  ],
+  summaryL1: '整体清楚，问题集中在过去时。',
+  estimatedLevel: { framework: 'cefr' as const, level: 'B1' },
+  wordCount: 7,
+  model: 'deepseek-chat',
+  elapsedMs: 4200
+}
+
+describe('document version', () => {
+  it('is one flat, self-contained snapshot with model provenance', () => {
+    expect(DocumentVersionSchema.parse(validVersion)).toEqual(validVersion)
+  })
+
+  it('requires the framework-qualified estimate and the model fields', () => {
+    expect(
+      DocumentVersionSchema.safeParse({
+        ...validVersion,
+        estimatedLevel: 'B1'
+      }).success
+    ).toBe(false)
+    const withoutModel: Record<string, unknown> = { ...validVersion }
+    delete withoutModel['model']
+    expect(DocumentVersionSchema.safeParse(withoutModel).success).toBe(false)
+    const withoutElapsed: Record<string, unknown> = { ...validVersion }
+    delete withoutElapsed['elapsedMs']
+    expect(DocumentVersionSchema.safeParse(withoutElapsed).success).toBe(false)
+  })
+
+  it('stores versions on the document as typed records, not unknown values', () => {
+    const parsed = DocumentSchema.parse({ ...validDocument, versions: [validVersion] })
+    expect(parsed.versions[0]?.id).toBe('v1')
+    expect(parsed.versions[0]?.estimatedLevel.framework).toBe('cefr')
+    expect(DocumentSchema.safeParse({ ...validDocument, versions: [{ id: 'v1' }] }).success).toBe(
+      false
+    )
+  })
+})
+
+describe('writing unit counting', () => {
+  it('counts whitespace-delimited words across mixed scripts', () => {
+    expect(countWritingUnits('Last weekend I wrote 三个字 today.', 'word')).toBe(6)
+  })
+
+  it('ignores runs of whitespace and blank text', () => {
+    expect(countWritingUnits('  one\n\ttwo   three  ', 'word')).toBe(3)
+    expect(countWritingUnits(' \n\t ', 'word')).toBe(0)
+  })
+
+  it('counts non-whitespace code points for CJK character scripts', () => {
+    // Punctuation is a non-whitespace code point, so it counts too.
+    expect(countWritingUnits('我 写 了 三 句 话。', 'character')).toBe(7)
+    expect(countWritingUnits('日本語の文章', 'character')).toBe(6)
+  })
+
+  it('counts an astral character once and ignores its surrounding whitespace', () => {
+    expect(countWritingUnits('a 😀', 'character')).toBe(2)
+    expect(countWritingUnits('  😀  ', 'character')).toBe(1)
+  })
+})
+
+describe('TipTap text extraction', () => {
+  it('joins block content with newlines and keeps inline marks flat', () => {
+    const doc = {
+      type: 'doc' as const,
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Last' },
+            { type: 'text', text: ' weekend', marks: [{ type: 'bold' }] }
+          ]
+        },
+        { type: 'paragraph', content: [{ type: 'text', text: 'I went.' }] }
+      ]
+    }
+
+    expect(extractTextFromTipTap(doc)).toBe('Last weekend\nI went.')
+  })
+
+  it('keeps hard breaks as newlines and reads nested block content once', () => {
+    const doc = {
+      type: 'doc' as const,
+      content: [
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    { type: 'text', text: 'first' },
+                    { type: 'hardBreak' },
+                    { type: 'text', text: 'second' }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+
+    expect(extractTextFromTipTap(doc)).toBe('first\nsecond')
+  })
+
+  it('returns an empty string for the blank draft and for missing input', () => {
+    expect(extractTextFromTipTap(emptyWorkingDocument())).toBe('')
+    expect(extractTextFromTipTap(null)).toBe('')
+  })
+})
+
+describe('document contract', () => {
+  it('parses a free document with meta, working and the versions slot', () => {
+    const parsed = DocumentSchema.parse(validDocument)
+
+    expect(parsed.meta).toEqual(validDocument.meta)
+    expect(parsed.working).toEqual(validDocument.working)
+    expect(parsed.versions).toEqual([])
+  })
+
+  it('accepts a practice document with a scenario and character unit', () => {
+    const parsed = DocumentSchema.parse({
+      ...validDocument,
+      meta: {
+        ...validDocument.meta,
+        kind: 'practice',
+        scenarioId: 'daily',
+        targetWords: 150,
+        unit: 'character'
+      }
+    })
+
+    expect(parsed.meta.kind).toBe('practice')
+    expect(parsed.meta.scenarioId).toBe('daily')
+    expect(parsed.meta.unit).toBe('character')
+  })
+
+  it('rejects a target outside the settled 50-2000 range', () => {
+    for (const targetWords of [DOCUMENT_TARGET_MIN - 1, DOCUMENT_TARGET_MAX + 1]) {
+      const result = DocumentSchema.safeParse({
+        ...validDocument,
+        meta: { ...validDocument.meta, targetWords }
+      })
+      expect(result.success).toBe(false)
+    }
+  })
+
+  it('rejects an unknown kind, a bare unit and a missing versions slot', () => {
+    expect(
+      DocumentSchema.safeParse({
+        ...validDocument,
+        meta: { ...validDocument.meta, kind: 'essay' }
+      }).success
+    ).toBe(false)
+    expect(
+      DocumentSchema.safeParse({
+        ...validDocument,
+        meta: { ...validDocument.meta, unit: '词' }
+      }).success
+    ).toBe(false)
+
+    const withoutVersions: Record<string, unknown> = { ...validDocument }
+    delete withoutVersions['versions']
+    expect(DocumentSchema.safeParse(withoutVersions).success).toBe(false)
+  })
+
+  it('parses a creation draft without a title and trims a supplied one', () => {
+    const parsed = DocumentCreateDraftSchema.parse({
+      kind: 'free',
+      targetWords: 100
+    })
+    expect(parsed).toEqual({ kind: 'free', targetWords: 100 })
+
+    expect(
+      DocumentCreateDraftSchema.parse({ title: '  A Late Latte  ', kind: 'free', targetWords: 100 })
+        .title
+    ).toBe('A Late Latte')
+  })
+
+  it('carries the topic candidate and the panel’s final title and target', () => {
+    const candidate = {
+      key: 'topic-1',
+      title: 'A morning at the market',
+      prompt: 'Describe a morning at a busy market.',
+      scenarioId: 'daily' as const,
+      focusCategory: '时态',
+      whyL1: '用日常叙事练过去时。',
+      starter: { text: 'I had arrived early.', glossL1: '我到得很早。' },
+      targetWords: 100,
+      unit: 'word' as const
+    }
+    const parsed = DocumentFromTopicDraftSchema.parse({
+      title: 'My market morning',
+      targetWords: 150,
+      generatedAt: '2026-11-22T08:00:00.000Z',
+      candidate
+    })
+
+    expect(parsed.title).toBe('My market morning')
+    expect(parsed.targetWords).toBe(150)
+    expect(parsed.generatedAt).toBe('2026-11-22T08:00:00.000Z')
+    expect(parsed.candidate.key).toBe('topic-1')
+  })
+
+  it('requires a topic candidate and a generated-at time', () => {
+    expect(DocumentFromTopicDraftSchema.safeParse({ targetWords: 100 }).success).toBe(false)
+    expect(
+      DocumentFromTopicDraftSchema.safeParse({
+        targetWords: 100,
+        candidate: {
+          key: 'topic-1',
+          title: 'A morning at the market',
+          prompt: 'Describe a morning at a busy market.',
+          whyL1: '用日常叙事练过去时。',
+          targetWords: 100,
+          unit: 'word'
+        }
+      }).success
+    ).toBe(false)
+  })
+
+  it('clamps the draft to the same target range as the document', () => {
+    expect(DocumentCreateDraftSchema.safeParse({ kind: 'free', targetWords: 49 }).success).toBe(
+      false
+    )
+    expect(DocumentCreateDraftSchema.safeParse({ kind: 'free', targetWords: 2001 }).success).toBe(
+      false
+    )
+  })
+
+  it('clamps a typed custom target into 50-2000 at whole units', () => {
+    expect(clampDocumentTarget(49)).toBe(50)
+    expect(clampDocumentTarget(2001)).toBe(2000)
+    expect(clampDocumentTarget(100.4)).toBe(100)
+    expect(clampDocumentTarget(99.6)).toBe(100)
+    expect(clampDocumentTarget(Number.NaN)).toBe(DOCUMENT_TARGET_MIN)
+  })
+})

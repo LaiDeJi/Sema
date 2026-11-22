@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import en from '../locales/en.json'
+import zh from '../locales/zh-CN.json'
+
+/**
+ * The topics surface ships en + zh-CN. Generated titles, prompts, why-lines,
+ * and glosses are content, never keys; only chrome lives in these bundles.
+ */
+describe('drill history copy', () => {
+  it('has the same drill keys in both shipped bundles', () => {
+    expect(Object.keys(zh.drills).sort()).toEqual(Object.keys(en.drills).sort())
+  })
+
+  it('keeps the settled Chinese empty state', () => {
+    expect(zh.drills.historyEmpty).toBe('还没有练习记录。完成一轮练习后，这里会保留每一轮。')
+  })
+
+  it('authors the English empty state instead of falling back', () => {
+    expect(en.drills.historyEmpty).toBe(
+      'No practice history yet. Each round you finish is kept here.'
+    )
+  })
+
+  it('keeps the settled length forms', () => {
+    expect(zh.drills.summaryLength).toBe('{{chosen}} 选 · {{actual}} 题')
+    expect(zh.drills.summaryLengthEarly).toBe('{{chosen}} 选 · {{recorded}} / {{actual}} 题')
+  })
+
+  it('names both history exits', () => {
+    expect(zh.drills.backRange).toBe('返回专项练习')
+    expect(zh.drills.backHistory).toBe('返回练习记录')
+    expect(en.drills.backRange).not.toBe('')
+    expect(en.drills.backHistory).not.toBe('')
+  })
+})
+
+describe('settings connection copy (#30)', () => {
+  it('keeps the settled Chinese summary and advanced copy', () => {
+    expect(zh.settings.sharing).toBe('所有档案共用这个连接。')
+    expect(zh.connection.change).toBe('更换')
+    expect(zh.connection.test).toBe('测试连接')
+    expect(zh.connection.advanced).toBe('高级选项')
+    expect(zh.connection.advancedSet).toBe('已设置')
+    expect(zh.connection.quirkJsonObject).toBe('仅 JSON 对象')
+    expect(zh.connection.quirkNoResponseFormat).toBe('不支持 response_format')
+  })
+
+  it('keeps the settled save, unverified, and guard notes', () => {
+    expect(zh.settings.saveEffect).toBe('保存后，下一次批改生效；正在进行的批改不受影响。')
+    expect(zh.settings.unverifiedNote).toBe('连接已保存，但还没验证通过；批改可能失败。')
+    expect(zh.connection.unverifiedNote).toContain('可以稍后在设置里重试。')
+    expect(zh.settings.discardTitle).toBe('放弃未保存的连接修改？')
+    expect(zh.settings.discardStay).toBe('继续编辑')
+    expect(zh.settings.discardLeave).toBe('放弃')
+  })
+
+  it('keeps the settled advanced validation copy', () => {
+    expect(zh.connection.errorJson).toBe('这段不是合法的 JSON 对象。')
+    expect(zh.connection.errorReserved).toBe('不能覆盖 {{key}}；它由应用控制。')
+    expect(zh.connection.errorEmpty).toBe('端点没有返回模型。手动填写模型 ID。')
+    expect(zh.connection.draftUpdated).toBe('连接已被一次运行更新 —— 继续编辑，或重新测试。')
+    expect(zh.connection.clearAdvanced).toBe('清除高级选项')
+  })
+
+  it('authors the English connection surface instead of falling back', () => {
+    expect(en.settings.saveEffect).not.toBe('')
+    expect(en.settings.discardTitle).not.toBe('')
+    expect(en.connection.errorJson).not.toBe('')
+    expect(en.connection.unverifiedNote).not.toContain('设置')
+  })
+})
+
+describe('topics copy', () => {
+  it('has the same chrome keys in both shipped bundles', () => {
+    expect(Object.keys(zh.topics).sort()).toEqual(Object.keys(en.topics).sort())
+  })
+
+  it('keeps the settled Chinese copy', () => {
+    expect(zh.topics.adjust).toBe('调整')
+    expect(zh.topics.rerollOne).toBe('换掉')
+    expect(zh.topics.rerollAll).toBe('换一批')
+    expect(zh.topics.previousBatch).toBe('上一批')
+    expect(zh.topics.starterShow).toBe('看一个句型')
+    expect(zh.topics.useThis).toBe('用这篇')
+    expect(zh.topics.continueWriting).toBe('继续写')
+    expect(zh.topics.started).toBe('已开始 · {{count}} {{unit}}')
+    expect(zh.documents.topicBlock).toBe('题目')
+    expect(zh.topics.scenarioNone).toBe('未选题材')
+    expect(zh.topics.basisNotReadValue).toBe('不读取你正在写的正文')
+    expect(zh.topics.generating).toBe('正在生成题目…')
+    expect(zh.topics.retry).toBe('重试')
+    expect(zh.topics.checkConnection).toBe('检查连接')
+  })
+
+  it('authors the English surface rather than falling back to Chinese', () => {
+    expect(en.topics.emptyAnother).toBe('Try another')
+    expect(en.topics.basisNotReadValue).toBe('The text you are writing')
+    expect(en.topics.scenarioNone).toBe('No scenario')
+    expect(en.topics.continueWriting).toBe('Continue writing')
+  })
+})
+
+describe('level impression copy', () => {
+  it('keeps the same level keys in both shipped bundles', () => {
+    const levelKeys = (bundle: typeof zh | typeof en): string[] =>
+      Object.keys(bundle.journal)
+        .filter((key) => key.startsWith('level') || key.startsWith('announceLevel'))
+        .sort()
+    expect(levelKeys(zh)).toEqual(levelKeys(en))
+  })
+
+  it('keeps the settled Chinese evidence and action copy', () => {
+    expect(zh.journal.levelProgress).toBe('再积累 {{n}} 次')
+    expect(zh.journal.levelSuggestionEvidence).toBe(
+      '最近 6 次批改里，有 {{count}} 次认为你到了 {{evidence}}。你现在选的是 {{current}}。'
+    )
+    expect(zh.journal.levelSuggestionApply).toBe('改为 {{level}}')
+    expect(zh.journal.levelSuggestionKeep).toBe('先不改')
+    expect(zh.journal.levelUndo).toBe('撤销')
+    expect(zh.journal.levelSuggestionReview).toBe('重新查看')
+    expect(zh.journal.levelSuggestionNote).toBe('估算仅供参考，不会自动改动你的水平。')
+  })
+
+  it('authors the English level copy instead of falling back', () => {
+    expect(en.journal.levelSuggestionEvidence).toBe(
+      '{{count}} of your last 6 reviews put you at {{evidence}}. You chose {{current}}.'
+    )
+    expect(en.journal.levelSuggestionApply).toBe('Change to {{level}}')
+    expect(en.journal.levelSuggestionKeep).toBe('Not now')
+    expect(en.journal.levelSuggestionReview).toBe('Show again')
+  })
+})

@@ -2,12 +2,50 @@
 
 /*
   Paper — the settled theme (prototype/sema-ui-prototype.html).
-  One type family everywhere; hierarchy comes from size, weight and leading.
-  shadcn/ui components consume these tokens through the Tailwind theme below.
+  Hierarchy comes from size, weight and leading; UI chrome stays on Inter.
+  Prose uses one stack + one metric set per row of the typography table
+  (docs/design/typography.md). shadcn/ui components consume these tokens
+  through the Tailwind theme below.
 */
 :root {
+  /* UI chrome only. Prose stacks live in the per-script tokens below. */
   --font:
     'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Latin · Cyrillic · Greek */
+  --font-prose:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  /* 简体中文 — never share this stack with Traditional. */
+  --font-prose-hans:
+    'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  /* 繁體中文 — TC faces only. */
+  --font-prose-hant: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+  /* 日本語 */
+  --font-prose-ja: 'Inter', 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', sans-serif;
+  /* 한국어 */
+  --font-prose-ko: 'Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  /* العربية — L1 display only in v1. */
+  --font-prose-ar:
+    'Inter', 'SF Arabic', 'Geeza Pro', 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif;
+  /* עברית — L1 display only in v1. */
+  --font-prose-he:
+    'Inter', 'SF Hebrew', 'Arial Hebrew', 'Segoe UI', 'David', 'Noto Sans Hebrew', sans-serif;
+
+  /* Unitless line-height is required; one metric set per script row. */
+  --prose-size-latin: 19px;
+  --prose-leading-latin: 1.8;
+  --prose-size-hans: 18px;
+  --prose-leading-hans: 1.85;
+  --prose-size-hant: 18px;
+  --prose-leading-hant: 1.85;
+  --prose-size-ja: 18px;
+  --prose-leading-ja: 1.85;
+  --prose-size-ko: 18px;
+  --prose-leading-ko: 1.85;
+  --prose-size-ar: 19px;
+  --prose-leading-ar: 1.95;
+  --prose-size-he: 19px;
+  --prose-leading-he: 1.85;
 
   --surface-desk: #f7f9f4;
   --surface-bar: #edf0e8;
@@ -32,8 +70,17 @@
   --feedback-line: #c08a80;
 
   --radius: 4px;
-  --prose-size: 19px;
-  --prose-leading: 1.85;
+
+  /*
+    Paper's one shadow family: neutral ink at increasing elevation. Components
+    reference these tokens; no component invents its own rgba shadow.
+  */
+  --shadow-raise: 0 1px 2px rgba(10, 15, 10, 0.06);
+  --shadow-panel: 0 12px 28px rgba(10, 15, 10, 0.14);
+  --shadow-menu: 0 14px 34px rgba(10, 15, 10, 0.18);
+  --shadow-popover: 0 16px 40px rgba(10, 15, 10, 0.2);
+  --shadow-tooltip: 0 8px 20px rgba(10, 15, 10, 0.24);
+  --shadow-dialog: 0 24px 60px rgba(10, 15, 10, 0.24);
 }
 
 @theme inline {
@@ -78,9 +125,288 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Hand-built core writing surface: no shadcn here, sizing from prose tokens. */
+/*
+  Hand-built core writing surfaces: no shadcn here. The prose root carries the
+  target script's stack and metrics; UI chrome keeps `--font`.
+*/
+.prose-script,
 .prose-doc {
-  font-size: var(--prose-size);
-  line-height: var(--prose-leading);
+  font-family: var(--font-prose);
+}
+
+.prose-script:lang(zh-Hans),
+.prose-doc:lang(zh-Hans) {
+  font-family: var(--font-prose-hans);
+}
+
+.prose-script:lang(zh-Hant),
+.prose-doc:lang(zh-Hant) {
+  font-family: var(--font-prose-hant);
+}
+
+.prose-script:lang(ja),
+.prose-doc:lang(ja) {
+  font-family: var(--font-prose-ja);
+}
+
+.prose-script:lang(ko),
+.prose-doc:lang(ko) {
+  font-family: var(--font-prose-ko);
+}
+
+.prose-script:lang(ar),
+.prose-doc:lang(ar) {
+  font-family: var(--font-prose-ar);
+}
+
+.prose-script:lang(he),
+.prose-doc:lang(he) {
+  font-family: var(--font-prose-he);
+}
+
+.prose-doc {
+  font-size: var(--prose-size-latin);
+  line-height: var(--prose-leading-latin);
+  text-align: start;
+  text-autospace: normal;
+  line-break: strict;
   text-wrap: pretty;
+}
+
+.prose-doc:lang(zh-Hans) {
+  font-size: var(--prose-size-hans);
+  line-height: var(--prose-leading-hans);
+}
+
+.prose-doc:lang(zh-Hant) {
+  font-size: var(--prose-size-hant);
+  line-height: var(--prose-leading-hant);
+}
+
+.prose-doc:lang(ja) {
+  font-size: var(--prose-size-ja);
+  line-height: var(--prose-leading-ja);
+}
+
+.prose-doc:lang(ko) {
+  font-size: var(--prose-size-ko);
+  line-height: var(--prose-leading-ko);
+}
+
+.prose-doc:lang(ar) {
+  font-size: var(--prose-size-ar);
+  line-height: var(--prose-leading-ar);
+}
+
+.prose-doc:lang(he) {
+  font-size: var(--prose-size-he);
+  line-height: var(--prose-leading-he);
+}
+
+/*
+  No faux italics on CJK: never synthesise an oblique for Han, kana or Hangul.
+  The prose rule also forces upright marks; the tag rule covers inline CJK runs
+  inside otherwise Latin prose.
+*/
+:lang(zh-Hans),
+:lang(zh-Hant),
+:lang(ja),
+:lang(ko) {
+  font-synthesis-style: none;
+}
+
+:is(.prose-script, .prose-doc):lang(zh-Hans),
+:is(.prose-script, .prose-doc):lang(zh-Hans) *,
+:is(.prose-script, .prose-doc):lang(zh-Hant),
+:is(.prose-script, .prose-doc):lang(zh-Hant) *,
+:is(.prose-script, .prose-doc):lang(ja),
+:is(.prose-script, .prose-doc):lang(ja) *,
+:is(.prose-script, .prose-doc):lang(ko),
+:is(.prose-script, .prose-doc):lang(ko) * {
+  font-style: normal;
+  font-synthesis-style: none;
+}
+
+/* Suggested fixes: weight 600, ink only, never italic — in every script. */
+.prose-fix,
+.prose-fix * {
+  font-weight: 600;
+  font-style: normal;
+  color: var(--text-ink);
+}
+
+/*
+  Live writing surface (#19). TipTap renders plain prose; the document never
+  carries review marks. Spacing lives here so the editor keeps the 680px page
+  rhythm without shadcn defaults.
+*/
+.doc-editor .tiptap {
+  min-height: 48vh;
+  outline: none;
+}
+
+.doc-editor .tiptap p {
+  margin: 0;
+}
+
+.doc-editor .tiptap p + p {
+  margin-top: 0.75em;
+}
+
+.doc-editor .tiptap h2,
+.doc-editor .tiptap h3 {
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 1.1em 0 0.45em;
+}
+
+.doc-editor .tiptap h2 {
+  font-size: 1.25em;
+}
+
+.doc-editor .tiptap h3 {
+  font-size: 1.1em;
+}
+
+.doc-editor .tiptap ul,
+.doc-editor .tiptap ol {
+  margin: 0.6em 0;
+  padding-inline-start: 1.4em;
+}
+
+.doc-editor .tiptap ul {
+  list-style: disc;
+}
+
+.doc-editor .tiptap ol {
+  list-style: decimal;
+}
+
+.doc-editor .tiptap blockquote {
+  border-inline-start: 2px solid var(--line-strong);
+  margin: 0.8em 0;
+  padding-inline-start: 1em;
+  color: var(--text-2);
+}
+
+.doc-editor .tiptap code {
+  border-radius: 3px;
+  background: var(--surface-bar);
+  padding: 0.1em 0.3em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.doc-editor .tiptap pre {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--surface-bar);
+  padding: 0.8em 1em;
+}
+
+.doc-editor .tiptap pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.doc-editor .tiptap hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.4em 0;
+}
+
+.doc-editor .tiptap strong {
+  font-weight: 600;
+}
+
+/*
+  Feedback run + review (#20). The hairline is the only motion while a run
+  streams; it is static grey under prefers-reduced-motion. Marks are buttons:
+  the active issue is the only saturated mark, every other is a dotted line.
+*/
+.run-hairline {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--line);
+}
+
+.run-hairline::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 34%;
+  background: var(--line-strong);
+  animation: run-hairline-slide 1.35s ease-in-out infinite;
+}
+
+@keyframes run-hairline-slide {
+  0% {
+    transform: translateX(-105%);
+  }
+  100% {
+    transform: translateX(305%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-hairline::after {
+    width: 100%;
+    animation: none;
+    background: var(--line-strong);
+  }
+}
+
+.review-prose p {
+  margin: 0;
+}
+
+.review-prose p + p {
+  margin-top: 0.75em;
+}
+
+.review-mark {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 2px;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--feedback-line);
+  text-underline-offset: 3px;
+}
+
+.review-mark[data-active='true'] {
+  text-decoration-style: solid;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--feedback);
+  background: var(--feedback-soft);
+}
+
+.review-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/*
+  Drills (#24): the skipped pip is hatched, not red; the current pip is a
+  quiet grey and future pips are a hairline outline. Black solved, red
+  partial/off-target come from the pip's Tailwind tone.
+*/
+.drill-pip-skipped {
+  background-color: var(--surface-card);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--line-strong) 0 1px,
+    transparent 1px 4px
+  );
 }

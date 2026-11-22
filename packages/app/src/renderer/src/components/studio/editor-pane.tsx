@@ -1,14 +1,78 @@
-import type { JSX } from 'react'
+import StarterKit from '@tiptap/starter-kit'
+import { EditorContent, useEditor } from '@tiptap/react'
+import {
+  SCENARIOS,
+  proseAttributes,
+  type Document,
+  type ProfileSettings,
+  type TipTapDocument
+} from '@sema/shared'
+import { useEffect, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { copyLanguageFor } from '../../lib/languages'
+import { TopicBrief } from './topic-brief'
 
-// Placeholder document until TipTap + portable document storage land.
-const SAMPLE_TEXT =
-  'Last weekend I went to the new coffee shop near my apartment. It opened on a rainy morning, so there were only a few people inside. I ordered a latte and a piece of cake, and I sat near the window reading a book. An old classmate walked in — we had not seen each other for years.'
+export interface EditorPaneProps {
+  document: Document
+  profile: ProfileSettings
+  wordCount: number
+  /** Only a freshly created draft takes the caret; reopening never steals it. */
+  autoFocus?: boolean
+  /** #26: the 题目 block starts open only for a document created just now. */
+  topicExpanded?: boolean
+  /** While a feedback run streams: selection and copy still work, typing does not. */
+  readOnly?: boolean
+  onChange: (working: TipTapDocument) => void
+}
 
-const WORD_COUNT = SAMPLE_TEXT.split(/\s+/).filter(Boolean).length
+/**
+ * The live working draft. TipTap carries only the user's own text: no marks,
+ * no model sentence, no version snapshot. The shell can unmount this pane at
+ * any time, so every update is handed to the session for autosave.
+ */
+export function EditorPane({
+  document,
+  profile,
+  wordCount,
+  autoFocus = false,
+  topicExpanded = false,
+  readOnly = false,
+  onChange
+}: EditorPaneProps): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const attributes = proseAttributes(profile.targetLanguage)
+  const copy = copyLanguageFor(i18n.language)
+  const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
+  const scenario = document.meta.scenarioId
+    ? SCENARIOS.find((entry) => entry.id === document.meta.scenarioId)
+    : undefined
+  const scenarioLabel = scenario
+    ? scenario.label[labelLanguage]
+    : (document.meta.topic?.scenarioLabel ?? null)
 
-export function EditorPane(): JSX.Element {
-  const { t } = useTranslation()
+  const editor = useEditor({
+    extensions: [StarterKit],
+    content: document.working,
+    autofocus: autoFocus ? 'end' : false,
+    editable: !readOnly,
+    editorProps: {
+      attributes: {
+        class: 'doc-prose',
+        'aria-label': t('editor.label'),
+        'aria-multiline': 'true',
+        ...(readOnly ? { 'aria-readonly': 'true' } : {})
+      }
+    },
+    onUpdate: ({ editor: instance }) => {
+      // TipTap's JSONContent has `type?: string`; a live editor always returns
+      // the `doc` root, which is the shape the document contract stores.
+      onChange(instance.getJSON() as TipTapDocument)
+    }
+  })
+
+  useEffect(() => {
+    editor?.setEditable(!readOnly)
+  }, [editor, readOnly])
 
   return (
     <section
@@ -17,20 +81,47 @@ export function EditorPane(): JSX.Element {
     >
       <div className="mx-auto w-full max-w-[680px] px-11 pb-[110px] pt-[52px] max-[760px]:px-[22px] max-[760px]:pt-8">
         <p className="mb-3.5 text-[11.5px] tracking-[0.02em] text-ink-3">
-          {t('editor.meta', { count: WORD_COUNT })}
-        </p>
-        <h1 className="mb-[22px] text-[30px] font-medium tracking-[-0.005em] text-balance max-[760px]:text-[24px]">
-          A Late Latte
-        </h1>
-        <p className="-mt-1.5 mb-[26px] text-[12.5px] tracking-[0.01em] text-ink-3">
-          <span className="mr-[7px] text-[10.5px] tracking-[0.1em]">{t('editor.topicLabel')}</span>
-          <span lang="en" className="italic text-ink-2">
-            Describe a weekend experience you remember well. (80–120 words)
+          <span>
+            {document.meta.kind === 'practice' ? t('doc.practice') : t('doc.free')}
+            {scenarioLabel ? ` · ${scenarioLabel}` : ''}
+          </span>
+          <span aria-hidden="true"> · </span>
+          <span className="tabular-nums">
+            {t('editor.target', {
+              target: document.meta.targetWords,
+              unit: t(`doc.unit.${document.meta.unit}`, {
+                count: document.meta.targetWords
+              })
+            })}
+          </span>
+          <span aria-hidden="true"> · </span>
+          <span className="tabular-nums">
+            {t('editor.count', {
+              amount: wordCount,
+              unit: t(`doc.unit.${document.meta.unit}`, { count: wordCount })
+            })}
           </span>
         </p>
-        <p lang="en" className="prose-doc">
-          {SAMPLE_TEXT}
-        </p>
+
+        {document.meta.topic && (
+          <TopicBrief
+            topic={document.meta.topic}
+            targetLanguage={profile.targetLanguage}
+            l1={profile.l1}
+            defaultOpen={topicExpanded}
+          />
+        )}
+
+        <h1
+          {...attributes}
+          className="prose-script mb-[22px] text-[30px] font-medium tracking-[-0.005em] text-balance max-[760px]:text-[24px]"
+        >
+          {document.meta.title}
+        </h1>
+
+        <div {...attributes} className="prose-doc doc-editor">
+          <EditorContent editor={editor} />
+        </div>
       </div>
     </section>
   )

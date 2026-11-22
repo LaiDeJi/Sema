@@ -1,0 +1,652 @@
+import {
+  SCENARIOS,
+  failureCopy,
+  languageById,
+  levelFor,
+  proseAttributes,
+  suggestedWordTarget,
+  targetUnit,
+  type DocumentSummary,
+  type ProfileSettings,
+  type RunFailureKind,
+  type ScenarioId,
+  type TopicRefinement
+} from '@sema/shared'
+import { useEffect, useRef, useState, type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { copyLanguageFor } from '../../lib/languages'
+import {
+  candidateScenarioLabel,
+  initialTopicRequest,
+  needsInitialTopicBatch,
+  rerollOneRequest,
+  startedTopicDocuments,
+  topicHandoff,
+  type TopicHandoff
+} from '../../lib/topics'
+import { Button } from '../ui/button'
+import { PageHeader, PageSurface } from '../shell/page-shell'
+import { cn } from '../../lib/utils'
+import { useTopicRun } from './use-topic-run'
+
+export interface TopicsPageProps {
+  profile: ProfileSettings
+  /** `用这篇` hands the candidate to #26's prefilled new-document panel. */
+  onUseTopic: (handoff: TopicHandoff) => void
+  onCheckConnection: (kind?: RunFailureKind) => void
+}
+
+const CHIP_CLASS =
+  'inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+
+const LINK_CLASS =
+  'px-1 text-[12px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45'
+
+function scenarioLabel(
+  scenario: { kind: 'preset'; id: ScenarioId } | { kind: 'custom'; text: string },
+  language: 'zh' | 'en'
+): string {
+  return scenario.kind === 'preset'
+    ? (SCENARIOS.find((entry) => entry.id === scenario.id)?.label[language] ?? scenario.id)
+    : scenario.text
+}
+
+function refinementLabel(refinement: TopicRefinement, language: 'zh' | 'en'): string {
+  if (refinement.kind === 'scenario') {
+    return scenarioLabel({ kind: 'preset', id: refinement.scenarioId }, language)
+  }
+  return refinement.text
+}
+
+/**
+ * 选题 (docs/design/topics.md). Entering starts one batch when the session has
+ * none; a return shows the retained batch with its started rows. There is no
+ * page primary action. The status line is the only thing that changes while a
+ * run is live — candidates appear together at the one settle, always in
+ * returned order. A full reroll keeps the old batch visible and dimmed and
+ * leaves it as a one-step `上一批`; a single-row reroll is never versioned.
+ */
+export function TopicsPage({
+  profile,
+  onUseTopic,
+  onCheckConnection
+}: TopicsPageProps): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const { state, start, cancel, undo, setRefinement } = useTopicRun(profile.id)
+  const [adjustOpen, setAdjustOpen] = useState(false)
+  const [showBasis, setShowBasis] = useState(false)
+  const [openStarters, setOpenStarters] = useState<ReadonlySet<string>>(new Set())
+  const [draftScenario, setDraftScenario] = useState<ScenarioId | null>(null)
+  const [draftRequest, setDraftRequest] = useState('')
+  const [announcement, setAnnouncement] = useState<{ text: string; nonce: number } | null>(null)
+  const [started, setStarted] = useState<ReadonlyMap<string, DocumentSummary>>(new Map())
+  const announceNonce = useRef(0)
+  const lastAttempt = useRef<{
+    request: ReturnType<typeof initialTopicRequest>
+    mode: 'initial' | 'reroll-one' | 'reroll-all'
+    index: number | null
+  } | null>(null)
+
+  const labelLanguage = copyLanguageFor(i18n.language) === 'zh-CN' ? 'zh' : 'en'
+  const run = state.run
+  const running = run?.status === 'running'
+  const failure = run?.status === 'failed' ? run.failure : null
+  const settledEmpty = run?.status === 'settled-empty'
+  const cancelled = run?.status === 'cancelled'
+  const batch = state.batch
+  const basis = batch?.basis ?? null
+  const dimBatch = running && state.mode === 'reroll-all' && batch !== null
+
+  const level = levelFor(profile.level.framework, profile.level.level)
+  const levelText = level.label[labelLanguage]
+  const targetLanguage = languageById(profile.targetLanguage)
+  const l1Language = languageById(profile.l1)
+  const target = proseAttributes(profile.targetLanguage)
+  const l1Attrs = proseAttributes(profile.l1)
+  const pendingTarget = suggestedWordTarget(profile.level.framework, profile.level.level)
+  const pendingUnit = targetUnit(profile.targetLanguage)
+  const basisTarget = basis?.targetWords ?? pendingTarget
+  const basisUnit = basis?.unit ?? pendingUnit
+  const unitLabel = (target: number, unit: typeof pendingUnit): string =>
+    t(`doc.unit.${unit}`, { count: target })
+
+  const categoriesText = basis?.topCategories
+    .map((entry) => `${entry.category} ${entry.count}`)
+    .join(' / ')
+  const summary = [
+    levelText,
+    targetLanguage.endonym,
+    basis
+      ? basis.topCategories.length > 0
+        ? categoriesText
+        : t('topics.basisEmptyJournal')
+      : t('topics.basisPending')
+  ].join(' · ')
+
+  function launch(
+    request: ReturnType<typeof initialTopicRequest>,
+    mode: 'initial' | 'reroll-one' | 'reroll-all',
+    index: number | null = null
+  ): void {
+    setAnnouncement(null)
+    lastAttempt.current = { request, mode, index }
+    void start(request, mode, index)
+  }
+
+  // Entering 选题 is the intent only when the session holds no batch. A return
+  // from `用这篇` shows the settled batch (and its started rows) unchanged.
+  // StrictMode's second mount asks again and main returns the same live run.
+  useEffect(() => {
+    if (!needsInitialTopicBatch({ batch: state.batch })) return
+    const request = initialTopicRequest(profile.id, null, null)
+    lastAttempt.current = { request, mode: 'initial', index: null }
+    void start(request, 'initial')
+  }, [profile.id, start, state.batch])
+
+  // `已开始 · N 词` / `继续写` read the same document summaries the studio
+  // uses. A creation navigates away and remounts this page; a focus refresh
+  // also covers a document that appeared while the batch stayed on screen.
+  useEffect(() => {
+    let active = true
+    const refresh = (): void => {
+      void window.sema.documents
+        .list(profile.id)
+        .then((documents) => {
+          if (active) setStarted(startedTopicDocuments(documents))
+        })
+        .catch(() => {
+          if (active) setStarted(new Map())
+        })
+    }
+
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      active = false
+      window.removeEventListener('focus', refresh)
+    }
+  }, [profile.id])
+
+  function retry(): void {
+    const attempt = lastAttempt.current
+    if (!attempt) return
+    setAnnouncement(null)
+    void start(attempt.request, attempt.mode, attempt.index)
+  }
+
+  function rerollAll(refinement: TopicRefinement | null = state.refinement): void {
+    launch(initialTopicRequest(profile.id, refinement, batch), 'reroll-all')
+  }
+
+  function rerollOne(index: number): void {
+    launch(rerollOneRequest(profile.id, state.refinement, batch, index), 'reroll-one', index)
+  }
+
+  function another(): void {
+    launch(initialTopicRequest(profile.id, state.refinement, batch), 'reroll-all')
+  }
+
+  function openAdjust(): void {
+    setDraftScenario(state.refinement?.kind === 'scenario' ? state.refinement.scenarioId : null)
+    setDraftRequest(state.refinement?.kind === 'request' ? state.refinement.text : '')
+    setAdjustOpen(true)
+  }
+
+  function applyAdjust(): void {
+    const next: TopicRefinement | null = draftScenario
+      ? { kind: 'scenario', scenarioId: draftScenario }
+      : draftRequest.trim()
+        ? { kind: 'request', text: draftRequest.trim() }
+        : null
+    setAdjustOpen(false)
+    setRefinement(next)
+    rerollAll(next)
+  }
+
+  function showPrevious(): void {
+    undo()
+    announceNonce.current += 1
+    setAnnouncement({ text: t('topics.announceUndo'), nonce: announceNonce.current })
+  }
+
+  function toggleStarter(key: string): void {
+    setOpenStarters((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const derivedAnnouncement =
+    run?.status === 'settled'
+      ? t('topics.announceSettled', { count: run.batch?.candidates.length ?? 0 })
+      : settledEmpty
+        ? t('topics.announceEmpty')
+        : failure
+          ? t('topics.announceFailed', {
+              headline: failureCopy(failure, i18n.language).headline
+            })
+          : cancelled
+            ? t('topics.announceCancelled')
+            : ''
+  const announceText =
+    announcement && announcement.nonce > 0 ? announcement.text : derivedAnnouncement
+
+  return (
+    <PageSurface>
+      <PageHeader
+        title={t('shell.navTopics')}
+        sub={t('topics.sub')}
+        action={
+          state.previousBatch && !running ? (
+            <button type="button" className={LINK_CLASS} onClick={showPrevious}>
+              {t('topics.previousBatch')}
+            </button>
+          ) : undefined
+        }
+      />
+
+      <p className="sr-only" role="status" aria-live="polite">
+        <span key={`${run?.runId ?? 'idle'}:${run?.status ?? 'idle'}:${announcement?.nonce ?? 0}`}>
+          {announceText}
+        </span>
+      </p>
+
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('topics.basis')}</span>
+        <span className="min-w-0 flex-1 text-[12px] leading-[1.7] text-ink-2">{summary}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            className={LINK_CLASS}
+            aria-expanded={showBasis}
+            onClick={() => setShowBasis((value) => !value)}
+          >
+            {showBasis ? t('topics.basisHide') : t('topics.basisShow')}
+          </button>
+          <button
+            type="button"
+            className={LINK_CLASS}
+            aria-expanded={adjustOpen}
+            disabled={running}
+            onClick={() => (adjustOpen ? setAdjustOpen(false) : openAdjust())}
+          >
+            {t('topics.adjust')}
+          </button>
+        </span>
+      </div>
+
+      {state.refinement && (
+        <p className="mb-3 text-[11px] leading-[1.7] text-ink-3">
+          {t('topics.basisRefinement')} · {refinementLabel(state.refinement, labelLanguage)}
+        </p>
+      )}
+
+      {showBasis && (
+        <dl className="mb-4 grid grid-cols-[92px_1fr] gap-x-4 gap-y-2 rounded-token border border-line bg-panel px-4 py-3 text-[12px] leading-[1.7] max-[560px]:grid-cols-1">
+          <dt className="text-ink-3">{t('topics.basisTargetLanguage')}</dt>
+          <dd className="text-ink-2">
+            {t('topics.basisTargetLanguageValue', { language: targetLanguage.endonym })}
+          </dd>
+          <dt className="text-ink-3">{t('topics.basisL1')}</dt>
+          <dd className="text-ink-2">
+            {t('topics.basisL1Value', { language: l1Language.endonym })}
+          </dd>
+          <dt className="text-ink-3">{t('topics.basisLevel')}</dt>
+          <dd className="text-ink-2">
+            {t('topics.basisLevelValue', {
+              level: levelText,
+              target: basisTarget,
+              unit: unitLabel(basisTarget, basisUnit)
+            })}
+          </dd>
+          <dt className="text-ink-3">{t('topics.basisScenarios')}</dt>
+          <dd className="text-ink-2">
+            {basis
+              ? basis.scenarios.length > 0
+                ? basis.scenarios
+                    .map((scenario) => scenarioLabel(scenario, labelLanguage))
+                    .join(' / ')
+                : t('topics.basisScenariosNone')
+              : profile.scenarios.length > 0
+                ? profile.scenarios
+                    .map((scenario) => scenarioLabel(scenario, labelLanguage))
+                    .join(' / ')
+                : t('topics.basisScenariosNone')}
+          </dd>
+          <dt className="text-ink-3">{t('topics.basisTop')}</dt>
+          <dd className="text-ink-2">
+            {basis
+              ? basis.topCategories.length > 0
+                ? t('topics.basisTopValue', { categories: categoriesText })
+                : t('topics.basisEmptyJournal')
+              : t('topics.basisPending')}
+          </dd>
+          <dt className="text-ink-3">{t('topics.basisUsed')}</dt>
+          <dd className="text-ink-2">
+            {basis
+              ? t('topics.basisUsedValue', { count: basis.usedTopicCount })
+              : t('topics.basisPending')}
+          </dd>
+          {basis?.refinement && (
+            <>
+              <dt className="text-ink-3">{t('topics.basisRefinement')}</dt>
+              <dd className="text-ink-2">{refinementLabel(basis.refinement, labelLanguage)}</dd>
+            </>
+          )}
+          <dt className="text-ink-3">{t('topics.basisNotRead')}</dt>
+          <dd className="text-ink-2">{t('topics.basisNotReadValue')}</dd>
+        </dl>
+      )}
+
+      {adjustOpen && (
+        <section
+          aria-label={t('topics.adjustLabel')}
+          className="mb-4 rounded-token border border-line bg-panel px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10.5px] tracking-[0.02em] text-ink-3">
+              {t('topics.adjustScenario')}
+            </span>
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label={t('topics.adjustScenario')}
+            >
+              <button
+                type="button"
+                aria-pressed={draftScenario === null}
+                className={cn(
+                  CHIP_CLASS,
+                  draftScenario === null
+                    ? 'border-accent bg-accent text-accent-ink'
+                    : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                )}
+                onClick={() => setDraftScenario(null)}
+              >
+                {t('topics.adjustMixed')}
+              </button>
+              {SCENARIOS.filter((scenario) =>
+                profile.scenarios.some(
+                  (entry) => entry.kind === 'preset' && entry.id === scenario.id
+                )
+              ).map((scenario) => (
+                <button
+                  key={scenario.id}
+                  type="button"
+                  aria-pressed={draftScenario === scenario.id}
+                  className={cn(
+                    CHIP_CLASS,
+                    draftScenario === scenario.id
+                      ? 'border-accent bg-accent text-accent-ink'
+                      : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                  )}
+                  onClick={() => {
+                    setDraftScenario(scenario.id)
+                    setDraftRequest('')
+                  }}
+                >
+                  {scenario.label[labelLanguage]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="mt-3 block">
+            <span className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3">
+              {t('topics.adjustRequest')}
+            </span>
+            <input
+              className="w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-[13px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              value={draftRequest}
+              maxLength={400}
+              placeholder={t('topics.adjustPlaceholder')}
+              onChange={(event) => {
+                setDraftRequest(event.target.value)
+                if (event.target.value.trim().length > 0) setDraftScenario(null)
+              }}
+            />
+          </label>
+
+          <p className="mt-2 text-[11px] leading-[1.7] text-ink-3">{t('topics.adjustHint')}</p>
+          <div className="mt-3 flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setAdjustOpen(false)}>
+              {t('topics.adjustCancel')}
+            </Button>
+            <Button size="sm" onClick={applyAdjust} disabled={running}>
+              {t('topics.adjustApply')}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {running && (
+        <div className="mb-4">
+          <div className="run-hairline" aria-hidden="true" />
+          <div className="mt-2 flex items-center gap-3">
+            <p className="text-[12px] text-ink-2" role="status">
+              {t('topics.generating')}
+            </p>
+            <button type="button" className={LINK_CLASS} onClick={() => void cancel()}>
+              {t('topics.cancel')}
+            </button>
+          </div>
+          {run?.slow && (
+            <p className="mt-1.5 text-[12px] leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
+          )}
+        </div>
+      )}
+
+      {failure && (
+        <div className="mb-4 border-s-2 border-feedback py-0.5 ps-3">
+          <h2 className="text-[13px] font-medium text-feedback">
+            {failureCopy(failure, i18n.language).headline}
+          </h2>
+          <p className="mt-1 text-[12px] leading-[1.8] text-ink-2">
+            {failureCopy(failure, i18n.language).sentence}
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+            <Button variant="outline" size="sm" onClick={retry}>
+              {t('topics.retry')}
+            </Button>
+            <button
+              type="button"
+              className={LINK_CLASS}
+              onClick={() => onCheckConnection(failure.kind)}
+            >
+              {t('topics.checkConnection')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {cancelled && !running && (
+        <p className="mb-4 text-[12px] text-ink-3" role="status">
+          {t('topics.cancelled')}
+        </p>
+      )}
+
+      {settledEmpty && (
+        <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
+          <h2 className="text-[15px] font-medium">{t('topics.emptyTitle')}</h2>
+          <p className="mt-1 text-[12px] leading-[1.8] text-ink-3">{t('topics.emptyBody')}</p>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+            <Button variant="outline" size="sm" onClick={retry}>
+              {t('topics.emptyRetry')}
+            </Button>
+            <button type="button" className={LINK_CLASS} onClick={another}>
+              {t('topics.emptyAnother')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.blocked && !running && (
+        <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
+          <p className="text-[13px] text-ink-2">{t('topics.blocked')}</p>
+          <button
+            type="button"
+            className={cn(LINK_CLASS, 'mt-2')}
+            onClick={() => onCheckConnection()}
+          >
+            {t('topics.checkConnection')}
+          </button>
+        </div>
+      )}
+
+      {batch && (
+        <section
+          aria-label={t('topics.batchLabel')}
+          aria-busy={running || undefined}
+          className={cn('transition-opacity', dimBatch && 'opacity-45')}
+        >
+          <ol className="space-y-3">
+            {batch.candidates.map((candidate, index) => {
+              const scenario = candidateScenarioLabel(candidate, labelLanguage)
+              const focusCount = candidate.focusCategory
+                ? (basis?.topCategories.find((entry) => entry.category === candidate.focusCategory)
+                    ?.count ?? null)
+                : null
+              const starterOpen = openStarters.has(candidate.key)
+              const starterId = `topic-starter-${candidate.key}`
+              const startedDocument = started.get(candidate.key)
+              return (
+                <li key={candidate.key}>
+                  <article className="rounded-token border border-line bg-card px-5 py-4 max-[560px]:px-4">
+                    <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-ink-3">
+                      <span className="tabular-nums">{String(index + 1).padStart(2, '0')}</span>
+                      <span className="rounded-full border border-line px-2 py-0.5">
+                        {scenario ?? t('topics.scenarioNone')}
+                      </span>
+                      {candidate.focusCategory && (
+                        <span
+                          {...l1Attrs}
+                          className="prose-script rounded-full border border-line px-2 py-0.5"
+                        >
+                          {focusCount !== null
+                            ? t('topics.focusChip', {
+                                category: candidate.focusCategory,
+                                count: focusCount
+                              })
+                            : candidate.focusCategory}
+                        </span>
+                      )}
+                      <span className="ms-auto tabular-nums">
+                        {t('topics.targetHint', {
+                          target: candidate.targetWords,
+                          unit: unitLabel(candidate.targetWords, candidate.unit)
+                        })}
+                      </span>
+                    </div>
+
+                    <h2
+                      {...target}
+                      className="prose-script text-[17px] font-medium leading-[1.45] tracking-[-0.005em]"
+                    >
+                      {candidate.title}
+                    </h2>
+                    <p
+                      {...target}
+                      className="prose-script mt-1.5 text-[13.5px] leading-[1.8] text-ink-2"
+                    >
+                      {candidate.prompt}
+                    </p>
+                    <p
+                      {...l1Attrs}
+                      className="prose-script mt-2.5 border-s-2 border-line-strong ps-2.5 text-[12px] leading-[1.8] text-ink-3"
+                    >
+                      {candidate.whyL1}
+                    </p>
+
+                    {starterOpen && candidate.starter && (
+                      <div id={starterId} className="mt-3 rounded-token bg-panel px-3.5 py-2.5">
+                        <p
+                          {...target}
+                          className="prose-script text-[13.5px] leading-[1.8] text-ink"
+                        >
+                          “{candidate.starter.text}”
+                        </p>
+                        <p
+                          {...l1Attrs}
+                          className="prose-script mt-1 text-[11.5px] leading-[1.7] text-ink-3"
+                        >
+                          {candidate.starter.glossL1}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                      {startedDocument ? (
+                        <>
+                          <Button
+                            size="sm"
+                            disabled={running}
+                            onClick={() =>
+                              onUseTopic(
+                                topicHandoff(candidate, batch.createdAt, startedDocument.id)
+                              )
+                            }
+                          >
+                            {t('topics.continueWriting')}
+                          </Button>
+                          <span className="text-[11px] text-ink-3 tabular-nums">
+                            {t('topics.started', {
+                              count: startedDocument.wordCount,
+                              unit: t(`doc.unit.${startedDocument.meta.unit}`, {
+                                count: startedDocument.wordCount
+                              })
+                            })}
+                          </span>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled={running}
+                          onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
+                        >
+                          {t('topics.useThis')}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={running}
+                        onClick={() => rerollOne(index)}
+                      >
+                        {t('topics.rerollOne')}
+                      </Button>
+                      {candidate.starter && (
+                        <button
+                          type="button"
+                          className={cn(LINK_CLASS, 'ms-auto')}
+                          aria-expanded={starterOpen}
+                          aria-controls={starterId}
+                          onClick={() => toggleStarter(candidate.key)}
+                        >
+                          {starterOpen ? t('topics.starterHide') : t('topics.starterShow')}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                </li>
+              )
+            })}
+          </ol>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={LINK_CLASS}
+              disabled={running}
+              onClick={() => rerollAll()}
+            >
+              {t('topics.rerollAll')}
+            </button>
+            <span className="text-[11px] text-ink-3">{t('topics.batchNote')}</span>
+          </div>
+        </section>
+      )}
+    </PageSurface>
+  )
+}
