@@ -1,5 +1,6 @@
 import {
   groupJournalRows,
+  proseAttributes,
   type JournalExclusionOutcome,
   type JournalGrouping,
   type JournalIssueRow,
@@ -825,7 +826,12 @@ export function JournalPage({
                       <span aria-hidden="true" className="w-3 text-ink-3">
                         {open ? '▾' : '▸'}
                       </span>
-                      <span className="min-w-0 truncate">{group.category}</span>
+                      <span
+                        {...proseAttributes(profile.l1)}
+                        className="prose-script min-w-0 truncate"
+                      >
+                        {group.category}
+                      </span>
                       <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
                         {t('journal.groupCount', { count: group.count })}
                       </span>
