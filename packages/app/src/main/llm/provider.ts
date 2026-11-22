@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createOpenAICompatible, type OpenAICompatibleProvider } from '@ai-sdk/openai-compatible'
 import { streamObject } from 'ai'
 import { RESERVED_REQUEST_BODY_KEYS, stableJson, type ConnectionQuirks } from '@sema/shared'
@@ -85,7 +86,8 @@ function providerFingerprint(snapshot: ProviderSnapshot): string {
     requestBody: snapshot.requestBody ?? null,
     providerOptions: snapshot.providerOptions ?? null,
     quirks: snapshot.quirks ?? null,
-    apiKey: snapshot.apiKey
+    apiKey:
+      snapshot.apiKey === null ? null : createHash('sha256').update(snapshot.apiKey).digest('hex')
   })
 }
 
