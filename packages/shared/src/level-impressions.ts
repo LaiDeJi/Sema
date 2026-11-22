@@ -1,0 +1,223 @@
+import { z } from 'zod'
+import type { JournalEvent } from './journal'
+import { FRAMEWORK_IDS, LevelRefSchema, frameworkById, type FrameworkId } from './levels'
+
+/**
+ * Level impressions and the one-step suggestion (docs/design/journal-stats.md
+ * §Level impressions). Every settled review files one framework-qualified
+ * `level` event; this module is the read-only projection and the threshold rule.
+ * Nothing here writes a profile, and an estimate never moves the level on its
+ * own.
+ */
+
+/** The band read looks at the last six impressions inside 90 days. */
+export const LEVEL_IMPRESSION_EVIDENCE_SIZE = 6
+export const LEVEL_IMPRESSION_WINDOW_DAYS = 90
+/** Five of the six must agree on one band other than the current level. */
+export const LEVEL_IMPRESSION_AGREEMENT = 5
+/** A suggestion needs the six to cover at least two weeks of real history. */
+export const LEVEL_IMPRESSION_MIN_SPAN_DAYS = 14
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * `先不改`: suppresses the same `{ framework, level }` suggestion until five
+ * further level events arrive. Stored on the profile and written through the
+ * one `profile:update` channel; `null` there clears it for `重新查看`.
+ */
+export const LevelSuggestionDismissalSchema = z.object({
+  at: z.iso.datetime(),
+  framework: z.enum(FRAMEWORK_IDS),
+  level: z.string().min(1)
+})
+export type LevelSuggestionDismissal = z.infer<typeof LevelSuggestionDismissalSchema>
+
+/** One settled review's estimate, framework-qualified; never a bare level. */
+export const LevelImpressionSchema = z.object({
+  /** The `level` journal event's id; the band only reads it. */
+  eventId: z.string().min(1),
+  /** `filedAt`: when the review settled. */
+  at: z.iso.datetime(),
+  framework: z.enum(FRAMEWORK_IDS),
+  level: z.string().min(1)
+})
+export type LevelImpression = z.infer<typeof LevelImpressionSchema>
+
+/**
+ * The rule's answer. `evidenceLevel` is what at least five of the six said;
+ * `suggestedLevel` is the adjacent band toward it — always exactly one step.
+ */
+export const LevelSuggestionSchema = z.object({
+  framework: z.enum(FRAMEWORK_IDS),
+  evidenceLevel: z.string().min(1),
+  suggestedLevel: z.string().min(1),
+  /** How many of the last six point at `evidenceLevel` (5 or 6). */
+  count: z.number().int().min(LEVEL_IMPRESSION_AGREEMENT).max(LEVEL_IMPRESSION_EVIDENCE_SIZE),
+  /** Whole days between the oldest and newest of the six. */
+  spanDays: z.number().int().min(LEVEL_IMPRESSION_MIN_SPAN_DAYS)
+})
+export type LevelSuggestion = z.infer<typeof LevelSuggestionSchema>
+
+/** `journal:levelImpressions`: the band read, suggestion, and dismissal state. */
+export const LevelImpressionsReadSchema = z.object({
+  framework: z.enum(FRAMEWORK_IDS),
+  currentLevel: LevelRefSchema,
+  /** Newest first, at most six, current framework and the 90-day window only. */
+  impressions: z.array(LevelImpressionSchema).max(LEVEL_IMPRESSION_EVIDENCE_SIZE),
+  /** `再积累 N 次`: reviews still needed to reach six. */
+  remaining: z.number().int().min(0).max(LEVEL_IMPRESSION_EVIDENCE_SIZE),
+  /** Null while dismissed, as well as when the thresholds do not fire. */
+  suggestion: LevelSuggestionSchema.nullable(),
+  dismissal: LevelSuggestionDismissalSchema.nullable(),
+  /** True when the stored dismissal is what hides today's suggestion. */
+  dismissed: z.boolean()
+})
+export type LevelImpressionsRead = z.infer<typeof LevelImpressionsReadSchema>
+
+function parseTime(value: string): number | null {
+  const time = new Date(value).getTime()
+  return Number.isFinite(time) ? time : null
+}
+
+/**
+ * The latest `size` impressions for the profile's framework inside the window,
+ * newest first. Another framework's events (for example after a target change)
+ * never enter the evidence. A missing or malformed timestamp is skipped.
+ */
+function recentImpressions(
+  impressions: readonly LevelImpression[],
+  framework: FrameworkId,
+  now: Date,
+  size = LEVEL_IMPRESSION_EVIDENCE_SIZE
+): LevelImpression[] {
+  const nowMs = now.getTime()
+  const earliest = nowMs - LEVEL_IMPRESSION_WINDOW_DAYS * DAY_MS
+
+  return impressions
+    .filter((impression) => impression.framework === framework)
+    .map((impression) => ({ impression, time: parseTime(impression.at) }))
+    .filter(
+      (entry): entry is { impression: LevelImpression; time: number } =>
+        entry.time !== null && entry.time <= nowMs && entry.time >= earliest
+    )
+    .sort(
+      (left, right) =>
+        right.time - left.time || right.impression.eventId.localeCompare(left.impression.eventId)
+    )
+    .slice(0, size)
+    .map((entry) => entry.impression)
+}
+
+/**
+ * The pure suggestion rule (#29, docs/design/journal-stats.md §Level impressions):
+ * the last six framework-qualified impressions within 90 days; at least five of
+ * them pointing at one band other than the profile's current level; and the six
+ * spanning at least 14 days. The answer moves exactly one step, even when the
+ * estimates point farther. Anything else returns null.
+ */
+export function suggestLevel(
+  impressions: readonly LevelImpression[],
+  profileLevel: { framework: FrameworkId; level: string },
+  now: Date
+): LevelSuggestion | null {
+  const framework = frameworkById(profileLevel.framework)
+  const evidence = recentImpressions(impressions, profileLevel.framework, now)
+  if (evidence.length < LEVEL_IMPRESSION_EVIDENCE_SIZE) return null
+
+  const currentIndex = framework.levels.findIndex((level) => level.code === profileLevel.level)
+  if (currentIndex < 0) return null
+
+  const counts = new Map<string, number>()
+  for (const entry of evidence) {
+    if (entry.level === profileLevel.level) continue
+    if (!framework.levels.some((level) => level.code === entry.level)) continue
+    counts.set(entry.level, (counts.get(entry.level) ?? 0) + 1)
+  }
+
+  const agreed = [...counts.entries()]
+    .filter(([, count]) => count >= LEVEL_IMPRESSION_AGREEMENT)
+    .sort((left, right) => right[1] - left[1])[0]
+  if (!agreed) return null
+  const [evidenceLevel, count] = agreed
+
+  const evidenceIndex = framework.levels.findIndex((level) => level.code === evidenceLevel)
+  if (evidenceIndex < 0) return null
+
+  const newest = parseTime(evidence[0]!.at)
+  const oldest = parseTime(evidence[evidence.length - 1]!.at)
+  if (newest === null || oldest === null) return null
+  const spanMs = newest - oldest
+  if (spanMs < LEVEL_IMPRESSION_MIN_SPAN_DAYS * DAY_MS) return null
+
+  // Exactly one step toward the evidence, even when it is several bands away.
+  const step = framework.levels[currentIndex + (evidenceIndex > currentIndex ? 1 : -1)]
+  if (!step) return null
+
+  return {
+    framework: profileLevel.framework,
+    evidenceLevel,
+    suggestedLevel: step.code,
+    count,
+    spanDays: Math.floor(spanMs / DAY_MS)
+  }
+}
+
+function impressionFor(event: Extract<JournalEvent, { kind: 'level' }>): LevelImpression {
+  return {
+    eventId: event.id,
+    at: event.filedAt,
+    framework: event.framework,
+    level: event.level
+  }
+}
+
+/**
+ * The band read and its suggestion state. Impressions are read-only evidence:
+ * the projection never writes, reorders, or rewrites a journal event, so an
+ * applied or undone level leaves the history untouched.
+ *
+ * `先不改` hides only the same suggestion, and only until five further level
+ * events for this framework arrive after `at`. `重新查看` clears the dismissal
+ * through `profile:update`, which is handled before this read runs.
+ */
+export function levelImpressions(
+  events: readonly JournalEvent[],
+  currentLevel: { framework: FrameworkId; level: string },
+  dismissal: LevelSuggestionDismissal | null,
+  now: Date
+): LevelImpressionsRead {
+  const impressions = recentImpressions(
+    events
+      .filter((event): event is Extract<JournalEvent, { kind: 'level' }> => event.kind === 'level')
+      .map(impressionFor),
+    currentLevel.framework,
+    now
+  )
+
+  const candidate = suggestLevel(impressions, currentLevel, now)
+  let dismissed = false
+  if (candidate !== null && dismissal !== null) {
+    const dismissalTime = parseTime(dismissal.at)
+    const matches =
+      dismissal.framework === candidate.framework && dismissal.level === candidate.suggestedLevel
+    if (matches && dismissalTime !== null) {
+      const newer = events.filter(
+        (event) =>
+          event.kind === 'level' &&
+          event.framework === currentLevel.framework &&
+          (parseTime(event.filedAt) ?? 0) > dismissalTime
+      ).length
+      dismissed = newer < 5
+    }
+  }
+
+  return {
+    framework: currentLevel.framework,
+    currentLevel: { framework: currentLevel.framework, level: currentLevel.level },
+    impressions,
+    remaining: Math.max(0, LEVEL_IMPRESSION_EVIDENCE_SIZE - impressions.length),
+    suggestion: dismissed ? null : candidate,
+    dismissal,
+    dismissed
+  }
+}

@@ -126,6 +126,31 @@ describe('profile contract', () => {
     expect(ProfileDraftSchema.safeParse({ ...draft, scenarios: ['daily'] }).success).toBe(false)
   })
 
+  it('keeps the optional level-suggestion dismissal out of old files', () => {
+    const parsed = ProfileSettingsSchema.parse(stored)
+    expect(parsed.levelSuggestionDismissal).toBeUndefined()
+
+    const dismissed = ProfileSettingsSchema.parse({
+      ...stored,
+      levelSuggestionDismissal: {
+        at: '2026-11-21T06:00:00.000Z',
+        framework: 'cefr',
+        level: 'B2'
+      }
+    })
+    expect(dismissed.levelSuggestionDismissal).toEqual({
+      at: '2026-11-21T06:00:00.000Z',
+      framework: 'cefr',
+      level: 'B2'
+    })
+    expect(
+      ProfileSettingsSchema.safeParse({
+        ...stored,
+        levelSuggestionDismissal: { at: 'yesterday', framework: 'cefr', level: 'B2' }
+      }).success
+    ).toBe(false)
+  })
+
   it('has no provider data in the final shape', () => {
     const parsed = ProfileSettingsSchema.parse({
       ...stored,
@@ -182,6 +207,34 @@ describe('profile update contract', () => {
       ProfileUpdatePayloadSchema.safeParse({ id: 'p1', level: { framework: 'hsk', level: '4' } })
         .success
     ).toBe(true)
+  })
+
+  it('writes and clears a level-suggestion dismissal through the same channel', () => {
+    const dismissal = {
+      at: '2026-11-21T06:00:00.000Z',
+      framework: 'cefr',
+      level: 'B2'
+    }
+    expect(
+      ProfileUpdatePayloadSchema.parse({ id: 'p1', levelSuggestionDismissal: dismissal })
+    ).toEqual({ id: 'p1', levelSuggestionDismissal: dismissal })
+    // `null` is 重新查看: the store removes the stored dismissal.
+    expect(ProfileUpdatePayloadSchema.parse({ id: 'p1', levelSuggestionDismissal: null })).toEqual({
+      id: 'p1',
+      levelSuggestionDismissal: null
+    })
+    expect(
+      ProfileUpdatePayloadSchema.safeParse({
+        id: 'p1',
+        levelSuggestionDismissal: { at: 'now', framework: 'cefr', level: 'B2' }
+      }).success
+    ).toBe(false)
+    expect(
+      ProfileUpdatePayloadSchema.safeParse({
+        id: 'p1',
+        levelSuggestionDismissal: { at: dismissal.at, framework: 'delta', level: 'B2' }
+      }).success
+    ).toBe(false)
   })
 
   it('rejects the language pair, provider data, and lifecycle fields', () => {
