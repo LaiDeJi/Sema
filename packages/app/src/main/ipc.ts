@@ -115,6 +115,7 @@ export function registerIpc(): void {
   const journalReader = createJournalReader({
     journal: journalStore,
     documents: documentStore,
+    profiles: profileStore,
     // `练过 n 次` counts rounds, not attempts (#28 reads the same records).
     practiceCounts: async ({ profileId }) => drillStore.practiceCounts(profileId)
   })

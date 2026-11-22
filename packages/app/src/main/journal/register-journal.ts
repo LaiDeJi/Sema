@@ -77,6 +77,12 @@ export function registerJournalIpc(deps: JournalIpcDeps): void {
 
   ipcMain.handle(IPC.journalCount, (_event, raw: unknown) => reader.count(profileRequest(raw)))
 
+  // The band's level read is read-only; apply/undo/dismiss go through
+  // `profile:update`, so this channel never writes a profile or an event.
+  ipcMain.handle(IPC.journalLevelImpressions, (_event, raw: unknown) =>
+    reader.levelImpressions(profileRequest(raw))
+  )
+
   ipcMain.handle(IPC.journalResolveSource, (_event, raw: unknown) => {
     const body = objectBody(raw, 'journal-request-invalid')
     return reader.resolveSource({

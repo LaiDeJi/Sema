@@ -76,6 +76,7 @@ export function SurfaceView({
           profile={profile}
           onStartDrills={onStartDrills}
           onCheckConnection={onCheckConnection}
+          onProfileUpdated={onProfileUpdated}
         />
       )
     case 'drills':

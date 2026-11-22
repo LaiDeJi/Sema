@@ -316,8 +316,16 @@ export function createProfileStore(
 
         // Merge over the stored profile, then validate the whole thing: the
         // language pair stays fixed and a level must match its framework.
+        // `null` clears the dismissal (`重新查看`); omitting it keeps it.
         // A failed parse throws before the write, so the old file survives.
-        const next = ProfileSettingsSchema.parse({ ...current, ...parsedChanges })
+        const { levelSuggestionDismissal, ...changes } = parsedChanges
+        const merged: Record<string, unknown> = { ...current, ...changes }
+        if (levelSuggestionDismissal === null) {
+          delete merged['levelSuggestionDismissal']
+        } else if (levelSuggestionDismissal !== undefined) {
+          merged['levelSuggestionDismissal'] = levelSuggestionDismissal
+        }
+        const next = ProfileSettingsSchema.parse(merged)
         await writeFileAtomic(
           join(profilesDir, id, 'settings.json'),
           `${JSON.stringify(next, null, 2)}\n`

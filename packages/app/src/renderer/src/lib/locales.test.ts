@@ -99,3 +99,34 @@ describe('topics copy', () => {
     expect(en.topics.continueWriting).toBe('Continue writing')
   })
 })
+
+describe('level impression copy', () => {
+  it('keeps the same level keys in both shipped bundles', () => {
+    const levelKeys = (bundle: typeof zh | typeof en): string[] =>
+      Object.keys(bundle.journal)
+        .filter((key) => key.startsWith('level') || key.startsWith('announceLevel'))
+        .sort()
+    expect(levelKeys(zh)).toEqual(levelKeys(en))
+  })
+
+  it('keeps the settled Chinese evidence and action copy', () => {
+    expect(zh.journal.levelProgress).toBe('再积累 {{n}} 次')
+    expect(zh.journal.levelSuggestionEvidence).toBe(
+      '最近 6 次批改里，有 {{count}} 次认为你到了 {{evidence}}。你现在选的是 {{current}}。'
+    )
+    expect(zh.journal.levelSuggestionApply).toBe('改为 {{level}}')
+    expect(zh.journal.levelSuggestionKeep).toBe('先不改')
+    expect(zh.journal.levelUndo).toBe('撤销')
+    expect(zh.journal.levelSuggestionReview).toBe('重新查看')
+    expect(zh.journal.levelSuggestionNote).toBe('估算仅供参考，不会自动改动你的水平。')
+  })
+
+  it('authors the English level copy instead of falling back', () => {
+    expect(en.journal.levelSuggestionEvidence).toBe(
+      '{{count}} of your last 6 reviews put you at {{evidence}}. You chose {{current}}.'
+    )
+    expect(en.journal.levelSuggestionApply).toBe('Change to {{level}}')
+    expect(en.journal.levelSuggestionKeep).toBe('Not now')
+    expect(en.journal.levelSuggestionReview).toBe('Show again')
+  })
+})

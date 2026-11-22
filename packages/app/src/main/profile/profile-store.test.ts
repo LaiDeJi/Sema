@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ProfileDraft, ProfileUpdateChanges } from '@sema/shared'
+import { buildLevelJournalEvent } from '@sema/shared'
 import { createProfileStore } from './profile-store'
 
 const tempDirs: string[] = []
@@ -220,6 +221,57 @@ describe('profile store', () => {
     await expect(store.update('missing', { name: '林林' })).rejects.toThrow('profile-not-found')
 
     expect(await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')).toBe(before)
+  })
+
+  it('stores a level-suggestion dismissal and clears it on null', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+    const dismissal = { at: '2026-11-21T06:00:00.000Z', framework: 'cefr' as const, level: 'B2' }
+
+    const dismissed = await store.update('p1', { levelSuggestionDismissal: dismissal })
+    expect(dismissed.levelSuggestionDismissal).toEqual(dismissal)
+    expect((await store.list()).profiles[0]?.levelSuggestionDismissal).toEqual(dismissal)
+
+    const cleared = await store.update('p1', { levelSuggestionDismissal: null })
+    expect(cleared.levelSuggestionDismissal).toBeUndefined()
+    const raw = JSON.parse(
+      await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')
+    ) as Record<string, unknown>
+    expect('levelSuggestionDismissal' in raw).toBe(false)
+    expect((await store.list()).profiles[0]?.levelSuggestionDismissal).toBeUndefined()
+  })
+
+  it('keeps an existing dismissal when an unrelated preference changes', async () => {
+    const { store } = await storeAtTemp()
+    await store.create(draft)
+    const dismissal = { at: '2026-11-21T06:00:00.000Z', framework: 'cefr' as const, level: 'B2' }
+    await store.update('p1', { levelSuggestionDismissal: dismissal })
+
+    const renamed = await store.update('p1', { name: '林林' })
+    expect(renamed.levelSuggestionDismissal).toEqual(dismissal)
+  })
+
+  it('applies a level without rewriting journal events', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+    const journalFile = join(profilesDir, 'p1', 'journal', 'events.jsonl')
+    await mkdir(join(profilesDir, 'p1', 'journal'), { recursive: true })
+    const event = buildLevelJournalEvent({
+      id: 'l1',
+      profileId: 'p1',
+      documentId: 'd1',
+      documentVersionId: 'v1',
+      filedAt: '2026-11-20T06:00:00.000Z',
+      framework: 'cefr',
+      level: 'B2'
+    })
+    await writeFile(journalFile, `${JSON.stringify(event)}\n`, 'utf8')
+    const before = await readFile(journalFile, 'utf8')
+
+    await store.update('p1', { level: { framework: 'cefr', level: 'B2' } })
+    await store.update('p1', { level: { framework: 'cefr', level: 'B1' } })
+
+    expect(await readFile(journalFile, 'utf8')).toBe(before)
   })
 
   it('keeps the old file when a merged preference breaks the profile rules', async () => {
