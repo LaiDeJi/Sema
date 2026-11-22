@@ -526,6 +526,12 @@ check(
   ),
   'a failed judging call offers 跳过这题'
 )
+check(
+  await evaluate(
+    `[...document.querySelectorAll('main button')].some((button) => (button.innerText || '').trim() === '检查连接')`
+  ),
+  'a failed judging call offers 检查连接'
+)
 check((await answerValue()) !== null, 'the answer is kept after a failed judging call')
 await clickText('跳过这题')
 await waitText('已跳过', 'skip recorded', 10_000)
