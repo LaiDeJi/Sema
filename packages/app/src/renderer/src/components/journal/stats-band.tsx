@@ -54,9 +54,9 @@ export function StatsBand({
   // One scale for every row and bucket: the busiest category-bucket is full
   // height, so a low week is still visible beside a high one.
   const maxBucket = Math.max(1, ...stats.categories.flatMap((row) => row.bucketCounts))
-  // Six dashed slots are for a profile with no events at all. A profile whose
-  // issues are all excluded, or whose reviews found nothing, still shows the
-  // honest range state instead of an onboarding-like empty band.
+  // The stats empty copy is for a profile with no issues and no reviews at all.
+  // A profile whose issues are all excluded, or whose reviews found nothing,
+  // still shows the honest range state below the level band.
   const emptyProfile =
     stats.totals.issues === 0 && stats.totals.excluded === 0 && stats.totals.reviews === 0
   const rangeLabel = t(`journal.range${range === '8w' ? '8w' : range === '6m' ? '6m' : 'All'}`)
