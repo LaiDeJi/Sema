@@ -388,8 +388,10 @@ export function ProviderForm({
   const showManualModel = manualModel || status === 'empty' || status === 'error' || modelError
 
   const probeMessage = probe ? probeCopy(probe, t) : null
-  // An invalid URL or missing key renders inline under its own field.
-  const failureText = probeMessage && probeMessage.field === null ? probeMessage.text : null
+  // The ok line is the existing modelsVerified span; invalid URL and missing
+  // key render inline under their own field, so neither adds a second line.
+  const failureText =
+    probeMessage && probeMessage.field === null && probe?.kind !== 'ok' ? probeMessage.text : null
 
   return (
     <form
