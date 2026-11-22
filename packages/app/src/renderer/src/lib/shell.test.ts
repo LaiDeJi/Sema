@@ -3,8 +3,10 @@ import type { ConnectionView, ProfileSettings } from '@sema/shared'
 import {
   INITIAL_NAVIGATION,
   SURFACE_DEFINITIONS,
+  connectionFocusForFailure,
   isSurfaceId,
   navigateTo,
+  openConnectionSettings,
   openDrills,
   openSettingsSection,
   settingsSectionId
@@ -74,6 +76,7 @@ describe('shell navigation', () => {
       surface: 'writing',
       settingsSection: null,
       settingsRequest: 0,
+      connectionFocus: null,
       drillIntent: null,
       drillRequest: 0
     })
@@ -87,6 +90,7 @@ describe('shell navigation', () => {
       surface: 'journal',
       settingsSection: null,
       settingsRequest: 1,
+      connectionFocus: null,
       drillIntent: null,
       drillRequest: 0
     })
@@ -101,9 +105,31 @@ describe('shell navigation', () => {
       surface: 'settings',
       settingsSection: 'connection',
       settingsRequest: 2,
+      connectionFocus: null,
       drillIntent: null,
       drillRequest: 0
     })
+  })
+
+  it('carries the failure focus into the connection section', () => {
+    const opened = openConnectionSettings(INITIAL_NAVIGATION, 'key')
+
+    expect(opened).toEqual({
+      surface: 'settings',
+      settingsSection: 'connection',
+      settingsRequest: 1,
+      connectionFocus: 'key',
+      drillIntent: null,
+      drillRequest: 0
+    })
+  })
+
+  it('maps a failure kind to key, model, or 测试连接 focus', () => {
+    expect(connectionFocusForFailure('auth')).toBe('key')
+    expect(connectionFocusForFailure('model')).toBe('model')
+    for (const kind of ['network', 'rate', 'server', 'timeout', 'invalid'] as const) {
+      expect(connectionFocusForFailure(kind)).toBe('test')
+    }
   })
 
   it('hands a drill intent to the drills surface and clears it on a rail click', () => {
@@ -112,6 +138,7 @@ describe('shell navigation', () => {
       surface: 'drills',
       settingsSection: null,
       settingsRequest: 0,
+      connectionFocus: null,
       drillIntent: { mode: 'pick', category: '时态' },
       drillRequest: 1
     })
@@ -121,6 +148,7 @@ describe('shell navigation', () => {
       surface: 'journal',
       settingsSection: null,
       settingsRequest: 0,
+      connectionFocus: null,
       drillIntent: null,
       drillRequest: 1
     })

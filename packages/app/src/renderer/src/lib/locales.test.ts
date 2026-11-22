@@ -34,6 +34,42 @@ describe('drill history copy', () => {
   })
 })
 
+describe('settings connection copy (#30)', () => {
+  it('keeps the settled Chinese summary and advanced copy', () => {
+    expect(zh.settings.sharing).toBe('所有档案共用这个连接。')
+    expect(zh.connection.change).toBe('更换')
+    expect(zh.connection.test).toBe('测试连接')
+    expect(zh.connection.advanced).toBe('高级选项')
+    expect(zh.connection.advancedSet).toBe('已设置')
+    expect(zh.connection.quirkJsonObject).toBe('仅 JSON 对象')
+    expect(zh.connection.quirkNoResponseFormat).toBe('不支持 response_format')
+  })
+
+  it('keeps the settled save, unverified, and guard notes', () => {
+    expect(zh.settings.saveEffect).toBe('保存后，下一次批改生效；正在进行的批改不受影响。')
+    expect(zh.settings.unverifiedNote).toBe('连接已保存，但还没验证通过；批改可能失败。')
+    expect(zh.connection.unverifiedNote).toContain('可以稍后在设置里重试。')
+    expect(zh.settings.discardTitle).toBe('放弃未保存的连接修改？')
+    expect(zh.settings.discardStay).toBe('继续编辑')
+    expect(zh.settings.discardLeave).toBe('放弃')
+  })
+
+  it('keeps the settled advanced validation copy', () => {
+    expect(zh.connection.errorJson).toBe('这段不是合法的 JSON 对象。')
+    expect(zh.connection.errorReserved).toBe('不能覆盖 {{key}}；它由应用控制。')
+    expect(zh.connection.errorEmpty).toBe('端点没有返回模型。手动填写模型 ID。')
+    expect(zh.connection.draftUpdated).toBe('连接已被一次运行更新 —— 继续编辑，或重新测试。')
+    expect(zh.connection.clearAdvanced).toBe('清除高级选项')
+  })
+
+  it('authors the English connection surface instead of falling back', () => {
+    expect(en.settings.saveEffect).not.toBe('')
+    expect(en.settings.discardTitle).not.toBe('')
+    expect(en.connection.errorJson).not.toBe('')
+    expect(en.connection.unverifiedNote).not.toContain('设置')
+  })
+})
+
 describe('topics copy', () => {
   it('has the same chrome keys in both shipped bundles', () => {
     expect(Object.keys(zh.topics).sort()).toEqual(Object.keys(en.topics).sort())

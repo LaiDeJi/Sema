@@ -54,12 +54,55 @@ function render(value: JournalIssueRow, expanded = false): string {
       onCopyFix={noop}
       onStartSecondOpinion={noop}
       onCancelSecondOpinion={noop}
+      onCheckConnection={noop}
       onExclude={noop}
       onKeep={noop}
       onUnexclude={noop}
     />
   )
 }
+
+describe('second opinion failure', () => {
+  it('offers 检查连接 next to retry when the run carried a failure kind', () => {
+    const html = renderToStaticMarkup(
+      <JournalRow
+        row={row()}
+        l1="zh-Hans"
+        locale="zh-CN"
+        expanded
+        sourceMissing={false}
+        openingSource={false}
+        copied={false}
+        secondOpinion={{
+          runId: 'r1',
+          profileId: 'p1',
+          eventId: 'e1',
+          status: 'settled',
+          elapsedMs: 800,
+          slow: false,
+          outcome: 'unavailable',
+          reasonL1: null,
+          failure: { kind: 'auth', httpStatus: 401 }
+        }}
+        decisionBusy={false}
+        onToggle={noop}
+        onOpenSource={noop}
+        onPracticeCategory={noop}
+        onCopyFix={noop}
+        onStartSecondOpinion={noop}
+        onCancelSecondOpinion={noop}
+        onCheckConnection={noop}
+        onExclude={noop}
+        onKeep={noop}
+        onUnexclude={noop}
+      />
+    )
+
+    expect(html).toContain('这次没能复核')
+    expect(html).toContain('检查连接')
+    expect(html).toContain('照样标记')
+  })
+})
 
 describe('journal practice mark', () => {
   it('renders 练过 n 次 in the collapsed meta line, after the category and a dot', () => {

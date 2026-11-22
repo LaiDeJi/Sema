@@ -9,6 +9,7 @@ import {
   type JournalStats,
   type JournalTotals,
   type ProfileSettings,
+  type RunFailureKind,
   type SecondOpinionState
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
@@ -57,6 +58,8 @@ export interface JournalPageProps {
   profile: ProfileSettings
   /** `开始专项练习` (常错优先) and `练这一类` (自己挑 + category) hand off to #24. */
   onStartDrills: (intent: DrillIntent) => void
+  /** A failed second opinion's `检查连接`; the failure kind picks the field. */
+  onCheckConnection: (kind?: RunFailureKind) => void
 }
 
 /**
@@ -67,7 +70,11 @@ export interface JournalPageProps {
  * list. `打开原文` opens the exact version in the journal detail, and
  * `返回错题本` restores this page's filters, grouping, row, and scroll.
  */
-export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.Element {
+export function JournalPage({
+  profile,
+  onStartDrills,
+  onCheckConnection
+}: JournalPageProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
   const [range, setRange] = useState<JournalRange>('8w')
@@ -463,6 +470,7 @@ export function JournalPage({ profile, onStartDrills }: JournalPageProps): JSX.E
         onCopyFix={() => void copyFix(row)}
         onStartSecondOpinion={() => void startSecondOpinion(row)}
         onCancelSecondOpinion={() => void cancelSecondOpinion(row)}
+        onCheckConnection={onCheckConnection}
         onExclude={(outcome) => void excludeRow(row, outcome)}
         onKeep={() => keepRow(row)}
         onUnexclude={() => void unexcludeRow(row)}

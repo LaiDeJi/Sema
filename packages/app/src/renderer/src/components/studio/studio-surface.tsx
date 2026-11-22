@@ -1,4 +1,4 @@
-import type { ProfileSettings } from '@sema/shared'
+import type { ProfileSettings, RunFailureKind } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
@@ -31,8 +31,8 @@ export interface StudioSurfaceProps {
   /** #26 calls this once the prefilled panel is open. */
   onTopicHandoffHandled?: () => void
   onNavigate: (surface: SurfaceId) => void
-  /** `检查连接` → Settings › 模型与连接. */
-  onCheckConnection?: () => void
+  /** `检查连接` → Settings › 模型与连接, focused by the failure kind. */
+  onCheckConnection?: (kind?: RunFailureKind) => void
 }
 
 /**
@@ -390,7 +390,7 @@ export function StudioSurface({
           scrollCardToken={scrollCardToken}
           onActivate={(issueId, source) => activate(issueId, source)}
           onStart={() => void startRun()}
-          onCheckConnection={() => onCheckConnection?.()}
+          onCheckConnection={(kind) => onCheckConnection?.(kind)}
         />
       </div>
 
