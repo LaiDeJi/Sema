@@ -80,6 +80,17 @@ function parseTime(value: string): number | null {
 }
 
 /**
+ * Local calendar day as a whole number. The 14-day span is a calendar span, not
+ * a 336-hour stopwatch: a DST change between the oldest and newest impression
+ * must not turn 14 calendar days into 13.
+ */
+function localDayNumber(value: string): number | null {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
+}
+
+/**
  * The latest `size` impressions for the profile's framework inside the window,
  * newest first. Another framework's events (for example after a target change)
  * never enter the evidence. A missing or malformed timestamp is skipped.
@@ -143,11 +154,11 @@ export function suggestLevel(
   const evidenceIndex = framework.levels.findIndex((level) => level.code === evidenceLevel)
   if (evidenceIndex < 0) return null
 
-  const newest = parseTime(evidence[0]!.at)
-  const oldest = parseTime(evidence[evidence.length - 1]!.at)
+  const newest = localDayNumber(evidence[0]!.at)
+  const oldest = localDayNumber(evidence[evidence.length - 1]!.at)
   if (newest === null || oldest === null) return null
-  const spanMs = newest - oldest
-  if (spanMs < LEVEL_IMPRESSION_MIN_SPAN_DAYS * DAY_MS) return null
+  const spanDays = newest - oldest
+  if (spanDays < LEVEL_IMPRESSION_MIN_SPAN_DAYS) return null
 
   // Exactly one step toward the evidence, even when it is several bands away.
   const step = framework.levels[currentIndex + (evidenceIndex > currentIndex ? 1 : -1)]
@@ -158,7 +169,7 @@ export function suggestLevel(
     evidenceLevel,
     suggestedLevel: step.code,
     count,
-    spanDays: Math.floor(spanMs / DAY_MS)
+    spanDays
   }
 }
 
