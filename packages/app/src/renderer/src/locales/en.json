@@ -347,6 +347,7 @@
   "connection": {
     "preset": "Preset",
     "presetCustom": "Custom…",
+    "searchPresets": "Search providers",
     "name": "Display name",
     "namePlaceholder": "Name this connection",
     "baseUrl": "Base URL",

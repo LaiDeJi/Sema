@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { hasAdvancedConnectionData, type ConnectionView } from '@sema/shared'
+import { findPresetByBaseUrl, hasAdvancedConnectionData, type ConnectionView } from '@sema/shared'
 import { probeCopy } from '../../lib/connection-form'
 import type { ConnectionFocus } from '../../lib/shell'
 import { settingsSectionId } from '../../lib/shell'
@@ -79,6 +79,9 @@ export function ConnectionSettingsSection({
   const verified = connection !== null && connection.verifiedAt !== null
   const advancedSet = connection !== null && hasAdvancedConnectionData(connection)
   const effective = connection ? (connection.resolvedBaseUrl ?? connection.baseUrl) : null
+  const preset = connection ? findPresetByBaseUrl(connection.baseUrl) : null
+  // The summary hides the endpoint for cloud presets, matching the form.
+  const exposeEndpoint = preset === null || preset.kind !== 'cloud'
   const typedDiffers =
     connection !== null &&
     connection.resolvedBaseUrl !== null &&
@@ -185,16 +188,20 @@ export function ConnectionSettingsSection({
               <dl className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[11.5px] leading-[1.6]">
                 <dt className="text-ink-3">{t('settings.model')}</dt>
                 <dd className="min-w-0 break-all text-ink-2">{connection.modelId}</dd>
-                <dt className="text-ink-3">{t('settings.endpoint')}</dt>
-                <dd className="min-w-0 break-all text-ink-2">
-                  {effective}
-                  {typedDiffers && (
-                    <span className="text-ink-3">
-                      {' · '}
-                      {t('settings.typedEndpoint', { url: connection.baseUrl })}
-                    </span>
-                  )}
-                </dd>
+                {exposeEndpoint && (
+                  <>
+                    <dt className="text-ink-3">{t('settings.endpoint')}</dt>
+                    <dd className="min-w-0 break-all text-ink-2">
+                      {effective}
+                      {typedDiffers && (
+                        <span className="text-ink-3">
+                          {' · '}
+                          {t('settings.typedEndpoint', { url: connection.baseUrl })}
+                        </span>
+                      )}
+                    </dd>
+                  </>
+                )}
               </dl>
 
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-2.5">

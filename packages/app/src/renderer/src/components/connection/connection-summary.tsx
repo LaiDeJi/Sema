@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionView } from '@sema/shared'
+import { findPresetByBaseUrl, type ConnectionView } from '@sema/shared'
 
 export interface ConnectionSummaryProps {
   connection: ConnectionView
@@ -19,8 +19,14 @@ export function ConnectionSummary({ connection, onChange }: ConnectionSummaryPro
     : connection.requiresKey
       ? t('connection.keyMissing')
       : t('connection.noKeyNeeded')
+  const preset = findPresetByBaseUrl(connection.baseUrl)
+  // Cloud presets own their base URL: the summary never shows a URL a cloud
+  // row hides in the form. Custom and local connections keep the detail.
+  const exposeEndpoint = preset === null || preset.kind !== 'cloud'
   const resolved =
-    connection.resolvedBaseUrl && connection.resolvedBaseUrl !== connection.baseUrl
+    exposeEndpoint &&
+    connection.resolvedBaseUrl &&
+    connection.resolvedBaseUrl !== connection.baseUrl
       ? connection.resolvedBaseUrl
       : null
 

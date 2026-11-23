@@ -115,6 +115,9 @@ export function ProviderForm({
   const modelIdField = useId()
 
   const local = isLocalOrigin(baseUrl)
+  const selectedPreset = presetById(presetId)
+  // Cloud presets own their base URL; only Custom and local servers expose it.
+  const exposeBaseUrl = selectedPreset === undefined || selectedPreset.kind !== 'cloud'
   const originKeyState = connectionKeyState(baseUrl, connection)
   const savedKeyAvailable = originKeyState === 'saved' && connection?.hasKey === true
   const originChanged = originKeyState === 'changed'
@@ -413,6 +416,8 @@ export function ProviderForm({
           label={t('connection.preset')}
           value={presetId}
           options={presetOptions}
+          search
+          searchPlaceholder={t('connection.searchPresets')}
           onChange={choosePreset}
         />
         <div>
@@ -441,30 +446,32 @@ export function ProviderForm({
         </div>
       </div>
 
-      <div className="mt-[13px]">
-        <label
-          htmlFor={baseUrlId}
-          className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
-        >
-          {t('connection.baseUrl')}
-        </label>
-        <input
-          id={baseUrlId}
-          className={fieldClasses(Boolean(urlError))}
-          value={baseUrl}
-          placeholder="https://…"
-          spellCheck={false}
-          autoCapitalize="off"
-          autoComplete="off"
-          aria-invalid={Boolean(urlError)}
-          onChange={(event) => updateBaseUrl(event.target.value)}
-        />
-        {urlError && (
-          <p className="mt-1 text-[11px] text-feedback">
-            {urlError === 'path' ? t('connection.errorUrlPath') : t('connection.errorUrlScheme')}
-          </p>
-        )}
-      </div>
+      {exposeBaseUrl && (
+        <div className="mt-[13px]">
+          <label
+            htmlFor={baseUrlId}
+            className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+          >
+            {t('connection.baseUrl')}
+          </label>
+          <input
+            id={baseUrlId}
+            className={fieldClasses(Boolean(urlError))}
+            value={baseUrl}
+            placeholder="https://…"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            aria-invalid={Boolean(urlError)}
+            onChange={(event) => updateBaseUrl(event.target.value)}
+          />
+          {urlError && (
+            <p className="mt-1 text-[11px] text-feedback">
+              {urlError === 'path' ? t('connection.errorUrlPath') : t('connection.errorUrlScheme')}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="mt-[13px]">
         <label
@@ -540,7 +547,7 @@ export function ProviderForm({
         )}
       </div>
 
-      {resolvedBaseUrl && (
+      {exposeBaseUrl && resolvedBaseUrl && (
         <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
           {t('connection.resolvedEndpoint', { url: resolvedBaseUrl })}
         </p>

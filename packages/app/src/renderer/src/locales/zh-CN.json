@@ -347,6 +347,7 @@
   "connection": {
     "preset": "预设",
     "presetCustom": "自定义…",
+    "searchPresets": "搜索服务商",
     "name": "显示名称",
     "namePlaceholder": "这个连接的名称",
     "baseUrl": "Base URL",
