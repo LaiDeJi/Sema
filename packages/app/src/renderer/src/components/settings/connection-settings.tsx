@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { findPresetByBaseUrl, hasAdvancedConnectionData, type ConnectionView } from '@sema/shared'
+import {
+  findPresetByBaseUrl,
+  hasAdvancedConnectionData,
+  presetExposesBaseUrl,
+  type ConnectionView
+} from '@sema/shared'
 import { probeCopy } from '../../lib/connection-form'
 import type { ConnectionFocus } from '../../lib/shell'
 import { settingsSectionId } from '../../lib/shell'
@@ -81,7 +86,7 @@ export function ConnectionSettingsSection({
   const effective = connection ? (connection.resolvedBaseUrl ?? connection.baseUrl) : null
   const preset = connection ? findPresetByBaseUrl(connection.baseUrl) : null
   // The summary hides the endpoint for cloud presets, matching the form.
-  const exposeEndpoint = preset === null || preset.kind !== 'cloud'
+  const exposeEndpoint = presetExposesBaseUrl(preset)
   const typedDiffers =
     connection !== null &&
     connection.resolvedBaseUrl !== null &&

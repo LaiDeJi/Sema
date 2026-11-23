@@ -8,6 +8,7 @@ import {
   normalizeBaseUrl,
   originOf,
   presetById,
+  presetExposesBaseUrl,
   type ConnectionDraft,
   type ConnectionView,
   type ProbeResult
@@ -117,7 +118,7 @@ export function ProviderForm({
   const local = isLocalOrigin(baseUrl)
   const selectedPreset = presetById(presetId)
   // Cloud presets own their base URL; only Custom and local servers expose it.
-  const exposeBaseUrl = selectedPreset === undefined || selectedPreset.kind !== 'cloud'
+  const exposeBaseUrl = presetExposesBaseUrl(selectedPreset)
   const originKeyState = connectionKeyState(baseUrl, connection)
   const savedKeyAvailable = originKeyState === 'saved' && connection?.hasKey === true
   const originChanged = originKeyState === 'changed'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PROVIDER_PRESETS, findPresetByBaseUrl, presetById } from './presets'
+import { PROVIDER_PRESETS, findPresetByBaseUrl, presetById, presetUrlKey } from './presets'
 
 describe('provider presets', () => {
   it('lists the curated catalog, majors first and Custom last', () => {
@@ -65,7 +65,7 @@ describe('provider presets', () => {
   it('keeps ids and base URLs unique', () => {
     expect(new Set(PROVIDER_PRESETS.map((preset) => preset.id)).size).toBe(PROVIDER_PRESETS.length)
     const urls = PROVIDER_PRESETS.filter((preset) => preset.baseUrl !== '').map((preset) =>
-      preset.baseUrl.toLowerCase()
+      presetUrlKey(preset.baseUrl)
     )
     expect(new Set(urls).size).toBe(urls.length)
   })

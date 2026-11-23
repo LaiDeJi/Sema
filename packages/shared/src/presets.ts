@@ -1,7 +1,8 @@
 /**
- * Curated OpenAI-compatible, API-key provider presets. Presets carry only the
- * display name, service root and docs link: no model catalogs, no metadata —
- * model ids come from the endpoint's `/v1/models` probe at connection time.
+ * Curated OpenAI-compatible provider presets — hosted API-key services and
+ * keyless local runtimes. Presets carry only the display name, service root
+ * and docs link: no model catalogs, no metadata — model ids come from the
+ * endpoint's `/v1/models` probe at connection time.
  *
  * `kind` decides whether the connection form shows an editable base URL:
  * cloud presets own their URL, local servers and Custom expose it.
@@ -233,15 +234,26 @@ export function presetById(id: string): ProviderPreset | undefined {
   return PROVIDER_PRESETS.find((preset) => preset.id === id)
 }
 
+/**
+ * The form and the summaries ask one question of a row: does it own its URL?
+ * Cloud presets hide the base URL; Custom, local, and unknown rows expose it.
+ */
+export function presetExposesBaseUrl(preset: ProviderPreset | null | undefined): boolean {
+  return preset === null || preset === undefined || preset.kind !== 'cloud'
+}
+
+/** Comparison key for deriving a preset row from a stored base URL. */
+export function presetUrlKey(baseUrl: string): string {
+  return baseUrl.trim().replace(/\/+$/, '').toLowerCase()
+}
+
 /** The preset is derived from the base URL, never stored in the record. */
 export function findPresetByBaseUrl(baseUrl: string): ProviderPreset | null {
-  const normalized = baseUrl.trim().replace(/\/+$/, '').toLowerCase()
-  if (!normalized) return null
+  const key = presetUrlKey(baseUrl)
+  if (!key) return null
   return (
     PROVIDER_PRESETS.find(
-      (preset) =>
-        preset.baseUrl.length > 0 &&
-        preset.baseUrl.trim().replace(/\/+$/, '').toLowerCase() === normalized
+      (preset) => preset.baseUrl.length > 0 && presetUrlKey(preset.baseUrl) === key
     ) ?? null
   )
 }
