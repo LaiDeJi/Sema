@@ -53,7 +53,7 @@ export function OnboardingScreen({
 
   return (
     <div className="h-full overflow-auto bg-desk">
-      <div className="mx-auto w-full max-w-[480px] px-6 pb-[60px] pt-9">
+      <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col justify-center px-6 pb-[60px] pt-9">
         <div className="mb-[22px] flex items-center justify-between gap-3">
           <p className="text-[18px] italic">Sema</p>
           <LanguagePicker value={uiLanguage} onChange={onUiLanguageChange} />
