@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { draftSeededWithUiLanguage, firstRunUiLanguage } from './wizard-language'
+import {
+  draftForWizardStep,
+  draftSeededWithUiLanguage,
+  firstRunUiLanguage
+} from './wizard-language'
 
 describe('first-run wizard language', () => {
   it('follows the OS locale on an English machine (#32)', () => {
@@ -30,5 +34,28 @@ describe('profile draft seeded from the wizard', () => {
     expect(draft.l1).toBe('en')
     expect(draft.targetLanguage).toBe('zh-Hans')
     expect(draft.uiLanguage).toBe('zh-Hans')
+  })
+})
+
+describe('draft behind the wizard step', () => {
+  it('reseeds an existing draft with the wizard language, keeping the rest (#32)', () => {
+    const existing = {
+      ...draftSeededWithUiLanguage('en-US', 'en'),
+      name: 'Kept',
+      scenarios: [{ kind: 'preset' as const, id: 'daily' as const }]
+    }
+
+    const next = draftForWizardStep(existing, 'en-US', 'zh-Hans')
+
+    expect(next.uiLanguage).toBe('zh-Hans')
+    expect(next.name).toBe('Kept')
+    expect(next.scenarios).toEqual(existing.scenarios)
+  })
+
+  it('builds a draft from the OS locale when there is none', () => {
+    const next = draftForWizardStep(null, 'en-US', 'zh-Hans')
+
+    expect(next.uiLanguage).toBe('zh-Hans')
+    expect(next.l1).toBe('en')
   })
 })

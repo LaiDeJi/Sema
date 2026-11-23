@@ -1,5 +1,8 @@
 import i18n from '../i18n'
 import { LANGUAGES, type LanguageId } from '@sema/shared'
+import { copyLanguageFor, isSimplifiedChineseTag, isTraditionalChineseTag } from './copy-language'
+
+export { copyLanguageFor, usesFallbackCopy } from './copy-language'
 
 export interface UiLanguageOption {
   /** BCP-47 language id from the shared catalog. */
@@ -23,29 +26,6 @@ export const UI_LANGUAGE_OPTIONS: readonly UiLanguageOption[] = LANGUAGES.map((l
   english: language.englishName,
   copy: copyLanguageFor(language.id)
 }))
-
-function isSimplifiedChineseTag(tag: string): boolean {
-  return (
-    tag === 'zh-hans' || tag.startsWith('zh-hans-') || tag === 'zh-cn' || tag.startsWith('zh-cn-')
-  )
-}
-
-function isTraditionalChineseTag(tag: string): boolean {
-  if (tag === 'zh-hant' || tag.startsWith('zh-hant-')) return true
-  const parts = tag.split('-')
-  return parts[0] === 'zh' && parts.some((part) => ['tw', 'hk', 'mo'].includes(part))
-}
-
-/** `zh-Hans` / `zh-CN` get Simplified Chinese copy; every other locale English. */
-export function copyLanguageFor(code: string): 'zh-CN' | 'en' {
-  return isSimplifiedChineseTag(code.trim().toLowerCase()) ? 'zh-CN' : 'en'
-}
-
-/** English itself is a shipped copy, not the untranslated fallback. */
-export function usesFallbackCopy(code: string): boolean {
-  const tag = code.trim().toLowerCase()
-  return !isSimplifiedChineseTag(tag) && tag !== 'en' && !tag.startsWith('en-')
-}
 
 /** Applies a profile-scoped UI language to i18next and the document element. */
 export function applyUiLanguage(code: string): void {

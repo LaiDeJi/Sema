@@ -13,7 +13,11 @@ import { AppShell } from './components/shell/app-shell'
 import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
 import { Button } from './components/ui/button'
 import { applyUiLanguage } from './lib/languages'
-import { draftSeededWithUiLanguage, firstRunUiLanguage } from './lib/wizard-language'
+import {
+  draftSeededWithUiLanguage,
+  draftForWizardStep,
+  firstRunUiLanguage
+} from './lib/wizard-language'
 import {
   INITIAL_NAVIGATION,
   navigateTo,
@@ -190,8 +194,11 @@ export function App(): JSX.Element {
     wizardUiLanguage: string
   ): void {
     if (draft) {
-      applyUiLanguage(draft.uiLanguage)
-      setGate({ status: 'create-profile', connection, draft })
+      // The wizard's language is the source of truth: a picker change made on
+      // screen 1 after a 返回 must not be reverted by the draft's older copy.
+      const seeded = draftForWizardStep(draft, navigator.language, wizardUiLanguage)
+      applyUiLanguage(seeded.uiLanguage)
+      setGate({ status: 'create-profile', connection, draft: seeded })
       return
     }
 
@@ -215,7 +222,7 @@ export function App(): JSX.Element {
         }
         // The wizard's language wins over the OS guess: screen 1's picker
         // choice seeds the draft, and screen 2 never flips the copy.
-        const nextDraft = draftSeededWithUiLanguage(navigator.language, wizardUiLanguage)
+        const nextDraft = draftForWizardStep(null, navigator.language, wizardUiLanguage)
         applyUiLanguage(nextDraft.uiLanguage)
         setGate({ status: 'create-profile', connection, draft: nextDraft })
       })
