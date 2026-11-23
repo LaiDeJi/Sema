@@ -6,9 +6,9 @@ import {
   PROFILE_SCENARIO_CUSTOM_MAX,
   ProfileNameSchema,
   SCENARIOS,
-  defaultLevelForLanguage,
   frameworkForLanguage,
   l1Languages,
+  languageById,
   targetLanguages,
   type LanguageId,
   type ProfileDraft,
@@ -22,6 +22,11 @@ import {
   uiLanguageOption,
   usesFallbackCopy
 } from '../../lib/languages'
+import {
+  applyLanguageSwap,
+  isPracticeLanguage,
+  withTargetLanguage
+} from '../../lib/profile-language-swap'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
 import { StepIndicator } from './step-indicator'
@@ -75,6 +80,7 @@ export function ProfileFormScreen({
   const nameId = useId()
   const nameErrorId = useId()
   const pairErrorId = useId()
+  const swapHintId = useId()
 
   useEffect(() => {
     applyUiLanguage(draft.uiLanguage)
@@ -88,6 +94,10 @@ export function ProfileFormScreen({
   const pairValid = draft.l1 !== draft.targetLanguage
   const nameInvalid = attempted && !nameValid
   const pairInvalid = attempted && !pairValid
+  const canSwap = isPracticeLanguage(draft.l1)
+  const swapHint = canSwap
+    ? t('profile.swap')
+    : t('profile.swapUnavailable', { language: languageById(draft.l1).endonym })
 
   const l1Options: PickerOption[] = l1Languages.map((language) => ({
     value: language.id,
@@ -134,7 +144,11 @@ export function ProfileFormScreen({
     const targetLanguage = value as LanguageId
     if (targetLanguage === draft.targetLanguage || targetLanguage === draft.l1) return
     // Switching the practice language resets the level to its middle band.
-    update({ targetLanguage, level: defaultLevelForLanguage(targetLanguage) })
+    update(withTargetLanguage(draft, targetLanguage))
+  }
+
+  function swapLanguages(): void {
+    applyLanguageSwap(draft, onDraftChange)
   }
 
   function isPresetSelected(id: ScenarioId): boolean {
@@ -266,7 +280,7 @@ export function ProfileFormScreen({
           </div>
 
           <div className="mb-[13px]">
-            <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1 max-[560px]:gap-0">
+            <div className="relative grid grid-cols-2 gap-3 max-[560px]:grid-cols-1 max-[560px]:gap-0">
               <Picker
                 label={t('profile.l1')}
                 value={draft.l1}
@@ -277,6 +291,38 @@ export function ProfileFormScreen({
                 invalid={pairInvalid}
                 describedBy={pairInvalid ? pairErrorId : undefined}
               />
+              <span
+                className="absolute left-1/2 top-[calc(50%+8px)] z-10 block -translate-x-1/2 -translate-y-1/2 max-[560px]:static max-[560px]:mx-auto max-[560px]:my-2 max-[560px]:w-fit max-[560px]:translate-x-0 max-[560px]:translate-y-0"
+                title={swapHint}
+              >
+                <button
+                  type="button"
+                  aria-label={t('profile.swap')}
+                  aria-describedby={canSwap ? undefined : swapHintId}
+                  title={canSwap ? swapHint : undefined}
+                  disabled={!canSwap}
+                  className="grid h-7 w-7 place-items-center rounded-full border border-line-strong bg-card text-ink-2 shadow-[var(--shadow-raise)] transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-default disabled:text-ink-3 disabled:opacity-55 disabled:hover:bg-card disabled:hover:text-ink-3"
+                  onClick={swapLanguages}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    className="h-[13px] w-[13px]"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" />
+                  </svg>
+                </button>
+                {!canSwap && (
+                  <span id={swapHintId} className="sr-only">
+                    {swapHint}
+                  </span>
+                )}
+              </span>
               <Picker
                 label={t('profile.target')}
                 value={draft.targetLanguage}

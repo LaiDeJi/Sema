@@ -51,6 +51,14 @@ enters the catalog only when typography settles its stack (#3, #8). Arabic and
 Hebrew are L1-display entries, so 母语 offers them but 练习语言 does not:
 target RTL prose is out of v1 (#8).
 
+Between the two pickers sits a circular swap button on their seam; when the pair
+stacks under 560px it sits centered between them instead. It exchanges 母语 and
+练习语言 and resets 水平 to the new practice language's middle band, the same
+rule as changing 练习语言 by hand. When the current 母语 cannot be a practice
+language, the button is disabled and its title carries
+`{{language}}暂不支持作为练习语言。` with the endonym filled in — legality comes
+from the script catalog, never a hard-coded language list (#35).
+
 The 界面语言 list offers every profile language, and every row is selectable.
 Copy resolves to 简体中文 for `zh-hans` and to English for every other locale
 until its own copy ships; while the selection runs on the fallback, the hint

@@ -443,6 +443,8 @@
     "searchLanguages": "Search languages",
     "alreadyL1": "L1",
     "alreadyTarget": "Practice",
+    "swap": "Swap languages",
+    "swapUnavailable": "{{language}} isn't available as a practice language yet.",
     "removeScenario": "Remove scenario: {{text}}",
     "errorName": "Add a name, 1–24 characters.",
     "errorSame": "First language and practice language can't be the same.",

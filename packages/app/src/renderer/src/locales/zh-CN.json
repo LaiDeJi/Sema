@@ -443,6 +443,8 @@
     "searchLanguages": "搜索语言",
     "alreadyL1": "母语",
     "alreadyTarget": "练习语言",
+    "swap": "交换语言",
+    "swapUnavailable": "{{language}}暂不支持作为练习语言。",
     "removeScenario": "移除题材：{{text}}",
     "errorName": "写一个名字，1–24 个字。",
     "errorSame": "母语和练习语言不能相同。",

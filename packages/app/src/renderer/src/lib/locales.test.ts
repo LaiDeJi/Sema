@@ -6,6 +6,21 @@ import zh from '../locales/zh-CN.json'
  * The topics surface ships en + zh-CN. Generated titles, prompts, why-lines,
  * and glosses are content, never keys; only chrome lives in these bundles.
  */
+describe('profile language swap copy (#35)', () => {
+  it('keeps the same profile keys in both shipped bundles', () => {
+    expect(Object.keys(zh.profile).sort()).toEqual(Object.keys(en.profile).sort())
+  })
+
+  it('keeps the settled swap label and disabled hint', () => {
+    expect(zh.profile.swap).toBe('交换语言')
+    expect(en.profile.swap).toBe('Swap languages')
+    expect(zh.profile.swapUnavailable).toBe('{{language}}暂不支持作为练习语言。')
+    expect(en.profile.swapUnavailable).toBe(
+      "{{language}} isn't available as a practice language yet."
+    )
+  })
+})
+
 describe('drill history copy', () => {
   it('has the same drill keys in both shipped bundles', () => {
     expect(Object.keys(zh.drills).sort()).toEqual(Object.keys(en.drills).sort())
