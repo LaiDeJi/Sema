@@ -17,3 +17,5 @@ Development smoke scripts drive the real Electron app over the Chrome DevTools P
 | `smoke-level-impressions.ts` | Level-impressions smoke: six impressions yield a suggestion, apply/undo via `profile:update`, dismissal, framework mismatch, 14-day span.                                                                                                     | `SEMA_USER_DATA=<dir> CDP=http://127.0.0.1:9339 node scripts/smoke-level-impressions.ts` after seeding                                                            |
 
 `SEMA_SMOKE_SHOTS` (or `SHOT_DIR`) overrides the screenshot directory; the default is `$TMPDIR/sema-smoke/<tag>-shots`. `smoke-drills.ts` reads `USER_DATA`; the other app-driving scripts read `SEMA_USER_DATA`.
+
+One gotcha seen in a CDP dev session: after a connection record exists, `connection:get`/`connection:save` can block on the main process's `safeStorage` keychain check, leaving a form on `Connecting…` even though `connections.json` was written. The scripts therefore seed connections (see `smoke-seed.ts`) instead of driving save; keep that pattern, and seed `userData` rather than walking the first-run save flow.
