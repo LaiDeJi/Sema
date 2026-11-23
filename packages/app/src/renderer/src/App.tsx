@@ -13,6 +13,7 @@ import { AppShell } from './components/shell/app-shell'
 import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
 import { Button } from './components/ui/button'
 import { applyUiLanguage } from './lib/languages'
+import { draftSeededWithUiLanguage, firstRunUiLanguage } from './lib/wizard-language'
 import {
   INITIAL_NAVIGATION,
   navigateTo,
@@ -82,11 +83,15 @@ export function App(): JSX.Element {
         if (!active) return
 
         if (!connection) {
+          // The first-run copy follows the OS locale, the same rule the
+          // profile draft uses, so the wizard cannot flip between screens.
+          const uiLanguage = firstRunUiLanguage(navigator.language)
+          applyUiLanguage(uiLanguage)
           setGate({
             status: 'connect',
             connection: null,
             draft: null,
-            uiLanguage: 'zh-Hans'
+            uiLanguage
           })
           return
         }
@@ -179,7 +184,11 @@ export function App(): JSX.Element {
     setReloadToken((token) => token + 1)
   }, [])
 
-  function finishConnection(connection: ConnectionView, draft: ProfileDraft | null): void {
+  function finishConnection(
+    connection: ConnectionView,
+    draft: ProfileDraft | null,
+    wizardUiLanguage: string
+  ): void {
     if (draft) {
       applyUiLanguage(draft.uiLanguage)
       setGate({ status: 'create-profile', connection, draft })
@@ -204,7 +213,9 @@ export function App(): JSX.Element {
           })
           return
         }
-        const nextDraft = defaultProfileDraft(navigator.language)
+        // The wizard's language wins over the OS guess: screen 1's picker
+        // choice seeds the draft, and screen 2 never flips the copy.
+        const nextDraft = draftSeededWithUiLanguage(navigator.language, wizardUiLanguage)
         applyUiLanguage(nextDraft.uiLanguage)
         setGate({ status: 'create-profile', connection, draft: nextDraft })
       })
@@ -216,7 +227,9 @@ export function App(): JSX.Element {
     setGate({
       status: 'add-profile',
       previous,
-      draft: defaultProfileDraft(navigator.language)
+      // Entering the form must not flip the copy: the active profile's
+      // language seeds the draft, and the picker can change it from there.
+      draft: draftSeededWithUiLanguage(navigator.language, previous.profile.uiLanguage)
     })
   }
 
@@ -396,7 +409,7 @@ export function App(): JSX.Element {
             current.status === 'connect' ? { ...current, uiLanguage: code } : current
           )
         }}
-        onDone={(connection) => finishConnection(connection, gate.draft)}
+        onDone={(connection) => finishConnection(connection, gate.draft, gate.uiLanguage)}
       />
     )
   }
