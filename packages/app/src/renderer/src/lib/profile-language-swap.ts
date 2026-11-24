@@ -19,10 +19,7 @@ export function isPracticeLanguage(language: LanguageId): boolean {
  * Choosing a language and swapping the pair share this one rule; level
  * frameworks differ per language.
  */
-export function withTargetLanguage(
-  draft: ProfileDraft,
-  targetLanguage: LanguageId
-): ProfileDraft {
+export function withTargetLanguage(draft: ProfileDraft, targetLanguage: LanguageId): ProfileDraft {
   return { ...draft, targetLanguage, level: defaultLevelForLanguage(targetLanguage) }
 }
 
