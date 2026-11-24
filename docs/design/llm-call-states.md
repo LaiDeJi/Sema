@@ -147,6 +147,8 @@ need no internet; there is no offline banner (#4).
 | timeout             | 模型没有回应 / No response                  | 45 秒内没有收到任何内容。服务或网络可能卡住了。 / Nothing arrived within 45 seconds. The service or network may be stuck. |
 | invalid / truncated | 返回内容不完整 / Incomplete response        | 模型这次没有按格式答完。重试通常能解决。 / The model returned an invalid or truncated answer. Retrying usually fixes it.  |
 
+The headline is a category, not a cause: every failure writes `httpStatus` and the redacted `providerMessage` to `userData/logs/llm-errors.jsonl`, so read the last lines there before diagnosing a report. A 4xx outside 401/403/404/429 currently reports as `invalid / truncated`, whose sentence invites a retry that cannot succeed (#39).
+
 ## Verification coupling
 
 Any successful run refreshes the connection's `verifiedAt` — inference is

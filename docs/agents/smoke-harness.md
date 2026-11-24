@@ -2,6 +2,16 @@
 
 Development smoke scripts drive the real Electron app over the Chrome DevTools Protocol against local OpenAI-compatible mock servers; they are separate from the vitest suite that `pnpm test` runs. Start the app yourself with CDP enabled, seed `userData` where a script requires it, then read the PASS/FAIL lines (any failure sets exit code 1).
 
+## Boot recipe
+
+Start the app with a custom `userData` and CDP on a fixed port:
+
+    SEMA_USER_DATA=<dir> REMOTE_DEBUGGING_PORT=<port> pnpm --filter @sema/app dev
+
+`SEMA_USER_DATA` swaps the app's data directory (`src/main/index.ts`); electron-vite passes `REMOTE_DEBUGGING_PORT` to Electron as `--remote-debugging-port` in dev, and `electron-vite dev --remoteDebuggingPort <port>` does the same. Scripts then connect with `CDP=http://127.0.0.1:<port>`.
+
+For an ad-hoc visual check, reuse the CDP polling and screenshot pattern from an existing script (e.g. `scripts/smoke-drill-history.ts`) instead of writing a fresh helper — a probe written in `$TMPDIR` is gone by the next session.
+
 | Script                       | What it does                                                                                                                                                                                                                                  | How to run                                                                                                                                                        |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mock-llm.ts`                | Drill mock: streams SSE chat-completions, writes one L1 instruction per requested id, maps answer markers (`PARTIAL`, `OFFTARGET`, `FAILJUDGE`) to verdicts, and fails the first generation unless disabled. Serves `/models` and `/__stats`. | `node scripts/mock-llm.ts [port]` — default port 9477; `MOCK_FAIL_FIRST_GENERATION=0` keeps the first generation green                                            |
@@ -19,3 +29,7 @@ Development smoke scripts drive the real Electron app over the Chrome DevTools P
 `SEMA_SMOKE_SHOTS` (or `SHOT_DIR`) overrides the screenshot directory; the default is `$TMPDIR/sema-smoke/<tag>-shots`. `smoke-drills.ts` reads `USER_DATA`; the other app-driving scripts read `SEMA_USER_DATA`.
 
 One gotcha seen in a CDP dev session: after a connection record exists, `connection:get`/`connection:save` can block on the main process's `safeStorage` keychain check, leaving a form on `Connecting…` even though `connections.json` was written. The scripts therefore seed connections (see `smoke-seed.ts`) instead of driving save; keep that pattern, and seed `userData` rather than walking the first-run save flow.
+
+## Mock state between runs
+
+The mocks are stateful processes. `topics-mock-server.ts` numbers its batches from a process-wide request counter, so a second smoke run against the same mock process starts at a non-1 batch and the script's title assertions fail; restart the mock or `POST /reset` before rerunning. Reseeding `userData` alone is not enough.
