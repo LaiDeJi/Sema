@@ -81,3 +81,18 @@ describe('profile language swap (#35)', () => {
     expect(html).toContain('title="交换语言"')
   })
 })
+
+describe('profile written variety (ADR-0001)', () => {
+  it('shows the dialect picker only for languages with curated varieties', () => {
+    expect(render(draft({ targetLanguage: 'en' }))).toContain('方言')
+    expect(render(draft({ targetLanguage: 'pt' }))).toContain('方言')
+    expect(render(draft({ targetLanguage: 'ja' }))).not.toContain('方言')
+  })
+
+  it('drops the chosen variety when the practice language changes', () => {
+    const next = swapped(draft({ l1: 'zh-Hans', targetLanguage: 'en', targetVariety: 'en-GB' }))
+
+    expect(next.targetLanguage).toBe('zh-Hans')
+    expect(next.targetVariety).toBeUndefined()
+  })
+})

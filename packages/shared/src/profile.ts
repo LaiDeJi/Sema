@@ -2,8 +2,10 @@ import { z } from 'zod'
 import {
   LANGUAGES,
   LanguageIdSchema,
+  VarietyIdSchema,
   isChineseLanguage,
   proseScriptForLanguage,
+  varietyById,
   type LanguageId
 } from './languages'
 import { LevelRefSchema, defaultLevelForLanguage, frameworkForLanguage } from './levels'
@@ -51,6 +53,12 @@ const ProfileFieldsShape = {
   l1: LanguageIdSchema,
   /** The one target language this profile practices; RTL targets stay out. */
   targetLanguage: LanguageIdSchema,
+  /**
+   * The written variety, e.g. `en-GB` (ADR-0001). Optional so settings written
+   * before varieties existed parse unchanged; absent means the language's
+   * default variety.
+   */
+  targetVariety: VarietyIdSchema.optional(),
   uiLanguage: UiLanguageSchema,
   /** Framework-scoped, e.g. `{ framework: 'hsk', level: '5' }`. */
   level: LevelRefSchema,
@@ -87,6 +95,17 @@ function checkProfileFields(value: ProfileFields, ctx: z.RefinementCtx): void {
       code: 'custom',
       message: 'First and practice language must differ',
       path: ['targetLanguage']
+    })
+  }
+
+  if (
+    value.targetVariety !== undefined &&
+    varietyById(value.targetVariety).language !== value.targetLanguage
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `${value.targetVariety} is not a variety of ${value.targetLanguage}`,
+      path: ['targetVariety']
     })
   }
 
@@ -131,6 +150,11 @@ const ProfileUpdateFieldsShape = {
   uiLanguage: UiLanguageSchema.optional(),
   level: LevelRefSchema.optional(),
   scenarios: z.array(ProfileScenarioSchema).optional(),
+  /**
+   * The written variety is a preference, not part of the fixed pair: `null`
+   * resets it to the language's default, and omission leaves it untouched.
+   */
+  targetVariety: z.union([VarietyIdSchema, z.null()]).optional(),
   /**
    * `null` is 重新查看: the store removes the dismissal. A write without this
    * key leaves the stored dismissal untouched.

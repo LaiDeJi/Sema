@@ -5,12 +5,14 @@ import {
   PROFILE_SCENARIO_CUSTOM_MAX,
   ProfileNameSchema,
   SCENARIOS,
+  defaultVarietyFor,
   frameworkForLanguage,
   languageById,
   type ProfileScenario,
   type ProfileSettings,
   type ProfileUpdateChanges,
-  type ScenarioId
+  type ScenarioId,
+  type VarietyId
 } from '@sema/shared'
 import {
   UI_LANGUAGE_OPTIONS,
@@ -21,6 +23,7 @@ import {
 } from '../../lib/languages'
 import { settingsSectionId } from '../../lib/shell'
 import { Picker, type PickerOption } from '../ui/picker'
+import { VarietyPicker } from '../ui/variety-picker'
 
 export interface ProfileSettingsSectionProps {
   profile: ProfileSettings
@@ -56,6 +59,7 @@ function useProfilePreferences(
   commitName: () => void
   chooseUiLanguage: (code: string) => void
   chooseLevel: (code: string) => void
+  chooseVariety: (code: string) => void
   togglePreset: (id: ScenarioId) => void
   addCustomScenario: (text: string) => boolean
   removeCustomScenario: (text: string) => void
@@ -195,6 +199,25 @@ function useProfilePreferences(
     })
   }
 
+  function chooseVariety(code: string): void {
+    const current = draftRef.current
+    const selected = current.targetVariety ?? defaultVarietyFor(current.targetLanguage)?.id
+    if (code === selected) return
+
+    setError(null)
+    setDraft({ ...current, targetVariety: code as VarietyId })
+    enqueue({ targetVariety: code as VarietyId }, () => {
+      if (draftRef.current.targetVariety !== code) return
+      const next = { ...draftRef.current }
+      if (savedRef.current.targetVariety === undefined) {
+        delete next.targetVariety
+      } else {
+        next.targetVariety = savedRef.current.targetVariety
+      }
+      setDraft(next)
+    })
+  }
+
   function saveScenarios(next: ProfileScenario[]): void {
     setError(null)
     setDraft({ ...draftRef.current, scenarios: next })
@@ -242,6 +265,7 @@ function useProfilePreferences(
     commitName,
     chooseUiLanguage,
     chooseLevel,
+    chooseVariety,
     togglePreset,
     addCustomScenario,
     removeCustomScenario
@@ -267,6 +291,7 @@ export function ProfileSettingsSection({
     commitName,
     chooseUiLanguage,
     chooseLevel,
+    chooseVariety,
     togglePreset,
     addCustomScenario,
     removeCustomScenario
@@ -279,6 +304,7 @@ export function ProfileSettingsSection({
   const currentLevel = framework.levels.find((level) => level.code === draft.level.level)
   const l1 = languageById(draft.l1)
   const target = languageById(draft.targetLanguage)
+  const selectedVariety = draft.targetVariety ?? defaultVarietyFor(draft.targetLanguage)?.id
 
   const levelOptions: PickerOption[] = framework.levels.map((level) => ({
     value: level.code,
@@ -371,6 +397,12 @@ export function ProfileSettingsSection({
               : undefined
           }
           onChange={chooseLevel}
+        />
+
+        <VarietyPicker
+          language={draft.targetLanguage}
+          value={selectedVariety}
+          onChange={chooseVariety}
         />
 
         <div>

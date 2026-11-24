@@ -434,6 +434,8 @@
     "namePlaceholder": "e.g. Lin",
     "l1": "First language",
     "target": "Practice language",
+    "variety": "Dialect · {{language}}",
+    "varietyHint": "Spelling and punctuation conventions for feedback; level, topics, drills and stats stay keyed to {{language}}.",
     "uiLanguage": "Interface language",
     "levelWithFramework": "Level · {{framework}}",
     "scenarios": "Writing scenarios",

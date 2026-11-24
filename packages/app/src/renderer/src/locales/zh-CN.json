@@ -434,6 +434,8 @@
     "namePlaceholder": "比如：林",
     "l1": "母语",
     "target": "练习语言",
+    "variety": "方言 · {{language}}",
+    "varietyHint": "只影响反馈里的拼写和标点规范；级别、话题、练习和统计仍按 {{language}} 计算。",
     "uiLanguage": "界面语言",
     "levelWithFramework": "水平 · {{framework}}",
     "scenarios": "练习题材",

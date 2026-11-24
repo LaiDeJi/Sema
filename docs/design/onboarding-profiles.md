@@ -42,7 +42,8 @@ and returns to Settings when finished (#12).
 
 Every picker in the flow is one component: a field button that opens a popover
 list of rows (label, optional secondary line, ✓). It is used for 母语,
-练习语言, 界面语言, 水平, and the provider form's 预设 and 模型. Only the two
+练习语言, 方言 (only where the language has curated varieties — ADR-0001),
+界面语言, 水平, and the provider form's 预设 and 模型. Only the two
 language lists carry a search box (#3).
 
 The 母语 and 练习语言 pickers draw from the seven-row typography catalog in
@@ -69,14 +70,15 @@ translation later is a copy-only change (#3, #12).
 
 ## Profile fields and defaults
 
-| Field    | Settled behaviour                                                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 档案名字 | Required; trim; 1–24 characters (#3, #12).                                                                                                                                               |
-| 母语     | Searchable picker over endonyms, with the English name as a secondary line. 简体中文 and 繁體中文 are separate entries; both use HSK (#3).                                               |
-| 练习语言 | Same picker. Each picker disables the row already chosen in the other field, carrying a 母语 or 练习语言 pill, so the two can never match; the submit check remains a backstop (#3).     |
-| 界面语言 | Same popover list over every language; every row selectable; fallback behaviour above (#3).                                                                                              |
-| 水平     | Framework-scoped; see below (#3).                                                                                                                                                        |
-| 练习题材 | Optional; six preset chips — 日常记叙, 工作邮件, 观点议论, 旅行随笔, 故事创作, 图表描述 — plus custom free-text chips (Enter adds, × removes). Nothing is selected by default (#3, #12). |
+| Field    | Settled behaviour                                                                                                                                                                                                                                                                         |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 档案名字 | Required; trim; 1–24 characters (#3, #12).                                                                                                                                                                                                                                                |
+| 母语     | Searchable picker over endonyms, with the English name as a secondary line. 简体中文 and 繁體中文 are separate entries; both use HSK (#3).                                                                                                                                                |
+| 练习语言 | Same picker. Each picker disables the row already chosen in the other field, carrying a 母语 or 练习语言 pill, so the two can never match; the submit check remains a backstop (#3).                                                                                                      |
+| 方言     | Appears only for English, Portuguese, and German (ADR-0001), between 练习语言 and 界面语言: the curated variety rows, the language's default preselected. Changing 练习语言 (or swapping) returns to the new language's default; nothing is stored until a non-default variety is chosen. |
+| 界面语言 | Same popover list over every language; every row selectable; fallback behaviour above (#3).                                                                                                                                                                                               |
+| 水平     | Framework-scoped; see below (#3).                                                                                                                                                                                                                                                         |
+| 练习题材 | Optional; six preset chips — 日常记叙, 工作邮件, 观点议论, 旅行随笔, 故事创作, 图表描述 — plus custom free-text chips (Enter adds, × removes). Nothing is selected by default (#3, #12).                                                                                                  |
 
 Editable defaults (#3):
 

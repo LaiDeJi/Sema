@@ -1,0 +1,36 @@
+# Glossary
+
+Terms this project uses in code, prompts, and UI. When a word here has a
+definition, use it — the code, the copy, and the ADRs all lean on these.
+
+## Written variety
+
+A regionally standardized written form of one language, differing in spelling
+and punctuation conventions: US/UK/Canadian/Australian English, Brazilian vs
+European Portuguese, the German of Germany/Austria/Switzerland. Stored per
+profile as `targetVariety`; absent means the language's **default variety**
+(first in the curated list: `en-US`, `pt-BR`, `de-DE`). See ADR-0001.
+
+Code: `variety`, `VarietyId`, `varietiesFor(language)`.
+UI: "Dialect · English" / 方言 · English.
+
+## Script row
+
+A separate `LanguageId` for a language split that is not orthographic — a
+different script or standard: 简体中文 (`zh-Hans`) vs 繁體中文 (`zh-Hant`).
+Script rows carry their own prose stack, unit, and level framework, so they are
+never modeled as varieties.
+
+## Dialect (avoid in code)
+
+In UI copy, "dialect" means a written variety, matching what checkers like
+Grammarly call it. In code and ADRs, say **variety**: spoken dialects
+(Cantonese, regional Arabic) are out of scope for practice writing and must not
+be confused with the setting.
+
+## Mixed-variety issue
+
+An LLM-generated feedback issue for text that mixes conventions of another
+variety into the profile's chosen one, e.g. "colour" under an `en-US` profile.
+It is an ordinary issue with an explanation in the learner's L1 — never a
+separate taxonomy or a rule.

@@ -23,6 +23,32 @@ describe('feedback prompt', () => {
     expect(system).toContain('CEFR B1')
   })
 
+  it('names the default variety for a language with a curated split', () => {
+    const { system } = buildFeedbackMessages({ ...input, targetLanguage: 'en' })
+    expect(system).toContain('American English')
+    expect(system).toMatch(/spelling and punctuation/i)
+  })
+
+  it('uses the stored variety and asks for an ordinary issue when varieties mix', () => {
+    const { system } = buildFeedbackMessages({
+      ...input,
+      targetLanguage: 'en',
+      targetVariety: 'en-GB'
+    })
+    expect(system).toContain('British English')
+    expect(system).toContain('another variety')
+    expect(system).toContain('简体中文')
+  })
+
+  it('adds no variety line for languages without a curated split', () => {
+    const { system } = buildFeedbackMessages({
+      ...input,
+      targetLanguage: 'ja',
+      level: { framework: 'jlpt', level: 'N3' }
+    })
+    expect(system).not.toContain('variety')
+  })
+
   it('asks for exact offsets and lists the framework scale for the estimate', () => {
     const { system } = buildFeedbackMessages(input)
     expect(system).toContain('start')

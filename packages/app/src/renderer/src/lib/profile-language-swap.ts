@@ -17,10 +17,13 @@ export function isPracticeLanguage(language: LanguageId): boolean {
 /**
  * Sets the practice language and resets the level to its middle band.
  * Choosing a language and swapping the pair share this one rule; level
- * frameworks differ per language.
+ * frameworks differ per language, and a variety belongs to its language, so
+ * the new language starts on its default variety (ADR-0001).
  */
 export function withTargetLanguage(draft: ProfileDraft, targetLanguage: LanguageId): ProfileDraft {
-  return { ...draft, targetLanguage, level: defaultLevelForLanguage(targetLanguage) }
+  const next = { ...draft, targetLanguage, level: defaultLevelForLanguage(targetLanguage) }
+  delete next.targetVariety
+  return next
 }
 
 /**

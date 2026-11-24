@@ -6,6 +6,7 @@ import {
   PROFILE_SCENARIO_CUSTOM_MAX,
   ProfileNameSchema,
   SCENARIOS,
+  defaultVarietyFor,
   frameworkForLanguage,
   l1Languages,
   languageById,
@@ -14,7 +15,8 @@ import {
   type ProfileDraft,
   type ProfileScenario,
   type ProfileSettings,
-  type ScenarioId
+  type ScenarioId,
+  type VarietyId
 } from '@sema/shared'
 import {
   applyUiLanguage,
@@ -29,6 +31,7 @@ import {
 } from '../../lib/profile-language-swap'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
+import { VarietyPicker } from '../ui/variety-picker'
 import { StepIndicator } from './step-indicator'
 
 export type ProfileFormMode = 'first-run' | 'add'
@@ -90,6 +93,7 @@ export function ProfileFormScreen({
   const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
   const framework = frameworkForLanguage(draft.targetLanguage)
   const currentLevel = framework.levels.find((level) => level.code === draft.level.level)
+  const selectedVariety = draft.targetVariety ?? defaultVarietyFor(draft.targetLanguage)?.id
   const nameValid = ProfileNameSchema.safeParse(draft.name).success
   const pairValid = draft.l1 !== draft.targetLanguage
   const nameInvalid = attempted && !nameValid
@@ -145,6 +149,11 @@ export function ProfileFormScreen({
     if (targetLanguage === draft.targetLanguage || targetLanguage === draft.l1) return
     // Switching the practice language resets the level to its middle band.
     update(withTargetLanguage(draft, targetLanguage))
+  }
+
+  function chooseVariety(value: string): void {
+    if (value === selectedVariety) return
+    update({ targetVariety: value as VarietyId })
   }
 
   function swapLanguages(): void {
@@ -341,6 +350,13 @@ export function ProfileFormScreen({
               </p>
             )}
           </div>
+
+          <VarietyPicker
+            className="mb-[13px]"
+            language={draft.targetLanguage}
+            value={selectedVariety}
+            onChange={chooseVariety}
+          />
 
           <div className="mb-[13px]">
             <Picker

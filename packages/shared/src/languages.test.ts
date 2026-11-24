@@ -5,12 +5,17 @@ import {
   PROSE_SCRIPTS,
   ProseScriptSchema,
   TARGET_UNIT_LABELS,
+  VARIETIES,
+  VarietySchema,
+  defaultVarietyFor,
   languageById,
   l1Languages,
   proseAttributes,
   proseScriptForLanguage,
   targetLanguages,
-  targetUnit
+  targetUnit,
+  varietiesFor,
+  varietyById
 } from './languages'
 
 describe('prose script catalog', () => {
@@ -119,5 +124,52 @@ describe('prose script catalog', () => {
     expect(proseAttributes('zh-Hant')).toEqual({ lang: 'zh-Hant', dir: 'ltr' })
     expect(proseAttributes('ar')).toEqual({ lang: 'ar', dir: 'rtl' })
     expect(languageById('ja').endonym).toBe('日本語')
+  })
+})
+
+describe('written varieties (ADR-0001)', () => {
+  it('curates a list only where orthography splits', () => {
+    expect(varietiesFor('en').map((variety) => variety.id)).toEqual([
+      'en-US',
+      'en-GB',
+      'en-CA',
+      'en-AU'
+    ])
+    expect(varietiesFor('pt').map((variety) => variety.id)).toEqual(['pt-BR', 'pt-PT'])
+    expect(varietiesFor('de').map((variety) => variety.id)).toEqual(['de-DE', 'de-AT', 'de-CH'])
+
+    for (const id of ['zh-Hans', 'zh-Hant', 'ja', 'ko', 'es', 'fr', 'nl', 'ar'] as const) {
+      expect(varietiesFor(id)).toEqual([])
+    }
+  })
+
+  it('treats the first variety as the language default', () => {
+    expect(defaultVarietyFor('en')?.id).toBe('en-US')
+    expect(defaultVarietyFor('pt')?.id).toBe('pt-BR')
+    expect(defaultVarietyFor('de')?.id).toBe('de-DE')
+    expect(defaultVarietyFor('ja')).toBeUndefined()
+  })
+
+  it('resolves variety ids with their language and name', () => {
+    expect(varietyById('en-GB')).toMatchObject({
+      language: 'en',
+      englishName: 'British English',
+      region: 'United Kingdom'
+    })
+    expect(varietyById('de-CH').englishName).toBe('Swiss Standard German')
+    expect(varietyById('pt-PT').language).toBe('pt')
+  })
+
+  it('parses the catalog with its schema', () => {
+    expect(VarietySchema.array().parse(VARIETIES)).toHaveLength(9)
+    expect(
+      VarietySchema.safeParse({
+        id: 'en-ZZ',
+        language: 'en',
+        endonym: 'Unknown',
+        englishName: 'Unknown',
+        region: 'Nowhere'
+      }).success
+    ).toBe(false)
   })
 })

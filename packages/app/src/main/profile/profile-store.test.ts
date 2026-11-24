@@ -251,6 +251,23 @@ describe('profile store', () => {
     expect(renamed.levelSuggestionDismissal).toEqual(dismissal)
   })
 
+  it('stores a written variety and resets it on null (ADR-0001)', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await store.create(draft)
+
+    const updated = await store.update('p1', { targetVariety: 'en-GB' })
+    expect(updated.targetVariety).toBe('en-GB')
+    expect((await store.list()).profiles[0]?.targetVariety).toBe('en-GB')
+
+    const cleared = await store.update('p1', { targetVariety: null })
+    expect(cleared.targetVariety).toBeUndefined()
+    const raw = JSON.parse(
+      await readFile(join(profilesDir, 'p1', 'settings.json'), 'utf8')
+    ) as Record<string, unknown>
+    expect('targetVariety' in raw).toBe(false)
+    expect((await store.list()).profiles[0]?.targetVariety).toBeUndefined()
+  })
+
   it('applies a level without rewriting journal events', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await store.create(draft)

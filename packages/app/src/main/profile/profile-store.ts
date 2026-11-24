@@ -316,14 +316,20 @@ export function createProfileStore(
 
         // Merge over the stored profile, then validate the whole thing: the
         // language pair stays fixed and a level must match its framework.
-        // `null` clears the dismissal (`重新查看`); omitting it keeps it.
+        // `null` clears a resettable preference: the dismissal (重新查看) or the
+        // written variety (back to the language default); omitting keeps it.
         // A failed parse throws before the write, so the old file survives.
-        const { levelSuggestionDismissal, ...changes } = parsedChanges
+        const { levelSuggestionDismissal, targetVariety, ...changes } = parsedChanges
         const merged: Record<string, unknown> = { ...current, ...changes }
         if (levelSuggestionDismissal === null) {
           delete merged['levelSuggestionDismissal']
         } else if (levelSuggestionDismissal !== undefined) {
           merged['levelSuggestionDismissal'] = levelSuggestionDismissal
+        }
+        if (targetVariety === null) {
+          delete merged['targetVariety']
+        } else if (targetVariety !== undefined) {
+          merged['targetVariety'] = targetVariety
         }
         const next = ProfileSettingsSchema.parse(merged)
         await writeFileAtomic(

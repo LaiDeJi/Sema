@@ -60,6 +60,20 @@ describe('profile contract', () => {
     ).toBe(false)
   })
 
+  it('accepts only a variety of the practice language (ADR-0001)', () => {
+    expect(ProfileDraftSchema.safeParse({ ...draft, targetVariety: 'en-GB' }).success).toBe(true)
+    expect(ProfileDraftSchema.safeParse({ ...draft, targetVariety: 'pt-BR' }).success).toBe(false)
+    expect(
+      ProfileDraftSchema.safeParse({
+        ...draft,
+        targetLanguage: 'pt',
+        targetVariety: 'pt-PT'
+      }).success
+    ).toBe(true)
+    // Absent targetVariety means the language's default; older settings parse unchanged.
+    expect(ProfileSettingsSchema.parse(stored).targetVariety).toBeUndefined()
+  })
+
   it('scopes the level to the target language framework', () => {
     const japanese = { ...draft, targetLanguage: 'ja', level: { framework: 'jlpt', level: 'N3' } }
     expect(ProfileDraftSchema.safeParse(japanese).success).toBe(true)
@@ -207,6 +221,21 @@ describe('profile update contract', () => {
       ProfileUpdatePayloadSchema.safeParse({ id: 'p1', level: { framework: 'hsk', level: '4' } })
         .success
     ).toBe(true)
+  })
+
+  it('writes and resets the written variety through the same channel (ADR-0001)', () => {
+    expect(ProfileUpdatePayloadSchema.parse({ id: 'p1', targetVariety: 'en-GB' })).toEqual({
+      id: 'p1',
+      targetVariety: 'en-GB'
+    })
+    // `null` resets to the language's default variety.
+    expect(ProfileUpdatePayloadSchema.parse({ id: 'p1', targetVariety: null })).toEqual({
+      id: 'p1',
+      targetVariety: null
+    })
+    expect(ProfileUpdatePayloadSchema.safeParse({ id: 'p1', targetVariety: 'en-ZZ' }).success).toBe(
+      false
+    )
   })
 
   it('writes and clears a level-suggestion dismissal through the same channel', () => {

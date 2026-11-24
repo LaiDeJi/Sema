@@ -77,6 +77,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         text,
         l1: profile.l1,
         targetLanguage: profile.targetLanguage,
+        ...(profile.targetVariety !== undefined ? { targetVariety: profile.targetVariety } : {}),
         level: profile.level,
         scenarios: profile.scenarios.map((scenario) =>
           scenario.kind === 'preset' ? scenario.id : scenario.text

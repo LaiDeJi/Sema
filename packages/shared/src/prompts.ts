@@ -3,9 +3,13 @@ import { frameworkById, type LevelRef } from './levels'
 import {
   LANGUAGE_IDS,
   TARGET_UNIT_LABELS,
+  VARIETY_IDS,
+  defaultVarietyFor,
   languageById,
+  varietyById,
   type LanguageId,
-  type TargetUnit
+  type TargetUnit,
+  type VarietyId
 } from './languages'
 import { scenarioById } from './scenarios'
 import type { TopicBasisScenario, TopicRefinement, TopicSlotPlan } from './topics'
@@ -16,6 +20,11 @@ export interface FeedbackPromptInput {
   l1: string
   /** The language being practiced. */
   targetLanguage: string
+  /**
+   * The profile's written variety, e.g. `en-GB` (ADR-0001). Optional: absent
+   * means the language's default variety, so older profiles review the same way.
+   */
+  targetVariety?: string
   /** The profile's framework-scoped level, e.g. `{ framework: 'hsk', level: '5' }`. */
   level: LevelRef
   scenarios: string[]
@@ -42,6 +51,21 @@ function languageName(id: string): string {
     : `${language.englishName} (${language.endonym})`
 }
 
+/**
+ * The variety named for the reviewer: the stored one when it belongs to the
+ * target language, else that language's default. Languages without a curated
+ * variety list contribute nothing.
+ */
+function varietyName(targetLanguage: string, targetVariety?: string): string | null {
+  if (!(LANGUAGE_IDS as readonly string[]).includes(targetLanguage)) return null
+  const language = targetLanguage as LanguageId
+  if (targetVariety !== undefined && (VARIETY_IDS as readonly string[]).includes(targetVariety)) {
+    const variety = varietyById(targetVariety as VarietyId)
+    if (variety.language === language) return variety.englishName
+  }
+  return defaultVarietyFor(language)?.englishName ?? null
+}
+
 function frameworkLevel(level: LevelRef): string {
   return estimatedLevelLabel(level, 'en')
 }
@@ -58,10 +82,16 @@ export function buildFeedbackMessages(input: FeedbackPromptInput): {
 } {
   const framework = frameworkById(input.level.framework)
   const codes = framework.levels.map((level) => level.code).join(', ')
+  const variety = varietyName(input.targetLanguage, input.targetVariety)
 
   const system = [
     'You are a patient language tutor reviewing one piece of writing.',
     `The learner's first language is ${languageName(input.l1)}; they write in ${languageName(input.targetLanguage)} at ${frameworkLevel(input.level)}.`,
+    ...(variety
+      ? [
+          `The learner writes ${variety}: treat its spelling and punctuation conventions as correct, and when the text mixes in another variety, report that as an ordinary issue with a short explanation in ${languageName(input.l1)}.`
+        ]
+      : []),
     `Write every category name, explanation, and summary in ${languageName(input.l1)}.`,
     'Return structured feedback only: issues with exact character offsets into the text, a short suggested fix, and one explanation per issue.',
     'For every issue, start and end are JavaScript string indices into the text, end is exclusive, and text.slice(start, end) must equal quote exactly.',

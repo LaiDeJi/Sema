@@ -86,6 +86,111 @@ export const LanguageSchema = z.object({
 })
 export type LanguageEntry = z.infer<typeof LanguageSchema>
 
+/**
+ * Written varieties — one language's regionally standardized orthography
+ * (ADR-0001). They are spelling-and-punctuation conventions, never languages
+ * and never spoken dialects: a script-level split (Simplified/Traditional
+ * Chinese) stays a separate language row, and vocabulary drift alone never
+ * earns a variety list.
+ *
+ * The first variety of a language is its default, so settings written before
+ * varieties existed keep parsing and reviewing under that default.
+ */
+export const VARIETY_IDS = [
+  'en-US',
+  'en-GB',
+  'en-CA',
+  'en-AU',
+  'pt-BR',
+  'pt-PT',
+  'de-DE',
+  'de-AT',
+  'de-CH'
+] as const
+export type VarietyId = (typeof VARIETY_IDS)[number]
+
+export const VarietyIdSchema = z.enum(VARIETY_IDS)
+
+export const VarietySchema = z.object({
+  /** BCP-47 tag: the language plus its region. */
+  id: VarietyIdSchema,
+  /** The language row this variety belongs to. */
+  language: z.enum(LANGUAGE_IDS),
+  /** Variety name in its own language, shown first in the pickers. */
+  endonym: z.string().min(1),
+  /** English name, used by prompts. */
+  englishName: z.string().min(1),
+  /** Region shown as the picker's secondary line. */
+  region: z.string().min(1)
+})
+export type LanguageVariety = z.infer<typeof VarietySchema>
+
+export const VARIETIES: readonly LanguageVariety[] = [
+  {
+    id: 'en-US',
+    language: 'en',
+    endonym: 'American English',
+    englishName: 'American English',
+    region: 'United States'
+  },
+  {
+    id: 'en-GB',
+    language: 'en',
+    endonym: 'British English',
+    englishName: 'British English',
+    region: 'United Kingdom'
+  },
+  {
+    id: 'en-CA',
+    language: 'en',
+    endonym: 'Canadian English',
+    englishName: 'Canadian English',
+    region: 'Canada'
+  },
+  {
+    id: 'en-AU',
+    language: 'en',
+    endonym: 'Australian English',
+    englishName: 'Australian English',
+    region: 'Australia'
+  },
+  {
+    id: 'pt-BR',
+    language: 'pt',
+    endonym: 'Português brasileiro',
+    englishName: 'Brazilian Portuguese',
+    region: 'Brasil'
+  },
+  {
+    id: 'pt-PT',
+    language: 'pt',
+    endonym: 'Português europeu',
+    englishName: 'European Portuguese',
+    region: 'Portugal'
+  },
+  {
+    id: 'de-DE',
+    language: 'de',
+    endonym: 'Deutsch',
+    englishName: 'German (Germany)',
+    region: 'Deutschland'
+  },
+  {
+    id: 'de-AT',
+    language: 'de',
+    endonym: 'Österreichisches Deutsch',
+    englishName: 'Austrian German',
+    region: 'Österreich'
+  },
+  {
+    id: 'de-CH',
+    language: 'de',
+    endonym: 'Schweizer Hochdeutsch',
+    englishName: 'Swiss Standard German',
+    region: 'Schweiz'
+  }
+]
+
 /** Seven rows: one stack and metric set per script. */
 export const PROSE_SCRIPTS: readonly ProseScript[] = [
   {
@@ -205,6 +310,24 @@ export function languageById(id: LanguageId): LanguageEntry {
   const language = languageByIdMap.get(id)
   if (!language) throw new Error(`Unknown language id: ${id}`)
   return language
+}
+
+const varietyByIdMap = new Map(VARIETIES.map((variety) => [variety.id, variety]))
+
+export function varietyById(id: VarietyId): LanguageVariety {
+  const variety = varietyByIdMap.get(id)
+  if (!variety) throw new Error(`Unknown variety id: ${id}`)
+  return variety
+}
+
+/** Curated varieties for a language; empty wherever orthography does not split. */
+export function varietiesFor(id: LanguageId): readonly LanguageVariety[] {
+  return VARIETIES.filter((variety) => variety.language === id)
+}
+
+/** The first curated variety; undefined for languages without a list. */
+export function defaultVarietyFor(id: LanguageId): LanguageVariety | undefined {
+  return varietiesFor(id)[0]
 }
 
 export function proseScriptForLanguage(id: LanguageId): ProseScript {
