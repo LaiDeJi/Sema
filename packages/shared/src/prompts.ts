@@ -286,6 +286,8 @@ export function buildTopicMessages(input: TopicPromptInput): { system: string; p
 export interface TopicBatchPromptInput {
   l1: string
   targetLanguage: string
+  /** The resolved written variety, e.g. `en-GB`; absent for uncurated languages. */
+  targetVariety?: string
   level: LevelRef
   /** The level table's suggested length: B1 100, A2 80, HSK 3 150. */
   targetWords: number
@@ -326,19 +328,25 @@ export function buildTopicBatchMessages(input: TopicBatchPromptInput): {
   const categories = input.topCategories
     .map((entry) => `${entry.category} (${entry.count})`)
     .join(', ')
+  const variety = varietyName(input.targetLanguage, input.targetVariety)
 
   const system = [
     'You write short writing-practice briefs for one language learner.',
     `The learner's first language is ${languageName(input.l1)}; they practice ${languageName(input.targetLanguage)} at ${frameworkLevel(input.level)}. Each brief targets ${input.targetWords} ${unitName(input.unit, input.targetWords)}.`,
+    ...(variety
+      ? [
+          `The learner writes ${variety}. Use its spelling and punctuation conventions consistently in every title, prompt, and starter.text; do not mix in another variety.`
+        ]
+      : []),
     "Write each title and prompt in the target language. Write whyL1 in the learner's first language.",
-    "Write starter.text as one natural model sentence in the target language, and starter.glossL1 as its meaning in the learner's first language. The model sentence is read-only and is never inserted into the learner's document.",
+    "Write starter.text as one natural example opening sentence for that specific topic, in the target language, and starter.glossL1 as its meaning in the learner's first language. It should show how the learner could begin the brief, at their level. The example is read-only and is never inserted into the learner's document.",
     'Fill the scenario and focus category assigned to each row. If a row names no scenario, choose the form that best fits the refinement; if it names no focus category, do not force a grammar point.',
     "A focus category is an exact name from the learner's own mistake journal. Shape the brief so that structure appears naturally, but never mention the journal, mistakes, corrections, or the learner's sentences.",
     "You do not see the learner's writing; never ask for it, quote it, or claim to have read it.",
     input.journalEmpty
       ? "The journal is empty. Do not name a mistake category; base the why line on the learner's level and the scenario."
       : 'Use the focus categories in the exact order and wording given; never translate or rename them.',
-    'Return one JSON object with a candidates array: exactly one candidate per row, in the same order, each with title, prompt, whyL1, and optional starter { text, glossL1 }.',
+    'Return one JSON object with a candidates array: exactly one candidate per row, in the same order, each with title, prompt, whyL1, and a required starter { text, glossL1 }.',
     'Never repeat or paraphrase a brief or title listed as already visible or already used.'
   ].join(' ')
 

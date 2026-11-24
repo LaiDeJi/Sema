@@ -52,19 +52,24 @@ dedicated writing tools put the dialect beside the language instead.
    English → AU.
 4. **The UI label is "Dialect" (方言); the code word is variety.** Users know
    "dialect" from other checkers; the domain term stays precise.
-5. **Prompt context, not a rule engine.** The feedback prompt names the variety,
-   declares its spelling and punctuation correct, and asks the model to report
-   mixing of another variety as an ordinary issue with an L1 explanation. That
-   issue category is LLM-generated like every other category and rides the
-   existing journal pipeline — no taxonomy, no per-variety rules, no new IPC.
+5. **Prompt context, not a rule engine.** The feedback and topic-generation
+   prompts name the variety. Feedback declares its spelling and punctuation
+   correct and asks the model to report mixing of another variety as an ordinary
+   issue with an L1 explanation. Topic generation applies the same variety to
+   every title, prompt, and example opening; there is no spelling post-check.
+   Feedback's mixed-variety issue category is LLM-generated like every other
+   category and rides the existing journal pipeline — no taxonomy, no
+   per-variety rules, no new IPC.
 6. **Changing the practice language resets the variety** to the new language's
    default; the variety is editable in profile settings through
    `profile:update` (`null` resets to default).
 
 ## Consequences
 
-- Feedback, drills' source sentences, and journal entries all keep
-  language-level keys; only the feedback prompt changes.
+- Feedback, drills' source sentences, journal entries, and topic dedupe keys all
+  keep language-level keys; the feedback and topic-generation prompts change,
+  and the resolved variety is recorded on the batch basis for display and
+  invalidation.
 - Vocabulary-drift languages (Chinese regional wording, Québec French, Flemish
   Dutch) get no setting and no special prompt: a wording that is standard
   somewhere is not reported as an error. If a later need is genuinely

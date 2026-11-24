@@ -4,8 +4,10 @@ import {
   languageById,
   levelFor,
   proseAttributes,
+  resolveTargetVariety,
   suggestedWordTarget,
   targetUnit,
+  varietyById,
   type DocumentSummary,
   type ProfileSettings,
   type RunFailureKind,
@@ -18,7 +20,6 @@ import { copyLanguageFor } from '../../lib/languages'
 import {
   candidateScenarioLabel,
   initialTopicRequest,
-  needsInitialTopicBatch,
   rerollOneRequest,
   startedTopicDocuments,
   topicHandoff,
@@ -59,12 +60,12 @@ function refinementLabel(refinement: TopicRefinement, language: 'zh' | 'en'): st
 }
 
 /**
- * 选题 (docs/design/topics.md). Entering starts one batch when the session has
- * none; a return shows the retained batch with its started rows. There is no
- * page primary action. The status line is the only thing that changes while a
- * run is live — candidates appear together at the one settle, always in
- * returned order. A full reroll keeps the old batch visible and dimmed and
- * leaves it as a one-step `上一批`; a single-row reroll is never versioned.
+ * 选题 (docs/design/topics.md). Entering never calls the model: a saved batch
+ * is shown first, and an empty profile gets an explicit Generate action. The
+ * status line is the only thing that changes while a run is live — candidates
+ * appear together at the one settle, always in returned order. A full reroll
+ * keeps the old batch visible and dimmed and leaves it as a one-step `上一批`;
+ * a single-row reroll is never versioned.
  */
 export function TopicsPage({
   profile,
@@ -84,18 +85,23 @@ export function TopicsPage({
   const lastAttempt = useRef<{
     request: ReturnType<typeof initialTopicRequest>
     mode: 'initial' | 'reroll-one' | 'reroll-all'
-    index: number | null
   } | null>(null)
 
   const labelLanguage = copyLanguageFor(i18n.language) === 'zh-CN' ? 'zh' : 'en'
   const run = state.run
+  const loading = state.loading
   const running = run?.status === 'running'
+  const settling = running && run?.settling === true
+  const cacheWarning = !state.cacheSaved
   const failure = run?.status === 'failed' ? run.failure : null
   const settledEmpty = run?.status === 'settled-empty'
   const cancelled = run?.status === 'cancelled'
   const batch = state.batch
   const basis = batch?.basis ?? null
   const dimBatch = running && state.mode === 'reroll-all' && batch !== null
+  const varietyId =
+    basis?.targetVariety ?? resolveTargetVariety(profile.targetLanguage, profile.targetVariety)
+  const resolvedVariety = varietyId ? varietyById(varietyId) : null
 
   const level = levelFor(profile.level.framework, profile.level.level)
   const levelText = level.label[labelLanguage]
@@ -120,28 +126,19 @@ export function TopicsPage({
       ? basis.topCategories.length > 0
         ? categoriesText
         : t('topics.basisEmptyJournal')
-      : t('topics.basisPending')
+      : loading || running
+        ? t('topics.basisPending')
+        : t('topics.basisIdle')
   ].join(' · ')
 
   function launch(
     request: ReturnType<typeof initialTopicRequest>,
-    mode: 'initial' | 'reroll-one' | 'reroll-all',
-    index: number | null = null
+    mode: 'initial' | 'reroll-one' | 'reroll-all'
   ): void {
     setAnnouncement(null)
-    lastAttempt.current = { request, mode, index }
-    void start(request, mode, index)
+    lastAttempt.current = { request, mode }
+    void start(request, mode)
   }
-
-  // Entering 选题 is the intent only when the session holds no batch. A return
-  // from `用这篇` shows the settled batch (and its started rows) unchanged.
-  // StrictMode's second mount asks again and main returns the same live run.
-  useEffect(() => {
-    if (!needsInitialTopicBatch({ batch: state.batch })) return
-    const request = initialTopicRequest(profile.id, null, null)
-    lastAttempt.current = { request, mode: 'initial', index: null }
-    void start(request, 'initial')
-  }, [profile.id, start, state.batch])
 
   // `已开始 · N 词` / `继续写` read the same document summaries the studio
   // uses. A creation navigates away and remounts this page; a focus refresh
@@ -171,7 +168,11 @@ export function TopicsPage({
     const attempt = lastAttempt.current
     if (!attempt) return
     setAnnouncement(null)
-    void start(attempt.request, attempt.mode, attempt.index)
+    void start(attempt.request, attempt.mode)
+  }
+
+  function generate(): void {
+    launch(initialTopicRequest(profile.id, state.refinement, null), 'initial')
   }
 
   function rerollAll(refinement: TopicRefinement | null = state.refinement): void {
@@ -179,7 +180,7 @@ export function TopicsPage({
   }
 
   function rerollOne(index: number): void {
-    launch(rerollOneRequest(profile.id, state.refinement, batch, index), 'reroll-one', index)
+    launch(rerollOneRequest(profile.id, state.refinement, batch, index), 'reroll-one')
   }
 
   function another(): void {
@@ -200,13 +201,19 @@ export function TopicsPage({
         : null
     setAdjustOpen(false)
     setRefinement(next)
-    rerollAll(next)
+    // With a visible batch, applying the brief regenerates immediately. On an
+    // empty surface it only arms the explicit Generate action.
+    if (batch) rerollAll(next)
   }
 
   function showPrevious(): void {
-    undo()
-    announceNonce.current += 1
-    setAnnouncement({ text: t('topics.announceUndo'), nonce: announceNonce.current })
+    void undo().then((restored) => {
+      announceNonce.current += 1
+      setAnnouncement({
+        text: restored ? t('topics.announceUndo') : t('topics.undoFailed'),
+        nonce: announceNonce.current
+      })
+    })
   }
 
   function toggleStarter(key: string): void {
@@ -289,6 +296,14 @@ export function TopicsPage({
           <dd className="text-ink-2">
             {t('topics.basisTargetLanguageValue', { language: targetLanguage.endonym })}
           </dd>
+          {resolvedVariety && (
+            <>
+              <dt className="text-ink-3">{t('topics.basisVariety')}</dt>
+              <dd className="text-ink-2">
+                {t('topics.basisVarietyValue', { variety: resolvedVariety.endonym })}
+              </dd>
+            </>
+          )}
           <dt className="text-ink-3">{t('topics.basisL1')}</dt>
           <dd className="text-ink-2">
             {t('topics.basisL1Value', { language: l1Language.endonym })}
@@ -321,13 +336,17 @@ export function TopicsPage({
               ? basis.topCategories.length > 0
                 ? t('topics.basisTopValue', { categories: categoriesText })
                 : t('topics.basisEmptyJournal')
-              : t('topics.basisPending')}
+              : loading || running
+                ? t('topics.basisPending')
+                : t('topics.basisIdle')}
           </dd>
           <dt className="text-ink-3">{t('topics.basisUsed')}</dt>
           <dd className="text-ink-2">
             {basis
               ? t('topics.basisUsedValue', { count: basis.usedTopicCount })
-              : t('topics.basisPending')}
+              : loading || running
+                ? t('topics.basisPending')
+                : t('topics.basisIdle')}
           </dd>
           {basis?.refinement && (
             <>
@@ -415,7 +434,7 @@ export function TopicsPage({
               {t('topics.adjustCancel')}
             </Button>
             <Button size="sm" onClick={applyAdjust} disabled={running}>
-              {t('topics.adjustApply')}
+              {batch ? t('topics.adjustApply') : t('topics.adjustUse')}
             </Button>
           </div>
         </section>
@@ -426,16 +445,24 @@ export function TopicsPage({
           <div className="run-hairline" aria-hidden="true" />
           <div className="mt-2 flex items-center gap-3">
             <p className="text-[12px] text-ink-2" role="status">
-              {t('topics.generating')}
+              {settling ? t('topics.saving') : t('topics.generating')}
             </p>
-            <button type="button" className={LINK_CLASS} onClick={() => void cancel()}>
-              {t('topics.cancel')}
-            </button>
+            {!settling && (
+              <button type="button" className={LINK_CLASS} onClick={() => void cancel()}>
+                {t('topics.cancel')}
+              </button>
+            )}
           </div>
-          {run?.slow && (
+          {run?.slow && !settling && (
             <p className="mt-1.5 text-[12px] leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
           )}
         </div>
+      )}
+
+      {cacheWarning && !running && (
+        <p className="mb-4 text-[12px] leading-[1.8] text-ink-3" role="status">
+          {t('topics.cacheWarning')}
+        </p>
       )}
 
       {failure && (
@@ -505,6 +532,22 @@ export function TopicsPage({
           </button>
         </div>
       )}
+
+      {!loading &&
+        !batch &&
+        !running &&
+        !failure &&
+        !cancelled &&
+        !settledEmpty &&
+        !state.blocked && (
+          <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
+            <h2 className="text-[15px] font-medium">{t('topics.idleTitle')}</h2>
+            <p className="mt-1 text-[12px] leading-[1.8] text-ink-3">{t('topics.idleBody')}</p>
+            <Button size="sm" className="mt-3" onClick={generate}>
+              {t('topics.generate')}
+            </Button>
+          </div>
+        )}
 
       {batch && (
         <section

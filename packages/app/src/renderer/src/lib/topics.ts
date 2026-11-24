@@ -1,5 +1,6 @@
 import {
   SCENARIOS,
+  sameTopicRefinement,
   type DocumentSummary,
   type TopicBatch,
   type TopicCandidate,
@@ -10,54 +11,14 @@ import {
 import type { NewDocumentPrefill } from '../components/studio/new-document-panel'
 
 /**
- * The topics surface's session state (docs/design/topics.md:57-71).
+ * The topics surface's visible state (docs/design/topics.md:14-46).
  *
- * A batch is renderer session state: entering starts one only when the session
- * holds none, and leaving keeps the last settled batch for the return.
- * Reroll-all keeps the old batch until the new one settles and leaves it as a
- * one-step undo; reroll-one swaps a single row and is never versioned.
+ * Main owns the durable latest batch, the session-only `上一批` target, and
+ * every visible row transition. The renderer hydrates both on mount, shows
+ * Generate when neither exists, and sends only ids, options, the replacement
+ * row, and current keys.
  */
 export type TopicRunMode = 'initial' | 'reroll-one' | 'reroll-all'
-
-/**
- * The last settled batch lives outside the mounted page for the app session:
- * `用这篇` navigates to writing and unmounts 选题, and returning must still show
- * the batch so its started rows (已开始 · N 词 / 继续写) are reachable. It is
- * renderer-only and never persisted, so a restart starts fresh.
- */
-export interface TopicBatchSession {
-  batch: TopicBatch | null
-  previousBatch: TopicBatch | null
-  refinement: TopicRefinement | null
-}
-
-let sessionCache: ({ profileId: string } & TopicBatchSession) | null = null
-
-export function readTopicBatchSession(profileId: string): TopicBatchSession | null {
-  if (sessionCache?.profileId !== profileId) return null
-  const { batch, previousBatch, refinement } = sessionCache
-  return { batch, previousBatch, refinement }
-}
-
-export function saveTopicBatchSession(profileId: string, session: TopicBatchSession): void {
-  sessionCache = { profileId, ...session }
-}
-
-/** A profile switch starts the next 选题 visit with no earlier batch. */
-export function clearTopicBatchSession(): void {
-  sessionCache = null
-}
-
-/** The surface state a mount starts from: a cached batch, or a fresh entry. */
-export function topicSurfaceForProfile(profileId: string): TopicSurfaceState {
-  const session = readTopicBatchSession(profileId)
-  return session ? { ...initialTopicSurfaceState, ...session } : initialTopicSurfaceState
-}
-
-/** Entering 选题 starts a batch only when the session has none to show. */
-export function needsInitialTopicBatch(state: Pick<TopicSurfaceState, 'batch'>): boolean {
-  return state.batch === null
-}
 
 export interface TopicSurfaceState {
   batch: TopicBatch | null
@@ -66,10 +27,12 @@ export interface TopicSurfaceState {
   refinement: TopicRefinement | null
   run: TopicRunState | null
   mode: TopicRunMode
-  /** The row being replaced by 换掉, in the current batch's order. */
-  rerollIndex: number | null
   /** A start rejected before a run (missing connection): blocked, not failed. */
   blocked: boolean
+  /** Main is still returning the saved batch and live run for this profile. */
+  loading: boolean
+  /** False when the visible batch exists only in memory, not on disk. */
+  cacheSaved: boolean
 }
 
 export const initialTopicSurfaceState: TopicSurfaceState = {
@@ -78,34 +41,23 @@ export const initialTopicSurfaceState: TopicSurfaceState = {
   refinement: null,
   run: null,
   mode: 'initial',
-  rerollIndex: null,
-  blocked: false
+  blocked: false,
+  loading: false,
+  cacheSaved: true
 }
 
 export type TopicSurfaceAction =
-  | { type: 'start'; mode: TopicRunMode; index?: number | null }
+  | { type: 'start'; mode: TopicRunMode }
   | { type: 'run'; run: TopicRunState }
+  | {
+      type: 'restore'
+      batch: TopicBatch | null
+      previousBatch?: TopicBatch | null
+      cacheSaved?: boolean
+      run: TopicRunState | null
+    }
   | { type: 'refinement'; refinement: TopicRefinement | null }
-  | { type: 'undo' }
   | { type: 'blocked' }
-
-function sameRefinement(left: TopicRefinement | null, right: TopicRefinement | null): boolean {
-  if (left === right) return true
-  if (left === null || right === null) return false
-  if (left.kind !== right.kind) return false
-  if (left.kind === 'scenario' && right.kind === 'scenario') {
-    return left.scenarioId === right.scenarioId
-  }
-  return 'text' in left && 'text' in right && left.text === right.text
-}
-
-function replaceRow(batch: TopicBatch, index: number, candidate: TopicCandidate): TopicBatch {
-  if (index < 0 || index >= batch.candidates.length) return batch
-  return {
-    ...batch,
-    candidates: batch.candidates.map((entry, position) => (position === index ? candidate : entry))
-  }
-}
 
 /**
  * A terminal run is applied once. Main broadcasts the transition and the
@@ -122,45 +74,27 @@ function applyRun(state: TopicSurfaceState, run: TopicRunState): TopicSurfaceSta
   }
 
   if (run.status === 'running') {
-    return { ...state, run, blocked: false }
+    return { ...state, run, blocked: false, loading: false }
   }
 
-  if (run.status === 'settled' && run.batch) {
-    if (state.mode === 'reroll-one') {
-      const replacement = run.batch.candidates[0]
-      return {
-        ...state,
-        run,
-        blocked: false,
-        batch:
-          state.batch && state.rerollIndex !== null && replacement
-            ? replaceRow(state.batch, state.rerollIndex, replacement)
-            : state.batch,
-        mode: 'initial',
-        rerollIndex: null
-      }
-    }
+  // Main owns the visible transition. The terminal state carries its
+  // post-settle surface, including row merges, undo versioning, and failures.
+  if (run.surface) {
+    const batch = run.surface.batch
     return {
       ...state,
       run,
       blocked: false,
-      batch: run.batch,
-      // Undo only spans batches that answer the same brief; a changed
-      // refinement makes the old batch answer a different one.
-      previousBatch:
-        state.mode === 'reroll-all' &&
-        state.batch !== null &&
-        sameRefinement(state.batch.basis.refinement, run.batch.basis.refinement)
-          ? state.batch
-          : null,
-      mode: 'initial',
-      rerollIndex: null
+      loading: false,
+      batch,
+      previousBatch: run.surface.previousBatch,
+      refinement: batch?.basis.refinement ?? state.refinement,
+      cacheSaved: run.cacheSaved ?? run.surface.cacheSaved ?? state.cacheSaved,
+      mode: 'initial'
     }
   }
 
-  // settled-empty keeps the current batch usable; failed and cancelled never
-  // destroy it. The status line carries the outcome.
-  return { ...state, run, blocked: false, mode: 'initial', rerollIndex: null }
+  return { ...state, run, blocked: false, loading: false, mode: 'initial' }
 }
 
 export function topicSurfaceReducer(
@@ -172,24 +106,33 @@ export function topicSurfaceReducer(
       return {
         ...state,
         mode: action.mode,
-        rerollIndex: action.index ?? null,
-        blocked: false
+        blocked: false,
+        loading: false
       }
     case 'run':
       return applyRun(state, action.run)
+    case 'restore':
+      return {
+        ...state,
+        batch: action.batch,
+        previousBatch: action.previousBatch ?? null,
+        refinement: action.batch?.basis.refinement ?? null,
+        run: action.run,
+        mode: 'initial',
+        blocked: false,
+        loading: false,
+        cacheSaved: action.cacheSaved ?? true
+      }
     case 'refinement':
       return {
         ...state,
         refinement: action.refinement,
-        previousBatch: sameRefinement(state.refinement, action.refinement)
+        previousBatch: sameTopicRefinement(state.refinement, action.refinement)
           ? state.previousBatch
           : null
       }
-    case 'undo':
-      if (!state.previousBatch) return state
-      return { ...state, batch: state.previousBatch, previousBatch: null }
     case 'blocked':
-      return { ...state, blocked: true }
+      return { ...state, blocked: true, loading: false }
   }
 }
 
@@ -207,7 +150,7 @@ function refinementFields(
 }
 
 /**
- * `换一批` and the first entry share one request shape: three topics, one
+ * `重新生成` and the first entry share one request shape: three topics, one
  * refinement at most, every visible key excluded so wording stays fresh.
  */
 export function initialTopicRequest(
@@ -249,6 +192,7 @@ export function rerollOneRequest(
   return {
     profileId,
     count: 1,
+    replaceIndex: index,
     ...pin,
     excludeCurrentKeys: currentKeys(batch),
     excludeTopicKeys: []

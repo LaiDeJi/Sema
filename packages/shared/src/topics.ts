@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LanguageIdSchema, TARGET_UNITS } from './languages'
+import { LanguageIdSchema, VarietyIdSchema, TARGET_UNITS } from './languages'
 import { LevelRefSchema } from './levels'
 import { ScenarioIdSchema } from './scenarios'
 import { RunFailureSchema, RUN_STATUSES } from './run'
@@ -7,10 +7,10 @@ import { RunFailureSchema, RUN_STATUSES } from './run'
 /**
  * Topic generation contract (docs/design/topics.md).
  *
- * A batch is session state: main generates it from the profile, the journal's
- * canonical 8-week top categories, and the keys of practice documents that
- * already used a topic. Nothing here is persisted; a chosen topic later lives
- * on its practice document's `meta.topic` block (#26).
+ * Main generates a batch from the profile, the journal's canonical 8-week top
+ * categories, and the keys of practice documents that already used a topic.
+ * The latest visible batch persists per profile so a restart shows it again;
+ * a chosen topic also lives on its practice document's `meta.topic` block (#26).
  */
 export const TOPIC_BATCH_SIZE = 3
 export const TOPIC_REQUEST_MAX = 400
@@ -34,7 +34,7 @@ export const TopicKeySchema = z.string().trim().min(1).max(120)
 
 export const TopicStarterSchema = z
   .object({
-    /** One model sentence in the target language; read-only, never inserted. */
+    /** One example opening in the target language; read-only, never inserted. */
     text: z.string().trim().min(1).max(TOPIC_STARTER_MAX),
     /** The same sentence's meaning in the learner's first language. */
     glossL1: z.string().trim().min(1).max(TOPIC_STARTER_MAX)
@@ -57,7 +57,8 @@ export const TopicCandidateSchema = z
     focusCategory: z.string().trim().min(1).max(TOPIC_FOCUS_MAX).optional(),
     /** One line in the learner's first language. */
     whyL1: z.string().trim().min(1).max(TOPIC_WHY_MAX),
-    starter: TopicStarterSchema.optional(),
+    /** One example opening sentence for this topic; required for new topics. */
+    starter: TopicStarterSchema,
     /** The level table's suggested target; the document stores the final one. */
     targetWords: z.number().int().min(50).max(2000),
     unit: z.enum(TARGET_UNITS)
@@ -103,6 +104,8 @@ export const TopicBasisSchema = z
     level: LevelRefSchema,
     l1: LanguageIdSchema,
     targetLanguage: LanguageIdSchema,
+    /** The resolved written variety used for the target-language prose. */
+    targetVariety: VarietyIdSchema.optional(),
     /** The level table's suggested length for every row in this batch. */
     targetWords: z.number().int().min(50).max(2000),
     unit: z.enum(TARGET_UNITS),
@@ -134,6 +137,20 @@ export const TopicBatchSchema = z
 export type TopicBatch = z.infer<typeof TopicBatchSchema>
 
 /**
+ * What Topics restores on mount. The visible batch is durable; the previous
+ * batch is the same app session's one-step undo and is null after restart.
+ */
+export const TopicSurfaceSnapshotSchema = z
+  .object({
+    batch: TopicBatchSchema.nullable(),
+    previousBatch: TopicBatchSchema.nullable(),
+    /** False when the visible batch exists only in main's memory. */
+    cacheSaved: z.boolean().optional()
+  })
+  .strict()
+export type TopicSurfaceSnapshot = z.infer<typeof TopicSurfaceSnapshotSchema>
+
+/**
  * The renderer sends ids, options, and the current batch's keys only. Profile
  * data, journal stats, and the user's sentences never cross this way; main
  * reads them itself.
@@ -149,6 +166,13 @@ export const TopicGenerateRequestSchema = z
     scenarioLabel: z.string().trim().min(1).max(TOPIC_SCENARIO_LABEL_MAX).optional(),
     /** `换掉`: the row's exact focus category. */
     focusCategory: z.string().trim().min(1).max(TOPIC_FOCUS_MAX).optional(),
+    /** `换掉`: the visible row main replaces after the new candidate settles. */
+    replaceIndex: z
+      .number()
+      .int()
+      .min(0)
+      .max(TOPIC_BATCH_SIZE - 1)
+      .optional(),
     /** Keys of the candidates currently visible; main resolves their prompts. */
     excludeCurrentKeys: z.array(TopicKeySchema).max(TOPIC_CURRENT_KEYS_MAX).default([]),
     /** Every key main already read from practice documents, passed as a guard. */
@@ -175,7 +199,20 @@ export const TopicGenerateRequestSchema = z
     message: 'A custom scenario pin belongs to a single-row reroll',
     path: ['scenarioLabel']
   })
+  .refine((value) => value.replaceIndex === undefined || value.count === 1, {
+    message: 'A replacement row belongs to a single-row reroll',
+    path: ['replaceIndex']
+  })
 export type TopicGenerateRequest = z.infer<typeof TopicGenerateRequestSchema>
+
+/** `上一批` names the visible batch it expects, so a stale click is a no-op. */
+export const TopicUndoRequestSchema = z
+  .object({
+    profileId: z.string().min(1),
+    expectedVisibleBatchId: z.string().min(1)
+  })
+  .strict()
+export type TopicUndoRequest = z.infer<typeof TopicUndoRequestSchema>
 
 /** What the provider returns; main attaches keys, scenario slots, and targets. */
 export const TopicGenerationDraftSchema = z
@@ -185,7 +222,8 @@ export const TopicGenerationDraftSchema = z
     whyL1: z.string().trim().min(1).max(TOPIC_WHY_MAX),
     /** Used only when the row has no scenario slot (a free-text refinement). */
     scenarioId: ScenarioIdSchema.nullish(),
-    starter: TopicStarterSchema.nullish()
+    /** Required: one example opening sentence with its L1 gloss. */
+    starter: TopicStarterSchema
   })
   .strict()
 
@@ -200,6 +238,9 @@ export type TopicGenerationOutput = z.infer<typeof TopicGenerationOutputSchema>
  * One topic run in the shared envelope: status, elapsed, slow flag, a
  * renderer-safe failure, and the settled batch. There is deliberately no
  * partial candidate field, so nothing can render before the one settle.
+ * `surface` is main's authoritative visible/previous pair on terminal states;
+ * `settling` marks provider completion while the durable write is in flight;
+ * `cacheSaved` is false when that write failed and the batch is session-only.
  */
 export const TopicRunStateSchema = z
   .object({
@@ -208,8 +249,11 @@ export const TopicRunStateSchema = z
     status: z.enum(RUN_STATUSES),
     elapsedMs: z.number().int().nonnegative(),
     slow: z.boolean(),
+    settling: z.boolean().optional(),
+    cacheSaved: z.boolean().optional(),
     failure: RunFailureSchema.nullable(),
-    batch: TopicBatchSchema.nullable()
+    batch: TopicBatchSchema.nullable(),
+    surface: TopicSurfaceSnapshotSchema.optional()
   })
   .strict()
 export type TopicRunState = z.infer<typeof TopicRunStateSchema>
@@ -226,6 +270,7 @@ export const TopicDocumentBlockSchema = z
     whyL1: z.string().trim().min(1).max(TOPIC_WHY_MAX),
     scenarioLabel: z.string().trim().min(1).max(TOPIC_SCENARIO_LABEL_MAX).optional(),
     focusCategory: z.string().trim().min(1).max(TOPIC_FOCUS_MAX).optional(),
+    /** Optional for documents written before the example opening was required. */
     starter: TopicStarterSchema.optional(),
     generatedAt: z.iso.datetime()
   })
@@ -242,6 +287,31 @@ export function topicRefinementOf(request: TopicGenerateRequest): TopicRefinemen
   if (request.scenarioLabel) return { kind: 'customScenario', text: request.scenarioLabel }
   if (request.request) return { kind: 'request', text: request.request }
   return null
+}
+
+export function sameTopicRefinement(
+  left: TopicRefinement | null,
+  right: TopicRefinement | null
+): boolean {
+  if (left === right) return true
+  if (left === null || right === null || left.kind !== right.kind) return false
+  if (left.kind === 'scenario' && right.kind === 'scenario') {
+    return left.scenarioId === right.scenarioId
+  }
+  return 'text' in left && 'text' in right && left.text === right.text
+}
+
+/** `换掉` keeps the visible batch's identity and basis and replaces one row. */
+export function replaceTopicCandidate(
+  batch: TopicBatch,
+  index: number,
+  candidate: TopicCandidate
+): TopicBatch {
+  if (index < 0 || index >= batch.candidates.length) return batch
+  return {
+    ...batch,
+    candidates: batch.candidates.map((entry, position) => (position === index ? candidate : entry))
+  }
 }
 
 /**

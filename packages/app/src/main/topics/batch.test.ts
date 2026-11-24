@@ -84,6 +84,7 @@ describe('prepareTopicBatch', () => {
       level: { framework: 'cefr', level: 'B1' },
       l1: 'zh-Hans',
       targetLanguage: 'en',
+      targetVariety: 'en-US',
       targetWords: 100,
       unit: 'word',
       scenarios: [
@@ -96,6 +97,33 @@ describe('prepareTopicBatch', () => {
       refinement: null
     })
     expect(prepared.excludePrompts).toEqual(['Describe a used market story in detail.'])
+  })
+
+  it('carries the stored variety into the basis and prompt', () => {
+    const prepared = prepareTopicBatch({
+      ...base,
+      profile: { ...profile, targetVariety: 'en-GB' }
+    })
+    expect(prepared.basis.targetVariety).toBe('en-GB')
+    expect(prepared.prompt.system).toContain('British English')
+  })
+
+  it('uses the language default variety when none is stored', () => {
+    const prepared = prepareTopicBatch(base)
+    expect(prepared.basis.targetVariety).toBe('en-US')
+    expect(prepared.prompt.system).toContain('American English')
+  })
+
+  it('omits variety for a language without a curated split', () => {
+    const japanese: ProfileSettings = {
+      ...profile,
+      targetLanguage: 'ja',
+      level: { framework: 'jlpt', level: 'N3' },
+      scenarios: []
+    }
+    const prepared = prepareTopicBatch({ ...base, profile: japanese })
+    expect(prepared.basis.targetVariety).toBeUndefined()
+    expect(prepared.prompt.system).not.toContain('variety')
   })
 
   it('uses the level table target and the target script unit', () => {
@@ -245,18 +273,17 @@ describe('finalizeTopicBatch', () => {
     expect(batch?.basis.refinement).toEqual({ kind: 'request', text: '写一封邮件，说明延期' })
   })
 
-  it('tolerates a model that spells absent optional fields as null', () => {
+  it('tolerates a model that spells an absent optional scenario as null', () => {
     const prepared = prepareTopicBatch(base)
     const batch = finalizeTopicBatch(prepared, {
       candidates: [
         {
           ...output.candidates[0]!,
-          scenarioId: null,
-          starter: null
+          scenarioId: null
         }
       ]
     })
-    expect(batch?.candidates[0]?.starter).toBeUndefined()
+    expect(batch?.candidates[0]?.starter.text).toContain('rain')
     expect(batch?.candidates[0]?.scenarioId).toBe('daily')
   })
 })

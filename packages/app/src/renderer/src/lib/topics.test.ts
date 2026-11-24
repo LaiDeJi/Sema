@@ -2,21 +2,17 @@ import { describe, expect, it } from 'vitest'
 import {
   TopicBatchSchema,
   TopicRunStateSchema,
+  replaceTopicCandidate,
   type DocumentSummary,
   type TopicBatch,
   type TopicRunState
 } from '@sema/shared'
 import {
-  clearTopicBatchSession,
   initialTopicSurfaceState,
-  needsInitialTopicBatch,
-  readTopicBatchSession,
   rerollOneRequest,
   initialTopicRequest,
-  saveTopicBatchSession,
   startedTopicDocuments,
   topicHandoff,
-  topicSurfaceForProfile,
   topicSurfaceReducer,
   type TopicSurfaceState
 } from './topics'
@@ -29,6 +25,10 @@ const candidates = [
     scenarioId: 'daily' as const,
     focusCategory: '时态',
     whyL1: '日常叙事。',
+    starter: {
+      text: 'I had just arrived when the rain started.',
+      glossL1: '我刚到，雨就下起来了。'
+    },
     targetWords: 100,
     unit: 'word' as const
   },
@@ -39,6 +39,10 @@ const candidates = [
     scenarioId: 'email' as const,
     focusCategory: '用词',
     whyL1: '工作邮件。',
+    starter: {
+      text: 'I am writing to let you know the schedule has slipped.',
+      glossL1: '我写信是想告诉你进度推迟了。'
+    },
     targetWords: 100,
     unit: 'word' as const
   },
@@ -49,6 +53,10 @@ const candidates = [
     scenarioLabel: '旅行笔记',
     focusCategory: '冠词',
     whyL1: '旅行题材。',
+    starter: {
+      text: 'We had booked the tickets, but the plan fell apart.',
+      glossL1: '我们订了票，但计划泡汤了。'
+    },
     targetWords: 100,
     unit: 'word' as const
   }
@@ -74,7 +82,13 @@ function batch(id: string, keys = ['candidate-1', 'candidate-2', 'candidate-3'])
 }
 
 let runCounter = 0
-function settled(batchValue: TopicBatch | null): TopicRunState {
+function settled(
+  batchValue: TopicBatch | null,
+  surface: TopicRunState['surface'] = {
+    batch: batchValue,
+    previousBatch: null
+  }
+): TopicRunState {
   runCounter += 1
   return TopicRunStateSchema.parse({
     runId: `run-${runCounter}`,
@@ -83,7 +97,8 @@ function settled(batchValue: TopicBatch | null): TopicRunState {
     elapsedMs: 900,
     slow: false,
     failure: null,
-    batch: batchValue
+    batch: batchValue,
+    surface
   })
 }
 
@@ -98,14 +113,16 @@ describe('topic surface reducer', () => {
     let state: TopicSurfaceState = withBatch(first)
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
     expect(state.batch?.id).toBe('batch-1')
-    state = topicSurfaceReducer(state, { type: 'run', run: settled(second) })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: settled(second, { batch: second, previousBatch: first })
+    })
     expect(state.batch?.id).toBe('batch-2')
     expect(state.previousBatch?.id).toBe('batch-1')
 
-    state = topicSurfaceReducer(state, { type: 'undo' })
+    state = topicSurfaceReducer(state, { type: 'restore', batch: first, run: null })
     expect(state.batch?.id).toBe('batch-1')
     expect(state.previousBatch).toBeNull()
-    expect(topicSurfaceReducer(state, { type: 'undo' }).batch?.id).toBe('batch-1')
   })
 
   it('replaces one row in place without versioning it', () => {
@@ -115,9 +132,13 @@ describe('topic surface reducer', () => {
       ...replacementSource,
       candidates: [replacementSource.candidates[0]!]
     })
+    const merged = replaceTopicCandidate(first, 1, replacement.candidates[0]!)
     let state = withBatch(first)
-    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-one', index: 1 })
-    state = topicSurfaceReducer(state, { type: 'run', run: settled(replacement) })
+    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-one' })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: settled(replacement, { batch: merged, previousBatch: null })
+    })
     expect(state.batch?.candidates.map((candidate) => candidate.key)).toEqual([
       'candidate-1',
       'candidate-4',
@@ -134,13 +155,21 @@ describe('topic surface reducer', () => {
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
     state = topicSurfaceReducer(state, {
       type: 'run',
-      run: { ...settled(second), status: 'cancelled', batch: null }
+      run: {
+        ...settled(second),
+        status: 'cancelled',
+        batch: null,
+        surface: { batch: first, previousBatch: null }
+      }
     })
     expect(state.batch?.id).toBe('batch-1')
     expect(state.run?.status).toBe('cancelled')
 
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
-    state = topicSurfaceReducer(state, { type: 'run', run: settled(second) })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: settled(second, { batch: second, previousBatch: first })
+    })
     expect(state.previousBatch?.id).toBe('batch-1')
     state = topicSurfaceReducer(state, {
       type: 'refinement',
@@ -155,10 +184,12 @@ describe('topic surface reducer', () => {
     const lone = TopicBatchSchema.parse({ ...source, candidates: [source.candidates[0]!] })
     let state = topicSurfaceReducer(initialTopicSurfaceState, {
       type: 'start',
-      mode: 'reroll-one',
-      index: 0
+      mode: 'reroll-one'
     })
-    state = topicSurfaceReducer(state, { type: 'run', run: settled(lone) })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: settled(lone, { batch: null, previousBatch: null })
+    })
     expect(state.batch).toBeNull()
   })
 
@@ -174,7 +205,10 @@ describe('topic surface reducer', () => {
     })
     let state = withBatch(first)
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
-    state = topicSurfaceReducer(state, { type: 'run', run: settled(second) })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: settled(second, { batch: second, previousBatch: null })
+    })
     expect(state.batch?.id).toBe('batch-2')
     expect(state.previousBatch).toBeNull()
   })
@@ -183,7 +217,10 @@ describe('topic surface reducer', () => {
     const first = batch('batch-1')
     let state = withBatch(first)
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
-    state = topicSurfaceReducer(state, { type: 'run', run: settled(null) })
+    state = topicSurfaceReducer(state, {
+      type: 'run',
+      run: settled(null, { batch: first, previousBatch: null })
+    })
     expect(state.batch?.id).toBe('batch-1')
     expect(state.run?.status).toBe('settled-empty')
   })
@@ -193,51 +230,45 @@ describe('topic surface reducer', () => {
     const second = batch('batch-2')
     let state = withBatch(first)
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
-    const run = settled(second)
+    const run = settled(second, { batch: second, previousBatch: first })
     state = topicSurfaceReducer(state, { type: 'run', run })
     const after = topicSurfaceReducer(state, { type: 'run', run })
     expect(after).toBe(state)
   })
 })
 
-describe('topic session cache', () => {
-  const refinement = { kind: 'request' as const, text: '写一封邮件，说明延期' }
-
-  it('keeps the settled batch and one-step undo for the same profile', () => {
-    clearTopicBatchSession()
+describe('topic restore', () => {
+  it('hydrates a saved batch without an auto-start run', () => {
     const first = batch('batch-1')
-    const second = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
-    saveTopicBatchSession('p1', { batch: first, previousBatch: second, refinement })
-
-    expect(readTopicBatchSession('p1')).toEqual({
-      batch: first,
-      previousBatch: second,
-      refinement
-    })
-    // The cache is session-only and profile-scoped: another profile starts fresh.
-    expect(readTopicBatchSession('p2')).toBeNull()
-    clearTopicBatchSession()
-    expect(readTopicBatchSession('p1')).toBeNull()
-  })
-
-  it('starts a profile with no batch from the initial surface state', () => {
-    clearTopicBatchSession()
-    expect(readTopicBatchSession('p1')).toBeNull()
-    expect(initialTopicSurfaceState.batch).toBeNull()
-    expect(topicSurfaceForProfile('p1')).toEqual(initialTopicSurfaceState)
-    expect(needsInitialTopicBatch(initialTopicSurfaceState)).toBe(true)
-  })
-
-  it('returns to a cached batch instead of starting a new one', () => {
-    clearTopicBatchSession()
-    const first = batch('batch-1')
-    saveTopicBatchSession('p1', { batch: first, previousBatch: null, refinement: null })
-
-    const restored = topicSurfaceForProfile('p1')
+    const restored = topicSurfaceReducer(
+      { ...initialTopicSurfaceState, loading: true },
+      { type: 'restore', batch: first, run: null }
+    )
     expect(restored.batch?.id).toBe('batch-1')
     expect(restored.run).toBeNull()
-    expect(needsInitialTopicBatch(restored)).toBe(false)
-    clearTopicBatchSession()
+    expect(restored.refinement).toBeNull()
+    expect(restored.loading).toBe(false)
+  })
+
+  it('restores a session-only warning with the saved batch', () => {
+    const first = batch('batch-1')
+    const restored = topicSurfaceReducer(initialTopicSurfaceState, {
+      type: 'restore',
+      batch: first,
+      cacheSaved: false,
+      run: null
+    })
+    expect(restored.batch?.id).toBe('batch-1')
+    expect(restored.cacheSaved).toBe(false)
+  })
+
+  it('keeps an empty profile idle after loading', () => {
+    const restored = topicSurfaceReducer(
+      { ...initialTopicSurfaceState, loading: true },
+      { type: 'restore', batch: null, run: null }
+    )
+    expect(restored.batch).toBeNull()
+    expect(restored.loading).toBe(false)
   })
 })
 
@@ -256,7 +287,7 @@ describe('topic requests', () => {
     expect('topCategories' in request).toBe(false)
   })
 
-  it('sends the applied refinement on 换一批 and every visible key as an exclusion', () => {
+  it('sends the applied refinement on 重新生成 and every visible key as an exclusion', () => {
     const request = initialTopicRequest('p1', { kind: 'scenario', scenarioId: 'email' }, first)
     expect(request.count).toBe(3)
     expect(request.scenarioId).toBe('email')
@@ -268,6 +299,7 @@ describe('topic requests', () => {
   it('keeps the row scenario and focus for 换掉', () => {
     const request = rerollOneRequest('p1', { kind: 'request', text: '关于我养的猫' }, first, 1)
     expect(request.count).toBe(1)
+    expect(request.replaceIndex).toBe(1)
     expect(request.scenarioId).toBe('email')
     expect(request.focusCategory).toBe('用词')
     expect(request.request).toBeUndefined()
@@ -276,6 +308,7 @@ describe('topic requests', () => {
   it('pins a custom scenario label for a custom row', () => {
     const request = rerollOneRequest('p1', null, first, 2)
     expect(request.count).toBe(1)
+    expect(request.replaceIndex).toBe(2)
     expect(request.scenarioLabel).toBe('旅行笔记')
     expect(request.focusCategory).toBe('冠词')
   })

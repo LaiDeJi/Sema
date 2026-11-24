@@ -9,7 +9,8 @@ A regionally standardized written form of one language, differing in spelling
 and punctuation conventions: US/UK/Canadian/Australian English, Brazilian vs
 European Portuguese, the German of Germany/Austria/Switzerland. Stored per
 profile as `targetVariety`; absent means the language's **default variety**
-(first in the curated list: `en-US`, `pt-BR`, `de-DE`). See ADR-0001.
+(first in the curated list: `en-US`, `pt-BR`, `de-DE`). Feedback and generated
+topic prose follow it. See ADR-0001.
 
 Code: `variety`, `VarietyId`, `varietiesFor(language)`.
 UI: "Dialect · English" / 方言 · English.

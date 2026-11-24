@@ -4,9 +4,12 @@ import {
   TopicBatchSchema,
   TopicCandidateSchema,
   TopicGenerateRequestSchema,
+  TopicGenerationOutputSchema,
   TopicRunStateSchema,
   normalizeTopicText,
-  planTopicSlots
+  planTopicSlots,
+  replaceTopicCandidate,
+  sameTopicRefinement
 } from './topics'
 
 const candidate = {
@@ -22,12 +25,30 @@ const candidate = {
 }
 
 describe('topic candidate contract', () => {
-  it('carries the stable key, the level target, and the optional starter', () => {
+  it('carries the stable key, the level target, and the required example opening', () => {
     const parsed = TopicCandidateSchema.parse(candidate)
     expect(parsed.key).toBe('topic-1')
     expect(parsed.targetWords).toBe(100)
     expect(parsed.unit).toBe('word')
-    expect(parsed.starter?.glossL1).toContain('雨')
+    expect(parsed.starter.glossL1).toContain('雨')
+  })
+
+  it('rejects a candidate without an example opening', () => {
+    const withoutStarter: Record<string, unknown> = { ...candidate }
+    delete withoutStarter['starter']
+    expect(() => TopicCandidateSchema.parse(withoutStarter)).toThrow()
+    expect(() =>
+      TopicGenerationOutputSchema.parse({
+        candidates: [
+          {
+            title: 'A morning at the market',
+            prompt: 'Describe a morning at a busy market.',
+            whyL1: '用日常叙事。',
+            starter: null
+          }
+        ]
+      })
+    ).toThrow()
   })
 
   it('allows a custom scenario label instead of a preset id, never both', () => {
@@ -140,13 +161,17 @@ describe('topic generate request contract', () => {
     ).toThrow()
   })
 
-  it('carries a reroll-one focus only with a single candidate', () => {
+  it('carries a reroll-one focus and replacement row only with one candidate', () => {
     expect(
       TopicGenerateRequestSchema.parse({ ...base, count: 1, focusCategory: '时态' }).focusCategory
     ).toBe('时态')
+    expect(
+      TopicGenerateRequestSchema.parse({ ...base, count: 1, replaceIndex: 2 }).replaceIndex
+    ).toBe(2)
     expect(() =>
       TopicGenerateRequestSchema.parse({ ...base, count: 3, focusCategory: '时态' })
     ).toThrow()
+    expect(() => TopicGenerateRequestSchema.parse({ ...base, count: 3, replaceIndex: 1 })).toThrow()
   })
 
   it('keeps the renderer payload to ids, options, and current keys', () => {
@@ -196,6 +221,58 @@ describe('topic run state', () => {
     expect(
       TopicRunStateSchema.parse({ ...settled, status: 'settled-empty', batch: null }).batch
     ).toBeNull()
+  })
+})
+
+describe('topic surface helpers', () => {
+  const batch = TopicBatchSchema.parse({
+    id: 'batch-1',
+    createdAt: '2026-11-22T08:00:00.000Z',
+    basis: {
+      level: { framework: 'cefr', level: 'B1' },
+      l1: 'zh-Hans',
+      targetLanguage: 'en',
+      targetVariety: 'en-GB',
+      targetWords: 100,
+      unit: 'word',
+      scenarios: [],
+      topCategories: [],
+      usedTopicCount: 0,
+      refinement: null
+    },
+    candidates: [candidate, { ...candidate, key: 'topic-2' }]
+  })
+
+  it('replaces one row without changing the visible batch identity or basis', () => {
+    const replacement = { ...candidate, key: 'topic-3', title: 'A different market' }
+    const next = replaceTopicCandidate(batch, 0, replacement)
+    expect(next.id).toBe(batch.id)
+    expect(next.createdAt).toBe(batch.createdAt)
+    expect(next.basis).toEqual(batch.basis)
+    expect(next.candidates.map((entry) => entry.key)).toEqual(['topic-3', 'topic-2'])
+    expect(replaceTopicCandidate(batch, 9, replacement)).toBe(batch)
+  })
+
+  it('compares refinements by kind and value', () => {
+    expect(sameTopicRefinement(null, null)).toBe(true)
+    expect(
+      sameTopicRefinement(
+        { kind: 'scenario', scenarioId: 'daily' },
+        { kind: 'scenario', scenarioId: 'daily' }
+      )
+    ).toBe(true)
+    expect(
+      sameTopicRefinement(
+        { kind: 'scenario', scenarioId: 'daily' },
+        { kind: 'scenario', scenarioId: 'email' }
+      )
+    ).toBe(false)
+    expect(
+      sameTopicRefinement(
+        { kind: 'request', text: 'one' },
+        { kind: 'scenario', scenarioId: 'daily' }
+      )
+    ).toBe(false)
   })
 })
 

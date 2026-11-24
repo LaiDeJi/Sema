@@ -93,9 +93,10 @@ describe('topics copy', () => {
   it('keeps the settled Chinese copy', () => {
     expect(zh.topics.adjust).toBe('调整')
     expect(zh.topics.rerollOne).toBe('换掉')
-    expect(zh.topics.rerollAll).toBe('换一批')
+    expect(zh.topics.rerollAll).toBe('重新生成')
     expect(zh.topics.previousBatch).toBe('上一批')
-    expect(zh.topics.starterShow).toBe('看一个句型')
+    expect(zh.topics.generate).toBe('生成')
+    expect(zh.topics.starterShow).toBe('看一个开头示例')
     expect(zh.topics.useThis).toBe('用这篇')
     expect(zh.topics.continueWriting).toBe('继续写')
     expect(zh.topics.started).toBe('已开始 · {{count}} {{unit}}')

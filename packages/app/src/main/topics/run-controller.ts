@@ -21,8 +21,8 @@ import type { VerificationOutcome } from '../llm/verification'
  *
  * One surface-scoped run per profile. It is status-only until it settles
  * exactly once into a batch, the 0-topic empty outcome, a cancel, or a failure.
- * Nothing is written to disk. The renderer owns the visible batch and decides
- * when leaving 选题 cancels the live run.
+ * A successful batch is handed to `onSettled` for durable storage; the
+ * renderer owns the live status and decides when leaving 选题 cancels the run.
  */
 export interface TopicRunSnapshot {
   profileId: string
@@ -51,6 +51,12 @@ export interface TopicRunControllerDeps<Snapshot extends TopicRunSnapshot = Topi
   loadSnapshot(request: TopicGenerateRequest): Promise<Snapshot>
   /** Builds the prompt, calls the provider, and finalizes the batch or null. */
   generate(snapshot: Snapshot, input: TopicGenerateInput): Promise<TopicBatch | null>
+  /**
+   * Applies the settled batch to the durable visible surface and reports
+   * whether the write succeeded. Runs after the provider finishes and before
+   * the run settles; cancel is held off while it is in progress.
+   */
+  onSettled(snapshot: Snapshot, batch: TopicBatch): Promise<boolean> | boolean
   log(record: LogRecord): Promise<void>
   applyVerification(outcome: VerificationOutcome, snapshot: Snapshot): Promise<void>
   onChanged(state: TopicRunState): void
@@ -70,6 +76,8 @@ export interface TopicRunController {
   state(input: { profileId: string }): TopicRunState | null
   /** Resolves when the current run reaches a terminal state (or at once). */
   waitFor(input: { profileId: string }): Promise<TopicRunState | null>
+  /** Drops a profile's run when its saved batch is invalidated by settings. */
+  reset(input: { profileId: string }): void
 }
 
 interface ActiveRun<Snapshot extends TopicRunSnapshot> {
@@ -77,6 +85,8 @@ interface ActiveRun<Snapshot extends TopicRunSnapshot> {
   abort: AbortController
   startedAt: number
   terminal: boolean
+  /** Provider output is complete; the durable settle write is in progress. */
+  settling: boolean
   resolveStarted: () => void
   started: Promise<void>
   waiters: Array<(state: TopicRunState) => void>
@@ -159,8 +169,9 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     finalElapsed?: number
   ): TopicRunState {
     run.terminal = true
+    run.settling = false
     run.clock?.stop()
-    const state = publish(run, patch, finalElapsed)
+    const state = publish(run, { settling: false, ...patch }, finalElapsed)
     run.resolveStarted()
     for (const waiter of run.waiters.splice(0)) waiter(state)
     return state
@@ -238,12 +249,25 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     clock.stop()
 
     const elapsedMs = elapsed(run)
+    let cacheSaved = true
+    if (batch) {
+      run.settling = true
+      publish(run, { settling: true })
+      try {
+        cacheSaved = await deps.onSettled(snapshot, batch)
+      } catch (error) {
+        console.warn('[sema] topic batch was not saved', error)
+        cacheSaved = false
+      }
+      if (run.terminal) return
+    }
     finish(
       run,
       {
         status: batch ? 'settled' : 'settled-empty',
         failure: null,
-        batch
+        batch,
+        cacheSaved
       },
       elapsedMs
     )
@@ -275,6 +299,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
         abort: new AbortController(),
         startedAt,
         terminal: false,
+        settling: false,
         resolveStarted,
         started,
         waiters: [],
@@ -293,6 +318,9 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
       if (!run) return Promise.reject(new Error('run-not-found'))
       if (run.terminal) return Promise.resolve(run.state)
       if (run.state.runId !== input.runId) return Promise.resolve(run.state)
+      // The provider already answered; the durable settle is in flight. A
+      // cancel here would either lose the new batch or save a cancelled one.
+      if (run.settling) return Promise.resolve(run.state)
 
       run.abort.abort()
       const elapsedMs = elapsed(run)
@@ -314,6 +342,20 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
       return new Promise((resolve) => {
         run.waiters.push(resolve)
       })
+    },
+
+    reset(input) {
+      const run = runs.get(input.profileId)
+      if (!run) return
+      if (!run.terminal) {
+        run.abort.abort()
+        run.clock?.stop()
+        run.terminal = true
+        run.settling = false
+        run.resolveStarted()
+        for (const waiter of run.waiters.splice(0)) waiter(run.state)
+      }
+      runs.delete(input.profileId)
     }
   }
 }

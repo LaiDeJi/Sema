@@ -54,11 +54,33 @@ describe('topic batch prompt', () => {
     expect(prompt).toContain('4')
   })
 
-  it('asks for an L1 why line and a target-language model sentence', () => {
+  it('asks for an L1 why line and a required topic-specific example opening', () => {
     const { system } = buildTopicBatchMessages(input)
     expect(system).toMatch(/whyL1.*first language/u)
-    expect(system).toMatch(/starter.*target language/u)
+    expect(system).toMatch(/starter\.text.*example opening sentence.*specific topic/u)
+    expect(system).toMatch(/required starter/u)
     expect(system).toMatch(/never inserted/u)
+  })
+
+  it('names the stored written variety in the target-language output', () => {
+    const { system } = buildTopicBatchMessages({ ...input, targetVariety: 'en-GB' })
+    expect(system).toContain('British English')
+    expect(system).toMatch(/title, prompt, and starter\.text/u)
+    expect(system).toMatch(/do not mix in another variety/u)
+  })
+
+  it('names the default variety when the profile stores none', () => {
+    expect(buildTopicBatchMessages(input).system).toContain('American English')
+  })
+
+  it('adds no variety instruction for a language without a curated split', () => {
+    const { system } = buildTopicBatchMessages({
+      ...input,
+      targetLanguage: 'ja',
+      level: { framework: 'jlpt', level: 'N3' },
+      targetWords: 150
+    })
+    expect(system).not.toContain('variety')
   })
 
   it('drops category claims when the journal is empty', () => {

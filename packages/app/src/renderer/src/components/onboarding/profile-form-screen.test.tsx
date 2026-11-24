@@ -83,7 +83,7 @@ describe('profile language swap (#35)', () => {
 })
 
 describe('profile written variety (ADR-0001)', () => {
-  it('shows the dialect picker only for languages with curated varieties', () => {
+  it('shows the variety picker only for languages with curated lists', () => {
     expect(render(draft({ targetLanguage: 'en' }))).toContain('方言')
     expect(render(draft({ targetLanguage: 'pt' }))).toContain('方言')
     expect(render(draft({ targetLanguage: 'ja' }))).not.toContain('方言')

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useReducer, useRef } from 'react'
 import type { TopicGenerateRequest, TopicRefinement, TopicRunState } from '@sema/shared'
 import {
   initialTopicSurfaceState,
-  saveTopicBatchSession,
-  topicSurfaceForProfile,
   topicSurfaceReducer,
   type TopicRunMode,
   type TopicSurfaceState
@@ -11,22 +9,22 @@ import {
 
 export interface TopicRunSession {
   state: TopicSurfaceState
-  start: (request: TopicGenerateRequest, mode: TopicRunMode, index?: number | null) => Promise<void>
+  start: (request: TopicGenerateRequest, mode: TopicRunMode) => Promise<void>
   cancel: () => Promise<void>
-  undo: () => void
+  /** Main swaps in the session-only `上一批`; false when no undo is available. */
+  undo: () => Promise<boolean>
   setRefinement: (refinement: TopicRefinement | null) => void
 }
 
 /**
- * Binds the topics page to main's surface-scoped run registry. Entering starts
- * a run only when the session has no settled batch; leaving this page cancels
- * the live one. The last settled batch (and its 上一批 undo) lives in a
- * profile-keyed session cache, so a `用这篇` handoff and a return do not lose
- * the started-row state. Main only ever carries the settled result.
+ * Binds the topics page to main's surface-scoped run registry and durable
+ * visible batch. Mounting hydrates the saved batch but never calls the model:
+ * Generate is explicit. Leaving this page cancels a live run only; the last
+ * settled batch and the session-only undo target remain in main.
  */
 export function useTopicRun(profileId: string | null): TopicRunSession {
   const [state, dispatch] = useReducer(topicSurfaceReducer, profileId, (id) =>
-    id ? topicSurfaceForProfile(id) : initialTopicSurfaceState
+    id ? { ...initialTopicSurfaceState, loading: true } : initialTopicSurfaceState
   )
   const runRef = useRef<TopicRunState | null>(null)
   const tokenRef = useRef(0)
@@ -48,15 +46,28 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
       accept(run)
     })
 
-    // A StrictMode remount or hot reload may find the run it already started.
-    // A settled run is not re-applied: the renderer's batch cache is the
-    // authority for what an earlier visit showed.
-    void window.sema.topics
-      .state({ profileId })
-      .then((run) => {
-        if (active && run?.status === 'running') accept(run)
+    // Restore the durable batch and any live run. A settled run is not applied
+    // as a fresh settle: its reducer path would version a batch that already
+    // came from disk.
+    void Promise.allSettled([
+      window.sema.topics.state({ profileId }),
+      window.sema.topics.surface({ profileId })
+    ]).then(([runResult, surfaceResult]) => {
+      if (!active) return
+      const run = runResult.status === 'fulfilled' ? runResult.value : null
+      const surface =
+        surfaceResult.status === 'fulfilled'
+          ? surfaceResult.value
+          : { batch: null, previousBatch: null }
+      if (run?.status === 'running') accept(run)
+      dispatch({
+        type: 'restore',
+        batch: surface.batch,
+        previousBatch: surface.previousBatch,
+        cacheSaved: surface.cacheSaved ?? true,
+        run: run?.status === 'running' ? run : null
       })
-      .catch(() => {})
+    })
 
     return () => {
       active = false
@@ -70,26 +81,15 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
     }
   }, [accept, profileId])
 
-  // The settled batch and its one-step undo outlive the page; a run never
-  // does, so a return shows the batch instead of starting over.
-  useEffect(() => {
-    if (!profileId) return
-    saveTopicBatchSession(profileId, {
-      batch: state.batch,
-      previousBatch: state.previousBatch,
-      refinement: state.refinement
-    })
-  }, [profileId, state.batch, state.previousBatch, state.refinement])
-
   const start = useCallback(
-    async (request: TopicGenerateRequest, mode: TopicRunMode, index: number | null = null) => {
+    async (request: TopicGenerateRequest, mode: TopicRunMode) => {
       if (!profileId) return
       // One run at a time: a second click must not retarget the live run's
       // settle mode (for example, two row rerolls in quick succession).
       if (runRef.current?.status === 'running' || startingRef.current) return
       startingRef.current = true
       const token = ++tokenRef.current
-      dispatch({ type: 'start', mode, index })
+      dispatch({ type: 'start', mode })
       try {
         const run = await window.sema.topics.generate(request)
         // A newer start or a cancel owns the surface now.
@@ -122,11 +122,33 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
     }
   }, [accept, profileId])
 
+  const undo = useCallback(async (): Promise<boolean> => {
+    if (!profileId || !state.batch) return false
+    try {
+      const surface = await window.sema.topics.undo({
+        profileId,
+        expectedVisibleBatchId: state.batch.id
+      })
+      if (!surface.batch || surface.batch.id === state.batch.id) return false
+      runRef.current = null
+      dispatch({
+        type: 'restore',
+        batch: surface.batch,
+        previousBatch: surface.previousBatch,
+        cacheSaved: surface.cacheSaved ?? true,
+        run: null
+      })
+      return true
+    } catch {
+      return false
+    }
+  }, [profileId, state.batch])
+
   return {
     state,
     start,
     cancel,
-    undo: () => dispatch({ type: 'undo' }),
+    undo,
     setRefinement: (refinement) => dispatch({ type: 'refinement', refinement })
   }
 }

@@ -4,6 +4,7 @@ import {
   buildTopicBatchMessages,
   normalizeTopicText,
   planTopicSlots,
+  resolveTargetVariety,
   suggestedWordTarget,
   targetUnit,
   topicRefinementOf,
@@ -24,8 +25,8 @@ import {
  *
  * The row plan is main's: a default batch spreads the profile's scenarios and
  * the journal's top categories, and a reroll keeps its row's slot. The model
- * only writes the title, prompt, why-line, and optional starter; main attaches
- * the stable key, scenario, focus, and level target. Nothing here persists.
+ * writes the title, prompt, why-line, and required example opening; main
+ * attaches the stable key, scenario, focus, level target, and resolved variety.
  */
 export interface PrepareTopicBatchInput {
   profile: ProfileSettings
@@ -90,6 +91,10 @@ export function prepareTopicBatch(input: PrepareTopicBatchInput): PreparedTopicB
   const topCategories = topFocusCategories(input.topCategories)
   const targetWords = suggestedWordTarget(input.profile.level.framework, input.profile.level.level)
   const unit = targetUnit(input.profile.targetLanguage)
+  const targetVariety = resolveTargetVariety(
+    input.profile.targetLanguage,
+    input.profile.targetVariety
+  )
   const refinement = topicRefinementOf(input.request)
   const slots = planTopicSlots({
     count: input.request.count,
@@ -108,6 +113,7 @@ export function prepareTopicBatch(input: PrepareTopicBatchInput): PreparedTopicB
     level: input.profile.level,
     l1: input.profile.l1,
     targetLanguage: input.profile.targetLanguage,
+    ...(targetVariety !== undefined ? { targetVariety } : {}),
     targetWords,
     unit,
     scenarios,
@@ -119,6 +125,7 @@ export function prepareTopicBatch(input: PrepareTopicBatchInput): PreparedTopicB
   const prompt = buildTopicBatchMessages({
     l1: input.profile.l1,
     targetLanguage: input.profile.targetLanguage,
+    ...(targetVariety !== undefined ? { targetVariety } : {}),
     level: input.profile.level,
     targetWords,
     unit,
@@ -219,7 +226,7 @@ export function finalizeTopicBatch(
         ...scenarioFields,
         ...(slot.focusCategory ? { focusCategory: slot.focusCategory } : {}),
         whyL1: draft.whyL1,
-        ...(draft.starter ? { starter: draft.starter } : {}),
+        starter: draft.starter,
         targetWords: prepared.basis.targetWords,
         unit: prepared.basis.unit
       })

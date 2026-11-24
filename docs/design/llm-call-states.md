@@ -33,10 +33,11 @@ instructions, and judge notes — stays in the user's L1, never mixed (#4, #9,
   surface or switching profiles never cancels it, results land on the document
   under the profile that started them, and the studio returns to its running
   state (#4).
-- Topic generation is the surface-scoped exception: it is session state and
-  cancels on leaving 选题 (#11).
+- Topic generation is surface-scoped: a live run cancels on leaving 选题, while
+  its latest settled batch is saved and restored on the next visit (#11).
 - Nothing is persisted while running. Quit or crash drops the run; the next
-  launch opens at the last settled state, with no resume (#4).
+  launch opens at the last settled state, with no resume. Topic entry never
+  starts a new run on its own (#4, #11).
 - The connection is not retargeted mid-run. #12 states that a run snapshots the
   record and key at start, an in-flight run is never retargeted, and a retry is
   a new run that reads the current record. This is the detailed form of #4's
@@ -221,9 +222,12 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
   [feedback-studio.md](feedback-studio.md).
 - **Topics.** The same frame in the topic-card region. `换一个` is a new run
   (new prompt; #11 owns candidate display); `重试` reuses the snapshot; empty is
-  the neutral dead end (#4). Topic generation is session-scoped: leaving 选题
-  cancels an in-flight run, and the old batch stays usable during a reroll
-  (#11).
+  the neutral dead end (#4). A live run cancels on leaving 选题, the old batch
+  stays usable during a reroll, and only the latest visible settled batch is
+  durable (#11). Once the provider finishes, the status becomes
+  `正在保存题目…` / `Saving topics…` and Cancel disappears while the local
+  cache write completes. A failed write settles the batch as session-only and
+  says so; it never claims the batch will survive restart.
 - **Drills.** Batch generation and judging reuse the frame. Generation reports
   `已准备 n / N` (N is the chosen 3/6/12 round length, #10); judging locks the
   answer and offers cancel, and a failed call keeps the answer with retry/skip.

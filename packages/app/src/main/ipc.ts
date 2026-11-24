@@ -53,6 +53,7 @@ import { probeLogRecord } from './logging/probe-log'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
 import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
+import { createTopicBatchStore } from './topics/batch-store'
 import { registerTopicsIpc } from './topics/register-topics'
 
 /** Keeps the rail dot and Settings in sync after a user-initiated change. */
@@ -114,6 +115,9 @@ export function registerIpc(): void {
   const documentStore = createDocumentStore(join(userData, 'profiles'))
   const journalStore = createJournalStore(join(userData, 'profiles'))
   const drillStore = createDrillStore(join(userData, 'profiles'))
+  const topicBatchStore = createTopicBatchStore(join(userData, 'profiles'))
+  /** Assigned once the topics IPC is registered below. */
+  let topicsIpc: ReturnType<typeof registerTopicsIpc> | null = null
   const journalReader = createJournalReader({
     journal: journalStore,
     documents: documentStore,
@@ -303,7 +307,12 @@ export function registerIpc(): void {
     // The strict payload turns `l1`, `targetLanguage`, or `provider` into an
     // error before the store reads a file.
     const { id, ...changes } = ProfileUpdatePayloadSchema.parse(raw)
-    return profileStore.update(id, changes)
+    const updated = await profileStore.update(id, changes)
+    // Settings already saved; a failed cache removal must not undo that save.
+    await topicsIpc?.syncProfile(updated).catch((error: unknown) => {
+      console.warn('[sema] topic batch was not invalidated after a profile update', error)
+    })
+    return updated
   })
 
   // Documents are always scoped to one profile; every call names it and the
@@ -423,13 +432,14 @@ export function registerIpc(): void {
   })
   registerDrillsIpc(drillService)
 
-  registerTopicsIpc({
+  topicsIpc = registerTopicsIpc({
     connectionStore,
     secretStore,
     profileStore,
     documentStore,
     journalReader,
     logWriter,
+    batchStore: topicBatchStore,
     broadcastConnection
   })
 

@@ -14,7 +14,7 @@ export interface TopicBriefProps {
 
 /**
  * The topic prompt and why-line above the writing surface (#26). Both are
- * document metadata: neither is TipTap content, and the model sentence is not
+ * document metadata: neither is TipTap content, and the example opening is not
  * shown here at all, so it can never be copied into the draft by accident.
  */
 export function TopicBrief({

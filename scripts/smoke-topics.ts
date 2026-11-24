@@ -381,7 +381,8 @@ function settledRows(count: number): string {
   return `(() => {
     const main = document.querySelector('main');
     if (!main) return false;
-    const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…');
+    const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…') ||
+      main.innerText.includes('正在保存题目…') || main.innerText.includes('Saving topics…');
     return !busy && main.querySelectorAll('ol > li').length === ${count};
   })()`
 }
@@ -389,12 +390,24 @@ function settledRows(count: number): string {
 await send('Runtime.enable')
 await send('Page.enable')
 
-// 1. Enter 选题: one batch auto-starts, status only, no partial rows.
+// 1. Enter 选题: an empty profile waits for Generate, then one batch settles
+// status-only with no partial rows.
 await waitFor(`Boolean(document.querySelector('aside nav'))`, 'app shell boots')
+const idleRequests = (await mockJson<MockState>('/state')).requests
 await nav('选题')
 await waitFor(
+  `document.querySelector('main')?.innerText.includes('生成一批题目')`,
+  'an empty profile shows the explicit Generate state'
+)
+check(
+  (await mockJson<MockState>('/state')).requests === idleRequests,
+  'opening 选题 does not call the provider'
+)
+check((await readRows()).length === 0, 'the idle surface has no candidate cards')
+await clickText('生成')
+await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
-  'entry starts a batch immediately'
+  'Generate starts one batch'
 )
 check((await readRows()).length === 0, 'no partial candidate cards while running')
 await waitFor(settledRows(3), 'first batch settles with three rows')
@@ -438,7 +451,7 @@ const header = await evaluate<HeaderSnapshot>(`(() => ({
   text: document.querySelector('main header')?.innerText ?? ''
 }))()`)
 check(
-  !header.buttons.some((label) => label.includes('换一批')),
+  !header.buttons.some((label) => label.includes('重新生成')),
   'the page header has no primary action'
 )
 check(
@@ -464,6 +477,7 @@ check(
   basisText.includes('English') && basisText.includes('简体中文'),
   'the basis names both languages'
 )
+check(basisText.includes('British English'), 'the basis names the stored variety', basisText)
 check(basisText.includes('B1') && basisText.includes('100 词'), 'the basis names level and target')
 await screenshot('topics-basis')
 await clickText('收起依据')
@@ -475,6 +489,7 @@ check(firstPrompt.includes('A used market story'), 'the prompt excludes a used t
 check(firstPrompt.includes('2 total'), 'the prompt carries the used-topic count')
 check(firstPrompt.includes('时态 (3)'), 'the prompt carries the top category with its count')
 check(firstPrompt.includes('100 words'), 'the prompt carries the level target length')
+check(firstPrompt.includes('British English'), 'the prompt carries the stored variety')
 check(
   firstPrompt.includes('Everyday story') &&
     firstPrompt.includes('Work email') &&
@@ -488,24 +503,24 @@ check(
 )
 check(!firstPrompt.includes('used-topic-1'), 'the prompt carries titles, not opaque used keys')
 
-// 4. The model sentence is read-only behind 看一个句型.
-await clickRowButton(0, '看一个句型')
+// 4. The example opening is read-only behind 看一个开头示例.
+await clickRowButton(0, '看一个开头示例')
 await waitFor(
   `document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 model sentence 1')`,
-  'the model sentence opens'
+  'the example opening expands'
 )
 const starterText = await evaluate<string>(`document.querySelectorAll('main ol > li')[0].innerText`)
-check(starterText.includes('第 1 批第 1 句的释义'), 'the model sentence carries its L1 gloss')
-check(!starterText.includes('用这篇 Batch'), 'the model sentence is not inserted anywhere')
+check(starterText.includes('第 1 批第 1 句的释义'), 'the example opening carries its L1 gloss')
+check(!starterText.includes('用这篇 Batch'), 'the example opening is not inserted anywhere')
 await screenshot('topics-starter')
 await clickRowButton(0, '收起')
 await waitFor(
   `!document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 model sentence 1')`,
-  'the model sentence closes'
+  'the example opening collapses'
 )
 
-// 5. Same-brief 换一批 dims the old batch and leaves a one-step undo.
-await clickText('换一批')
+// 5. Same-brief 重新生成 dims the old batch and leaves a one-step undo.
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the full reroll starts'
@@ -570,7 +585,7 @@ check(
 )
 await setAdjustInput('')
 await clickChip('旅行随笔')
-await clickText('按这些条件换一批')
+await clickText('按这些条件重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the adjusted batch starts'
@@ -605,7 +620,7 @@ check(
 )
 
 // 6b. A same-brief reroll under the pin versions again, and undo restores it.
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the pinned reroll starts'
@@ -619,8 +634,10 @@ check(
 )
 await clickText('上一批')
 await waitFor(
-  `document.querySelectorAll('main ol > li')[0]?.innerText.includes('旅行随笔')`,
-  'undo restores the pinned batch'
+  `document.querySelectorAll('main ol > li')[0]?.innerText.includes(${JSON.stringify(
+    pinned[0]?.title
+  )})`,
+  'undo restores the exact pinned batch'
 )
 check((await readRows())[0]?.title === pinned[0]?.title, 'undo restores the exact pinned batch')
 
@@ -631,7 +648,7 @@ await waitFor(
   'the adjustment panel reopens'
 )
 await setAdjustInput('写一封邮件，说明项目延期')
-await clickText('按这些条件换一批')
+await clickText('按这些条件重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the free-text batch starts'
@@ -682,7 +699,7 @@ await waitFor(
 )
 await setAdjustInput('')
 await clickChip('混合')
-await clickText('按这些条件换一批')
+await clickText('按这些条件重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the cleared-refinement batch starts'
@@ -734,16 +751,16 @@ check(
   'the reroll-one prompt pins the row slot'
 )
 
-// 9. 换一批 with cancel restores the batch unchanged.
+// 9. 重新生成 with cancel restores the batch unchanged.
 await setMode('slow')
 const slowRequests = (await mockJson<MockState>('/state')).requests
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the full reroll starts'
 )
 await waitForMockRequests(slowRequests + 1, 'the slow reroll reaches the provider')
-check((await readRows()).length === 3, 'the old batch stays visible during 换一批')
+check((await readRows()).length === 3, 'the old batch stays visible during 重新生成')
 await waitFor(
   `(() => {
     const batch = document.querySelector('main section[aria-label="题目批次"]');
@@ -773,7 +790,7 @@ await setMode('normal')
 
 // 10. Failure names the reason only and keeps the batch usable.
 await setMode('fail')
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('服务出错（5xx）')`,
   'a provider failure names the reason'
@@ -794,7 +811,7 @@ await setMode('normal')
 
 // 10b. A policy rejection (4xx) names the endpoint, not the model's answer.
 await setMode('reject')
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('请求被拒绝（400）')`,
   'a policy rejection names the endpoint'
@@ -822,7 +839,7 @@ check(
 
 // 11. A short batch renders as returned, never padded.
 await setMode('short')
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the short batch starts'
@@ -838,7 +855,7 @@ await setMode('normal')
 
 // 12. 0 topics is the neutral dead end; the old batch stays below it.
 await setMode('empty')
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('这次没有生成题目')`,
   '0 topics reaches the neutral dead end'
@@ -858,7 +875,7 @@ await waitFor(
 )
 await waitFor(settledRows(3), '换一个 starts a fresh batch')
 
-// 13. 用这篇 hands off without creating anything; topics persists nothing.
+// 13. 用这篇 hands off without creating anything; only the visible batch is saved.
 const handoffRow = (await readRows())[0]!
 const documentCountBefore = await evaluate<number>(
   `window.sema.documents.list('p1').then((list) => list.length)`
@@ -904,7 +921,7 @@ check(
 )
 check(
   !panel?.text.includes('model sentence'),
-  'the model sentence is absent from the handoff panel'
+  'the example opening is absent from the handoff panel'
 )
 await screenshot('topics-handoff-panel')
 await clickDialogButton('自定义')
@@ -974,7 +991,7 @@ check(
   created.document.versions.length === 0 &&
     !JSON.stringify(created.document.working).includes('model sentence') &&
     !JSON.stringify(created.document.working).includes(created.document.meta.topic?.prompt ?? ''),
-  'the prompt and model sentence are metadata, never body content'
+  'the prompt and example opening are metadata, never body content'
 )
 const studioText = await evaluate<string>(
   `document.querySelector('main section[aria-label="写作正文"]')?.innerText ?? ''`
@@ -1104,7 +1121,8 @@ await waitFor(
   `(() => {
     const main = document.querySelector('main');
     if (!main) return false;
-    const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…');
+    const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…') ||
+      main.innerText.includes('正在保存题目…') || main.innerText.includes('Saving topics…');
     return !busy && main.querySelectorAll('ol > li').length === 3;
   })()`,
   'returning from the handoff keeps the settled batch'
@@ -1156,7 +1174,7 @@ check(
 )
 await setMode('slow')
 const abandonRequests = (await mockJson<MockState>('/state')).requests
-await clickText('换一批')
+await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the reroll to abandon starts'
@@ -1203,7 +1221,17 @@ await waitFor(
   `document.documentElement.lang === 'en'`,
   'the empty-journal profile switches the chrome to English'
 )
+const emptyProfileRequests = (await mockJson<MockState>('/state')).requests
 await nav('Topics')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('Generate a topic batch')`,
+  'the empty-journal profile also waits for Generate'
+)
+check(
+  (await mockJson<MockState>('/state')).requests === emptyProfileRequests,
+  'switching to an uncached profile does not auto-generate'
+)
+await clickText('Generate')
 await waitFor(settledRows(3), 'the empty-journal batch settles')
 const emptyJournal = await readRows()
 check(emptyJournal.length === 3, 'an empty journal still yields three candidates')
@@ -1235,16 +1263,21 @@ check(
   'an empty journal basis says so'
 )
 check(emptyBasis.includes('The text you are writing'), 'the English basis names the unread draft')
+check(emptyBasis.includes('American English'), 'an unset variety shows the language default')
 const emptyRequest = await mockJson<MockRequest>('/last')
 check(
   emptyRequest.prompt.includes('the journal is empty') && !emptyRequest.prompt.includes('时态'),
   'an empty journal sends no category claims'
 )
+check(
+  `${emptyRequest.system}\n${emptyRequest.prompt}`.includes('American English'),
+  'an unset variety uses the language default in the prompt'
+)
 await screenshot('topics-empty-journal-en')
 
-// 16. Cancelling the first generation leaves a way back, not a dead end. A
-// profile switch clears the session batch, so the mount auto-run is the only
-// batch and cancel has nothing to restore.
+// 16. Cancelling the first generation leaves a way back, not a dead end. 小周
+// has no saved batch, so this run is the only batch and cancel has nothing to
+// restore.
 const deadEndBase = (await mockJson<MockState>('/state')).requests
 await setMode('slow')
 await evaluate(`document.querySelector('aside button[aria-haspopup="dialog"]').click()`)
@@ -1254,11 +1287,16 @@ await waitFor(
 )
 await evaluate(`(() => {
   const button = [...document.querySelectorAll('aside [role="dialog"] button')].find((entry) =>
-    (entry.innerText || '').includes('林')
+    (entry.innerText || '').includes('小周')
   );
   button?.click();
   return Boolean(button);
 })()`)
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('生成一批题目')`,
+  'the uncached profile waits for Generate'
+)
+await clickText('生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'the first generation runs with no cached batch'
@@ -1282,6 +1320,45 @@ await waitFor(
 )
 await waitFor(settledRows(3), 'the restarted batch settles')
 check((await readRows()).length === 3, 'the dead end is escapable without leaving 选题')
+
+// 17. Regenerate then Previous batch: the restored batch is what the restart
+// replay must show.
+const restoredTitle = (await readRows())[0]!.title
+await clickText('重新生成')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the restart-replay regeneration starts'
+)
+await waitFor(
+  `(() => {
+    const head = document.querySelector('main ol > li')?.innerText || '';
+    return !document.querySelector('main')?.innerText.includes('正在生成题目…') &&
+      head.length > 0 && !head.includes(${JSON.stringify(restoredTitle)});
+  })()`,
+  'the restart-replay regeneration settles a different batch'
+)
+await clickText('上一批')
+await waitFor(
+  `document.querySelector('main ol > li')?.innerText.includes(${JSON.stringify(restoredTitle)})`,
+  'undo restores the batch that should reopen after restart'
+)
+
+// 18. Replace one row after undo: the merged visible batch is the one saved.
+const replacedRowTitle = (await readRows())[1]!.title
+await clickRowButton(1, '换掉')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the restart-replay row replacement starts'
+)
+await waitFor(
+  `(() => {
+    const rows = [...document.querySelectorAll('main ol > li')];
+    const main = document.querySelector('main');
+    return !main?.innerText.includes('正在生成题目…') && rows.length === 3 &&
+      !rows[1]?.innerText.includes(${JSON.stringify(replacedRowTitle)});
+  })()`,
+  'the merged batch keeps three rows and replaces only the saved row'
+)
 
 console.log(`\nScreenshots: ${outDir}`)
 if (failures.length > 0) {

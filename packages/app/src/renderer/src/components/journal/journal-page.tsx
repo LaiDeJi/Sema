@@ -21,6 +21,7 @@ import { journalRangeKey, monthGroupLabel } from '../../lib/journal'
 import { copyLanguageFor } from '../../lib/languages'
 import { bareLevelLabel } from '../../lib/levels'
 import type { DrillIntent } from '../../lib/shell'
+import { ClearTopicsDialog } from '../topics/clear-topics-dialog'
 import { Button } from '../ui/button'
 import { JournalDetail } from './journal-detail'
 import { JournalRow } from './journal-row'
@@ -107,6 +108,9 @@ export function JournalPage({
   const [levelRead, setLevelRead] = useState<LevelImpressionsRead | null>(null)
   const [levelBusy, setLevelBusy] = useState(false)
   const [appliedLevel, setAppliedLevel] = useState<AppliedLevel | null>(null)
+  const [levelEraseOpen, setLevelEraseOpen] = useState(false)
+  const pendingLevelRunRef = useRef<(() => void) | null>(null)
+  const levelGuardRef = useRef(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const savedScrollRef = useRef<number | null>(null)
@@ -491,6 +495,29 @@ export function JournalPage({
     return bareLevelLabel(entry.framework, entry.level, locale === 'zh-CN' ? 'zh' : 'en')
   }
 
+  /** A level change invalidates the saved Topics batch; warn before it does. */
+  async function guardLevelAction(run: () => Promise<void>): Promise<void> {
+    if (levelBusy || levelGuardRef.current || levelEraseOpen) return
+    levelGuardRef.current = true
+    setLevelBusy(true)
+    try {
+      // A failed check is treated as "a batch may exist": never clear silently.
+      const saved = await window.sema.topics
+        .surface({ profileId: profile.id })
+        .catch(() => 'unknown' as const)
+      setLevelBusy(false)
+      if (saved === 'unknown' || saved.batch) {
+        pendingLevelRunRef.current = () => void run()
+        setLevelEraseOpen(true)
+      } else {
+        await run()
+      }
+    } finally {
+      levelGuardRef.current = false
+      setLevelBusy(false)
+    }
+  }
+
   // Every level action is an explicit click through `profile:update`. The
   // journal is read-only evidence here; applying never rewrites an event.
   async function applyLevelSuggestion(suggestion: LevelSuggestion): Promise<void> {
@@ -692,8 +719,10 @@ export function JournalPage({
           levelRead={levelRead}
           levelBusy={levelBusy}
           appliedLevel={undoableLevel}
-          onApplyLevel={(suggestion) => void applyLevelSuggestion(suggestion)}
-          onUndoLevel={() => void undoLevelChange()}
+          onApplyLevel={(suggestion) =>
+            void guardLevelAction(() => applyLevelSuggestion(suggestion))
+          }
+          onUndoLevel={() => void guardLevelAction(undoLevelChange)}
           onDismissLevel={(suggestion) => void dismissLevelSuggestion(suggestion)}
           onReviewLevel={() => void reviewLevelSuggestion()}
         />
@@ -862,6 +891,20 @@ export function JournalPage({
           )}
         </div>
       </div>
+      {levelEraseOpen && (
+        <ClearTopicsDialog
+          onCancel={() => {
+            pendingLevelRunRef.current = null
+            setLevelEraseOpen(false)
+          }}
+          onConfirm={() => {
+            const action = pendingLevelRunRef.current
+            pendingLevelRunRef.current = null
+            setLevelEraseOpen(false)
+            action?.()
+          }}
+        />
+      )}
     </div>
   )
 }

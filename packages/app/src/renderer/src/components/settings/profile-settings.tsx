@@ -8,6 +8,7 @@ import {
   defaultVarietyFor,
   frameworkForLanguage,
   languageById,
+  topicGenerationSettingsChanged,
   type ProfileScenario,
   type ProfileSettings,
   type ProfileUpdateChanges,
@@ -22,6 +23,7 @@ import {
   usesFallbackCopy
 } from '../../lib/languages'
 import { settingsSectionId } from '../../lib/shell'
+import { ClearTopicsDialog } from '../topics/clear-topics-dialog'
 import { Picker, type PickerOption } from '../ui/picker'
 import { VarietyPicker } from '../ui/variety-picker'
 
@@ -50,7 +52,8 @@ const HINT_CLASS = 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
  */
 function useProfilePreferences(
   profile: ProfileSettings,
-  onProfileUpdated: (profile: ProfileSettings) => void
+  onProfileUpdated: (profile: ProfileSettings) => void,
+  confirmTopicChange: (current: ProfileSettings, next: ProfileSettings) => Promise<boolean>
 ): {
   draft: ProfileSettings
   nameDraft: string
@@ -74,6 +77,8 @@ function useProfilePreferences(
   const queueRef = useRef<Promise<void>>(Promise.resolve())
   const nameDirtyRef = useRef(false)
   const mountedRef = useRef(true)
+  const guardPendingRef = useRef(false)
+  const queuedGuardsRef = useRef<Array<() => void>>([])
 
   const setDraft = useCallback((next: ProfileSettings) => {
     draftRef.current = next
@@ -84,6 +89,7 @@ function useProfilePreferences(
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      queuedGuardsRef.current = []
     }
   }, [])
 
@@ -134,6 +140,29 @@ function useProfilePreferences(
     },
     [onProfileUpdated]
   )
+
+  /**
+   * Topic-relevant controls wait for the saved-batch guard before committing.
+   * Other preferences (name, UI language) never touch the Topics cache.
+   */
+  function guardTopicChange(next: ProfileSettings, commit: () => void): void {
+    if (guardPendingRef.current) {
+      // Queue rather than drop: every preference edit still gets its turn.
+      queuedGuardsRef.current.push(() => guardTopicChange(next, commit))
+      return
+    }
+    guardPendingRef.current = true
+    const profileId = activeIdRef.current
+    void confirmTopicChange(savedRef.current, next)
+      .then((allowed) => {
+        if (allowed && mountedRef.current && activeIdRef.current === profileId) commit()
+      })
+      .finally(() => {
+        guardPendingRef.current = false
+        const queued = queuedGuardsRef.current.shift()
+        queued?.()
+      })
+  }
 
   function changeName(value: string): void {
     setNameDraft(value)
@@ -187,15 +216,19 @@ function useProfilePreferences(
     const current = draftRef.current.level
     if (current.framework === level.framework && current.level === level.level) return
 
-    setError(null)
-    setDraft({ ...draftRef.current, level })
-    enqueue({ level }, () => {
-      if (
-        draftRef.current.level.framework === level.framework &&
-        draftRef.current.level.level === level.level
-      ) {
-        setDraft({ ...draftRef.current, level: savedRef.current.level })
-      }
+    const next = { ...draftRef.current, level }
+    guardTopicChange(next, () => {
+      setError(null)
+      // Rebuild from the latest draft so a name typed during confirmation wins.
+      setDraft({ ...draftRef.current, level })
+      enqueue({ level }, () => {
+        if (
+          draftRef.current.level.framework === level.framework &&
+          draftRef.current.level.level === level.level
+        ) {
+          setDraft({ ...draftRef.current, level: savedRef.current.level })
+        }
+      })
     })
   }
 
@@ -204,28 +237,34 @@ function useProfilePreferences(
     const selected = current.targetVariety ?? defaultVarietyFor(current.targetLanguage)?.id
     if (code === selected) return
 
-    setError(null)
-    setDraft({ ...current, targetVariety: code as VarietyId })
-    enqueue({ targetVariety: code as VarietyId }, () => {
-      if (draftRef.current.targetVariety !== code) return
-      const next = { ...draftRef.current }
-      if (savedRef.current.targetVariety === undefined) {
-        delete next.targetVariety
-      } else {
-        next.targetVariety = savedRef.current.targetVariety
-      }
-      setDraft(next)
+    const next = { ...current, targetVariety: code as VarietyId }
+    guardTopicChange(next, () => {
+      setError(null)
+      setDraft({ ...draftRef.current, targetVariety: code as VarietyId })
+      enqueue({ targetVariety: code as VarietyId }, () => {
+        if (draftRef.current.targetVariety !== code) return
+        const reverted = { ...draftRef.current }
+        if (savedRef.current.targetVariety === undefined) {
+          delete reverted.targetVariety
+        } else {
+          reverted.targetVariety = savedRef.current.targetVariety
+        }
+        setDraft(reverted)
+      })
     })
   }
 
   function saveScenarios(next: ProfileScenario[]): void {
-    setError(null)
-    setDraft({ ...draftRef.current, scenarios: next })
-    enqueue({ scenarios: next }, () => {
-      // A newer scenario edit is already queued; leave its optimistic value.
-      if (draftRef.current.scenarios === next) {
-        setDraft({ ...draftRef.current, scenarios: savedRef.current.scenarios })
-      }
+    const nextProfile = { ...draftRef.current, scenarios: next }
+    guardTopicChange(nextProfile, () => {
+      setError(null)
+      setDraft({ ...draftRef.current, scenarios: next })
+      enqueue({ scenarios: next }, () => {
+        // A newer scenario edit is already queued; leave its optimistic value.
+        if (draftRef.current.scenarios === next) {
+          setDraft({ ...draftRef.current, scenarios: savedRef.current.scenarios })
+        }
+      })
     })
   }
 
@@ -283,6 +322,44 @@ export function ProfileSettingsSection({
   onAddProfile
 }: ProfileSettingsSectionProps): JSX.Element {
   const { t } = useTranslation()
+  const [eraseOpen, setEraseOpen] = useState(false)
+  const eraseResolveRef = useRef<((allowed: boolean) => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      eraseResolveRef.current?.(false)
+      eraseResolveRef.current = null
+    },
+    []
+  )
+
+  const askBeforeErase = useCallback((): Promise<boolean> => {
+    return new Promise<boolean>((resolve) => {
+      eraseResolveRef.current = resolve
+      setEraseOpen(true)
+    })
+  }, [])
+
+  const confirmTopicChange = useCallback(
+    async (current: ProfileSettings, next: ProfileSettings): Promise<boolean> => {
+      if (!topicGenerationSettingsChanged(current, next)) return true
+      // A failed check is treated as "a batch may exist": never clear silently.
+      const saved = await window.sema.topics
+        .surface({ profileId: current.id })
+        .catch(() => 'unknown' as const)
+      if (saved !== 'unknown' && !saved.batch) return true
+      return askBeforeErase()
+    },
+    [askBeforeErase]
+  )
+
+  function finishErasePrompt(allowed: boolean): void {
+    const resolve = eraseResolveRef.current
+    eraseResolveRef.current = null
+    setEraseOpen(false)
+    resolve?.(allowed)
+  }
+
   const {
     draft,
     nameDraft,
@@ -295,7 +372,7 @@ export function ProfileSettingsSection({
     togglePreset,
     addCustomScenario,
     removeCustomScenario
-  } = useProfilePreferences(profile, onProfileUpdated)
+  } = useProfilePreferences(profile, onProfileUpdated, confirmTopicChange)
   const [customScenario, setCustomScenario] = useState('')
 
   const copy = copyLanguageFor(draft.uiLanguage)
@@ -483,6 +560,13 @@ export function ProfileSettingsSection({
           </p>
         )}
       </div>
+
+      {eraseOpen && (
+        <ClearTopicsDialog
+          onCancel={() => finishErasePrompt(false)}
+          onConfirm={() => finishErasePrompt(true)}
+        />
+      )}
     </section>
   )
 }

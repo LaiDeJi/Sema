@@ -31,7 +31,6 @@ import {
 } from './lib/shell'
 import { selectActiveProfile, upsertProfile } from './lib/shell-display'
 import type { TopicHandoff } from './lib/topics'
-import { clearTopicBatchSession } from './lib/topics'
 
 interface ShellState {
   status: 'shell'
@@ -246,7 +245,6 @@ export function App(): JSX.Element {
   function switchProfile(profile: ProfileSettings): void {
     setPendingTopic(null)
     setPendingDocumentId(null)
-    clearTopicBatchSession()
     applyUiLanguage(profile.uiLanguage)
     setGate((current) =>
       current.status === 'shell'
@@ -489,7 +487,6 @@ export function App(): JSX.Element {
         }}
         onCreated={(profile) => {
           applyUiLanguage(profile.uiLanguage)
-          clearTopicBatchSession()
           setGate({
             ...gate.previous,
             profile,

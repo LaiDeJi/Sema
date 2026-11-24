@@ -82,7 +82,7 @@ existing document for the same `topic.key` (#11).
   started document (#11).
 - The inspector starts blocked with `先写满 N 个词再获取反馈。还差 M 个。`;
   `获取反馈` stays disabled until the target — blocked, not failed (#11).
-- No rewrite, no starter insertion; the model sentence on a candidate never
+- No rewrite, no starter insertion; the example opening on a candidate never
   enters the document and is never auto-inserted (#11). Feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).
 

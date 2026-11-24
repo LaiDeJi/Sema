@@ -29,7 +29,12 @@ import type { LevelImpressionsRead } from './level-impressions'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
 import type { SecondOpinionState } from './second-opinion'
-import type { TopicGenerateRequest, TopicRunState } from './topics'
+import type {
+  TopicGenerateRequest,
+  TopicRunState,
+  TopicSurfaceSnapshot,
+  TopicUndoRequest
+} from './topics'
 
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
@@ -97,6 +102,10 @@ export const IPC = {
   topicsCancel: 'topics:cancel',
   /** Null when this app session has no topic run state for the profile. */
   topicsState: 'topics:state',
+  /** The durable visible batch plus the session-only previous batch. */
+  topicsSurface: 'topics:surface',
+  /** `上一批`: swap the session-only undo target into the visible batch. */
+  topicsUndo: 'topics:undo',
   /** main → renderer; one topic run's renderer-safe state, keyed by run id. */
   topicsChanged: 'topics:changed'
 } as const
@@ -473,9 +482,10 @@ export interface SemaApi {
 }
 
 /**
- * Session-scoped topic generation (docs/design/topics.md). The renderer sends
- * only ids, options, and the current batch's keys; main reads the profile, the
- * journal's 8-week top categories, used topic keys, and builds the prompt.
+ * Topic generation (docs/design/topics.md). The renderer sends only ids,
+ * options, the replacement row, and the current batch's keys; main reads the
+ * profile, the journal's 8-week top categories, used topic keys, builds the
+ * prompt, and owns the latest visible batch.
  */
 export interface TopicsCancelRequest {
   profileId: string
@@ -491,8 +501,12 @@ export interface TopicsApi {
   generate(request: TopicGenerateRequest): Promise<TopicRunState>
   /** Leaving 选题 cancels an in-flight run; a late cancel is a no-op. */
   cancel(request: TopicsCancelRequest): Promise<TopicRunState>
-  /** Null when this app session has no topic state for the profile. */
+  /** Null when this app session has no topic run state for the profile. */
   state(request: TopicsStateRequest): Promise<TopicRunState | null>
+  /** The durable visible batch plus the session-only `上一批` target. */
+  surface(request: TopicsStateRequest): Promise<TopicSurfaceSnapshot>
+  /** Swaps in the session-only `上一批`; both rows are null when stale. */
+  undo(request: TopicUndoRequest): Promise<TopicSurfaceSnapshot>
   /** Subscribes to every topic run's state changes; returns the unsubscribe. */
   onChanged(listener: (state: TopicRunState) => void): () => void
 }

@@ -230,7 +230,8 @@ marker on journal rows (#9). The marker rejection was reversed by the settle
    window, limit 3, names + counts only), `journal:resolveSource` (event →
    version/issue availability), plus `profile:update`, the one partial-update
    channel, for level apply/undo and the level-suggestion dismissal
-   `{ at, framework, level }` (#9, #12). Exclusions add
+   `{ at, framework, level }` (#9, #12). Level apply/undo asks before clearing a saved Topics batch;
+   dismissal and review do not change the level. Exclusions add
    `journal:secondOpinion({ eventId })`, `journal:exclude`, and
    `journal:unexclude` (#9 follow-up).
 5. A pure `suggestLevel(impressions, profileLevel, now)` belongs in

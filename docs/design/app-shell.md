@@ -82,8 +82,8 @@ per-surface actions are:
 - writing history: none — the rows are the action; only the empty state carries
   `开始写作`;
 - drills: the range screen's start action (#10);
-- topics: a page-level action per the template; #11 does not name it, and the
-  surface auto-runs on entry;
+- topics: `生成` / `Generate` before the first saved batch, then
+  `重新生成` / `Regenerate` beside the current batch; entry never auto-runs;
 - settings: the **documented exception** — no page-level primary action.
   Preferences auto-save inline and the connection form owns its own
   `保存连接` (#2, #12).

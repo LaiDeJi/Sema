@@ -486,6 +486,7 @@ const p1: ProfileSettings = {
   name: '林',
   l1: 'zh-Hans',
   targetLanguage: 'en',
+  targetVariety: 'en-GB',
   uiLanguage: 'zh-Hans',
   level: { framework: 'cefr', level: 'B1' },
   scenarios: [

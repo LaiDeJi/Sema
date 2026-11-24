@@ -12,20 +12,34 @@ categories. It does not reuse the user's sentences — that is drill mode — an
 it does not bypass document creation: a chosen topic prefills the existing
 new-document panel (#11, #10).
 
-## The generator asks for nothing mandatory
+## Generation is explicit; the latest batch is durable
 
-Entering 选题 is the intent: one batch starts immediately, three candidates
-settle at once (status only, no partial cards, per #4). The generator infers
-the target language, L1, level band and its target length, the profile's
-scenarios, the journal's top three categories (the same counts the journal page
-shows), topics already used by practice documents, and, on a reroll, the
-prompts currently on screen (#11).
+Opening 选题 never calls the model. With no saved batch the page shows one
+explicit `生成` / `Generate` action; with a saved batch it shows that batch and
+`重新生成` / `Regenerate`. A run settles three candidates at once (status only,
+no partial cards, per #4). The generator infers the target language, L1, written
+variety, level band and its target length, the profile's scenarios, the
+journal's top three categories (the same counts the journal page shows), topics
+already used by practice documents, and, on a reroll, the prompts currently on
+screen (#11).
 
 The only input is one optional refinement behind `调整`: a scenario pin **or**
-one free-text request, not both. A second knob fights the first — a request
-already carries its form (`写一封邮件，说明延期`), and a pinned scenario already
-fixes it (#11). The basis line is always visible and expands to name every
-inferred input, including `不读取你正在写的正文` (#11).
+one free-text request, not both. On an empty surface, applying the refinement
+arms the explicit Generate action rather than starting a request. A second knob
+fights the first — a request already carries its form (`写一封邮件，说明延期`), and a
+pinned scenario already fixes it (#11). The basis line is always visible and
+expands to name every inferred input, including the written variety when the
+language has a curated list, and `不读取你正在写的正文` (#11).
+
+The latest visible batch is saved per profile at
+`profiles/<id>/topics/last-batch.json`, even when no topic was chosen. It is one
+atomic cache, not an archive. A restart shows that exact batch and starts no
+request. If the atomic write fails, the batch stays usable for the session and
+the page says it is session-only. The previous-batch undo is still session-only. Changing the profile's
+level, written variety, or scenarios clears the saved batch after a
+confirmation that names the loss; writing and practice documents are untouched.
+Selecting the already-effective default variety is not a change. UI language,
+profile name, and the model connection never clear it.
 
 Empty journal: still three candidates, but the why-line switches to level +
 scenario and no focus chip is shown. No scenarios selected: level-appropriate
@@ -45,41 +59,49 @@ row is replaced, so nothing reshuffles (#11).
 
 Each row carries: index, scenario, one focus category with its journal count,
 suggested target, the target-language title and prompt, one L1 why-line, and a
-read-only model sentence with an L1 gloss behind `看一个句型`. In the default
-batch the three rows take three different scenarios and the top three journal
-categories in frequency order (one per row); a pinned scenario still spreads
-across categories where the scenario permits it. The model sentence never
-enters the document and is never auto-inserted. Candidates are shown in the
-order returned and never re-sorted. A batch that comes back with one or two
-candidates renders as returned; it is never padded with duplicates. A 0-topic
-batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11).
+required read-only example opening with an L1 gloss behind `看一个开头示例` /
+`See an example opening`. The sentence shows how the learner could begin this
+specific topic, at their level and in the selected written variety. It never
+enters the document, is never auto-inserted, and is not shown in the studio. In
+the default batch the three rows take three different scenarios and the top
+three journal categories in frequency order (one per row); a pinned scenario
+still spreads across categories where the scenario permits it. Candidates are
+shown in the order returned and never re-sorted. A batch that comes back with
+one or two candidates renders as returned; it is never padded with duplicates.
+A 0-topic batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11).
 
 ## Reroll: both, and a run never destroys the old batch
 
 - `换掉` replaces one row in place, same scenario and focus, with the other two
-  untouched (#11).
-- `换一批` replaces all three: the old batch stays visible and dimmed under the
-  status line until the new one settles; cancel restores it unchanged (#11).
-- A successful `换一批` leaves `上一批` in the page header as a one-step undo;
-  single-row replacements are not versioned. `上一批` disappears when the
-  refinement changes, because the old batch answers a different brief (#11).
+  untouched (#11). Main applies the merge and saves the resulting visible
+  batch.
+- `重新生成` / `Regenerate` replaces all three: the old batch stays visible and
+  dimmed under the status line until the new one settles; cancel restores it
+  unchanged (#11).
+- A successful whole-batch regeneration leaves `上一批` in the page header as a
+  one-step undo; single-row replacements are not versioned. `上一批`
+  disappears when the refinement changes, because the old batch answers a
+  different brief (#11). Main owns the undo target for the app session; it is
+  not restored after a restart, while the restored visible batch is.
 - Failures keep the current batch usable, name the reason only (raw provider
   text stays in the local log), and offer `重试` / `检查连接`; no partial cards
   (#4, #11).
-- Topic generation is session-scoped: leaving 选题 cancels an in-flight run.
-  Cancelling the first generation (no batch yet) leaves `已取消` with `重试` in
-  place of the batch, so the surface never dead-ends and never re-fires the
-  cancelled request on its own. The batch is session state, not a feed (#11).
+- A live run is still surface-scoped: leaving 选题 cancels it. Cancelling the
+  first generation (no batch yet) leaves `已取消` with `重试` in place of the
+  batch, so the surface never dead-ends and never re-fires the cancelled
+  request on its own. Settled batches are durable; runs are not resumed (#11).
   Feedback runs are the contrasting case: they persist across navigation (#4).
 
 ## Freshness
 
 A chosen topic is stored on its practice document under a stable topic key; the
 generator receives every used key for the profile and excludes them. The
-current batch and the same-session reroll also exclude their visible prompts.
-Rejected candidates are not persisted — only chosen topics are. There is no
-topic archive and no "save for later" shelf in v1. A batch is session-only, so a
-restart starts fresh; the document is the durable object (#11).
+current batch and the same-session reroll also exclude their visible prompts;
+after a restart main resolves those prompts from the persisted visible batch.
+Generated-but-unused candidates survive in the single latest-batch file.
+There is still no topic archive and no "save for later" shelf. The document is
+the durable object for a chosen topic; the cache is only the latest visible
+surface (#11).
 
 ## Handoff: the topic prefills the new-document panel
 
@@ -125,9 +147,9 @@ to prove prompts stay in the target language and why-lines in L1 (#11).
 
 Chrome is profile-scoped `en` + `zh-CN` with English fallback (#3, #4, #9,
 #12); the prototype's Chinese UI copy is prototype-only and does not override
-the rule. The content split is: prompts and the model sentence in the target
-language; why-lines in L1; scenario labels and chrome from the UI language;
-generated content never an i18n key (#11).
+the rule. The content split is: titles, prompts, and the example opening in the
+target language and selected written variety; why-lines in L1; scenario labels
+and chrome from the UI language; generated content never an i18n key (#11).
 
 The settled word-target table gives B1 100 and A2 80; #11's earlier
 "B1 150 / A2 100" examples were a mis-citation of that table and are corrected
@@ -141,34 +163,40 @@ pre-generation form for type/difficulty/length/focus (duplicates the profile
 and turns topics into drills); streaming half-written cards (#4); reroll-all
 only (loses two good rows) or reroll-one only (three clicks to refresh a
 batch); a topic-only creation dialog that bypasses the new-document panel;
-putting the prompt into the TipTap body; auto-inserting the model sentence;
-persisting rejected candidates; letting the user hand-pick the focus category
-(that is drill territory) (#11).
+putting the prompt into the TipTap body; auto-inserting the example opening;
+a topic archive or batch history beyond the latest visible batch; auto-running
+on entry instead of an explicit Generate action; letting the user hand-pick the
+focus category (that is drill territory) (#11).
 
 ## Contract implications
 
-- `packages/shared` gains Zod schemas: `TopicCandidate` (`id`, `title`,
-  `prompt`, `scenarioId`, `focusCategory?`, `whyL1`, `starter?: { text,
-glossL1 }`, `targetWords`, `unit`), `TopicBatch` (`id`, `createdAt`, `basis`
-  with level, languages, scenarios, top categories and used-topic count,
-  `candidates` 1–3), and `TopicGenerateRequest` (`profileId`, `count: 1 | 3`,
-  optional `scenarioId` **or** `request`, `excludeCurrentKeys`,
+- `packages/shared` gains Zod schemas: `TopicCandidate` (`key`, `title`,
+  `prompt`, `scenarioId` or `scenarioLabel`, `focusCategory?`, `whyL1`,
+  required `starter: { text, glossL1 }`, `targetWords`, `unit`), `TopicBatch`
+  (`id`, `createdAt`, `basis` with level, languages, resolved `targetVariety?`,
+  scenarios, top categories and used-topic count, `candidates` 1–3), and
+  `TopicGenerateRequest` (`profileId`, `count: 1 | 3`, optional `scenarioId`
+  **or** `request`, `replaceIndex` for a single row, `excludeCurrentKeys`,
   `excludeTopicKeys`). Main builds the prompt from the profile and journal; the
-  renderer sends only ids, options, and the current batch keys, never profile
-  data or stats (#11).
+  renderer sends only ids, options, the replacement row, and the current batch
+  keys, never profile data or stats (#11).
 - IPC: `topics:generate` (invoke) with progress and cancel following #4's
-  rules; one settle, status only. Reroll-one is the same call with `count: 1`
-  and a pinned scenario/focus slot; reroll-all is `count: 3`. A used-topic
-  create is idempotent: `documents:openOrCreateFromTopic` returns the existing
-  document for the same `topic.key` (#11).
+  rules; one settle, status only. Reroll-one is the same call with `count: 1`,
+  `replaceIndex`, and a pinned scenario/focus slot; reroll-all is `count: 3`.
+  `topics:surface` returns the durable visible batch plus the session-only
+  previous batch; `topics:undo` swaps them. A used-topic create is idempotent:
+  `documents:openOrCreateFromTopic` returns the existing document for the same
+  `topic.key` (#11).
 - Document metadata: `kind: practice`, `scenarioId`, `targetWords`, `unit`, and
   a `topic` block (`key`, `title`, `prompt`, `whyL1`, `focusCategory?`,
-  `starter?`, `generatedAt`). The prompt is metadata, not content. The derived
-  index can query by topic key; one (profile, `topic.key`) pair is one document
-  (#4, #11).
-- Dedupe reads practice documents' `topic.key`; no new `topics/` file, no
-  append-only topic journal. If a batch cache is added later it is rebuildable
-  and never the only copy (#11).
+  `starter?`, `generatedAt`). The prompt is metadata, not content. `starter`
+  stays optional in stored metadata so older documents parse, but every new
+  candidate includes one. The derived index can query by topic key; one
+  (profile, `topic.key`) pair is one document (#4, #11).
+- The latest visible batch lives at `profiles/<id>/topics/last-batch.json`,
+  written atomically. Dedupe still reads practice documents' `topic.key`; the
+  cache is never the durable record of a chosen topic, and there is no
+  append-only topic journal (#11).
 - Journal input is the same top-N read the journal page uses — the 8-week
   canonical window — with category names + counts only, never the user's
   sentences (#9, #11).
@@ -181,11 +209,14 @@ glossL1 }`, `targetWords`, `unit`), `TopicBatch` (`id`, `createdAt`, `basis`
 
 ## Copy
 
-Settled Chinese strings include: `选题`, `调整`, `换掉`, `换一批`, `上一批`,
-`重试`, `检查连接`, `看一个句型`, `用这篇`, `已开始 · N 词`, `继续写`,
-`未选题材`, `不读取你正在写的正文`, `练习 · scenario · 目标 N 词 · 0 词`,
-`先写满 N 个词再获取反馈。还差 M 个。`, `题目`. English copy is written during
-implementation; `en` is the fallback language.
+Settled Chinese strings include: `选题`, `调整`, `生成`, `重新生成`, `换掉`,
+`上一批`, `重试`, `检查连接`, `看一个开头示例`, `用这篇`, `已开始 · N 词`,
+`继续写`, `未选题材`, `不读取你正在写的正文`, `练习 · scenario · 目标 N 词 · 0 词`,
+`先写满 N 个词再获取反馈。还差 M 个。`, `题目`, `正在保存题目…`. English uses
+`Generate`, `Regenerate`, `See an example opening`, and `Saving topics…`; `en`
+is the fallback language. A failed cache write adds
+`这批题目只在本次会话中；保存到下次失败。` / `This batch is only in this
+session. Saving it for next time failed.`
 
 ## Not decided here
 
@@ -207,8 +238,13 @@ Still unspecified or ambiguous:
 
 ## Coherence notes
 
-- **Resolved at assembly:** topic generation is session-scoped and cancels on
-  leaving 选题; feedback runs persist across navigation (#4, #11).
+- **Resolved at assembly:** a live topic run is surface-scoped and cancels on
+  leaving 选题, while the latest settled batch is durable; feedback runs persist
+  across navigation (#4, #11).
+- **Amendment (2026-11-24):** entry is explicit, the latest visible batch
+  survives restart, `上一批` stays session-only, and level/variety/scenario
+  changes clear the saved batch after confirmation. The required example
+  opening replaces the old optional model sentence.
 - **Resolved at assembly:** chrome is profile-scoped `en` + `zh-CN`; the
   prototype's Chinese copy is not a production rule (#3, #4, #9, #11, #12).
 - **Resolved at assembly:** the word-target table is B1 100 / A2 80; #11's

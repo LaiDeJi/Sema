@@ -40,6 +40,10 @@ const batch: TopicBatch = TopicBatchSchema.parse({
       title: 'A morning at the market',
       prompt: 'Describe a morning at a busy market.',
       whyL1: '日常叙事。',
+      starter: {
+        text: 'I had just arrived when the rain started.',
+        glossL1: '我刚到，雨就下起来了。'
+      },
       targetWords: 100,
       unit: 'word'
     }
@@ -85,6 +89,7 @@ interface Harness {
   states: TopicRunState[]
   logs: LogRecord[]
   verifications: string[]
+  settledBatches: TopicBatch[]
   snapshot: TopicRunSnapshot
   resolve(value: TopicBatch | null): void
   reject(error: unknown): void
@@ -92,11 +97,12 @@ interface Harness {
   calls(): number
 }
 
-function harness(overrides: Partial<TopicRunSnapshot> = {}): Harness {
+function harness(overrides: Partial<TopicRunSnapshot> = {}, settleSucceeds = true): Harness {
   const clock = fakeClock()
   const states: TopicRunState[] = []
   const logs: LogRecord[] = []
   const verifications: string[] = []
+  const settledBatches: TopicBatch[] = []
   let resolve!: (value: TopicBatch | null) => void
   let reject!: (error: unknown) => void
   let callCount = 0
@@ -121,6 +127,10 @@ function harness(overrides: Partial<TopicRunSnapshot> = {}): Harness {
         reject = rej
       })
     },
+    onSettled: (_snapshot, settled) => {
+      settledBatches.push(settled)
+      return settleSucceeds
+    },
     log: (record) => {
       logs.push(record)
       return Promise.resolve()
@@ -141,6 +151,7 @@ function harness(overrides: Partial<TopicRunSnapshot> = {}): Harness {
     states,
     logs,
     verifications,
+    settledBatches,
     snapshot,
     resolve: (value) => {
       resolve(value)
@@ -167,8 +178,19 @@ describe('topic run controller', () => {
     expect(settled?.batch?.id).toBe('batch-1')
     expect(test.states.filter((state) => state.status === 'settled')).toHaveLength(1)
     expect(test.states.at(-1)?.batch?.candidates[0]?.key).toBe('candidate-1')
+    expect(test.settledBatches.map((entry) => entry.id)).toEqual(['batch-1'])
     expect(test.verifications).toEqual(['success'])
     expect(test.logs[0]).toMatchObject({ surface: 'topics', failureKind: null })
+  })
+
+  it('marks a batch as session-only when the durable write reports failure', async () => {
+    const test = harness({}, false)
+    await test.controller.start(request)
+    test.resolve(batch)
+    const settled = await test.controller.waitFor({ profileId: 'p1' })
+    expect(settled?.status).toBe('settled')
+    expect(settled?.cacheSaved).toBe(false)
+    expect(settled?.batch?.id).toBe('batch-1')
   })
 
   it('settles a 0-topic result as the empty success, not a failure', async () => {
@@ -179,6 +201,7 @@ describe('topic run controller', () => {
     expect(settled?.status).toBe('settled-empty')
     expect(settled?.batch).toBeNull()
     expect(settled?.failure).toBeNull()
+    expect(test.settledBatches).toEqual([])
   })
 
   it('maps provider failures to the shared reason and keeps the batch empty', async () => {
@@ -219,6 +242,49 @@ describe('topic run controller', () => {
     test.resolve(batch)
     await Promise.resolve()
     expect(test.controller.state({ profileId: 'p1' })?.status).toBe('cancelled')
+  })
+
+  it('holds a cancel while the durable settle is in flight', async () => {
+    const clock = fakeClock()
+    let resolveGeneration!: (value: TopicBatch | null) => void
+    let finishSettle!: () => void
+    const controller = createTopicRunController({
+      loadSnapshot: () =>
+        Promise.resolve({
+          profileId: 'p1',
+          request,
+          modelId: 'mock-model',
+          apiKey: null,
+          connectionId: 'cred-1',
+          endpointHost: '127.0.0.1:11434',
+          baseUrl: 'http://127.0.0.1:11434'
+        }),
+      generate: () =>
+        new Promise<TopicBatch | null>((resolve) => {
+          resolveGeneration = resolve
+        }),
+      onSettled: () =>
+        new Promise<boolean>((resolve) => {
+          finishSettle = () => resolve(true)
+        }),
+      log: () => Promise.resolve(),
+      applyVerification: () => Promise.resolve(),
+      onChanged: () => {},
+      timers: clock.timers,
+      newRunId: () => 'run-1'
+    })
+
+    await controller.start(request)
+    resolveGeneration(batch)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const held = await controller.cancel({ profileId: 'p1', runId: 'run-1' })
+    expect(held.status).toBe('running')
+    expect(held.settling).toBe(true)
+    finishSettle()
+    const settled = await controller.waitFor({ profileId: 'p1' })
+    expect(settled?.status).toBe('settled')
   })
 
   it('ignores a cancel for another run id and a cancel after settle', async () => {
@@ -275,6 +341,7 @@ describe('topic run controller', () => {
     const controller = createTopicRunController({
       loadSnapshot: () => Promise.reject(new Error('connection-missing')),
       generate: () => Promise.resolve(batch),
+      onSettled: () => true,
       log: (record) => {
         logs.push(record)
         return Promise.resolve()

@@ -59,6 +59,7 @@ scenarios.
       settings.json         # L1, target, written variety, UI language, level, scenarios (no secrets)
       documents/*.json      # TipTap doc + metadata (kind: free|practice, scenario, timestamps)
       drills/*.json         # one drill session record per round, local only
+      topics/last-batch.json # latest visible topic batch; no archive
       journal/events.jsonl  # append-only error events
     connections.json       # one app-level model connection, no secret
     profiles.json          # active profile id + profile order, no secrets

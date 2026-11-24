@@ -27,7 +27,7 @@ export interface EditorPaneProps {
 
 /**
  * The live working draft. TipTap carries only the user's own text: no marks,
- * no model sentence, no version snapshot. The shell can unmount this pane at
+ * no example opening, no version snapshot. The shell can unmount this pane at
  * any time, so every update is handed to the session for autosave.
  */
 export function EditorPane({
