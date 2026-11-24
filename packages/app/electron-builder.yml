@@ -8,6 +8,19 @@ files:
 mac:
   category: public.app-category.productivity
   target: dmg
+  # Local installs need no secure timestamp; each one is a round trip to
+  # Apple's TSA, and osx-sign invokes codesign once per file in the bundle.
+  timestamp: 'none'
+  # Data files are sealed by their enclosing bundle's signature, so signing
+  # each one separately buys nothing. osx-sign walks every path in the bundle,
+  # and Electron's locales alone account for most of the calls.
+  signIgnore:
+    - '\.pak$'
+    - '\.dat$'
+    - '\.bin$'
+    - '\.nib$'
+    - '\.icns$'
+    - '\.asar$'
 win:
   target: nsis
 linux:
