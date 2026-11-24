@@ -126,6 +126,33 @@ body {
 }
 
 /*
+  Scrollbars — Paper's one global treatment: a slim solid thumb, quiet at rest
+  and ink on hover. The renderer is Chromium-only, so the webkit pseudo-elements
+  are the mechanism; the standardized scrollbar-color cannot express hover.
+*/
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/*
   Hand-built core writing surfaces: no shadcn here. The prose root carries the
   target script's stack and metrics; UI chrome keeps `--font`.
 */

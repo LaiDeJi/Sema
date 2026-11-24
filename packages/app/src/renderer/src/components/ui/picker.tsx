@@ -144,7 +144,7 @@ export function Picker({
               onChange={(event) => setQuery(event.target.value)}
             />
           )}
-          <ul className="overflow-auto scrollbar-thin">
+          <ul className="overflow-auto">
             {visibleOptions.map((option) => {
               const isSelected = option.value === value
               return (
