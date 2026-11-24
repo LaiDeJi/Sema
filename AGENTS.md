@@ -108,6 +108,10 @@ the two features separate.
     pnpm format                      # Prettier write (format:check to verify)
     pnpm --filter @sema/app package  # electron-builder --dir into packages/app/release
 
+CI runs these gates on every push (`.github/workflows/ci.yml`), and
+`.githooks/pre-commit` checks formatting of the staged files — enable it once
+per clone with `git config core.hooksPath .githooks`.
+
 Lint enforces two of the rules above: `packages/shared` and the renderer may not
 import Node built-ins or `electron` (the renderer goes through typed IPC). Do not
 weaken those rules with disable comments — route the work through the main process.

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Guard: verify Prettier formatting of the files this commit changes.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+if git diff --cached --quiet --diff-filter=ACMR; then
+  exit 0
+fi
+
+git diff --cached --name-only -z --diff-filter=ACMR | xargs -0 pnpm exec prettier --check --ignore-unknown
