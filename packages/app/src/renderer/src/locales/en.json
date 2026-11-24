@@ -456,6 +456,7 @@
     "skipToContent": "Skip to main content",
     "navAria": "Main navigation",
     "navWriting": "Writing",
+    "navHistory": "History",
     "navJournal": "Mistakes",
     "navDrills": "Drills",
     "navTopics": "Topics",
@@ -470,6 +471,14 @@
     "verifyConnection": "Test connection",
     "switchFailed": "Could not switch profiles. Try again.",
     "toastSaved": "Profile saved · all local"
+  },
+  "history": {
+    "subtitle": "Every document you have written, most recently updated first.",
+    "loading": "Reading your writing history…",
+    "loadError": "Could not read your writing history.",
+    "empty": "Nothing written yet. Start your first document on the Writing page.",
+    "startWriting": "Start writing",
+    "words": "{{count}} {{unit}}"
   },
   "documents": {
     "new": "＋ New document",

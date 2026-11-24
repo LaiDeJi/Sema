@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
 import { DrillsPage } from '../drills/drills-page'
+import { HistoryPage } from '../history/history-page'
 import { JournalPage } from '../journal/journal-page'
 import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
@@ -20,10 +21,15 @@ export interface SurfaceViewProps {
   drillRequest: number
   /** `用这篇`: App-level pending handoff passed through to the studio (#26). */
   pendingTopic: TopicHandoff | null
+  /** A history row's pick; the studio opens it once it mounts. */
+  pendingDocumentId: string | null
   onNavigate: (surface: SurfaceId) => void
   onUseTopic: (handoff: TopicHandoff) => void
   /** #26 clears the pending handoff after opening the prefilled panel. */
   onTopicHandoffHandled: () => void
+  /** A history row's pick, cleared once the studio has opened it. */
+  onOpenDocument: (documentId: string) => void
+  onDocumentHandoffHandled: () => void
   onStartDrills: (intent: DrillIntent) => void
   onCheckConnection: (kind?: RunFailureKind) => void
   onProfileUpdated: (profile: ProfileSettings) => void
@@ -34,8 +40,8 @@ export interface SurfaceViewProps {
 }
 
 /**
- * The one route switch: writing, journal, drills, topics, and settings each
- * own their page; the shell passes ids, intents, and the active profile.
+ * The one route switch: writing, history, journal, drills, topics, and settings
+ * each own their page; the shell passes ids, intents, and the active profile.
  */
 export function SurfaceView({
   profile,
@@ -47,9 +53,12 @@ export function SurfaceView({
   drillIntent,
   drillRequest,
   pendingTopic,
+  pendingDocumentId,
   onNavigate,
   onUseTopic,
   onTopicHandoffHandled,
+  onOpenDocument,
+  onDocumentHandoffHandled,
   onStartDrills,
   onCheckConnection,
   onProfileUpdated,
@@ -64,9 +73,20 @@ export function SurfaceView({
         <StudioSurface
           profile={profile}
           pendingTopic={pendingTopic}
+          pendingDocumentId={pendingDocumentId}
           onTopicHandoffHandled={onTopicHandoffHandled}
+          onDocumentHandoffHandled={onDocumentHandoffHandled}
           onNavigate={onNavigate}
           onCheckConnection={onCheckConnection}
+        />
+      )
+    case 'history':
+      return (
+        <HistoryPage
+          key={profile.id}
+          profile={profile}
+          onOpenDocument={onOpenDocument}
+          onStartWriting={() => onNavigate('writing')}
         />
       )
     case 'journal':

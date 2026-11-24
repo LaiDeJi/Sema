@@ -17,10 +17,16 @@ export interface AppShellProps {
   journalCount?: number
   /** `用这篇`: App-level pending handoff for #26's prefilled panel. */
   pendingTopic: TopicHandoff | null
+  /** A history row's pick; the studio opens it once it mounts. */
+  pendingDocumentId: string | null
   onNavigate: (surface: SurfaceId) => void
   onUseTopic: (handoff: TopicHandoff) => void
   /** #26 calls this once it has opened the prefilled panel. */
   onTopicHandoffHandled: () => void
+  /** A history row's pick; navigates to writing with that document pending. */
+  onOpenDocument: (documentId: string) => void
+  /** The studio calls this once it has opened the pending document. */
+  onDocumentHandoffHandled: () => void
   /** Journal handoffs: 常错优先 or 自己挑 + category (#24). */
   onStartDrills: (intent: DrillIntent) => void
   onProfileSwitched: (profile: ProfileSettings) => void
@@ -47,9 +53,12 @@ export function AppShell({
   toast,
   journalCount = 0,
   pendingTopic,
+  pendingDocumentId,
   onNavigate,
   onUseTopic,
   onTopicHandoffHandled,
+  onOpenDocument,
+  onDocumentHandoffHandled,
   onStartDrills,
   onProfileSwitched,
   onProfileUpdated,
@@ -106,9 +115,12 @@ export function AppShell({
           drillIntent={navigation.drillIntent}
           drillRequest={navigation.drillRequest}
           pendingTopic={pendingTopic}
+          pendingDocumentId={pendingDocumentId}
           onNavigate={onNavigate}
           onUseTopic={onUseTopic}
           onTopicHandoffHandled={onTopicHandoffHandled}
+          onOpenDocument={onOpenDocument}
+          onDocumentHandoffHandled={onDocumentHandoffHandled}
           onStartDrills={onStartDrills}
           onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}

@@ -54,6 +54,13 @@ function RailIcon({ surface }: { surface: SurfaceId }): JSX.Element {
           <path d="m10.2 3.8 1.1 1.1" />
         </svg>
       )
+    case 'history':
+      return (
+        <svg {...common}>
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="M7 4.3v2.9l1.9 1.2" />
+        </svg>
+      )
     case 'journal':
       return (
         <svg {...common}>

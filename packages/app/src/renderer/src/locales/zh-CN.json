@@ -456,6 +456,7 @@
     "skipToContent": "跳到主区域",
     "navAria": "主导航",
     "navWriting": "写作",
+    "navHistory": "写作记录",
     "navJournal": "错题本",
     "navDrills": "专项练习",
     "navTopics": "选题",
@@ -470,6 +471,14 @@
     "verifyConnection": "测试连接",
     "switchFailed": "切换档案失败，请重试。",
     "toastSaved": "档案已保存 · 全部保存在本机"
+  },
+  "history": {
+    "subtitle": "每一篇写过的文章，最近修改的排在前面。",
+    "loading": "正在读取写作记录…",
+    "loadError": "读取写作记录时出错。",
+    "empty": "还没有写过文章。去写作页开始第一篇。",
+    "startWriting": "开始写作",
+    "words": "{{count}} {{unit}}"
   },
   "documents": {
     "new": "＋新文档",

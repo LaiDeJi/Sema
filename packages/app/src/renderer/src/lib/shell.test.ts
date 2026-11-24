@@ -54,9 +54,10 @@ const connection: ConnectionView = {
 }
 
 describe('surface registry', () => {
-  it('lists the five rail surfaces in the settled order', () => {
+  it('lists the six rail surfaces in the settled order', () => {
     expect(SURFACE_DEFINITIONS.map((surface) => surface.id)).toEqual([
       'writing',
+      'history',
       'journal',
       'drills',
       'topics',

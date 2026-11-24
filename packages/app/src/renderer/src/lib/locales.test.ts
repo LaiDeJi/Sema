@@ -115,6 +115,26 @@ describe('topics copy', () => {
   })
 })
 
+describe('writing history copy', () => {
+  it('has the same history keys in both shipped bundles', () => {
+    expect(Object.keys(zh.history).sort()).toEqual(Object.keys(en.history).sort())
+  })
+
+  it('keeps the settled rail label and Chinese states', () => {
+    expect(zh.shell.navHistory).toBe('写作记录')
+    expect(zh.history.empty).toBe('还没有写过文章。去写作页开始第一篇。')
+    expect(zh.history.startWriting).toBe('开始写作')
+    expect(zh.history.words).toBe('{{count}} {{unit}}')
+  })
+
+  it('authors the English surface instead of falling back', () => {
+    expect(en.shell.navHistory).toBe('History')
+    expect(en.history.subtitle).not.toBe('')
+    expect(en.history.loadError).not.toContain('写作')
+    expect(en.history.empty).not.toContain('写作')
+  })
+})
+
 describe('level impression copy', () => {
   it('keeps the same level keys in both shipped bundles', () => {
     const levelKeys = (bundle: typeof zh | typeof en): string[] =>

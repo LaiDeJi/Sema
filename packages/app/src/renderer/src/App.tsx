@@ -64,6 +64,8 @@ export function App(): JSX.Element {
   const [journalRefresh, setJournalRefresh] = useState(0)
   /** `用这篇`: held at App level until the prefilled panel consumes it. */
   const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
+  /** A history row's pick; held until the studio opens that document. */
+  const [pendingDocumentId, setPendingDocumentId] = useState<string | null>(null)
   /** Settings' inline connection form has edits that would be lost. */
   const [connectionDirty, setConnectionDirty] = useState(false)
   /** What to do after the user confirms discarding the connection draft. */
@@ -243,6 +245,7 @@ export function App(): JSX.Element {
   /** Rail switching is already persisted by `profiles.setActive` in the rail. */
   function switchProfile(profile: ProfileSettings): void {
     setPendingTopic(null)
+    setPendingDocumentId(null)
     clearTopicBatchSession()
     applyUiLanguage(profile.uiLanguage)
     setGate((current) =>
@@ -253,7 +256,10 @@ export function App(): JSX.Element {
   }
 
   function navigateNow(surface: SurfaceId): void {
-    if (surface !== 'writing') setPendingTopic(null)
+    if (surface !== 'writing') {
+      setPendingTopic(null)
+      setPendingDocumentId(null)
+    }
     setGate((current) =>
       current.status === 'shell'
         ? { ...current, navigation: navigateTo(current.navigation, surface) }
@@ -312,6 +318,21 @@ export function App(): JSX.Element {
   /** #26 calls this once the prefilled panel is open. */
   function topicHandoffHandled(): void {
     setPendingTopic(null)
+  }
+
+  /** A history row navigates to writing now; the studio opens the document. */
+  function openDocumentFromHistory(documentId: string): void {
+    setPendingDocumentId(documentId)
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: navigateTo(current.navigation, 'writing') }
+        : current
+    )
+  }
+
+  /** The studio calls this once it has opened the pending document. */
+  function documentHandoffHandled(): void {
+    setPendingDocumentId(null)
   }
 
   function setConnection(connection: ConnectionView): void {
@@ -490,9 +511,12 @@ export function App(): JSX.Element {
         toast={gate.toast}
         journalCount={journalCount}
         pendingTopic={pendingTopic}
+        pendingDocumentId={pendingDocumentId}
         onNavigate={navigate}
         onUseTopic={useTopic}
         onTopicHandoffHandled={topicHandoffHandled}
+        onOpenDocument={openDocumentFromHistory}
+        onDocumentHandoffHandled={documentHandoffHandled}
         onStartDrills={startDrills}
         onProfileSwitched={switchProfile}
         onProfileUpdated={updateProfile}

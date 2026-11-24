@@ -4,7 +4,14 @@
  */
 import type { RunFailureKind } from '@sema/shared'
 
-export const SURFACE_IDS = ['writing', 'journal', 'drills', 'topics', 'settings'] as const
+export const SURFACE_IDS = [
+  'writing',
+  'history',
+  'journal',
+  'drills',
+  'topics',
+  'settings'
+] as const
 export type SurfaceId = (typeof SURFACE_IDS)[number]
 
 export interface SurfaceDefinition {
@@ -15,6 +22,7 @@ export interface SurfaceDefinition {
 
 export const SURFACE_DEFINITIONS: readonly SurfaceDefinition[] = [
   { id: 'writing', labelKey: 'shell.navWriting' },
+  { id: 'history', labelKey: 'shell.navHistory' },
   { id: 'journal', labelKey: 'shell.navJournal' },
   { id: 'drills', labelKey: 'shell.navDrills' },
   { id: 'topics', labelKey: 'shell.navTopics' },

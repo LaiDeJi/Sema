@@ -18,17 +18,18 @@ Onboarding is a pre-shell state with no rail and no document bar (#2).
   labels are hidden and the profile becomes an avatar (#2).
 - Ground is `--surface-bar` with a 1px `--line` right border (#2).
 - Top: the wordmark, Inter italic, 17px (#2).
-- Five items at 13px with an 8px rhythm: **写作 · 错题本 (with a tabular
-  count) · 专项练习 · 选题 · 设置** (#2). The 错题本 badge counts all-time
-  non-excluded `issue` events, matching the journal page header; excluded
-  events never count (#2, #9).
+- Six items at 13px with an 8px rhythm: **写作 · 写作记录 · 错题本 (with a
+  tabular count) · 专项练习 · 选题 · 设置** (#2). The 错题本 badge counts
+  all-time non-excluded `issue` events, matching the journal page header;
+  excluded events never count (#2, #9). 写作记录 is the sixth item, added after
+  写作; #2's five-item rail is superseded on that point.
 - The active item is ink at weight 500, with a 2px ink left indicator and the
   soft hover ground. Inactive items are `--text-2`. Colour is never used for
   navigation state (#2).
 - Screen readers get `aria-current="page"`; a skip link precedes the rail (#2).
-- The rail is the only persistent chrome. Journal & stats, drills, topics, and
-  settings each open with their own page header instead of a shared document
-  bar (#2).
+- The rail is the only persistent chrome. Writing history, journal & stats,
+  drills, topics, and settings each open with their own page header instead of
+  a shared document bar (#2).
 
 The rail's 错题本 badge and the journal page header show the same all-time
 non-excluded `issue` count (#2, #9).
@@ -72,12 +73,14 @@ The studio itself is specified in [feedback-studio.md](feedback-studio.md).
 
 ## Page headers
 
-Journal & stats, drills, topics, and settings each open with a page header:
-22px title and 12px sub, instead of a shared document bar. The template also
-expects one primary action, except on Settings (#2). The per-surface actions
-are:
+Journal & stats, writing history, drills, topics, and settings each open with a
+page header: 22px title and 12px sub, instead of a shared document bar. The
+template also expects one primary action, except on Settings (#2). The
+per-surface actions are:
 
 - journal & stats: `开始专项练习` (#9);
+- writing history: none — the rows are the action; only the empty state carries
+  `开始写作`;
 - drills: the range screen's start action (#10);
 - topics: a page-level action per the template; #11 does not name it, and the
   surface auto-runs on entry;
@@ -108,8 +111,11 @@ is not normative.
 - Opening a filed review from the journal keeps 错题本 current; the snapshot is
   a detail of the journal, not a switch into the live studio (#9).
 - The drill history is a view under 专项练习, reachable from the range header
-  and the summary; it does not add a sixth rail item (#10). The five-item rail
-  stays as settled (#2, #10).
+  and the summary; it stays a view and does not add a rail item (#10). The
+  writing history is its own rail surface after 写作: one row per document on
+  the profile, newest `updatedAt` first, opened from the same
+  `documents:list` read the studio uses; a row only hands the document id to
+  the writing surface, which opens it instead of the newest draft.
 - Settings is a full rail surface, not a modal (#12).
 - The rail labels and foot-card labels are chrome and follow the profile's UI
   language (#2, #3, #4, #12); the wordmark is the brand string `Sema`. #2 gives
@@ -128,12 +134,13 @@ that; profile and connection channels are specified in
 
 ## Copy
 
-Settled Chinese labels (#2): rail items `写作`, `错题本`, `专项练习`, `选题`,
-`设置`; wordmark `Sema`; foot-card state example `DeepSeek · 已保存`; unverified
-state `未验证`; popover entries `＋ 新建档案…` and `模型与连接…`; studio actions
-`获取反馈` / `重新批改` and `回到写作`; read-only pill `批改中 · 正文只读`
-(#2, #4, #12). English navigation labels are written during implementation;
-`en` is the fallback language.
+Settled Chinese labels (#2): rail items `写作`, `写作记录`, `错题本`, `专项练习`,
+`选题`, `设置`; wordmark `Sema`; foot-card state example `DeepSeek · 已保存`;
+unverified state `未验证`; popover entries `＋ 新建档案…` and `模型与连接…`;
+studio actions `获取反馈` / `重新批改` and `回到写作`; read-only pill
+`批改中 · 正文只读` (#2, #4, #12). The English rail label for 写作记录 is
+`History`. English navigation labels are written during implementation; `en` is
+the fallback language.
 
 ## Rejected for v1
 
@@ -177,6 +184,8 @@ Still unspecified on this surface:
 - **Resolved at assembly:** Settings is the documented exception to #2's
   page-header primary action; its preferences auto-save inline and the
   connection form owns `保存连接` (#2, #12).
+- **Additive, not open:** #2's five-item rail gains 写作记录 as a sixth item
+  after 写作; the drill history stays a view under 专项练习 (#2, #10).
 - **Settled after assembly:** the 错题本 badge counts all-time non-excluded
   `issue` events, matching the page header; an unverified connection shows a
   hollow dot + `未验证` in `--text-3`, and tapping it re-probes (#2, #9, #12).

@@ -30,6 +30,10 @@ export interface StudioSurfaceProps {
   pendingTopic?: TopicHandoff | null
   /** #26 calls this once the prefilled panel is open. */
   onTopicHandoffHandled?: () => void
+  /** A history row's pick: open that document instead of the newest draft. */
+  pendingDocumentId?: string | null
+  /** Called once the pending document has been opened. */
+  onDocumentHandoffHandled?: () => void
   onNavigate: (surface: SurfaceId) => void
   /** `检查连接` → Settings › 模型与连接, focused by the failure kind. */
   onCheckConnection?: (kind?: RunFailureKind) => void
@@ -46,6 +50,8 @@ export function StudioSurface({
   profile,
   pendingTopic = null,
   onTopicHandoffHandled,
+  pendingDocumentId = null,
+  onDocumentHandoffHandled,
   onNavigate,
   onCheckConnection
 }: StudioSurfaceProps): JSX.Element {
@@ -78,6 +84,8 @@ export function StudioSurface({
   const handledTopicRef = useRef<TopicHandoff | null>(null)
   /** A dismissed handoff stays closed even before App clears the prop. */
   const [dismissedTopic, setDismissedTopic] = useState<TopicHandoff | null>(null)
+  /** The history pick already opened; its effect must not run twice. */
+  const handledDocumentRef = useRef<string | null>(null)
   const announceNonce = useRef(0)
 
   const documentId = session.document?.id ?? null
@@ -151,6 +159,16 @@ export function StudioSurface({
     void openDocument(pendingTopic.existingDocumentId)
     onTopicHandoffHandled?.()
   }, [onTopicHandoffHandled, openDocument, pendingTopic])
+
+  // A history row opens that document instead of the newest draft. The
+  // session's own token guard discards the newest-draft load still in flight.
+  useEffect(() => {
+    if (!pendingDocumentId) return
+    if (handledDocumentRef.current === pendingDocumentId) return
+    handledDocumentRef.current = pendingDocumentId
+    void openDocument(pendingDocumentId)
+    onDocumentHandoffHandled?.()
+  }, [onDocumentHandoffHandled, openDocument, pendingDocumentId])
 
   function closePanel(): void {
     setDismissedTopic(pendingTopic)
