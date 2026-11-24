@@ -88,6 +88,36 @@ describe('provider settings', () => {
     expect(body.response_format).toBeUndefined()
     expect(body.temperature).toBe(0.2)
   })
+
+  it('meets an OpenCode Go preset header requirement out of the box', () => {
+    const settings = providerSettingsFor({
+      ...snapshot,
+      baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+      resolvedBaseUrl: null,
+      headers: { 'X-Tenant': 'sema' },
+      runSessionId: 'run-123'
+    })
+    expect(settings.headers).toEqual({
+      'X-Tenant': 'sema',
+      'x-opencode-session': 'run-123'
+    })
+  })
+
+  it('keeps a user-set session header instead of the per-run one', () => {
+    const settings = providerSettingsFor({
+      ...snapshot,
+      baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+      resolvedBaseUrl: null,
+      headers: { 'X-OpenCode-Session': 'mine' },
+      runSessionId: 'run-123'
+    })
+    expect(settings.headers).toEqual({ 'X-OpenCode-Session': 'mine' })
+  })
+
+  it('adds no preset headers outside OpenCode Go', () => {
+    const settings = providerSettingsFor({ ...snapshot, runSessionId: 'run-123' })
+    expect(settings.headers).toEqual({ 'X-Tenant': 'sema' })
+  })
 })
 
 function iterate<T>(items: readonly T[]): AsyncIterable<T> {

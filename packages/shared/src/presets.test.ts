@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { PROVIDER_PRESETS, findPresetByBaseUrl, presetById, presetUrlKey } from './presets'
+import {
+  PROVIDER_PRESETS,
+  findPresetByBaseUrl,
+  presetById,
+  presetRequiredHeaders,
+  presetUrlKey
+} from './presets'
 
 describe('provider presets', () => {
   it('lists the curated catalog, majors first and Custom last', () => {
@@ -41,7 +47,10 @@ describe('provider presets', () => {
   it('carries only the settled fields — never model catalogs', () => {
     for (const preset of PROVIDER_PRESETS) {
       expect(preset.name.length).toBeGreaterThan(0)
-      expect(Object.keys(preset).sort()).toEqual(['baseUrl', 'docsUrl', 'id', 'kind', 'name'])
+      const keys = Object.keys(preset)
+        .filter((key) => key !== 'requestHeaders')
+        .sort()
+      expect(keys).toEqual(['baseUrl', 'docsUrl', 'id', 'kind', 'name'].sort())
       expect(preset).not.toHaveProperty('models')
       expect(preset).not.toHaveProperty('modelIds')
     }
@@ -77,5 +86,47 @@ describe('provider presets', () => {
       'opencode-go'
     )
     expect(findPresetByBaseUrl('https://example.com/v1')).toBeNull()
+  })
+})
+
+describe('preset request headers', () => {
+  const goUrl = 'https://opencode.ai/inference/go/openai/v1'
+
+  it('declares the session header only for OpenCode Go', () => {
+    expect(presetById('opencode-go')?.requestHeaders).toEqual([
+      { name: 'x-opencode-session', value: { kind: 'run-session' } }
+    ])
+    expect(presetById('openai')?.requestHeaders).toBeUndefined()
+    expect(presetById('opencode')?.requestHeaders).toBeUndefined()
+    expect(presetById('custom')?.requestHeaders).toBeUndefined()
+  })
+
+  it('materializes a run-session rule from the run id', () => {
+    expect(presetRequiredHeaders(goUrl, { runSessionId: 'run-123' })).toEqual({
+      'x-opencode-session': 'run-123'
+    })
+  })
+
+  it('adds nothing without a run id or outside a preset with rules', () => {
+    expect(presetRequiredHeaders(goUrl, {})).toEqual({})
+    expect(presetRequiredHeaders(goUrl, { runSessionId: '' })).toEqual({})
+    expect(
+      presetRequiredHeaders('https://api.deepseek.com/v1', { runSessionId: 'run-123' })
+    ).toEqual({})
+  })
+
+  it('keeps the header a user already set, matching names case-insensitively', () => {
+    expect(
+      presetRequiredHeaders(goUrl, { runSessionId: 'run-123' }, { 'X-OpenCode-Session': 'mine' })
+    ).toEqual({})
+    expect(
+      presetRequiredHeaders(goUrl, { runSessionId: 'run-123' }, { 'X-Tenant': 'sema' })
+    ).toEqual({ 'x-opencode-session': 'run-123' })
+  })
+
+  it('matches a Custom connection pointed at the same URL', () => {
+    expect(presetRequiredHeaders(`${goUrl}/`, { runSessionId: 'run-123' })).toEqual({
+      'x-opencode-session': 'run-123'
+    })
   })
 })

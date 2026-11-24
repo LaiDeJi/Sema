@@ -1,16 +1,23 @@
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ProviderSnapshot } from '../llm/provider'
+import { clearProviderCache, type ProviderSnapshot } from '../llm/provider'
 import { createFeedbackProvider } from './provider'
 
 const servers: Array<ReturnType<typeof createServer>> = []
 
-function streamServer(pieces: string[]): Promise<{ baseUrl: string }> {
+/** Every request's client headers, in arrival order. */
+type CapturedRequests = Array<Record<string, string | string[] | undefined>>
+
+function streamServer(
+  pieces: string[],
+  captured: CapturedRequests = []
+): Promise<{ baseUrl: string }> {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
       let body = ''
       req.on('data', (data) => (body += data))
       req.on('end', () => {
+        captured.push(req.headers)
         res.writeHead(200, {
           'content-type': 'text/event-stream',
           'cache-control': 'no-cache',
@@ -74,6 +81,23 @@ const output = {
   estimatedLevel: 'B1'
 }
 
+/** Reroutes one preset's real host to the local mock; returns the restore. */
+function rerouteFetch(from: string, to: string): () => void {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input: unknown, init?: RequestInit) => {
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : (input as { url: string }).url
+    return realFetch(url.replace(from, to), init)
+  }
+  return () => {
+    globalThis.fetch = realFetch
+  }
+}
+
 describe('feedback provider over a real HTTP endpoint', () => {
   it('streams structured output from an OpenAI-compatible SSE response', async () => {
     const { baseUrl } = await streamServer([JSON.stringify(output)])
@@ -97,5 +121,73 @@ describe('feedback provider over a real HTTP endpoint', () => {
 
     expect(result).toEqual(output)
     expect(partials.length).toBeGreaterThan(0)
+  })
+
+  /**
+   * The bug this guards: OpenCode Go rejects every inference call with HTTP
+   * 400 "MissingSessionID" unless `x-opencode-session` is sent. A connection
+   * to the Go preset must work with no manual header at all, and a header the
+   * user did set must win. The host is rerouted to the local mock so the
+   * preset's real URL stays in the snapshot.
+   */
+  it('sends the preset session header to OpenCode Go with no connection setup', async () => {
+    const captured: CapturedRequests = []
+    const { baseUrl } = await streamServer([JSON.stringify(output)], captured)
+    const goUrl = 'https://opencode.ai/inference/go/openai/v1'
+    const restoreFetch = rerouteFetch(goUrl, baseUrl)
+
+    try {
+      const provider = createFeedbackProvider({
+        name: 'opencode Go',
+        baseUrl: goUrl,
+        resolvedBaseUrl: null,
+        modelId: 'mock-model',
+        apiKey: 'sk-test',
+        runSessionId: 'run-session-1'
+      })
+
+      await provider.stream({
+        system: 'system',
+        prompt: 'prompt',
+        signal: new AbortController().signal,
+        onBytes: () => {}
+      })
+
+      expect(captured[0]?.['x-opencode-session']).toBe('run-session-1')
+    } finally {
+      restoreFetch()
+      clearProviderCache()
+    }
+  })
+
+  it('keeps a user-set session header instead of the run id', async () => {
+    const captured: CapturedRequests = []
+    const { baseUrl } = await streamServer([JSON.stringify(output)], captured)
+    const goUrl = 'https://opencode.ai/inference/go/openai/v1'
+    const restoreFetch = rerouteFetch(goUrl, baseUrl)
+
+    try {
+      const provider = createFeedbackProvider({
+        name: 'opencode Go',
+        baseUrl: goUrl,
+        resolvedBaseUrl: null,
+        modelId: 'mock-model',
+        apiKey: 'sk-test',
+        runSessionId: 'run-session-1',
+        headers: { 'X-OpenCode-Session': 'mine' }
+      })
+
+      await provider.stream({
+        system: 'system',
+        prompt: 'prompt',
+        signal: new AbortController().signal,
+        onBytes: () => {}
+      })
+
+      expect(captured[0]?.['x-opencode-session']).toBe('mine')
+    } finally {
+      restoreFetch()
+      clearProviderCache()
+    }
   })
 })

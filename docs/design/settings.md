@@ -161,6 +161,15 @@ the form, marked `已设置` when any field is non-empty (#12).
   model line is edited post-map to "`headers` and `requestBody` as data,
   `providerOptions` as data, and `quirks` naming code in `src/main`." This task
   does not edit AGENTS.md (#12).
+- Presets may declare headers the endpoint requires on every inference call
+  (`requestHeaders` on the preset row; OpenCode Go's `x-opencode-session` is the
+  first case). Main materializes them per run from the URL-derived preset: a
+  `literal` value is fixed text, a `run-session` value is that run's own id,
+  which is never stored, logged, or sent to the renderer. A header the
+  connection already sets wins, matching names case-insensitively. This is why
+  a fresh preset connection works without opening 高级选项; the probe is
+  unchanged (these headers are inference-only until an endpoint needs them at
+  `/models`).
 
 ## 日志
 

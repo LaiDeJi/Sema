@@ -7,12 +7,31 @@
  * `kind` decides whether the connection form shows an editable base URL:
  * cloud presets own their URL, local servers and Custom expose it.
  */
+/**
+ * A request header a preset's endpoint requires. `literal` is fixed text;
+ * `run-session` materializes the per-run session id main generates, so the
+ * endpoint can pin routing and prompt caching to one conversation (OpenCode
+ * Go's `x-opencode-session`).
+ */
+export type PresetHeaderValue = { kind: 'literal'; text: string } | { kind: 'run-session' }
+
+export interface PresetRequestHeader {
+  /** HTTP header names are case-insensitive; matching follows that rule. */
+  name: string
+  value: PresetHeaderValue
+}
+
 export interface ProviderPreset {
   id: string
   name: string
   baseUrl: string
   docsUrl: string
   kind: 'cloud' | 'local' | 'custom'
+  /**
+   * Headers the endpoint requires on inference calls. Main adds these to each
+   * request unless the connection already sets the same header itself.
+   */
+  requestHeaders?: readonly PresetRequestHeader[]
 }
 
 /** Majors first, gateways after, local runtimes last, Custom at the end. */
@@ -100,7 +119,10 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     name: 'opencode Go',
     baseUrl: 'https://opencode.ai/inference/go/openai/v1',
     docsUrl: 'https://opencode.ai/docs/console/go',
-    kind: 'cloud'
+    kind: 'cloud',
+    // Go rejects inference without this header ("MissingSessionID"), so every
+    // run sends its own stable id; no connection setup is needed.
+    requestHeaders: [{ name: 'x-opencode-session', value: { kind: 'run-session' } }]
   },
   {
     id: 'opencode',
@@ -256,4 +278,33 @@ export function findPresetByBaseUrl(baseUrl: string): ProviderPreset | null {
       (preset) => preset.baseUrl.length > 0 && presetUrlKey(preset.baseUrl) === key
     ) ?? null
   )
+}
+
+/**
+ * The preset's required headers for one run, minus the ones the user already
+ * set. Names match case-insensitively; the connection's own spelling and value
+ * always win. A `run-session` rule is skipped when the caller has no id.
+ *
+ * Derivation is by URL, so a Custom connection pointed at the same endpoint
+ * gets the same out-of-the-box behavior as the preset row.
+ */
+export function presetRequiredHeaders(
+  baseUrl: string,
+  values: { runSessionId?: string },
+  existing?: Readonly<Record<string, string>>
+): Record<string, string> {
+  const rules = findPresetByBaseUrl(baseUrl)?.requestHeaders ?? []
+  if (rules.length === 0) return {}
+
+  const taken = new Set(Object.keys(existing ?? {}).map((name) => name.toLowerCase()))
+  const headers: Record<string, string> = {}
+  for (const rule of rules) {
+    if (taken.has(rule.name.toLowerCase())) continue
+    if (rule.value.kind === 'literal') {
+      headers[rule.name] = rule.value.text
+    } else if (values.runSessionId !== undefined && values.runSessionId.length > 0) {
+      headers[rule.name] = values.runSessionId
+    }
+  }
+  return headers
 }

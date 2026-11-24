@@ -70,8 +70,10 @@ scenarios.
 
 Any OpenAI-compatible endpoint is a first-class provider (DeepSeek, GLM, Qwen,
 Kimi, OpenAI, Ollama, ...). Presets carry a display name, a `kind`
-(`cloud`/`local`/`custom`) and a base URL; only Custom and local endpoints show
-and edit it — cloud presets own theirs, and the summaries hide it. Model lists
+(`cloud`/`local`/`custom`), a base URL, and — where an endpoint refuses traffic
+without one — the request headers it requires (e.g. OpenCode Go's
+`x-opencode-session`, sent per run); only Custom and local endpoints show and
+edit the URL — cloud presets own theirs, and the summaries hide it. Model lists
 are fetched from the endpoint's `/v1/models` with a manual model-ID fallback.
 Quirky endpoints get the escape
 hatches — `headers`, `requestBody`, and `providerOptions` as plain data, plus a

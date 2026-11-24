@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
 import { createOpenAICompatible, type OpenAICompatibleProvider } from '@ai-sdk/openai-compatible'
 import { streamObject } from 'ai'
-import { RESERVED_REQUEST_BODY_KEYS, stableJson, type ConnectionQuirks } from '@sema/shared'
+import {
+  RESERVED_REQUEST_BODY_KEYS,
+  presetRequiredHeaders,
+  stableJson,
+  type ConnectionQuirks
+} from '@sema/shared'
 
 /**
  * The shared AI-SDK provider layer (docs/design/llm-call-states.md,
@@ -24,6 +29,12 @@ export interface ProviderSnapshot {
   requestBody?: Record<string, unknown>
   providerOptions?: Record<string, unknown>
   quirks?: ConnectionQuirks
+  /**
+   * Per-run id that preset `run-session` header rules materialize from
+   * (e.g. OpenCode Go's `x-opencode-session`). One id per run = one
+   * conversation, which is what the endpoint asks for.
+   */
+  runSessionId?: string
 }
 
 /** Reserved request-body keys the app owns; #30 rejects them on save too. */
@@ -49,10 +60,21 @@ export function providerSettingsFor(snapshot: ProviderSnapshot): ProviderSetting
     if (!RESERVED_BODY_KEYS.has(key)) extras[key] = value
   }
 
+  const baseURL = snapshot.resolvedBaseUrl ?? snapshot.baseUrl
+  // A preset can require headers the endpoint refuses without (OpenCode Go's
+  // session header). The connection's own headers win: same-name matching is
+  // case-insensitive, so a user-set header keeps its exact spelling and value.
+  const required = presetRequiredHeaders(
+    baseURL,
+    snapshot.runSessionId !== undefined ? { runSessionId: snapshot.runSessionId } : {},
+    snapshot.headers
+  )
+  const headers = { ...(snapshot.headers ?? {}), ...required }
+
   return {
-    baseURL: snapshot.resolvedBaseUrl ?? snapshot.baseUrl,
+    baseURL,
     ...(snapshot.apiKey !== null ? { apiKey: snapshot.apiKey } : {}),
-    ...(snapshot.headers !== undefined ? { headers: snapshot.headers } : {}),
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
     supportsStructuredOutputs: snapshot.quirks !== 'json-object',
     ...(snapshot.providerOptions !== undefined
       ? { providerOptions: { sema: snapshot.providerOptions } }

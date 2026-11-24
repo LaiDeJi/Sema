@@ -152,6 +152,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): void {
           resolvedBaseUrl: connection.resolvedBaseUrl,
           modelId: connection.modelId,
           apiKey,
+          runSessionId: randomUUID(),
           ...(connection.headers !== undefined ? { headers: connection.headers } : {}),
           ...(connection.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
           ...(connection.providerOptions !== undefined

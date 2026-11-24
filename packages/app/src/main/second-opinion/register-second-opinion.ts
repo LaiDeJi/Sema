@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
 import {
   IPC,
   buildSecondOpinionMessages,
@@ -102,6 +103,7 @@ export function registerSecondOpinionIpc(deps: SecondOpinionIpcDeps): void {
           resolvedBaseUrl: connection.resolvedBaseUrl,
           modelId: connection.modelId,
           apiKey,
+          runSessionId: randomUUID(),
           ...(connection.headers !== undefined ? { headers: connection.headers } : {}),
           ...(connection.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
           ...(connection.providerOptions !== undefined
