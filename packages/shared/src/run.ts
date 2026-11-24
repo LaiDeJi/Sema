@@ -26,7 +26,8 @@ export const RUN_FAILURE_KINDS = [
   'server',
   'model',
   'timeout',
-  'invalid'
+  'invalid',
+  'rejected'
 ] as const
 export type RunFailureKind = (typeof RUN_FAILURE_KINDS)[number]
 
@@ -91,9 +92,11 @@ export type RunState = z.infer<typeof RunStateSchema>
 
 export type RunFailureAction = 'retry' | 'check-connection'
 
-/** `检查连接` goes first for the two kinds Settings can repair. */
+/** `检查连接` goes first for the kinds Settings can repair. */
 export function failureActions(kind: RunFailureKind): RunFailureAction[] {
-  if (kind === 'auth' || kind === 'model') return ['check-connection', 'retry']
+  if (kind === 'auth' || kind === 'model' || kind === 'rejected') {
+    return ['check-connection', 'retry']
+  }
   return ['retry']
 }
 
@@ -130,6 +133,10 @@ const COPY_ZH: Record<RunFailureKind, FailureCopy> = {
   invalid: {
     headline: '返回内容不完整',
     sentence: '模型这次没有按格式答完。重试通常能解决。'
+  },
+  rejected: {
+    headline: '请求被拒绝',
+    sentence: '端点拒绝了这个请求，问题不在模型的回答。检查连接，确认服务地址和请求设置。'
   }
 }
 
@@ -161,6 +168,11 @@ const COPY_EN: Record<RunFailureKind, FailureCopy> = {
   invalid: {
     headline: 'Incomplete response',
     sentence: 'The model returned an invalid or truncated answer. Retrying usually fixes it.'
+  },
+  rejected: {
+    headline: 'Request rejected',
+    sentence:
+      'The endpoint rejected this request; the model never produced an answer. Check the connection and the service settings.'
   }
 }
 
@@ -187,7 +199,7 @@ export function isChineseUiLanguage(language: string): boolean {
 }
 
 export function failureCopy(
-  failure: Pick<RunFailure, 'kind' | 'scope' | 'retryAfterSeconds'>,
+  failure: Pick<RunFailure, 'kind' | 'scope' | 'retryAfterSeconds' | 'httpStatus'>,
   uiLanguage: string
 ): FailureCopy {
   const chinese = isChineseUiLanguage(uiLanguage)
@@ -201,6 +213,11 @@ export function failureCopy(
     copy.sentence = chinese
       ? `服务限制了每分钟次数。等 ${failure.retryAfterSeconds} 秒再重试。`
       : `The service limits requests per minute. Wait ${failure.retryAfterSeconds} seconds and retry.`
+  }
+  if (failure.kind === 'rejected' && failure.httpStatus !== undefined) {
+    copy.headline = chinese
+      ? `请求被拒绝（${failure.httpStatus}）`
+      : `Request rejected (${failure.httpStatus})`
   }
   return copy
 }

@@ -111,7 +111,7 @@ catalog is the seven-row typography set; there is no "other" escape hatch (#3,
 The policy in [llm-call-states.md](llm-call-states.md) applies to the calls #4
 enumerates: one user-initiated **run** over an immutable **snapshot**,
 status-only streaming, a single settle, exactly one outcome (content, empty, or
-cancelled), seven failure kinds with reasons only, manual retry, and no
+cancelled), eight failure kinds with reasons only, manual retry, and no
 automatic retries (#4). Runs are cancel-scoped by surface: a feedback run
 persists across navigation, while topic generation cancels on leaving 选题
 (#4, #11). The journal's second-opinion call reuses the frame as a lightweight

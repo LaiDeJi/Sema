@@ -5,8 +5,8 @@ import type { TopicGenerationOutput } from '../packages/shared/src/topics.ts'
 /**
  * Mock OpenAI-compatible endpoint for the topics Electron smoke. It streams
  * structured candidates and exposes `/control`, `/state`, and `/last` so the
- * driver can switch between normal, short, empty, failure, and slow runs and
- * inspect exactly what main sent.
+ * driver can switch between normal, short, empty, failure, rejection, and slow
+ * runs and inspect exactly what main sent.
  */
 const port = Number(process.env.PORT ?? process.argv[2] ?? 11437)
 
@@ -134,6 +134,13 @@ const server = createServer((req, res) => {
 
       if (mode === 'fail') {
         sendJson(res, 500, { error: { message: 'mock provider exploded with sk-secret' } })
+        return
+      }
+
+      // A policy rejection: the endpoint refuses the request itself (HTTP 400),
+      // so the app must name the endpoint rather than the model's answer.
+      if (mode === 'reject') {
+        sendJson(res, 400, { error: { message: 'missing required request header' } })
         return
       }
 

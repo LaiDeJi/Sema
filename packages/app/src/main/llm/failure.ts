@@ -2,8 +2,8 @@ import { APICallError, JSONParseError, NoObjectGeneratedError } from 'ai'
 import { isLocalOrigin, type RunFailure } from '@sema/shared'
 
 /**
- * Provider failures in the shared seven-kind envelope
- * (docs/design/llm-call-states.md:127-148).
+ * Provider failures in the shared eight-kind envelope
+ * (docs/design/llm-call-states.md:127-149).
  *
  * The raw provider text is returned separately for the main-process log; it is
  * never part of `RunFailure`, so it cannot reach the renderer. Feedback and
@@ -113,6 +113,16 @@ export function mapProviderFailure(error: unknown, baseUrl: string): MappedFailu
     if (status !== undefined && status >= 500) {
       return {
         failure: { kind: 'server', httpStatus: status },
+        httpStatus: status,
+        providerMessage: message
+      }
+    }
+    // The endpoint answered and refused the request itself — a policy, header,
+    // or request-shape rejection. The model never ran, so this is not invalid
+    // output and a retry alone cannot fix it.
+    if (status !== undefined && status >= 400) {
+      return {
+        failure: { kind: 'rejected', httpStatus: status },
         httpStatus: status,
         providerMessage: message
       }

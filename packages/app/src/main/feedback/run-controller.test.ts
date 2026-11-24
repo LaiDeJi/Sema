@@ -407,7 +407,7 @@ describe('failure mapping', () => {
     })
   }
 
-  it('maps HTTP statuses to the seven kinds', () => {
+  it('maps HTTP statuses to the eight kinds', () => {
     expect(mapProviderFailure(apiError(401), snapshot.baseUrl).failure).toEqual({
       kind: 'auth',
       httpStatus: 401
@@ -416,7 +416,20 @@ describe('failure mapping', () => {
     expect(mapProviderFailure(apiError(404), snapshot.baseUrl).failure.kind).toBe('model')
     expect(mapProviderFailure(apiError(500), snapshot.baseUrl).failure.kind).toBe('server')
     expect(mapProviderFailure(apiError(503), snapshot.baseUrl).failure.kind).toBe('server')
-    expect(mapProviderFailure(apiError(400), snapshot.baseUrl).failure.kind).toBe('invalid')
+    expect(mapProviderFailure(apiError(400), snapshot.baseUrl).failure).toEqual({
+      kind: 'rejected',
+      httpStatus: 400
+    })
+    expect(mapProviderFailure(apiError(409), snapshot.baseUrl).failure.kind).toBe('rejected')
+    expect(mapProviderFailure(apiError(422), snapshot.baseUrl).failure.kind).toBe('rejected')
+  })
+
+  it('keeps endpoint rejections out of the invalid-output kind', () => {
+    const mapped = mapProviderFailure(apiError(400), snapshot.baseUrl)
+    expect(mapped.httpStatus).toBe(400)
+    // The provider's own text still goes to the log, never to the renderer.
+    expect(mapped.providerMessage).toContain('raw body with sk-secret')
+    expect(JSON.stringify(mapped.failure)).not.toContain('sk-secret')
   })
 
   it('reads Retry-After into the rate failure', () => {

@@ -791,6 +791,22 @@ check(
 )
 await screenshot('topics-failure')
 await setMode('normal')
+
+// 10b. A policy rejection (4xx) names the endpoint, not the model's answer.
+await setMode('reject')
+await clickText('换一批')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('请求被拒绝（400）')`,
+  'a policy rejection names the endpoint'
+)
+const rejectedText = await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)
+check(
+  rejectedText.includes('检查连接') && rejectedText.includes('端点拒绝了这个请求'),
+  'rejection offers 检查连接 and explains the endpoint refused it'
+)
+check(!rejectedText.includes('返回内容不完整'), 'a rejection is not reported as invalid output')
+await screenshot('topics-rejected')
+await setMode('normal')
 await clickText('重试')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,

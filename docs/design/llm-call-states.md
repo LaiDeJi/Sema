@@ -124,36 +124,38 @@ never call: guard with `去写作`. Blocked is not a failure (#4).
   (#4). #10's drill source is the journal, so an empty journal is blocked, not
   an empty result.
 
-## Failures — seven kinds, reasons only
+## Failures — eight kinds, reasons only
 
 Each renders as a red `--feedback` headline plus one sentence plus one or two
 actions (`重试`, or `检查连接` → Settings › 模型与连接). The same layout appears
-everywhere: no modal, no toast-only error, no dead ends. The seven kinds are
-network (with local and remote copy), auth, rate, server, model, timeout, and
-invalid/truncated. The provider's raw response never reaches the UI; it goes to
-the log. Retry is manual only, on the same snapshot; there are no automatic
-retries and no silent repair pass.
+everywhere: no modal, no toast-only error, no dead ends. The eight kinds are
+network (with local and remote copy), auth, rate, server, model, timeout,
+invalid/truncated, and endpoint-rejected. The provider's raw response never
+reaches the UI; it goes to the log. Retry is manual only, on the same snapshot;
+there are no automatic retries and no silent repair pass.
 Offline is never pre-empted — every run is attempted because local endpoints
 need no internet; there is no offline banner (#4).
 
-| Kind                | Headline (zh / en)                          | Sentence (zh / en)                                                                                                        |
-| ------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| network, local      | 连不上本地服务 / Local server unreachable   | 确认 Ollama 或 LM Studio 已经启动，再重试。 / Make sure Ollama or LM Studio is running, then retry.                       |
-| network, remote     | 连不上这个端点 / Endpoint unreachable       | 检查网络，或确认服务地址没有改。 / Check your network, or confirm the service address.                                    |
-| auth                | 密钥被拒绝（401） / Key rejected (401)      | 这个服务不接受当前密钥。去设置里更新密钥，回来重试。 / This service rejected the key. Update it in Settings, then retry.  |
-| rate                | 请求太频繁（429） / Rate limited (429)      | 服务限制了每分钟次数。等 N 秒再重试。 / The service limits requests per minute. Wait N seconds and retry.                 |
-| server              | 服务出错（5xx） / Server error (5xx)        | 提供商暂时出错。稍等一下再重试。 / The provider hit a temporary error. Wait a moment and retry.                           |
-| model               | 模型不可用（404） / Model unavailable (404) | 当前模型 ID 不在这个服务上。去设置里换一个模型。 / This model ID is not on the service. Pick another in Settings.         |
-| timeout             | 模型没有回应 / No response                  | 45 秒内没有收到任何内容。服务或网络可能卡住了。 / Nothing arrived within 45 seconds. The service or network may be stuck. |
-| invalid / truncated | 返回内容不完整 / Incomplete response        | 模型这次没有按格式答完。重试通常能解决。 / The model returned an invalid or truncated answer. Retrying usually fixes it.  |
+| Kind                | Headline (zh / en)                          | Sentence (zh / en)                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| network, local      | 连不上本地服务 / Local server unreachable   | 确认 Ollama 或 LM Studio 已经启动，再重试。 / Make sure Ollama or LM Studio is running, then retry.                                                                                                 |
+| network, remote     | 连不上这个端点 / Endpoint unreachable       | 检查网络，或确认服务地址没有改。 / Check your network, or confirm the service address.                                                                                                              |
+| auth                | 密钥被拒绝（401） / Key rejected (401)      | 这个服务不接受当前密钥。去设置里更新密钥，回来重试。 / This service rejected the key. Update it in Settings, then retry.                                                                            |
+| rate                | 请求太频繁（429） / Rate limited (429)      | 服务限制了每分钟次数。等 N 秒再重试。 / The service limits requests per minute. Wait N seconds and retry.                                                                                           |
+| server              | 服务出错（5xx） / Server error (5xx)        | 提供商暂时出错。稍等一下再重试。 / The provider hit a temporary error. Wait a moment and retry.                                                                                                     |
+| model               | 模型不可用（404） / Model unavailable (404) | 当前模型 ID 不在这个服务上。去设置里换一个模型。 / This model ID is not on the service. Pick another in Settings.                                                                                   |
+| timeout             | 模型没有回应 / No response                  | 45 秒内没有收到任何内容。服务或网络可能卡住了。 / Nothing arrived within 45 seconds. The service or network may be stuck.                                                                           |
+| invalid / truncated | 返回内容不完整 / Incomplete response        | 模型这次没有按格式答完。重试通常能解决。 / The model returned an invalid or truncated answer. Retrying usually fixes it.                                                                            |
+| rejected            | 请求被拒绝（4xx） / Request rejected (4xx)  | 端点拒绝了这个请求，问题不在模型的回答。检查连接，确认服务地址和请求设置。 / The endpoint rejected this request; the model never produced an answer. Check the connection and the service settings. |
 
-The headline is a category, not a cause: every failure writes `httpStatus` and the redacted `providerMessage` to `userData/logs/llm-errors.jsonl`, so read the last lines there before diagnosing a report. A 4xx outside 401/403/404/429 currently reports as `invalid / truncated`, whose sentence invites a retry that cannot succeed (#39).
+The headline is a category, not a cause: every failure writes `httpStatus` and the redacted `providerMessage` to `userData/logs/llm-errors.jsonl`, so read the last lines there before diagnosing a report. A 4xx outside 401/403/404/429 reports as `rejected`, naming the endpoint as the cause instead of the model's answer.
 
 ## Verification coupling
 
 Any successful run refreshes the connection's `verifiedAt` — inference is
 stronger evidence than `/models`. Auth (401/403) and model-not-found clear it;
-network, 429, 5xx, timeout, and invalid output do not touch it. Unverified never
+network, 429, 5xx, timeout, invalid output, and endpoint rejections do not
+touch it. Unverified never
 blocks a call (#3). The rail dot and Settings reflect the stamp (#4, #12).
 
 ## Logs
@@ -238,7 +240,7 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
 
 ## Post-map shared work
 
-`packages/shared`: a `RunState`/failure envelope (the seven-kinds enum), IPC
+`packages/shared`: a `RunState`/failure envelope (the failure-kinds enum), IPC
 channels carrying run ids with abort, the essay file schema above,
 `JournalEventSchema.documentVersionId`, and the level→word-recommendation table
 in `levels.ts`. `src/main`: the log writer and the abort wiring. No app code

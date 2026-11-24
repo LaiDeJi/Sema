@@ -95,7 +95,11 @@ describe('failure copy', () => {
       server: ['服务出错（5xx）', '提供商暂时出错。稍等一下再重试。'],
       model: ['模型不可用（404）', '当前模型 ID 不在这个服务上。去设置里换一个模型。'],
       timeout: ['模型没有回应', '45 秒内没有收到任何内容。服务或网络可能卡住了。'],
-      invalid: ['返回内容不完整', '模型这次没有按格式答完。重试通常能解决。']
+      invalid: ['返回内容不完整', '模型这次没有按格式答完。重试通常能解决。'],
+      rejected: [
+        '请求被拒绝',
+        '端点拒绝了这个请求，问题不在模型的回答。检查连接，确认服务地址和请求设置。'
+      ]
     } as const
     const en = {
       auth: [
@@ -117,6 +121,10 @@ describe('failure copy', () => {
       invalid: [
         'Incomplete response',
         'The model returned an invalid or truncated answer. Retrying usually fixes it.'
+      ],
+      rejected: [
+        'Request rejected',
+        'The endpoint rejected this request; the model never produced an answer. Check the connection and the service settings.'
       ]
     } as const
 
@@ -145,6 +153,17 @@ describe('failure copy', () => {
     )
   })
 
+  it('puts the rejected status into the headline when the endpoint named one', () => {
+    expect(failureCopy({ kind: 'rejected', httpStatus: 400 }, 'zh-CN')).toEqual({
+      headline: '请求被拒绝（400）',
+      sentence: '端点拒绝了这个请求，问题不在模型的回答。检查连接，确认服务地址和请求设置。'
+    })
+    expect(failureCopy({ kind: 'rejected', httpStatus: 422 }, 'en').headline).toBe(
+      'Request rejected (422)'
+    )
+    expect(failureCopy({ kind: 'rejected' }, 'en').headline).toBe('Request rejected')
+  })
+
   it('falls back to English for every UI language without shipped copy', () => {
     expect(failureCopy({ kind: 'auth' }, 'fr').headline).toBe('Key rejected (401)')
     expect(failureCopy({ kind: 'auth' }, 'zh-Hant').headline).toBe('Key rejected (401)')
@@ -152,9 +171,10 @@ describe('failure copy', () => {
 })
 
 describe('failure actions', () => {
-  it('offers 检查连接 for the two settings-repair kinds', () => {
+  it('offers 检查连接 for the settings-repair kinds', () => {
     expect(failureActions('auth')).toEqual(['check-connection', 'retry'])
     expect(failureActions('model')).toEqual(['check-connection', 'retry'])
+    expect(failureActions('rejected')).toEqual(['check-connection', 'retry'])
   })
 
   it('offers only 重试 for a temporary failure', () => {
