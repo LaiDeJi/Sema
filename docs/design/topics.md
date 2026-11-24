@@ -67,8 +67,10 @@ batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11).
   text stays in the local log), and offer `重试` / `检查连接`; no partial cards
   (#4, #11).
 - Topic generation is session-scoped: leaving 选题 cancels an in-flight run.
-  The batch is session state, not a feed (#11). Feedback runs are the
-  contrasting case: they persist across navigation (#4).
+  Cancelling the first generation (no batch yet) leaves `已取消` with `重试` in
+  place of the batch, so the surface never dead-ends and never re-fires the
+  cancelled request on its own. The batch is session state, not a feed (#11).
+  Feedback runs are the contrasting case: they persist across navigation (#4).
 
 ## Freshness
 

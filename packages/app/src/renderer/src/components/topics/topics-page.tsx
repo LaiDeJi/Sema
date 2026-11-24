@@ -461,7 +461,18 @@ export function TopicsPage({
         </div>
       )}
 
-      {cancelled && !running && (
+      {cancelled && !running && batch === null && (
+        <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
+          <p className="text-[12px] leading-[1.8] text-ink-3" role="status">
+            {t('topics.cancelled')}
+          </p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={retry}>
+            {t('topics.retry')}
+          </Button>
+        </div>
+      )}
+
+      {cancelled && !running && batch !== null && (
         <p className="mb-4 text-[12px] text-ink-3" role="status">
           {t('topics.cancelled')}
         </p>

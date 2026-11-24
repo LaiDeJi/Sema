@@ -366,15 +366,6 @@ function clickDialogButton(text: string): Promise<boolean> {
   })()`)
 }
 
-function batchOpacity(): Promise<number> {
-  return evaluate<number>(
-    `(() => {
-      const batch = document.querySelector('main section[aria-label="题目批次"], main section[aria-label="Topic batch"]');
-      return batch ? Number(getComputedStyle(batch).opacity) : -1;
-    })()`
-  )
-}
-
 function nav(label: string): Promise<boolean> {
   return evaluate<boolean>(`(() => {
     const button = [...document.querySelectorAll('aside nav button')].find((entry) =>
@@ -753,10 +744,12 @@ await waitFor(
 )
 await waitForMockRequests(slowRequests + 1, 'the slow reroll reaches the provider')
 check((await readRows()).length === 3, 'the old batch stays visible during 换一批')
-check(
-  (await batchOpacity()) < 0.6,
-  'the old batch is dimmed under the status line',
-  String(await batchOpacity())
+await waitFor(
+  `(() => {
+    const batch = document.querySelector('main section[aria-label="题目批次"]');
+    return batch ? Number(getComputedStyle(batch).opacity) < 0.6 : false;
+  })()`,
+  'a replacement batch dims the old one'
 )
 await screenshot('topics-reroll-cancel')
 await clickText('取消')
@@ -1232,6 +1225,47 @@ check(
   'an empty journal sends no category claims'
 )
 await screenshot('topics-empty-journal-en')
+
+// 16. Cancelling the first generation leaves a way back, not a dead end. A
+// profile switch clears the session batch, so the mount auto-run is the only
+// batch and cancel has nothing to restore.
+const deadEndBase = (await mockJson<MockState>('/state')).requests
+await setMode('slow')
+await evaluate(`document.querySelector('aside button[aria-haspopup="dialog"]').click()`)
+await waitFor(
+  `Boolean(document.querySelector('aside [role="dialog"]'))`,
+  'the profile popover opens for the dead-end check'
+)
+await evaluate(`(() => {
+  const button = [...document.querySelectorAll('aside [role="dialog"] button')].find((entry) =>
+    (entry.innerText || '').includes('林')
+  );
+  button?.click();
+  return Boolean(button);
+})()`)
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'the first generation runs with no cached batch'
+)
+await waitForMockRequests(deadEndBase + 1, 'the dead-end run reaches the provider')
+await clickText('取消')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('已取消') &&
+    !document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  'cancel settles the first generation'
+)
+check((await readRows()).length === 0, 'no batch exists after cancelling the first generation')
+const deadEndText = await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)
+check(deadEndText.includes('重试'), 'the cancelled dead end still offers 重试')
+await screenshot('topics-cancel-deadend')
+await setMode('normal')
+await clickText('重试')
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
+  '重试 restarts generation from the cancelled dead end'
+)
+await waitFor(settledRows(3), 'the restarted batch settles')
+check((await readRows()).length === 3, 'the dead end is escapable without leaving 选题')
 
 console.log(`\nScreenshots: ${outDir}`)
 if (failures.length > 0) {
