@@ -2,7 +2,7 @@ import type { Document, DocumentVersion, LanguageId, RunFailureKind, RunState } 
 import { failureActions, failureCopy } from '@sema/shared'
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { documentGate } from '../../lib/documents'
+import { documentGate, unitLabel } from '../../lib/documents'
 import { liveFiledIssueCount } from '../../lib/review'
 import { Button } from '../ui/button'
 import { ReportPanel, type ActivationSource } from './report-panel'
@@ -63,7 +63,7 @@ export function InspectorPane({
   } | null>(null)
   const gate = document ? documentGate(document.meta.targetWords, wordCount) : null
   const unit = document
-    ? t(`doc.unit.${document.meta.unit}`, { count: document.meta.targetWords })
+    ? unitLabel(t, targetLanguage, document.meta.unit, document.meta.targetWords)
     : ''
   const blocked = document !== null && gate !== null && !gate.met
   const running = run?.status === 'running'
@@ -187,7 +187,7 @@ export function InspectorPane({
             <div className="rounded-token border border-dashed border-line-strong px-5 py-8 text-center">
               <p className="text-[12.5px] leading-[1.8] text-ink-2 tabular-nums">
                 {t('inspector.blocked', {
-                  target: gate.target,
+                  target: gate.minimum,
                   unit,
                   remaining: gate.remaining
                 })}

@@ -18,9 +18,9 @@ applies a model rewrite. New-document creation is specified in
 ## Write mode
 
 The live working draft is the only thing regular editing touches (#4). The
-docbar carries document identity and studio actions; the word count and the
-essay's target are visible (#2, #4, #7). `获取反馈` is enabled only when the
-draft meets its word target; below it the inspector shows
+docbar carries document identity and studio actions; the current count and the
+essay's practice minimum are visible (#2, #4, #7). `获取反馈` is enabled only
+when the draft meets that minimum; below it the inspector shows
 `先写满 N 个词再获取反馈。还差 M 个。` and the action is disabled — blocked, not
 failed (#4, #7). No marks render on live text (#7).
 
@@ -119,8 +119,8 @@ an unchanged re-run does the same (#4, #7, #9).
 
 Only inside `本轮小结`: `summaryL1` plus `估算等级 X · 仅供参考`. Never per card,
 never a badge in the docbar. No separate word-count threshold is needed:
-feedback is already gated by the essay's own word target (min 50), so every
-settled report qualifies — the gate is the threshold. The estimate remains
+feedback is already gated by the essay's own practice minimum (min 20), so
+every settled report qualifies — the gate is the threshold. The estimate remains
 informative; it never touches the profile's level (#7). The framework-qualified
 form, recording, and suggestion thresholds are in
 [journal-stats.md](journal-stats.md) (#9).
@@ -143,7 +143,7 @@ individually deleted; they live and die with their document (#9).
 ## New essay
 
 `＋新文档` opens the new-document panel: title, type (`自由写作 | 练习`), and
-the word target. It is specified in
+the practice minimum. It is specified in
 [new-document-panel.md](new-document-panel.md) (#7, #11).
 
 ## Accessibility

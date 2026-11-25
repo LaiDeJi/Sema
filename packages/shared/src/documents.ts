@@ -10,15 +10,15 @@ import { TopicCandidateSchema, TopicDocumentBlockSchema } from './topics'
  * docs/design/llm-call-states.md §Documents).
  *
  * One file per document: `profiles/<id>/documents/<documentId>.json`.
- * `meta` is document identity and the per-essay target; `working` is the live
+ * `meta` is document identity and the per-essay practice minimum; `working` is the live
  * TipTap draft — regular editing touches only this field — and `versions` is
  * the immutable review snapshots' slot. #20 owns the version record shape;
  * this contract only reserves the array.
  */
 export const DOCUMENT_SCHEMA_VERSION = 1
 
-/** Per-essay target, independent of the profile level (#19). */
-export const DOCUMENT_TARGET_MIN = 50
+/** Per-essay practice minimum, independent of the profile level (#19). */
+export const DOCUMENT_TARGET_MIN = 20
 export const DOCUMENT_TARGET_MAX = 2000
 export const DOCUMENT_TARGET_STEP = 10
 
@@ -96,7 +96,7 @@ export const DocumentMetaSchema = z.object({
   /** Set by the topic handoff (#26); absent on free writing. */
   scenarioId: ScenarioIdSchema.optional(),
   targetWords: DocumentTargetSchema,
-  /** `词` for space-delimited scripts, `字` for CJK — derived from the target. */
+  /** Counting class; the UI labels Korean character counts as 자. */
   unit: z.enum(TARGET_UNITS),
   /** Present on a practice document created from a topic (#26). */
   topic: TopicDocumentBlockSchema.optional(),
@@ -158,7 +158,7 @@ export const DocumentFromTopicDraftSchema = z
   .object({
     /** The panel's final title; empty or omitted resolves to 无标题. */
     title: z.string().trim().max(DOCUMENT_TITLE_MAX).optional(),
-    /** The panel's final target, not the candidate's suggested one. */
+    /** The panel's final practice minimum, not the candidate's suggested one. */
     targetWords: DocumentTargetSchema,
     /** The chosen candidate; its prompt and why are metadata, never content. */
     candidate: TopicCandidateSchema,
@@ -200,7 +200,7 @@ export function extractTextFromTipTap(node: TipTapDocument | TipTapNode | null):
 }
 
 /**
- * Clamps a typed or stepped custom target into the settled 50-2000 range at
+ * Clamps a typed or stepped custom minimum into the settled 20-2000 range at
  * whole units. A non-numeric field falls back to the minimum.
  */
 export function clampDocumentTarget(value: number): number {

@@ -8,6 +8,7 @@ import {
   type Issue,
   type ProfileSettings
 } from '@sema/shared'
+import { unitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
 import { orderIssues, reviewParagraphs } from '../../lib/review'
 
@@ -142,16 +143,19 @@ export function ReviewPane({
           <span className="tabular-nums">
             {t('editor.target', {
               target: document.meta.targetWords,
-              unit: t(`doc.unit.${document.meta.unit}`, {
-                count: document.meta.targetWords
-              })
+              unit: unitLabel(
+                t,
+                profile.targetLanguage,
+                document.meta.unit,
+                document.meta.targetWords
+              )
             })}
           </span>
           <span aria-hidden="true"> · </span>
           <span className="tabular-nums">
             {t('editor.count', {
               amount: version.wordCount,
-              unit: t(`doc.unit.${document.meta.unit}`, { count: version.wordCount })
+              unit: unitLabel(t, profile.targetLanguage, document.meta.unit, version.wordCount)
             })}
           </span>
         </p>

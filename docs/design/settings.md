@@ -41,7 +41,7 @@ Rows (#12):
 A quiet hint says `只影响这个档案。` Preferences write atomically on change;
 there is no save button. On failure the old value stays and an inline
 `--feedback` line appears. The level is the self-selected band: changing it
-shapes new prompts/topics and word-target recommendations, never past reports;
+shapes new prompts/topics and practice-minimum recommendations, never past reports;
 a feedback estimate never changes it. Scenarios are stored as preset ids plus
 custom text, so their labels follow the UI language and do not freeze at
 creation; topics use them next time (#12). Changing the effective level,

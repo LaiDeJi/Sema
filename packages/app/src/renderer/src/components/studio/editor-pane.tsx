@@ -9,6 +9,7 @@ import {
 } from '@sema/shared'
 import { useEffect, useRef, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { unitLabel } from '../../lib/documents'
 import { isImeCommitEnter } from '../../lib/editor-ime'
 import { copyLanguageFor } from '../../lib/languages'
 import { TopicBrief } from './topic-brief'
@@ -120,16 +121,19 @@ export function EditorPane({
           <span className="tabular-nums">
             {t('editor.target', {
               target: document.meta.targetWords,
-              unit: t(`doc.unit.${document.meta.unit}`, {
-                count: document.meta.targetWords
-              })
+              unit: unitLabel(
+                t,
+                profile.targetLanguage,
+                document.meta.unit,
+                document.meta.targetWords
+              )
             })}
           </span>
           <span aria-hidden="true"> · </span>
           <span className="tabular-nums">
             {t('editor.count', {
               amount: wordCount,
-              unit: t(`doc.unit.${document.meta.unit}`, { count: wordCount })
+              unit: unitLabel(t, profile.targetLanguage, document.meta.unit, wordCount)
             })}
           </span>
         </p>

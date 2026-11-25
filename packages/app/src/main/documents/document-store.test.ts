@@ -327,7 +327,7 @@ describe('document store', () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')
 
-    await expect(store.create('p1', { kind: 'free', targetWords: 49 })).rejects.toThrow()
+    await expect(store.create('p1', { kind: 'free', targetWords: 19 })).rejects.toThrow()
     await expect(store.create('p1', { kind: 'free', targetWords: 2001 })).rejects.toThrow()
     await expect(store.create('missing', freeDraft)).rejects.toThrow('profile-not-found')
     await expect(store.create('../p1', freeDraft)).rejects.toThrow('profile-id-invalid')

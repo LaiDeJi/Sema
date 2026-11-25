@@ -1,4 +1,4 @@
-import type { DocumentVersion, TargetUnit } from '@sema/shared'
+import type { DocumentVersion, LanguageId, TargetUnit } from '@sema/shared'
 import {
   useEffect,
   useRef,
@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { unitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
 import { formatReviewedAt, versionLabels } from '../../lib/review'
 
@@ -14,6 +15,7 @@ export interface VersionMenuProps {
   /** Document order, oldest first; the menu reads newest first. */
   versions: readonly DocumentVersion[]
   currentVersionId: string
+  targetLanguage: LanguageId
   unit: TargetUnit
   onSelect: (versionId: string) => void
 }
@@ -29,6 +31,7 @@ export interface VersionMenuProps {
 export function VersionMenu({
   versions,
   currentVersionId,
+  targetLanguage,
   unit,
   onSelect
 }: VersionMenuProps): JSX.Element | null {
@@ -115,7 +118,7 @@ export function VersionMenu({
   const wordCount = (version: DocumentVersion): string =>
     t('editor.count', {
       amount: version.wordCount,
-      unit: t(`doc.unit.${unit}`, { count: version.wordCount })
+      unit: unitLabel(t, targetLanguage, unit, version.wordCount)
     })
 
   return (

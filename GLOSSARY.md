@@ -15,6 +15,17 @@ topic prose follow it. See ADR-0001.
 Code: `variety`, `VarietyId`, `varietiesFor(language)`.
 UI: "Dialect · English" / 方言 · English.
 
+## Practice minimum
+
+The per-document minimum length Sema recommends before feedback is available. It
+comes from a framework-based Sema suggestion or a user's custom value, is
+independent of the profile level, and is not an official CEFR or exam
+requirement. Chinese and Japanese label characters 字; Korean labels them 자.
+
+Code: `practiceMinimums`, `suggestedPracticeMinimum`, `targetWords`.
+UI: "{{level}} 推荐 · N" / "{{level}} recommendation · N", with `自定义字数` /
+`Custom length` for an override.
+
 ## Script row
 
 A separate `LanguageId` for a language split that is not orthographic — a

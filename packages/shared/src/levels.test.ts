@@ -8,7 +8,7 @@ import {
   frameworkById,
   frameworkForLanguage,
   levelFor,
-  suggestedWordTarget
+  suggestedPracticeMinimum
 } from './levels'
 
 describe('level catalog', () => {
@@ -81,22 +81,22 @@ describe('level catalog', () => {
     expect(defaultLevelForLanguage('en')).toEqual({ framework: 'cefr', level: 'B1' })
   })
 
-  it('uses the settled per-framework word-target table', () => {
+  it('uses Sema practice minimums, not official exam requirements', () => {
     const targetsFor = (id: 'hsk' | 'jlpt' | 'topik' | 'cefr'): number[] =>
-      frameworkById(id).levels.map((level) => suggestedWordTarget(id, level.code))
+      frameworkById(id).levels.map((level) => suggestedPracticeMinimum(id, level.code))
 
-    expect(targetsFor('cefr')).toEqual([60, 80, 100, 150, 200, 250])
-    expect(targetsFor('hsk')).toEqual([50, 100, 150, 200, 250, 300, 350])
-    expect(targetsFor('jlpt')).toEqual([80, 120, 160, 200, 250])
-    expect(targetsFor('topik')).toEqual([100, 150, 200, 250, 300, 350])
-    expect(suggestedWordTarget('cefr', 'B1')).toBe(100)
-    expect(suggestedWordTarget('cefr', 'A2')).toBe(80)
-    expect(suggestedWordTarget('hsk', '3')).toBe(150)
+    expect(targetsFor('cefr')).toEqual([30, 50, 100, 150, 220, 300])
+    expect(targetsFor('hsk')).toEqual([20, 40, 60, 80, 120, 200, 400])
+    expect(targetsFor('jlpt')).toEqual([50, 80, 120, 160, 200])
+    expect(targetsFor('topik')).toEqual([40, 80, 120, 200, 300, 500])
+    expect(suggestedPracticeMinimum('cefr', 'B1')).toBe(100)
+    expect(suggestedPracticeMinimum('cefr', 'A2')).toBe(50)
+    expect(suggestedPracticeMinimum('hsk', '3')).toBe(60)
   })
 
-  it('keeps the word-target table aligned with the level codes', () => {
+  it('keeps every practice minimum aligned with its level codes', () => {
     for (const framework of LEVEL_FRAMEWORKS) {
-      expect(Object.keys(framework.wordTargets)).toEqual(
+      expect(Object.keys(framework.practiceMinimums)).toEqual(
         framework.levels.map((level) => level.code)
       )
     }

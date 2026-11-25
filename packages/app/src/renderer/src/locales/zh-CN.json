@@ -6,7 +6,8 @@
       "word_one": "词",
       "word_other": "词",
       "character_one": "字",
-      "character_other": "字"
+      "character_other": "字",
+      "characterKo": "자"
     }
   },
   "level": {
@@ -18,7 +19,7 @@
   },
   "editor": {
     "label": "写作正文",
-    "target": "目标 {{target}} {{unit}}",
+    "target": "最低 {{target}} {{unit}}",
     "count": "{{amount}} {{unit}}"
   },
   "inspector": {
@@ -259,7 +260,7 @@
     "basisNote": "题目只看档案与错题统计。",
     "scenarioNone": "未选题材",
     "focusChip": "{{category}} · {{count}} 条",
-    "targetHint": "建议 {{target}} {{unit}}",
+    "targetHint": "{{band}} 推荐 · {{target}} {{unit}}",
     "starterShow": "看一个开头示例",
     "starterHide": "收起",
     "useThis": "用这篇",
@@ -507,13 +508,13 @@
     "type": "类型",
     "free": "自由写作",
     "practice": "练习",
-    "target": "字数目标",
-    "suggested": "建议 {{target}} · {{band}}",
+    "target": "推荐字数",
+    "suggested": "{{band}} 推荐 · {{target}}",
     "custom": "自定义",
-    "customTarget": "自定义字数目标",
-    "decrease": "减少字数目标",
-    "increase": "增加字数目标",
-    "range": "50–2000",
+    "customTarget": "自定义字数",
+    "decrease": "降低推荐字数",
+    "increase": "提高推荐字数",
+    "range": "20–2000",
     "start": "开始写作",
     "creating": "正在创建…",
     "createError": "创建文档时出错，请重试。",

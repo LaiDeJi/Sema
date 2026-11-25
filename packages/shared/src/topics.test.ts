@@ -62,8 +62,8 @@ describe('topic candidate contract', () => {
     ).toThrow()
   })
 
-  it('keeps the target inside the settled 50-2000 range and rejects unknown units', () => {
-    expect(() => TopicCandidateSchema.parse({ ...candidate, targetWords: 49 })).toThrow()
+  it('keeps the target inside the settled 20-2000 range and rejects unknown units', () => {
+    expect(() => TopicCandidateSchema.parse({ ...candidate, targetWords: 19 })).toThrow()
     expect(() => TopicCandidateSchema.parse({ ...candidate, unit: 'words' })).toThrow()
   })
 })

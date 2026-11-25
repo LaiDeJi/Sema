@@ -5,7 +5,7 @@ import {
   levelFor,
   proseAttributes,
   resolveTargetVariety,
-  suggestedWordTarget,
+  suggestedPracticeMinimum,
   targetUnit,
   varietyById,
   type DocumentSummary,
@@ -16,6 +16,7 @@ import {
 } from '@sema/shared'
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { unitLabel as writingUnitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
 import {
   candidateScenarioLabel,
@@ -109,12 +110,12 @@ export function TopicsPage({
   const l1Language = languageById(profile.l1)
   const target = proseAttributes(profile.targetLanguage)
   const l1Attrs = proseAttributes(profile.l1)
-  const pendingTarget = suggestedWordTarget(profile.level.framework, profile.level.level)
+  const pendingTarget = suggestedPracticeMinimum(profile.level.framework, profile.level.level)
   const pendingUnit = targetUnit(profile.targetLanguage)
   const basisTarget = basis?.targetWords ?? pendingTarget
   const basisUnit = basis?.unit ?? pendingUnit
   const unitLabel = (target: number, unit: typeof pendingUnit): string =>
-    t(`doc.unit.${unit}`, { count: target })
+    writingUnitLabel(t, profile.targetLanguage, unit, target)
 
   const categoriesText = basis?.topCategories
     .map((entry) => `${entry.category} ${entry.count}`)
@@ -588,6 +589,7 @@ export function TopicsPage({
                       )}
                       <span className="ms-auto tabular-nums">
                         {t('topics.targetHint', {
+                          band: levelText,
                           target: candidate.targetWords,
                           unit: unitLabel(candidate.targetWords, candidate.unit)
                         })}
@@ -647,9 +649,12 @@ export function TopicsPage({
                           <span className="text-[11px] text-ink-3 tabular-nums">
                             {t('topics.started', {
                               count: startedDocument.wordCount,
-                              unit: t(`doc.unit.${startedDocument.meta.unit}`, {
-                                count: startedDocument.wordCount
-                              })
+                              unit: writingUnitLabel(
+                                t,
+                                profile.targetLanguage,
+                                startedDocument.meta.unit,
+                                startedDocument.wordCount
+                              )
                             })}
                           </span>
                         </>

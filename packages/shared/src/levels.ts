@@ -44,8 +44,8 @@ export const FrameworkSchema = z.object({
   /** Middle band; switching the target language resets the level to this code. */
   middle: z.string().min(1),
   levels: z.array(LevelSchema).min(1),
-  /** Suggested essay length, keyed by level code. */
-  wordTargets: z.record(z.string(), z.number().int().positive())
+  /** Sema's suggested practice minimum, keyed by level code. */
+  practiceMinimums: z.record(z.string(), z.number().int().positive())
 })
 export type LevelFramework = z.infer<typeof FrameworkSchema>
 
@@ -88,14 +88,14 @@ export const LEVEL_FRAMEWORKS: readonly LevelFramework[] = [
         descriptor: { zh: '精通', en: 'Mastery' }
       }
     ],
-    wordTargets: {
-      '1': 50,
-      '2': 100,
-      '3': 150,
-      '4': 200,
-      '5': 250,
-      '6': 300,
-      '7-9': 350
+    practiceMinimums: {
+      '1': 20,
+      '2': 40,
+      '3': 60,
+      '4': 80,
+      '5': 120,
+      '6': 200,
+      '7-9': 400
     }
   },
   {
@@ -130,12 +130,12 @@ export const LEVEL_FRAMEWORKS: readonly LevelFramework[] = [
         descriptor: { zh: '高级', en: 'Advanced' }
       }
     ],
-    wordTargets: {
-      N5: 80,
-      N4: 120,
-      N3: 160,
-      N2: 200,
-      N1: 250
+    practiceMinimums: {
+      N5: 50,
+      N4: 80,
+      N3: 120,
+      N2: 160,
+      N1: 200
     }
   },
   {
@@ -175,13 +175,13 @@ export const LEVEL_FRAMEWORKS: readonly LevelFramework[] = [
         descriptor: { zh: '精通', en: 'Mastery' }
       }
     ],
-    wordTargets: {
-      '1': 100,
-      '2': 150,
-      '3': 200,
-      '4': 250,
+    practiceMinimums: {
+      '1': 40,
+      '2': 80,
+      '3': 120,
+      '4': 200,
       '5': 300,
-      '6': 350
+      '6': 500
     }
   },
   {
@@ -221,13 +221,13 @@ export const LEVEL_FRAMEWORKS: readonly LevelFramework[] = [
         descriptor: { zh: '精通', en: 'Mastery' }
       }
     ],
-    wordTargets: {
-      A1: 60,
-      A2: 80,
+    practiceMinimums: {
+      A1: 30,
+      A2: 50,
       B1: 100,
       B2: 150,
-      C1: 200,
-      C2: 250
+      C1: 220,
+      C2: 300
     }
   }
 ]
@@ -263,10 +263,10 @@ export function defaultLevelForLanguage(language: LanguageId): {
   return { framework: framework.id, level: framework.middle }
 }
 
-/** Suggested essay length for a framework-qualified level. */
-export function suggestedWordTarget(framework: FrameworkId, code: string): number {
+/** Sema's suggested practice minimum for a framework-qualified level. */
+export function suggestedPracticeMinimum(framework: FrameworkId, code: string): number {
   levelFor(framework, code)
-  const target = frameworkById(framework).wordTargets[code]
-  if (target === undefined) throw new Error(`No word target for ${framework} ${code}`)
+  const target = frameworkById(framework).practiceMinimums[code]
+  if (target === undefined) throw new Error(`No practice minimum for ${framework} ${code}`)
   return target
 }

@@ -1,12 +1,7 @@
-import {
-  proseAttributes,
-  type DocumentSummary,
-  type ProfileSettings,
-  type TargetUnit
-} from '@sema/shared'
+import { proseAttributes, type DocumentSummary, type ProfileSettings } from '@sema/shared'
 import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
+import { unitLabel } from '../../lib/documents'
 import { journalDate } from '../../lib/journal'
 import { copyLanguageFor } from '../../lib/languages'
 import { Button } from '../ui/button'
@@ -18,11 +13,6 @@ export interface HistoryPageProps {
   onOpenDocument: (documentId: string) => void
   /** The empty state's exit into the writing surface. */
   onStartWriting: () => void
-}
-
-/** One unit label per row, following the document's stored unit. */
-function unitLabel(t: TFunction, unit: TargetUnit, count: number): string {
-  return t(`doc.unit.${unit}`, { count })
 }
 
 /**
@@ -147,7 +137,12 @@ export function HistoryList({
                   <span className="tabular-nums">
                     {t('history.words', {
                       count: document.wordCount,
-                      unit: unitLabel(t, document.meta.unit, document.wordCount)
+                      unit: unitLabel(
+                        t,
+                        profile.targetLanguage,
+                        document.meta.unit,
+                        document.wordCount
+                      )
                     })}
                   </span>
                 </span>

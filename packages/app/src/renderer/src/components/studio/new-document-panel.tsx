@@ -6,7 +6,7 @@ import {
   clampDocumentTarget,
   levelFor,
   proseAttributes,
-  suggestedWordTarget,
+  suggestedPracticeMinimum,
   targetUnit,
   type DocumentCreateDraft,
   type DocumentKind,
@@ -16,6 +16,7 @@ import {
 } from '@sema/shared'
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { unitLabel as writingUnitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
 import { Button } from '../ui/button'
 import { cn } from '../../lib/utils'
@@ -79,7 +80,7 @@ export function NewDocumentPanel({
   const titleRef = useRef<HTMLInputElement>(null)
   const creatingRef = useRef(false)
 
-  const suggested = suggestedWordTarget(profile.level.framework, profile.level.level)
+  const suggested = suggestedPracticeMinimum(profile.level.framework, profile.level.level)
   const level = levelFor(profile.level.framework, profile.level.level)
   const copy = copyLanguageFor(i18n.language)
   const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
@@ -100,7 +101,7 @@ export function NewDocumentPanel({
   const customTarget = clampDocumentTarget(Number(customText))
   const targetWords = custom ? customTarget : suggested
   const practiceBlocked = kind === 'practice' && !hasTopic
-  const unitLabel = t(`doc.unit.${unit}`, { count: targetWords })
+  const unitText = writingUnitLabel(t, profile.targetLanguage, unit, targetWords)
 
   useEffect(() => {
     titleRef.current?.focus()
@@ -249,7 +250,7 @@ export function NewDocumentPanel({
           <div className="mb-[18px]">
             <div className="mb-[5px] flex items-center gap-2">
               <p className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('documents.target')}</p>
-              <span className="ms-auto text-[10.5px] text-ink-3 tabular-nums">{unitLabel}</span>
+              <span className="ms-auto text-[10.5px] text-ink-3 tabular-nums">{unitText}</span>
             </div>
 
             <button

@@ -97,20 +97,21 @@ Review-mode presentation, the version list, and compare affordances are #7's
 
 ## Blocked before a run
 
-The essay's own **word target** gates feedback. It is chosen when the essay
-starts: a level-recommended default or a custom value, range 50–2000 (space-delimited scripts count words, CJK counts 字). Recommendations (#4, repeated in
-#7):
+The essay's own **practice minimum** gates feedback. It is chosen when the
+essay starts: a Sema practice default or a custom value, range 20–2000
+(space-delimited scripts count words, Chinese/Japanese count 字, Korean counts
+자). These are not official exam requirements (#4, repeated in #7):
 
-| Framework    | Values                                 |
-| ------------ | -------------------------------------- |
-| CEFR A1–C2   | 60 / 80 / 100 / 150 / 200 / 250        |
-| HSK 1–6, 7–9 | 50 / 100 / 150 / 200 / 250 / 300 / 350 |
-| JLPT N5–N1   | 80 / 120 / 160 / 200 / 250             |
-| TOPIK 1–6    | 100 / 150 / 200 / 250 / 300 / 350      |
+| Framework    | Practice minimum                    |
+| ------------ | ----------------------------------- |
+| CEFR A1–C2   | 30 / 50 / 100 / 150 / 220 / 300     |
+| HSK 1–6, 7–9 | 20 / 40 / 60 / 80 / 120 / 200 / 400 |
+| JLPT N5–N1   | 50 / 80 / 120 / 160 / 200           |
+| TOPIK 1–6    | 40 / 80 / 120 / 200 / 300 / 500     |
 
 The picker UI belongs to the new-document panel
 ([new-document-panel.md](new-document-panel.md)); this policy consumes the
-stored target. Below it, no request leaves and the inspector shows the inline
+stored minimum. Below it, no request leaves and the inspector shows the inline
 guard `先写满 N 个词再获取反馈。还差 M 个。` Drills with an empty journal likewise
 never call: guard with `去写作`. Blocked is not a failure (#4).
 
@@ -251,8 +252,8 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
 
 `packages/shared`: a `RunState`/failure envelope (the failure-kinds enum), IPC
 channels carrying run ids with abort, the essay file schema above,
-`JournalEventSchema.documentVersionId`, and the level→word-recommendation table
-in `levels.ts`. `src/main`: the log writer and the abort wiring. No app code
+`JournalEventSchema.documentVersionId`, and the level→practice-minimum table in
+`levels.ts`. `src/main`: the log writer and the abort wiring. No app code
 changes during the map (#4).
 
 ## Not decided here
@@ -260,7 +261,7 @@ changes during the map (#4).
 From #4, deferred and now specified elsewhere: review-mode and version-history
 presentation (#7), drill taxonomy and judging UI (#10), topic candidates and
 reroll (#11), Settings' log row and escape hatches (#12), and the
-`estimatedLevel` display threshold (#7 says the word-target gate is the
+`estimatedLevel` display threshold (#7 says the practice-minimum gate is the
 threshold, so no separate one is needed). This file does not reopen them.
 
 Still unspecified on this policy:
