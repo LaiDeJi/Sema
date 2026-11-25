@@ -36,7 +36,7 @@ function render(view: ConnectionView | null): string {
 }
 
 describe('Settings 模型与连接 summary', () => {
-  it('shows the dot, name, states, model, effective endpoint, and actions', () => {
+  it('shows the dot, name, states, model, and actions without a cloud endpoint', () => {
     const html = render(connection)
 
     expect(html).toContain('所有档案共用这个连接。')
@@ -44,12 +44,24 @@ describe('Settings 模型与连接 summary', () => {
     expect(html).toContain('已验证')
     expect(html).toContain('密钥已保存')
     expect(html).toContain('deepseek-chat')
-    expect(html).toContain('https://api.deepseek.com/v1')
-    expect(html).toContain('输入 https://api.deepseek.com')
+    expect(html).not.toContain('https://api.deepseek.com/v1')
+    expect(html).not.toContain('输入 https://api.deepseek.com')
     expect(html).toContain('更换')
     expect(html).toContain('测试连接')
     expect(html).toContain('高级选项')
     expect(html).toContain('已设置')
+  })
+
+  it('keeps the effective endpoint visible for a custom connection', () => {
+    const html = render({
+      ...connection,
+      name: 'Mirror',
+      baseUrl: 'https://example.com',
+      resolvedBaseUrl: 'https://example.com/v1'
+    })
+
+    expect(html).toContain('https://example.com/v1')
+    expect(html).toContain('输入 https://example.com')
   })
 
   it('uses 重试 and the short note when unverified', () => {

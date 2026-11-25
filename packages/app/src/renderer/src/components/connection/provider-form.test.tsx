@@ -40,6 +40,13 @@ describe('ProviderForm base URL visibility (#33)', () => {
     expect(html).not.toContain('api.deepseek.com')
   })
 
+  it('recognizes a typed service root without /v1', () => {
+    const html = render({ ...saved, baseUrl: 'https://api.deepseek.com' })
+
+    expect(html).not.toContain('Base URL')
+    expect(html).not.toContain('https://api.deepseek.com')
+  })
+
   it('shows the base URL for a local endpoint', () => {
     const html = render({ ...saved, name: 'Ollama', baseUrl: 'http://localhost:11434/v1' })
 

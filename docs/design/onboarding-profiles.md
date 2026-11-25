@@ -121,17 +121,16 @@ there applies to every profile at once (#3).
 
 ### Fields and presets
 
-The form has 预设, 显示名称, Base URL, API 密钥, `获取模型列表`, a model picker
-or `手动填写模型 ID`, and `保存连接 / 取消` (#3, #12). Presets are constants
-carrying only a name, base URL, and docs link — no models, no catalog (#3, #12).
-The v1 set is curated from Hermes' model-provider profiles and models.dev
-(opencode): DeepSeek, GLM (Zhipu), Qwen (DashScope), Kimi (Moonshot), OpenAI,
-OpenRouter, SiliconFlow, Groq, Fireworks, DeepInfra, Together, Mistral, xAI,
-Cerebras, NVIDIA NIM, Novita, Upstage, Ollama, LM Studio, plus 自定义. Only
-OpenAI-compatible, API-key endpoints are listed; OAuth-only providers,
-non-chat wire protocols (Anthropic messages, Responses, Bedrock), coding-plan
-gateways, and resellers stay out. Presets fill 显示名称 and Base URL; both are
-editable (#3).
+The form has 预设, 显示名称, Base URL, API 密钥, `获取模型列表`, a searchable
+model picker or `手动填写模型 ID`, and `保存连接 / 取消` (#3, #12). Presets are
+constants carrying a name, service root, docs link, and headers the endpoint
+requires — no models, no catalog (#3, #12). The curated set lives in
+`packages/shared/src/presets.ts`: OpenAI-compatible, API-key services plus
+keyless local runtimes, with separate rows where a region or service plan has a
+different service root (for example Zhipu versus Z.AI, and China versus
+international Qwen and Kimi). OAuth-only providers, native wire protocols, and
+resellers stay out. Presets fill 显示名称 and Base URL; the URL is hidden for
+cloud rows and exposed only for local, Custom, or an explicit proxy draft (#3).
 
 ### The probe
 
@@ -139,15 +138,21 @@ editable (#3).
 
 - Trim and strip trailing slashes; reject a path ending in `/models` or
   `/chat/completions` with `Base URL 应该是服务根地址…` (#3).
-- `GET {base}/models` with the key, 8 s timeout. On a 404, retry the `/v1`
-  alternate once; when the alternate answers, show `实际端点：…/v1` and keep
-  `resolvedBaseUrl` in the saved record (#3).
-- Success: `✓ N 个模型 · 已验证` and a model picker with the first model
-  preselected. 401/403: `密钥被拒绝（401）。…`. Network:
-  `连不上这个端点。…`. Empty list:
+- `GET {base}/models` with the key, preset-required headers, and an 8 s
+  timeout. Query parameters stay in place. On a 404, retry the other `/v1`
+  form once: append `/v1` to a service root, or strip a typed `/v1`. When the
+  alternate answers, show `实际端点：…` and keep `resolvedBaseUrl` in the saved
+  record (#3).
+- Success: `✓ N 个模型 · 已验证` and a searchable model picker with the first
+  plausible chat model preselected; embedding, speech, image, and moderation
+  entries are skipped when a text model is available. 401/403:
+  `密钥被拒绝（401）。…`. Network: `连不上这个端点。…`. Empty list:
   `端点没有返回模型。手动填写模型 ID。` The button becomes `重试` (#3).
 - The model list is a suggestion only: `modelId` is free text, and the manual
   field stays available (#3).
+- A preset is derived from the typed URL. Both `/v1` forms of a preset root
+  identify the same cloud row, so a probe never turns a built-in provider into a
+  visible custom endpoint; a proxy host stays Custom.
 
 ### Key handling
 

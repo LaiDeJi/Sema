@@ -32,7 +32,7 @@ describe('models probe', () => {
     })
   })
 
-  it('retries the /v1 alternate once on 404 and keeps the resolved endpoint', async () => {
+  it('retries the other /v1 form once on 404 and keeps the resolved endpoint', async () => {
     const fetch = mockFetch((url) =>
       url === 'https://api.deepseek.com/models'
         ? response(404, { error: 'not found' })
@@ -50,6 +50,94 @@ describe('models probe', () => {
       'https://api.deepseek.com/models',
       'https://api.deepseek.com/v1/models'
     ])
+  })
+
+  it('strips a terminal /v1 when the root serves /models', async () => {
+    const fetch = mockFetch((url) =>
+      url === 'https://api.example.com/v1/models'
+        ? response(404, { error: 'not found' })
+        : response(200, { data: [{ id: 'mock-chat' }] })
+    )
+
+    const result = await probeModels(
+      { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-test' },
+      { fetch }
+    )
+
+    expect(result).toEqual({
+      kind: 'ok',
+      models: ['mock-chat'],
+      resolvedBaseUrl: 'https://api.example.com'
+    })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.example.com/v1/models',
+      'https://api.example.com/models'
+    ])
+  })
+
+  it('keeps query parameters after /models and on the alternate', async () => {
+    const fetch = mockFetch((url) =>
+      url === 'https://api.example.com/models?api-version=2026-01-01'
+        ? response(404, {})
+        : response(200, { data: [{ id: 'query-chat' }] })
+    )
+
+    const result = await probeModels(
+      { baseUrl: 'https://api.example.com?api-version=2026-01-01', apiKey: 'sk-test' },
+      { fetch }
+    )
+
+    expect(result).toEqual({
+      kind: 'ok',
+      models: ['query-chat'],
+      resolvedBaseUrl: 'https://api.example.com/v1?api-version=2026-01-01'
+    })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.example.com/models?api-version=2026-01-01',
+      'https://api.example.com/v1/models?api-version=2026-01-01'
+    ])
+  })
+
+  it('sends preset-required headers on the probe and alternate', async () => {
+    const fetch = mockFetch((url) =>
+      url === 'https://opencode.ai/inference/go/openai/v1/models'
+        ? response(404, {})
+        : response(200, { data: [{ id: 'kimi-k3' }] })
+    )
+
+    await probeModels(
+      { baseUrl: 'https://opencode.ai/inference/go/openai/v1', apiKey: 'oc_sk-test' },
+      { fetch, runSessionId: 'probe-session' }
+    )
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://opencode.ai/inference/go/openai/v1/models',
+      'https://opencode.ai/inference/go/openai/models'
+    ])
+    for (const [, init] of fetch.mock.calls) {
+      expect(init.headers).toMatchObject({
+        Authorization: 'Bearer oc_sk-test',
+        'x-opencode-session': 'probe-session'
+      })
+    }
+  })
+
+  it('lets a user header override a preset-required header', async () => {
+    const fetch = mockFetch(() => response(200, { data: [{ id: 'kimi-k3' }] }))
+
+    await probeModels(
+      {
+        baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+        apiKey: 'oc_sk-test',
+        headers: { 'X-OpenCode-Session': 'mine' }
+      },
+      { fetch, runSessionId: 'probe-session' }
+    )
+
+    expect(fetch.mock.calls[0]?.[1].headers).toMatchObject({
+      'X-OpenCode-Session': 'mine'
+    })
+    expect(fetch.mock.calls[0]?.[1].headers).not.toHaveProperty('x-opencode-session')
   })
 
   it('maps 401 to auth without retrying', async () => {

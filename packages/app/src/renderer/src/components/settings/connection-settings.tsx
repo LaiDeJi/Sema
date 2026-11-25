@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  findPresetByBaseUrl,
+  findPresetForConnection,
   hasAdvancedConnectionData,
   presetExposesBaseUrl,
   type ConnectionView
@@ -84,7 +84,7 @@ export function ConnectionSettingsSection({
   const verified = connection !== null && connection.verifiedAt !== null
   const advancedSet = connection !== null && hasAdvancedConnectionData(connection)
   const effective = connection ? (connection.resolvedBaseUrl ?? connection.baseUrl) : null
-  const preset = connection ? findPresetByBaseUrl(connection.baseUrl) : null
+  const preset = findPresetForConnection(connection)
   // The summary hides the endpoint for cloud presets, matching the form.
   const exposeEndpoint = presetExposesBaseUrl(preset)
   const typedDiffers =

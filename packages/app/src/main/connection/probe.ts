@@ -1,4 +1,11 @@
-import { isLocalOrigin, normalizeBaseUrl, type ProbeRequest, type ProbeResult } from '@sema/shared'
+import { randomUUID } from 'node:crypto'
+import {
+  isLocalOrigin,
+  normalizeBaseUrl,
+  presetRequiredHeaders,
+  type ProbeRequest,
+  type ProbeResult
+} from '@sema/shared'
 
 export interface FetchResponse {
   ok: boolean
@@ -19,9 +26,31 @@ export interface ProbeDeps {
    * there) but is deliberately not part of ProbeResult, which the renderer sees.
    */
   onProviderMessage?: (message: string | null) => void
+  /** Test seam for preset `run-session` headers; production gets a fresh id per probe. */
+  runSessionId?: string
 }
 
 const DEFAULT_TIMEOUT_MS = 8_000
+
+/**
+ * Append an endpoint to the service root without losing its query string.
+ * `https://host/v1?api-version=1` becomes `https://host/v1/models?api-version=1`.
+ */
+function endpointUrl(baseUrl: string, endpoint: string): string {
+  const queryAt = baseUrl.indexOf('?')
+  const root = queryAt === -1 ? baseUrl : baseUrl.slice(0, queryAt)
+  const query = queryAt === -1 ? '' : baseUrl.slice(queryAt)
+  return `${root}/${endpoint}${query}`
+}
+
+/** The one alternate the probe tries after a 404: append `/v1`, or strip a typed one. */
+function alternateBaseUrl(baseUrl: string): string {
+  const queryAt = baseUrl.indexOf('?')
+  const root = queryAt === -1 ? baseUrl : baseUrl.slice(0, queryAt)
+  const query = queryAt === -1 ? '' : baseUrl.slice(queryAt)
+  const alternate = /\/v1$/iu.test(root) ? root.slice(0, -3) : `${root}/v1`
+  return `${alternate}${query}`
+}
 
 type Attempt = { reached: true; response: FetchResponse } | { reached: false; result: ProbeResult }
 
@@ -109,8 +138,10 @@ function mapSuccess(
 }
 
 /**
- * `获取模型列表`: GET {base}/models, retry the `/v1` alternate once on 404.
- * This is the only connection test; it never writes anything.
+ * `获取模型列表`: GET {base}/models, retry the other `/v1` form once on 404.
+ * Preset-required headers are part of setup too, so a preset connection works
+ * from its key alone even when `/models` gates on one. This is the only
+ * connection test; it never writes anything.
  */
 export async function probeModels(request: ProbeRequest, deps: ProbeDeps): Promise<ProbeResult> {
   deps.onProviderMessage?.(null)
@@ -122,10 +153,16 @@ export async function probeModels(request: ProbeRequest, deps: ProbeDeps): Promi
     Accept: 'application/json',
     ...request.headers
   }
+  const required = presetRequiredHeaders(
+    baseUrl,
+    { runSessionId: deps.runSessionId ?? randomUUID() },
+    headers
+  )
+  Object.assign(headers, required)
   const apiKey = request.apiKey?.trim()
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`
 
-  const direct = await requestOnce(`${baseUrl}/models`, headers, deps)
+  const direct = await requestOnce(endpointUrl(baseUrl, 'models'), headers, deps)
   if (!direct.reached) return direct.result
 
   if (direct.response.status !== 404) {
@@ -139,13 +176,8 @@ export async function probeModels(request: ProbeRequest, deps: ProbeDeps): Promi
     return mapSuccess(direct.response, payload, null)
   }
 
-  // The `/v1` alternate is only meaningful when the typed base has no version.
-  if (/\/v1$/i.test(baseUrl)) {
-    return { kind: 'not-found', status: 404 }
-  }
-
-  const alternateUrl = `${baseUrl}/v1`
-  const alternate = await requestOnce(`${alternateUrl}/models`, headers, deps)
+  const alternateUrl = alternateBaseUrl(baseUrl)
+  const alternate = await requestOnce(endpointUrl(alternateUrl, 'models'), headers, deps)
   if (!alternate.reached) return alternate.result
 
   let payload: unknown

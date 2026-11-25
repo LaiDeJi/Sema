@@ -1,11 +1,13 @@
 /**
  * Curated OpenAI-compatible provider presets — hosted API-key services and
- * keyless local runtimes. Presets carry only the display name, service root
- * and docs link: no model catalogs, no metadata — model ids come from the
- * endpoint's `/v1/models` probe at connection time.
+ * keyless local runtimes. Presets carry only the display name, service root,
+ * docs link, and headers the endpoint requires: no model catalogs — model ids
+ * come from the endpoint's `/models` probe at connection time.
  *
  * `kind` decides whether the connection form shows an editable base URL:
- * cloud presets own their URL, local servers and Custom expose it.
+ * cloud presets own their URL, local servers and Custom expose it. Provider
+ * variants with a different service root get their own row, so choosing a
+ * region or service never starts with an endpoint edit.
  */
 /**
  * A request header a preset's endpoint requires. `literal` is fixed text;
@@ -66,24 +68,46 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   },
   {
     id: 'glm',
-    name: 'GLM',
+    name: 'GLM (Zhipu)',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     docsUrl: 'https://docs.bigmodel.cn/',
     kind: 'cloud'
   },
   {
+    id: 'zai',
+    name: 'GLM (Z.AI)',
+    baseUrl: 'https://api.z.ai/api/paas/v4',
+    docsUrl: 'https://docs.z.ai/',
+    kind: 'cloud'
+  },
+  {
     id: 'qwen',
-    name: 'Qwen',
+    name: 'Qwen (China)',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     docsUrl:
       'https://help.aliyun.com/zh/model-studio/developer-reference/compatibility-of-openai-with-dashscope',
     kind: 'cloud'
   },
   {
+    id: 'qwen-intl',
+    name: 'Qwen (International)',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    docsUrl:
+      'https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope',
+    kind: 'cloud'
+  },
+  {
     id: 'kimi',
-    name: 'Kimi',
+    name: 'Kimi (China)',
     baseUrl: 'https://api.moonshot.cn/v1',
     docsUrl: 'https://platform.moonshot.cn/docs/',
+    kind: 'cloud'
+  },
+  {
+    id: 'kimi-intl',
+    name: 'Kimi (International)',
+    baseUrl: 'https://api.moonshot.ai/v1',
+    docsUrl: 'https://platform.moonshot.ai/docs/',
     kind: 'cloud'
   },
   {
@@ -269,15 +293,41 @@ export function presetUrlKey(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '').toLowerCase()
 }
 
+/**
+ * `/models` may live at the service root or under `/v1`, and the probe resolves
+ * either direction. Preset identity follows the same pair: an exact URL wins,
+ * then a terminal `/v1` is treated as the versioned form of the same root.
+ */
+function presetServiceKey(baseUrl: string): string {
+  return presetUrlKey(baseUrl).replace(/\/v1$/u, '')
+}
+
 /** The preset is derived from the base URL, never stored in the record. */
 export function findPresetByBaseUrl(baseUrl: string): ProviderPreset | null {
   const key = presetUrlKey(baseUrl)
   if (!key) return null
+  const exact = PROVIDER_PRESETS.find(
+    (preset) => preset.baseUrl.length > 0 && presetUrlKey(preset.baseUrl) === key
+  )
+  if (exact) return exact
+
+  const serviceKey = presetServiceKey(key)
   return (
     PROVIDER_PRESETS.find(
-      (preset) => preset.baseUrl.length > 0 && presetUrlKey(preset.baseUrl) === key
+      (preset) => preset.baseUrl.length > 0 && presetServiceKey(preset.baseUrl) === serviceKey
     ) ?? null
   )
+}
+
+/**
+ * The typed URL owns preset identity. `resolvedBaseUrl` only records which
+ * `/v1` form answered on the same origin, and preset lookup already treats
+ * both forms as the same service. A proxy host therefore stays Custom.
+ */
+export function findPresetForConnection(
+  connection: { baseUrl: string; resolvedBaseUrl?: string | null } | null | undefined
+): ProviderPreset | null {
+  return connection ? findPresetByBaseUrl(connection.baseUrl) : null
 }
 
 /**

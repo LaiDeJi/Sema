@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   PROVIDER_PRESETS,
   connectionKeyState,
-  findPresetByBaseUrl,
+  findPresetForConnection,
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
@@ -24,6 +24,7 @@ import {
   type AdvancedDraftError,
   type AdvancedPayload
 } from '../../lib/connection-form'
+import { chooseDefaultModel } from '../../lib/model-choice'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
 import { AdvancedFields, type AdvancedFieldsHandle } from './advanced-fields'
@@ -79,8 +80,7 @@ export function ProviderForm({
   onFocusHandled
 }: ProviderFormProps): JSX.Element {
   const { t } = useTranslation()
-  const initialPreset =
-    findPresetByBaseUrl(connection?.baseUrl ?? '') ?? (connection ? null : DEFAULT_PRESET)
+  const initialPreset = findPresetForConnection(connection) ?? (connection ? null : DEFAULT_PRESET)
   const [presetId, setPresetId] = useState(initialPreset?.id ?? 'custom')
   const [name, setName] = useState(connection?.name ?? initialPreset?.name ?? '')
   const [baseUrl, setBaseUrl] = useState(connection?.baseUrl ?? initialPreset?.baseUrl ?? '')
@@ -196,9 +196,11 @@ export function ProviderForm({
     if (!preset) return
     setSaveError(false)
     if (id === 'custom') {
-      setName('')
-      setModelId('')
-      updateBaseUrl('')
+      // Custom is the escape hatch for a proxy or a tweaked preset. Keep the
+      // current draft so switching rows never asks for an endpoint from memory.
+      if (!name.trim() && selectedPreset) setName(selectedPreset.name)
+      if (!baseUrl.trim() && selectedPreset) updateBaseUrl(selectedPreset.baseUrl)
+      else resetProbe()
       return
     }
     setName(preset.name)
@@ -274,7 +276,7 @@ export function ProviderForm({
           setResolvedBaseUrl(result.resolvedBaseUrl)
           setStatus('ok')
           setManualModel(false)
-          setModelId((current) => current || result.models[0] || '')
+          setModelId((current) => current || chooseDefaultModel(result.models) || '')
           break
         case 'empty':
           setModels([])
@@ -337,10 +339,13 @@ export function ProviderForm({
           requestManualFocus()
           return
         }
-      } else if (probeResult.kind === 'ok' && !modelToSave && probeResult.models[0]) {
-        modelToSave = probeResult.models[0]
-        setModelId(modelToSave)
-        setModelError(false)
+      } else if (probeResult.kind === 'ok' && !modelToSave) {
+        const preferred = chooseDefaultModel(probeResult.models)
+        if (preferred) {
+          modelToSave = preferred
+          setModelId(modelToSave)
+          setModelError(false)
+        }
       }
       if (!modelToSave) {
         setModelError(true)
@@ -573,6 +578,8 @@ export function ProviderForm({
             value={modelId}
             options={modelOptions}
             placeholder={t('connection.modelPlaceholder')}
+            search
+            searchPlaceholder={t('connection.searchModels')}
             onChange={(value) => {
               setModelId(value)
               setModelError(false)

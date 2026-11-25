@@ -380,6 +380,7 @@
     "modelsVerified": "✓ {{count}} models · Verified",
     "model": "Model",
     "modelPlaceholder": "Choose a model",
+    "searchModels": "Search models",
     "manualModel": "Enter the model ID manually",
     "manualModelPlaceholder": "e.g. deepseek-chat",
     "pickFromList": "Pick from the list",

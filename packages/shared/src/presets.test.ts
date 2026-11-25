@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   PROVIDER_PRESETS,
   findPresetByBaseUrl,
+  findPresetForConnection,
   presetById,
   presetRequiredHeaders,
   presetUrlKey
@@ -16,8 +17,11 @@ describe('provider presets', () => {
       'google',
       'deepseek',
       'glm',
+      'zai',
       'qwen',
+      'qwen-intl',
       'kimi',
+      'kimi-intl',
       'mistral',
       'xai',
       'cohere',
@@ -86,6 +90,36 @@ describe('provider presets', () => {
       'opencode-go'
     )
     expect(findPresetByBaseUrl('https://example.com/v1')).toBeNull()
+  })
+
+  it('keeps a preset when the probe chose the other /v1 form', () => {
+    expect(findPresetByBaseUrl('https://api.deepseek.com')?.id).toBe('deepseek')
+    expect(findPresetByBaseUrl('https://api.deepseek.com/v1')?.id).toBe('deepseek')
+    expect(findPresetByBaseUrl('https://api.openai.com')?.id).toBe('openai')
+  })
+
+  it('derives a connection preset from the typed URL only', () => {
+    expect(
+      findPresetForConnection({
+        baseUrl: 'https://api.deepseek.com',
+        resolvedBaseUrl: 'https://api.deepseek.com/v1'
+      })?.id
+    ).toBe('deepseek')
+    expect(
+      findPresetForConnection({
+        baseUrl: 'https://mirror.example.com',
+        resolvedBaseUrl: 'https://api.deepseek.com/v1'
+      })
+    ).toBeNull()
+    expect(findPresetForConnection(null)).toBeNull()
+  })
+
+  it('ships regional service roots as their own presets', () => {
+    expect(presetById('zai')?.baseUrl).toBe('https://api.z.ai/api/paas/v4')
+    expect(presetById('qwen-intl')?.baseUrl).toBe(
+      'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
+    )
+    expect(presetById('kimi-intl')?.baseUrl).toBe('https://api.moonshot.ai/v1')
   })
 })
 

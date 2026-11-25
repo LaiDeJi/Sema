@@ -169,10 +169,11 @@ the form, marked `已设置` when any field is non-empty (#12).
   first case). Main materializes them per run from the URL-derived preset: a
   `literal` value is fixed text, a `run-session` value is that run's own id,
   which is never stored, logged, or sent to the renderer. A header the
-  connection already sets wins, matching names case-insensitively. This is why
-  a fresh preset connection works without opening 高级选项; the probe is
-  unchanged (these headers are inference-only until an endpoint needs them at
-  `/models`).
+  connection already sets wins, matching names case-insensitively. The same
+  headers are sent on the `/models` probe (with a fresh probe-only session id),
+  so a fresh preset connection works from its key alone and never needs
+  高级选项. Probe evidence fingerprints only user-set headers; the generated
+  session id is never stored, logged, or sent to the renderer.
 
 ## 日志
 
