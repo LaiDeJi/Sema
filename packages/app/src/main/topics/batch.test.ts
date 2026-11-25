@@ -126,7 +126,7 @@ describe('prepareTopicBatch', () => {
     expect(prepared.prompt.system).not.toContain('variety')
   })
 
-  it('uses the level table target and the target script unit', () => {
+  it('uses the Sema practice minimum and the target script unit', () => {
     const chinese: ProfileSettings = {
       ...profile,
       targetLanguage: 'zh-Hans',
@@ -134,7 +134,7 @@ describe('prepareTopicBatch', () => {
       scenarios: []
     }
     const prepared = prepareTopicBatch({ ...base, profile: chinese })
-    expect(prepared.basis.targetWords).toBe(150)
+    expect(prepared.basis.targetWords).toBe(60)
     expect(prepared.basis.unit).toBe('character')
     expect(prepared.slots.every((slot) => slot.scenario === null)).toBe(true)
   })

@@ -6,7 +6,8 @@
       "word_one": "word",
       "word_other": "words",
       "character_one": "character",
-      "character_other": "characters"
+      "character_other": "characters",
+      "characterKo": "자"
     }
   },
   "level": {
@@ -18,7 +19,7 @@
   },
   "editor": {
     "label": "Writing",
-    "target": "Target {{target}} {{unit}}",
+    "target": "Minimum {{target}} {{unit}}",
     "count": "{{amount}} {{unit}}"
   },
   "inspector": {
@@ -259,7 +260,7 @@
     "basisNote": "Topics use the profile and mistake stats only.",
     "scenarioNone": "No scenario",
     "focusChip": "{{category}} · {{count}}",
-    "targetHint": "Suggested {{target}} {{unit}}",
+    "targetHint": "Sema practice minimum {{target}} {{unit}}",
     "starterShow": "See an example opening",
     "starterHide": "Hide",
     "useThis": "Use this one",
@@ -507,13 +508,13 @@
     "type": "Type",
     "free": "Free writing",
     "practice": "Practice",
-    "target": "Word target",
-    "suggested": "Suggested {{target}} · {{band}}",
+    "target": "Practice minimum",
+    "suggested": "Sema practice minimum {{target}} · {{band}}",
     "custom": "Custom",
-    "customTarget": "Custom word target",
-    "decrease": "Decrease target",
-    "increase": "Increase target",
-    "range": "50–2000",
+    "customTarget": "Custom practice minimum",
+    "decrease": "Decrease practice minimum",
+    "increase": "Increase practice minimum",
+    "range": "20–2000",
     "start": "Start writing",
     "creating": "Creating…",
     "createError": "Could not create the document. Try again.",

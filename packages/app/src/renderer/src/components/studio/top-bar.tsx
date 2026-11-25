@@ -1,4 +1,4 @@
-import type { Document, RunStatus } from '@sema/shared'
+import type { Document, LanguageId, RunStatus } from '@sema/shared'
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentGate } from '../../lib/documents'
@@ -16,6 +16,7 @@ export interface TopBarProps {
   reviewing: boolean
   /** The version being read; the menu lists every snapshot, newest first. */
   currentVersionId: string | null
+  targetLanguage: LanguageId
   onSelectVersion: (versionId: string) => void
   phase: RunStatus
   /** Any settled version exists, so the action reads 重新批改. */
@@ -36,6 +37,7 @@ export function TopBar({
   running,
   reviewing,
   currentVersionId,
+  targetLanguage,
   onSelectVersion,
   phase,
   hasReport,
@@ -86,6 +88,7 @@ export function TopBar({
         <VersionMenu
           versions={document.versions}
           currentVersionId={currentVersionId}
+          targetLanguage={targetLanguage}
           unit={document.meta.unit}
           onSelect={onSelectVersion}
         />

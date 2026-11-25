@@ -289,7 +289,7 @@ export interface TopicBatchPromptInput {
   /** The resolved written variety, e.g. `en-GB`; absent for uncurated languages. */
   targetVariety?: string
   level: LevelRef
-  /** The level table's suggested length: B1 100, A2 80, HSK 3 150. */
+  /** Sema's suggested practice minimum: B1 100, A2 50, HSK 3 60. */
   targetWords: number
   unit: TargetUnit
   /** The profile's scenarios in settings order. */

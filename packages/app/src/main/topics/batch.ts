@@ -5,7 +5,7 @@ import {
   normalizeTopicText,
   planTopicSlots,
   resolveTargetVariety,
-  suggestedWordTarget,
+  suggestedPracticeMinimum,
   targetUnit,
   topicRefinementOf,
   type ProfileScenario,
@@ -89,7 +89,10 @@ function topFocusCategories(categories: readonly TopicFocus[], limit = 3): Topic
 export function prepareTopicBatch(input: PrepareTopicBatchInput): PreparedTopicBatch {
   const scenarios = basisScenarios(input.profile.scenarios)
   const topCategories = topFocusCategories(input.topCategories)
-  const targetWords = suggestedWordTarget(input.profile.level.framework, input.profile.level.level)
+  const targetWords = suggestedPracticeMinimum(
+    input.profile.level.framework,
+    input.profile.level.level
+  )
   const unit = targetUnit(input.profile.targetLanguage)
   const targetVariety = resolveTargetVariety(
     input.profile.targetLanguage,

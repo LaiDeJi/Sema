@@ -21,6 +21,13 @@ describe('profile language swap copy (#35)', () => {
   })
 })
 
+describe('writing unit copy', () => {
+  it('labels Korean character counts 자 in both bundles', () => {
+    expect(zh.doc.unit.characterKo).toBe('자')
+    expect(en.doc.unit.characterKo).toBe('자')
+  })
+})
+
 describe('drill history copy', () => {
   it('has the same drill keys in both shipped bundles', () => {
     expect(Object.keys(zh.drills).sort()).toEqual(Object.keys(en.drills).sort())

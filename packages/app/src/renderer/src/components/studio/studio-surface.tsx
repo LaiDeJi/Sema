@@ -318,6 +318,7 @@ export function StudioSurface({
         running={running}
         reviewing={reviewing}
         currentVersionId={reviewing ? (reviewVersion?.id ?? null) : null}
+        targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
         phase={run?.status ?? 'idle'}
         hasReport={(session.document?.versions.length ?? 0) > 0}

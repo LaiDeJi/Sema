@@ -58,8 +58,9 @@ CJK/other scripts harder to scan. A stack also keeps positions stable when one
 row is replaced, so nothing reshuffles (#11).
 
 Each row carries: index, scenario, one focus category with its journal count,
-suggested target, the target-language title and prompt, one L1 why-line, and a
-required read-only example opening with an L1 gloss behind `看一个开头示例` /
+suggested practice minimum, the target-language title and prompt, one L1
+why-line, and a required read-only example opening with an L1 gloss behind
+`看一个开头示例` /
 `See an example opening`. The sentence shows how the learner could begin this
 specific topic, at their level and in the selected written variety. It never
 enters the document, is never auto-inserted, and is not shown in the studio. In
@@ -106,8 +107,9 @@ surface (#11).
 ## Handoff: the topic prefills the new-document panel
 
 `用这篇` does not open a special creation path. It opens #7's new-document panel
-already filled in: title (editable), the level's suggested target (editable
-50–2000, `词` for Latin-script targets and `字` for CJK), and the topic block
+already filled in: title (editable), Sema's suggested practice minimum (editable
+20–2000, `词` for Latin-script targets, `字` for Chinese/Japanese, `자` for
+Korean), and the topic block
 (prompt + why). `开始写作` writes one practice document and opens the studio
 (#11).
 
@@ -119,19 +121,19 @@ row shows `已开始 · N 词` and `继续写`, which opens that document, and c
 the same topic again opens the existing document rather than duplicating it
 (#11).
 
-The suggested target is editable at handoff; this was an open question and is
-settled as drafted (#11). `documents:openOrCreateFromTopic` is idempotent for
-the same `topic.key` (#11).
+The suggested practice minimum is editable at handoff; this was an open
+question and is settled as drafted (#11). `documents:openOrCreateFromTopic` is
+idempotent for the same `topic.key` (#11).
 
 ## Studio after handoff
 
 - Docbar: `练习 / title / 练习`; kicker:
-  `练习 · scenario · 目标 N 词 · 0 词` (#11).
+  `练习 · scenario · 最低 N 词 · 0 词` (#11).
 - The prompt and why sit in a collapsible `题目` block above the writing
   surface; the brief is expanded on creation and collapsed when reopening a
   started document (#11).
 - The inspector starts blocked with `先写满 N 个词再获取反馈。还差 M 个。` and
-  `获取反馈` stays disabled until the target — blocked, not failed (#11).
+  `获取反馈` stays disabled until the practice minimum — blocked, not failed (#11).
 - No rewrite, no starter insertion; feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).
 
@@ -141,7 +143,7 @@ The prototype's scene switcher covers default, first-run/empty journal, first
 generation, batch reroll with the old batch retained, single-row reroll,
 failure with retry, adjustment, a free-text request (the authored 京都旅行
 example), a rerolled batch with undo, the handoff panel, the empty and
-in-progress studio, the word-target gate, a return to a started batch, and two
+in-progress studio, the practice-minimum gate, a return to a started batch, and two
 non-English pairings (佐藤, 日本語 → English A2; Ana, English → 简体中文 HSK 3)
 to prove prompts stay in the target language and why-lines in L1 (#11).
 
@@ -151,9 +153,10 @@ the rule. The content split is: titles, prompts, and the example opening in the
 target language and selected written variety; why-lines in L1; scenario labels
 and chrome from the UI language; generated content never an i18n key (#11).
 
-The settled word-target table gives B1 100 and A2 80; #11's earlier
+The table settled at assembly gives B1 100 and A2 80; #11's earlier
 "B1 150 / A2 100" examples were a mis-citation of that table and are corrected
-here (#4, #7, #11).
+here (#4, #7, #11). The 2026-11-25 amendment makes A2 50 and calls the value a
+practice minimum; see [Amendments after assembly](README.md#amendments-after-assembly).
 
 ## Rejected for v1
 
@@ -200,18 +203,17 @@ focus category (that is drill territory) (#11).
 - Journal input is the same top-N read the journal page uses — the 8-week
   canonical window — with category names + counts only, never the user's
   sentences (#9, #11).
-- Level and target reuse the per-framework table from #4/#7 (B1 100 词, A2 80,
-  HSK 3 150 字); the topic carries the suggested target, the document stores the
-  final one. i18n keys cover the
-  surface, states, and panel; generated prompts and why-lines are content, and
-  scenario labels come from settings, so no language taxonomy is hard-coded
-  (#11, #12).
+- Level and practice minimum reuse the per-framework table from #4/#7 (B1 100
+  词, A2 50, HSK 3 60 字); the topic carries the suggested practice minimum, and
+  the document stores the final one. i18n keys cover the surface, states, and
+  panel; generated prompts and why-lines are content, and scenario labels come
+  from settings, so no language taxonomy is hard-coded (#11, #12).
 
 ## Copy
 
 Settled Chinese strings include: `选题`, `调整`, `生成`, `重新生成`, `换掉`,
 `上一批`, `重试`, `检查连接`, `看一个开头示例`, `用这篇`, `已开始 · N 词`,
-`继续写`, `未选题材`, `不读取你正在写的正文`, `练习 · scenario · 目标 N 词 · 0 词`,
+`继续写`, `未选题材`, `不读取你正在写的正文`, `练习 · scenario · 最低 N 词 · 0 词`,
 `先写满 N 个词再获取反馈。还差 M 个。`, `题目`, `正在保存题目…`. English uses
 `Generate`, `Regenerate`, `See an example opening`, and `Saving topics…`; `en`
 is the fallback language. A failed cache write adds
@@ -249,6 +251,8 @@ Still unspecified or ambiguous:
   prototype's Chinese copy is not a production rule (#3, #4, #9, #11, #12).
 - **Resolved at assembly:** the word-target table is B1 100 / A2 80; #11's
   higher examples were a mis-citation (#7, #11).
+- **Amended 2026-11-25:** the table is now Sema practice minimums, with B1 100
+  and A2 50; see [Amendments after assembly](README.md#amendments-after-assembly).
 - **Resolved at assembly:** `targetWords` and `scenarioId` are canonical (#4,
   #11).
 - **Demo variants:** 佐藤 is 日本語 → English A2 here and 日本語 → 中文 in the

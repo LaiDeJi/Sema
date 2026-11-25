@@ -1,13 +1,13 @@
 # New-document panel
 
-Source: [#7](https://github.com/LaiDeJi/Sema/issues/7) (the panel and the word
-target) and [#11](https://github.com/LaiDeJi/Sema/issues/11) (topic-prefilled
-handoff). Cross-references: #3 (profile level and scenarios), #4 (word-target
+Source: [#7](https://github.com/LaiDeJi/Sema/issues/7) (the panel and the
+practice minimum) and [#11](https://github.com/LaiDeJi/Sema/issues/11) (topic-prefilled
+handoff). Cross-references: #3 (profile level and scenarios), #4 (practice-minimum
 gate and essay schema).
 
 ## Scope
 
-The new-document panel creates a blank draft and sets its word target. It is
+The new-document panel creates a blank draft and sets its practice minimum. It is
 the only creation path: `＋新文档` opens it, and `用这篇` on a topic candidate
 opens the same panel already filled in. It does not generate topics or feedback;
 those belong to [topics.md](topics.md) and
@@ -25,48 +25,51 @@ those belong to [topics.md](topics.md) and
 
 ## Fields
 
-| Field       | Settled behaviour                                                                                                                                                          |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 标题        | Optional. Empty becomes `无标题` (#7). For a topic handoff, the candidate title is the default and the panel can change it (#11).                                          |
-| 类型        | `自由写作 \| 练习` (#7). `练习` shows the topic block; candidate generation and reroll belong to topics (#7, #11).                                                         |
-| 字数目标    | `建议 N · <level band>` from the per-framework table below, or `自定义` with a stepper, range 50–2000. Unit is `词` for space-delimited scripts and `字` for CJK (#7, #8). |
-| Topic block | On a practice document, the prompt and why-line; filled by the topic handoff (#11).                                                                                        |
+| Field       | Settled behaviour                                                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 标题        | Optional. Empty becomes `无标题` (#7). For a topic handoff, the candidate title is the default and the panel can change it (#11).                                                                                           |
+| 类型        | `自由写作 \| 练习` (#7). `练习` shows the topic block; candidate generation and reroll belong to topics (#7, #11).                                                                                                          |
+| 最低字数    | `Sema 建议下限 N · <level band>` from the per-framework practice table below, or `自定义` with a stepper, range 20–2000. Unit is `词` for space-delimited scripts, `字` for Chinese/Japanese, and `자` for Korean (#7, #8). |
+| Topic block | On a practice document, the prompt and why-line; filled by the topic handoff (#11).                                                                                                                                         |
 
 The fresh panel defaults to `自由写作`; a topic prefill sets `练习` itself. It
-preselects the suggested target; `自定义` stays one tap away (#7). The panel's
-visible dismiss action is not stated; #7's accessibility section says Esc closes
-the new-document panel.
+preselects the suggested practice minimum; `自定义` stays one tap away (#7).
+The panel's visible dismiss action is not stated; #7's accessibility section
+says Esc closes the new-document panel.
 
-## Word target
+## Practice minimum
 
-The target is per essay, stored with the document; it never changes the profile
-level (#7). The recommendation comes from the profile's framework (#4, #7):
+The minimum is per essay, stored with the document; it never changes the profile
+level (#7). These are Sema practice suggestions, not official exam requirements;
+the level framework only picks a starting point (#4, #7):
 
-| Framework    | Values                                 |
-| ------------ | -------------------------------------- |
-| CEFR A1–C2   | 60 / 80 / 100 / 150 / 200 / 250        |
-| HSK 1–6, 7–9 | 50 / 100 / 150 / 200 / 250 / 300 / 350 |
-| JLPT N5–N1   | 80 / 120 / 160 / 200 / 250             |
-| TOPIK 1–6    | 100 / 150 / 200 / 250 / 300 / 350      |
+| Framework    | Practice minimum                    |
+| ------------ | ----------------------------------- |
+| CEFR A1–C2   | 30 / 50 / 100 / 150 / 220 / 300     |
+| HSK 1–6, 7–9 | 20 / 40 / 60 / 80 / 120 / 200 / 400 |
+| JLPT N5–N1   | 50 / 80 / 120 / 160 / 200           |
+| TOPIK 1–6    | 40 / 80 / 120 / 200 / 300 / 500     |
 
-`自定义` is a stepper constrained to 50–2000. The unit follows the target's
-script class: space-delimited scripts count `词`, CJK counts `字` (#7, #8).
-`开始写作` opens a blank draft at that target (#7). Below the target there is no request: the inspector shows
+`自定义` is a stepper constrained to 20–2000. The unit follows the target's
+script class: space-delimited scripts count `词`, Chinese and Japanese count
+`字`, and Korean counts `자` (#7, #8). `开始写作` opens a blank draft at that
+minimum (#7). Below the minimum there is no request: the inspector shows
 `先写满 N 个词再获取反馈。还差 M 个。` and `获取反馈` is disabled — blocked, not
 failed (#4, #7).
 
-The settled table gives B1 100 and A2 80. #11's "B1 150 / A2 100" line was a
-mis-citation of this table and is corrected here (#4, #7, #11).
+The amended practice table gives B1 100 and A2 50. #11's "B1 150 / A2 100" line
+was a mis-citation of this table and is corrected here (#4, #7, #11).
 
 ## Topic handoff
 
 `用这篇` opens the panel already filled in: title (editable), the level's
-suggested target (editable, 50–2000, `词` for space-delimited scripts or `字` for
-CJK), and the topic block (prompt + why). `开始写作` writes one practice document
-and opens the studio. Title, prompt, why, scenario, focus, and generated-at are
-document metadata, never TipTap body: the body starts empty, and neither the
-word count nor feedback can see the prompt. The candidate title is the document's default title; the panel
-can change it. One candidate maps to one document — a started row shows
+suggested practice minimum (editable, 20–2000, `词` for space-delimited scripts,
+`字` for Chinese/Japanese, `자` for Korean), and the topic block (prompt + why).
+`开始写作` writes one practice document and opens the studio. Title, prompt, why,
+scenario, focus, and generated-at are document metadata, never TipTap body: the
+body starts empty, and neither the word count nor feedback can see the prompt.
+The candidate title is the document's default title; the panel can change it.
+One candidate maps to one document — a started row shows
 `已开始 · N 词` and `继续写`, which opens that document, and choosing the same
 topic again opens the existing document rather than duplicating it (#11).
 
@@ -76,12 +79,12 @@ existing document for the same `topic.key` (#11).
 ## Studio after creation
 
 - Docbar: `练习 / title / 练习`; kicker:
-  `练习 · scenario · 目标 N 词 · 0 词` (#11).
+  `练习 · scenario · 最低 N 词 · 0 词` (#11).
 - The prompt and why sit in a collapsible `题目` block above the writing
   surface. The brief is expanded on creation and collapsed when reopening a
   started document (#11).
 - The inspector starts blocked with `先写满 N 个词再获取反馈。还差 M 个。`;
-  `获取反馈` stays disabled until the target — blocked, not failed (#11).
+  `获取反馈` stays disabled until the practice minimum — blocked, not failed (#11).
 - No rewrite, no starter insertion; the example opening on a candidate never
   enters the document and is never auto-inserted (#11). Feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).
@@ -92,7 +95,7 @@ existing document for the same `topic.key` (#11).
   defaults to the suggested value, with `自定义` one tap away. A topic prefill
   sets the type to `练习` itself (#7).
 - **Practice with a topic.** The topic block shows the prompt + why; the
-  suggested target is editable; `开始写作` creates one practice document.
+  suggested practice minimum is editable; `开始写作` creates one practice document.
 - **Practice without a topic.** Not specified. #7 says `练习` shows the topic
   block and that candidate generation/reroll belong to #11; #11 only defines the
   `用这篇` handoff. Whether the panel links to 选题, shows an empty topic block,
@@ -101,8 +104,8 @@ existing document for the same `topic.key` (#11).
 - **Already started.** A candidate with an existing document shows
   `已开始 · N 词` / `继续写` and opens that document; it is not created again
   (#11).
-- **In-progress.** Blank draft at the target, no marks, no request; the target
-  gate applies (#4, #7).
+- **In-progress.** Blank draft at the practice minimum, no marks, no request;
+  the minimum gate applies (#4, #7).
 
 ## Data and IPC implications
 
@@ -125,8 +128,8 @@ existing document for the same `topic.key` (#11).
 ## Copy
 
 Settled Chinese strings: `新文档`, `标题`, `无标题`, `类型`, `自由写作`,
-`练习`, `字数目标`, `建议 N · <level band>`, `自定义`, `50–2000`,
-`开始写作`, `题目`, `目标 N 词`, `0 词`, `已开始 · N 词`, `继续写`,
+`练习`, `最低字数`, `Sema 建议下限 N · <level band>`, `自定义`, `20–2000`,
+`开始写作`, `题目`, `最低 N 词`, `0 词`, `已开始 · N 词`, `继续写`,
 `先写满 N 个词再获取反馈。还差 M 个。` (#7, #11). English copy is written during
 implementation; `en` is the fallback language.
 
@@ -146,14 +149,16 @@ implementation; `en` is the fallback language.
 
 - **Resolved at assembly:** the word-target table is B1 100 / A2 80; #11's
   higher examples were a mis-citation (#7, #11).
+- **Amended 2026-11-25:** the table is now Sema practice minimums, with B1 100
+  and A2 50; see [Amendments after assembly](README.md#amendments-after-assembly).
 - **Resolved at assembly:** `targetWords` and `scenarioId` are the canonical
   document fields (#4, #11).
 - **Settled after assembly:** the fresh panel defaults to `自由写作`, preselects
-  the suggested target, and keeps `自定义` one tap away; a topic prefill sets
-  `练习` (#7).
+  the suggested practice minimum, and keeps `自定义` one tap away; a topic
+  prefill sets `练习` (#7).
 - **Gap:** manual `练习` without a topic. #7 defers candidate generation to #11,
   and #11 only defines the prefilled handoff; the panel's empty-topic state is
   not settled.
 - **Additive:** #11's handoff reuses this panel rather than introducing a
-  second creation path, so the word-target gate and the blank-body rule stay
+  second creation path, so the practice-minimum gate and the blank-body rule stay
   identical for free and practice documents.

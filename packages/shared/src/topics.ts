@@ -59,8 +59,8 @@ export const TopicCandidateSchema = z
     whyL1: z.string().trim().min(1).max(TOPIC_WHY_MAX),
     /** One example opening sentence for this topic; required for new topics. */
     starter: TopicStarterSchema,
-    /** The level table's suggested target; the document stores the final one. */
-    targetWords: z.number().int().min(50).max(2000),
+    /** Sema's suggested practice minimum; the document stores the final one. */
+    targetWords: z.number().int().min(20).max(2000),
     unit: z.enum(TARGET_UNITS)
   })
   .strict()
@@ -106,8 +106,8 @@ export const TopicBasisSchema = z
     targetLanguage: LanguageIdSchema,
     /** The resolved written variety used for the target-language prose. */
     targetVariety: VarietyIdSchema.optional(),
-    /** The level table's suggested length for every row in this batch. */
-    targetWords: z.number().int().min(50).max(2000),
+    /** Sema's suggested practice minimum for every row in this batch. */
+    targetWords: z.number().int().min(20).max(2000),
     unit: z.enum(TARGET_UNITS),
     /** The profile's scenarios in settings order; empty means general topics. */
     scenarios: z.array(TopicBasisScenarioSchema),

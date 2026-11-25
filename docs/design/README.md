@@ -33,7 +33,7 @@ the code in `packages/` are the design and behaviour record.
 | [onboarding-profiles.md](onboarding-profiles.md) | First run, add-profile, profile fields, provider gate, handoff              | #3, with #2, #4, #11, #12          |
 | [llm-call-states.md](llm-call-states.md)         | Shared run, streaming, cancel, blocked, empty, failure, log policy          | #4, with #7, #9, #10, #11, #12     |
 | [feedback-studio.md](feedback-studio.md)         | Writing surface, read-only review, marks, cards, queue, versions            | #7, with #4, #5, #9, #10, #11      |
-| [new-document-panel.md](new-document-panel.md)   | New-document panel, word target, topic-prefilled creation                   | #7 and #11, with #3, #4            |
+| [new-document-panel.md](new-document-panel.md)   | New-document panel, practice minimum, topic-prefilled creation              | #7 and #11, with #3, #4            |
 | [journal-stats.md](journal-stats.md)             | One ledger page, stats band, exclusions, practice marks, level suggestion   | #9, with #2, #4, #7, #10, #11, #12 |
 | [drill-mode.md](drill-mode.md)                   | Journal-sentence drills, 3/6/12 rounds, judging, practice history           | #10, with #4, #9, #12              |
 | [topics.md](topics.md)                           | Explicit topic generation, durable latest batch, reroll, freshness, handoff | #11, with #4, #7, #9, #10          |
@@ -214,7 +214,8 @@ open items. Each line is the normative outcome.
 
 1. **New-document defaults.** The fresh panel defaults to `自由写作`, preselects
    the suggested target, and keeps `自定义` one tap away; a topic prefill sets
-   `练习` itself (#7).
+   `练习` itself (#7). The target is now called a practice minimum; see
+   [Amendments after assembly](#amendments-after-assembly).
 2. **Drill history.** All rounds list newest-first with no pagination in v1; the
    empty state reads `还没有练习记录。完成一轮练习后，这里会保留每一轮。`
    Leaving mid-round is `结束本轮`, with judged/skipped exercises auto-saved and
@@ -234,6 +235,7 @@ open items. Each line is the normative outcome.
    L1-display entries, not target choices (#3, #8).
 6. **Typography.** The suggested fix is weight 600, ink only. Target units follow
    script class: space-delimited scripts count words, CJK counts `字` (#7, #8).
+   Korean is amended to `자` in [Amendments after assembly](#amendments-after-assembly).
 7. **Settings.** `＋新建档案…` opens #3's add-profile flow and returns to
    Settings; a mid-edit `connection:changed` keeps the draft with
    `连接已被一次运行更新 —— 继续编辑，或重新测试。` and save re-probes; the
@@ -246,6 +248,27 @@ open items. Each line is the normative outcome.
    session-only. Effective level/variety/scenario changes clear the batch only
    after confirmation. Every candidate carries a required example opening.
    ADR-0002 and `topics.md` are normative (#11).
+
+## Amendments after assembly
+
+### 2026-11-25 — Sema practice minimums
+
+The per-level length default is a **Sema practice minimum**, not an official exam
+requirement. It supersedes the assembly word-target table and the CJK-only unit
+line in [Settled after assembly](#settled-after-assembly):
+
+| Framework    | Practice minimum                    |
+| ------------ | ----------------------------------- |
+| CEFR A1–C2   | 30 / 50 / 100 / 150 / 220 / 300     |
+| HSK 1–6, 7–9 | 20 / 40 / 60 / 80 / 120 / 200 / 400 |
+| JLPT N5–N1   | 50 / 80 / 120 / 160 / 200           |
+| TOPIK 1–6    | 40 / 80 / 120 / 200 / 300 / 500     |
+
+The custom range is 20–2000. The UI calls the value `Sema 建议下限` / `Sema
+practice minimum`; the hard feedback gate remains. Korean character counts use
+`자`, not `字`. Source: product decision in the 2026-11-25 implementation thread, informed
+by [the writing-length research](../research/word-count-requirements-by-language.md);
+the surface detail is [new-document-panel.md](new-document-panel.md).
 
 ## Carried to implementation
 

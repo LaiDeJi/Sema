@@ -189,7 +189,7 @@ describe('document contract', () => {
     expect(parsed.meta.unit).toBe('character')
   })
 
-  it('rejects a target outside the settled 50-2000 range', () => {
+  it('rejects a target outside the settled 20-2000 range', () => {
     for (const targetWords of [DOCUMENT_TARGET_MIN - 1, DOCUMENT_TARGET_MAX + 1]) {
       const result = DocumentSchema.safeParse({
         ...validDocument,
@@ -274,7 +274,7 @@ describe('document contract', () => {
   })
 
   it('clamps the draft to the same target range as the document', () => {
-    expect(DocumentCreateDraftSchema.safeParse({ kind: 'free', targetWords: 49 }).success).toBe(
+    expect(DocumentCreateDraftSchema.safeParse({ kind: 'free', targetWords: 19 }).success).toBe(
       false
     )
     expect(DocumentCreateDraftSchema.safeParse({ kind: 'free', targetWords: 2001 }).success).toBe(
@@ -282,8 +282,8 @@ describe('document contract', () => {
     )
   })
 
-  it('clamps a typed custom target into 50-2000 at whole units', () => {
-    expect(clampDocumentTarget(49)).toBe(50)
+  it('clamps a typed custom target into 20-2000 at whole units', () => {
+    expect(clampDocumentTarget(19)).toBe(20)
     expect(clampDocumentTarget(2001)).toBe(2000)
     expect(clampDocumentTarget(100.4)).toBe(100)
     expect(clampDocumentTarget(99.6)).toBe(100)

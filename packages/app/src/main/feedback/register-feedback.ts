@@ -71,7 +71,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
       const document = await deps.documentStore.get(profileId, documentId)
       const text = extractTextFromTipTap(document.working)
       const wordCount = countWritingUnits(text, document.meta.unit)
-      if (wordCount < document.meta.targetWords) throw new Error('document-below-target')
+      if (wordCount < document.meta.targetWords) throw new Error('document-below-minimum')
 
       const messages = buildFeedbackMessages({
         text,
@@ -154,7 +154,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
     if (!connection) throw new Error('connection-missing')
     const document = await deps.documentStore.get(input.profileId, input.documentId)
     const count = countWritingUnits(extractTextFromTipTap(document.working), document.meta.unit)
-    if (count < document.meta.targetWords) throw new Error('document-below-target')
+    if (count < document.meta.targetWords) throw new Error('document-below-minimum')
     return controller.start(input)
   })
 

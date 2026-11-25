@@ -66,8 +66,8 @@ of the studio, not replacements for the bar's role:
 
 - the read-only pill `批改中 · 正文只读` while a feedback run streams (#4);
 - the version control `v3 ▾` in review, which swaps the whole snapshot (#7);
-- the blocked state, where `获取反馈` is disabled until the essay's word target
-  is met (#4, #7).
+- the blocked state, where `获取反馈` is disabled until the essay's practice
+  minimum is met (#4, #7).
 
 The studio itself is specified in [feedback-studio.md](feedback-studio.md).
 
