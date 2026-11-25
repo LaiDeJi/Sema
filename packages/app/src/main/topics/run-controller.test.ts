@@ -316,7 +316,7 @@ describe('topic run controller', () => {
     test.clock.advance(25_000)
     const settled = await test.controller.waitFor({ profileId: 'p1' })
     expect(settled?.status).toBe('failed')
-    expect(settled?.failure?.kind).toBe('timeout')
+    expect(settled?.failure).toMatchObject({ kind: 'timeout', timeoutReason: 'zero-bytes' })
     expect(test.logs[0]?.failureKind).toBe('timeout')
   })
 
@@ -331,7 +331,7 @@ describe('topic run controller', () => {
     test.clock.advance(40_000)
     const settled = await test.controller.waitFor({ profileId: 'p1' })
     expect(settled?.status).toBe('failed')
-    expect(settled?.failure?.kind).toBe('timeout')
+    expect(settled?.failure).toMatchObject({ kind: 'timeout', timeoutReason: 'hard-cap' })
   })
 
   it('rejects a start whose snapshot cannot be read', async () => {

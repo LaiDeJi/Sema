@@ -3,6 +3,7 @@ import {
   SecondOpinionOutputSchema,
   secondOpinionVerdict,
   type RunFailure,
+  type RunTimeoutReason,
   type SecondOpinionOutput,
   type SecondOpinionState
 } from '@sema/shared'
@@ -148,7 +149,7 @@ export function createSecondOpinionController(
     if (!run.clock) {
       run.clock = createRunTimers(timers, {
         onSlow: () => publish(run, { slow: true }),
-        onTimeout: () => timeout(run),
+        onTimeout: (reason) => timeout(run, reason),
         inactive: () => run.terminal
       })
     }
@@ -192,9 +193,9 @@ export function createSecondOpinionController(
     }
   }
 
-  function timeout(run: ActiveRun): void {
+  function timeout(run: ActiveRun, reason: RunTimeoutReason): void {
     if (run.terminal) return
-    const failure: RunFailure = { kind: 'timeout' }
+    const failure: RunFailure = { kind: 'timeout', timeoutReason: reason }
     const elapsedMs = elapsed(run)
     run.abort.abort()
     finish(run, {
@@ -205,7 +206,7 @@ export function createSecondOpinionController(
     })
     if (run.snapshot) {
       void deps
-        .log(callRecord(run.snapshot, elapsedMs, failure, 'run timed out', null))
+        .log(callRecord(run.snapshot, elapsedMs, failure, `run timed out (${reason})`, null))
         .catch(() => {})
     }
   }

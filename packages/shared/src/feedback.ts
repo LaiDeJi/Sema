@@ -11,17 +11,21 @@ import { LevelRefSchema, frameworkById, type FrameworkId, type LevelRef } from '
  * against the profile's framework in main.
  */
 
-const FeedbackIssueFields = {
+const FeedbackIssueContentFields = {
   /** The exact text the issue covers; used for display and revision drills. */
-  quote: z.string(),
-  /** Character span into the document text. */
-  start: z.number().int().nonnegative(),
-  end: z.number().int().nonnegative(),
+  quote: z.string().min(1),
   /** Category name written in the user's L1 (e.g. 时态, article usage in Chinese). */
   category: z.string().trim().min(1),
   suggestedFix: z.string(),
   /** Explanation in the user's L1. */
   explanationL1: z.string()
+}
+
+const FeedbackIssueFields = {
+  ...FeedbackIssueContentFields,
+  /** Character span into the document text. */
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative()
 }
 
 function checkSpan(issue: { start: number; end: number }, ctx: z.RefinementCtx): void {
@@ -30,7 +34,18 @@ function checkSpan(issue: { start: number; end: number }, ctx: z.RefinementCtx):
   }
 }
 
-/** What the model writes for one issue: no id, no framework. */
+/**
+ * What the model writes for one issue. It quotes the text and names the
+ * 1-based occurrence instead of computing character offsets: offset arithmetic
+ * is main's job and is a common source of stalled or invalid model output.
+ */
+export const FeedbackModelIssueSchema = z.object({
+  ...FeedbackIssueContentFields,
+  occurrence: z.number().int().positive()
+})
+export type FeedbackModelIssue = z.infer<typeof FeedbackModelIssueSchema>
+
+/** What main resolves from one model issue: no occurrence, exact offsets. */
 export const FeedbackIssueSchema = z.object(FeedbackIssueFields).superRefine(checkSpan)
 export type FeedbackIssue = z.infer<typeof FeedbackIssueSchema>
 
@@ -40,13 +55,57 @@ export const IssueSchema = z
   .superRefine(checkSpan)
 export type Issue = z.infer<typeof IssueSchema>
 
+export type FeedbackAnchorResult =
+  | { ok: true; issues: FeedbackIssue[] }
+  | { ok: false; reason: 'quote-not-found' | 'occurrence-out-of-range' }
+
+/**
+ * Resolve exact quotes to document spans. Occurrences are counted from the
+ * first non-overlapping match, so occurrence 2 means the second identical
+ * quote. Main never trusts model-computed indices.
+ */
+export function anchorFeedbackIssues(
+  issues: readonly FeedbackModelIssue[],
+  text: string
+): FeedbackAnchorResult {
+  const anchored: FeedbackIssue[] = []
+
+  for (const issue of issues) {
+    if (issue.quote.length === 0) return { ok: false, reason: 'quote-not-found' }
+
+    let start = -1
+    let from = 0
+    for (let seen = 1; seen <= issue.occurrence; seen += 1) {
+      start = text.indexOf(issue.quote, from)
+      if (start < 0) {
+        return {
+          ok: false,
+          reason: seen === 1 ? 'quote-not-found' : 'occurrence-out-of-range'
+        }
+      }
+      from = start + issue.quote.length
+    }
+
+    anchored.push({
+      quote: issue.quote,
+      category: issue.category,
+      suggestedFix: issue.suggestedFix,
+      explanationL1: issue.explanationL1,
+      start,
+      end: start + issue.quote.length
+    })
+  }
+
+  return { ok: true, issues: anchored }
+}
+
 /**
  * The structured-output schema the model is called with. `estimatedLevel` is a
  * bare level code because a small model should not have to repeat the scale;
  * main validates it against the profile framework and attaches the framework.
  */
 export const FeedbackOutputSchema = z.object({
-  issues: z.array(FeedbackIssueSchema),
+  issues: z.array(FeedbackModelIssueSchema),
   /** Overall note shown in the inspector popover; capped so it stays scannable. */
   summaryL1: z.string().trim().min(1).max(200),
   /** Informative only — never overrides the profile's self-selected level. */
@@ -75,7 +134,10 @@ export type Feedback = z.infer<typeof FeedbackSchema>
  * framework. A cross-framework answer (e.g. N3 on an HSK profile) is an
  * invalid output, never silently coerced.
  */
-export function attachFramework(output: FeedbackOutput, framework: FrameworkId): FeedbackDraft {
+export function attachFramework(
+  output: Pick<FeedbackOutput, 'summaryL1' | 'estimatedLevel'> & { issues: FeedbackIssue[] },
+  framework: FrameworkId
+): FeedbackDraft {
   const scale = frameworkById(framework)
   if (!scale.levels.some((level) => level.code === output.estimatedLevel)) {
     throw new Error('estimated-level-invalid')

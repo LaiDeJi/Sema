@@ -139,6 +139,17 @@ describe('failure copy', () => {
     }
   })
 
+  it('names the hard cap when the model kept responding but never finished', () => {
+    expect(failureCopy({ kind: 'timeout', timeoutReason: 'hard-cap' }, 'en')).toEqual({
+      headline: 'No finished response',
+      sentence: 'The model kept responding but did not finish within 120 seconds. Retry.'
+    })
+    expect(failureCopy({ kind: 'timeout', timeoutReason: 'hard-cap' }, 'zh-CN')).toEqual({
+      headline: '模型没有答完',
+      sentence: '模型一直在输出，但 120 秒内没有答完。重试一次。'
+    })
+  })
+
   it('puts the retry-after seconds into the rate sentence when they are known', () => {
     expect(failureCopy({ kind: 'rate', retryAfterSeconds: 30 }, 'zh-CN')).toEqual({
       headline: '请求太频繁（429）',

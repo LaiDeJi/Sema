@@ -308,7 +308,7 @@ describe('second opinion run', () => {
     expect(current(h)).toMatchObject({
       status: 'settled',
       outcome: 'unavailable',
-      failure: { kind: 'timeout' }
+      failure: { kind: 'timeout', timeoutReason: 'zero-bytes' }
     })
     expect(h.control.input().signal.aborted).toBe(true)
     expect(h.logs[0]).toMatchObject({ surface: 'second-opinion', failureKind: 'timeout' })

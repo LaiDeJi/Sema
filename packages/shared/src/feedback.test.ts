@@ -3,19 +3,19 @@ import {
   FeedbackOutputSchema,
   FeedbackSchema,
   IssueSchema,
+  anchorFeedbackIssues,
   attachFramework,
   assignIssueIds,
   validateIssueSpans
 } from './feedback'
 
-const output = {
+const modelOutput = {
   issues: [
     {
-      quote: 'I go to',
-      start: 14,
-      end: 21,
+      quote: 'go',
+      occurrence: 1,
       category: '时态',
-      suggestedFix: 'I went to',
+      suggestedFix: 'went',
       explanationL1: '这段在讲上周末的事，动词要用一般过去时。'
     }
   ],
@@ -23,30 +23,47 @@ const output = {
   estimatedLevel: 'B2'
 }
 
+const text = 'Last weekend I go to a coffee shop.'
+const storedIssue = {
+  quote: 'go',
+  start: 15,
+  end: 17,
+  category: '时态',
+  suggestedFix: 'went',
+  explanationL1: '这段在讲上周末的事，动词要用一般过去时。'
+}
+const draft = {
+  issues: [storedIssue],
+  summaryL1: modelOutput.summaryL1,
+  estimatedLevel: 'B2'
+}
+
 describe('feedback output (the model payload)', () => {
   it('accepts a bare level code and no issue ids — main attaches both', () => {
-    const parsed = FeedbackOutputSchema.parse(output)
+    const parsed = FeedbackOutputSchema.parse(modelOutput)
     expect(parsed.estimatedLevel).toBe('B2')
     expect(parsed.issues[0]).not.toHaveProperty('id')
+    expect(parsed.issues[0]).not.toHaveProperty('start')
+    expect(parsed.issues[0]?.occurrence).toBe(1)
   })
 
   it('rejects a summary over 200 characters', () => {
-    expect(FeedbackOutputSchema.safeParse({ ...output, summaryL1: '字'.repeat(201) }).success).toBe(
-      false
-    )
+    expect(
+      FeedbackOutputSchema.safeParse({ ...modelOutput, summaryL1: '字'.repeat(201) }).success
+    ).toBe(false)
   })
 
-  it('rejects negative or inverted spans', () => {
+  it('rejects a non-positive occurrence', () => {
     expect(
       FeedbackOutputSchema.safeParse({
-        ...output,
-        issues: [{ ...output.issues[0], start: -1 }]
+        ...modelOutput,
+        issues: [{ ...modelOutput.issues[0], occurrence: 0 }]
       }).success
     ).toBe(false)
     expect(
       FeedbackOutputSchema.safeParse({
-        ...output,
-        issues: [{ ...output.issues[0], start: 20, end: 10 }]
+        ...modelOutput,
+        issues: [{ ...modelOutput.issues[0], occurrence: -1 }]
       }).success
     ).toBe(false)
   })
@@ -54,25 +71,23 @@ describe('feedback output (the model payload)', () => {
 
 describe('framework-qualified estimate', () => {
   it('validates the bare code against the profile framework and attaches it', () => {
-    const feedback = attachFramework(FeedbackOutputSchema.parse(output), 'cefr')
+    const feedback = attachFramework(draft, 'cefr')
     expect(feedback.estimatedLevel).toEqual({ framework: 'cefr', level: 'B2' })
   })
 
   it('rejects a level from another framework', () => {
-    expect(() => attachFramework(FeedbackOutputSchema.parse(output), 'hsk')).toThrow(
+    expect(() => attachFramework(draft, 'hsk')).toThrow('estimated-level-invalid')
+    expect(() => attachFramework({ ...draft, estimatedLevel: 'N3' }, 'cefr')).toThrow(
       'estimated-level-invalid'
     )
-    expect(() =>
-      attachFramework(FeedbackOutputSchema.parse({ ...output, estimatedLevel: 'N3' }), 'cefr')
-    ).toThrow('estimated-level-invalid')
   })
 })
 
 describe('settled feedback', () => {
   it('parses the framework-qualified form', () => {
     const feedback = FeedbackSchema.parse({
-      ...output,
-      issues: [{ ...output.issues[0], id: 'issue-1' }],
+      ...draft,
+      issues: [{ ...storedIssue, id: 'issue-1' }],
       estimatedLevel: { framework: 'cefr', level: 'B2' }
     })
     expect(feedback.estimatedLevel).toEqual({ framework: 'cefr', level: 'B2' })
@@ -81,23 +96,102 @@ describe('settled feedback', () => {
   it('refuses a bare level, so no report can carry one', () => {
     expect(
       FeedbackSchema.safeParse({
-        ...output,
-        issues: [{ ...output.issues[0], id: 'issue-1' }]
+        ...draft,
+        issues: [{ ...storedIssue, id: 'issue-1' }]
       }).success
     ).toBe(false)
   })
 
   it('assigns a stable id to each issue in document order', () => {
     const payload = FeedbackOutputSchema.parse({
-      ...output,
-      issues: [output.issues[0]!, { ...output.issues[0]!, quote: 'shop', start: 30, end: 34 }]
+      ...modelOutput,
+      issues: [
+        modelOutput.issues[0],
+        {
+          ...modelOutput.issues[0],
+          quote: 'shop',
+          occurrence: 1
+        }
+      ]
     })
+    const anchored = anchorFeedbackIssues(payload.issues, text)
+    if (!anchored.ok) throw new Error(anchored.reason)
     let next = 0
-    const withIds = assignIssueIds(attachFramework(payload, 'cefr'), () => `i${++next}`)
+    const withIds = assignIssueIds(
+      attachFramework({ ...payload, issues: anchored.issues }, 'cefr'),
+      () => `i${++next}`
+    )
 
     expect(withIds.issues.map((issue) => issue.id)).toEqual(['i1', 'i2'])
-    expect(withIds.issues.map((issue) => issue.quote)).toEqual(['I go to', 'shop'])
+    expect(withIds.issues.map((issue) => issue.quote)).toEqual(['go', 'shop'])
     expect(IssueSchema.safeParse(withIds.issues[0]).success).toBe(true)
+  })
+})
+
+describe('anchoring model quotes', () => {
+  const text = 'Last weekend I go to a coffee shop. Then I go home.'
+
+  it('resolves a unique quote and a repeated quote by 1-based occurrence', () => {
+    const result = anchorFeedbackIssues(
+      [
+        {
+          quote: 'coffee',
+          occurrence: 1,
+          category: '用词',
+          suggestedFix: 'café',
+          explanationL1: '这里可以用更具体的词。'
+        },
+        {
+          quote: 'go',
+          occurrence: 2,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '过去的动作要用过去时。'
+        }
+      ],
+      text
+    )
+
+    expect(result).toEqual({
+      ok: true,
+      issues: [
+        {
+          quote: 'coffee',
+          start: 23,
+          end: 29,
+          category: '用词',
+          suggestedFix: 'café',
+          explanationL1: '这里可以用更具体的词。'
+        },
+        {
+          quote: 'go',
+          start: 43,
+          end: 45,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '过去的动作要用过去时。'
+        }
+      ]
+    })
+  })
+
+  it('rejects a quote that is absent or an occurrence beyond the last match', () => {
+    const issue = {
+      quote: 'go',
+      occurrence: 3,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '过去的动作要用过去时。'
+    }
+
+    expect(anchorFeedbackIssues([issue], text)).toEqual({
+      ok: false,
+      reason: 'occurrence-out-of-range'
+    })
+    expect(anchorFeedbackIssues([{ ...issue, quote: 'gone' }], text)).toEqual({
+      ok: false,
+      reason: 'quote-not-found'
+    })
   })
 })
 

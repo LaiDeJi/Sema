@@ -31,6 +31,10 @@ export const RUN_FAILURE_KINDS = [
 ] as const
 export type RunFailureKind = (typeof RUN_FAILURE_KINDS)[number]
 
+/** Why a timeout fired; the user copy differs even though the kind does not. */
+export const RUN_TIMEOUT_REASONS = ['zero-bytes', 'hard-cap'] as const
+export type RunTimeoutReason = (typeof RUN_TIMEOUT_REASONS)[number]
+
 /** True only for a live run; cancel is a no-op for every other status. */
 export const RUN_SETTLED_STATUSES = ['settled', 'settled-empty', 'cancelled', 'failed'] as const
 
@@ -59,7 +63,9 @@ export const RunFailureSchema = z
     /** The HTTP status when the failure came from a response, e.g. 401. */
     httpStatus: z.number().int().min(100).max(599).optional(),
     /** From `Retry-After`, when the endpoint named a wait. */
-    retryAfterSeconds: z.number().int().positive().optional()
+    retryAfterSeconds: z.number().int().positive().optional(),
+    /** `timeout` only: no bytes at all, or the absolute cap while bytes flowed. */
+    timeoutReason: z.enum(RUN_TIMEOUT_REASONS).optional()
   })
   .strict()
 export type RunFailure = z.infer<typeof RunFailureSchema>
@@ -186,6 +192,16 @@ const LOCAL_NETWORK_COPY_EN: FailureCopy = {
   sentence: 'Make sure Ollama or LM Studio is running, then retry.'
 }
 
+const HARD_CAP_COPY_ZH: FailureCopy = {
+  headline: '模型没有答完',
+  sentence: '模型一直在输出，但 120 秒内没有答完。重试一次。'
+}
+
+const HARD_CAP_COPY_EN: FailureCopy = {
+  headline: 'No finished response',
+  sentence: 'The model kept responding but did not finish within 120 seconds. Retry.'
+}
+
 /**
  * Chrome copy follows the profile's UI language. Only the shipped Simplified
  * bundle counts as Chinese; Traditional Chinese and every other tag fall back
@@ -199,13 +215,20 @@ export function isChineseUiLanguage(language: string): boolean {
 }
 
 export function failureCopy(
-  failure: Pick<RunFailure, 'kind' | 'scope' | 'retryAfterSeconds' | 'httpStatus'>,
+  failure: Pick<
+    RunFailure,
+    'kind' | 'scope' | 'retryAfterSeconds' | 'httpStatus' | 'timeoutReason'
+  >,
   uiLanguage: string
 ): FailureCopy {
   const chinese = isChineseUiLanguage(uiLanguage)
 
   if (failure.kind === 'network' && failure.scope === 'local') {
     return chinese ? LOCAL_NETWORK_COPY_ZH : LOCAL_NETWORK_COPY_EN
+  }
+
+  if (failure.kind === 'timeout' && failure.timeoutReason === 'hard-cap') {
+    return chinese ? HARD_CAP_COPY_ZH : HARD_CAP_COPY_EN
   }
 
   const copy = { ...(chinese ? COPY_ZH[failure.kind] : COPY_EN[failure.kind]) }

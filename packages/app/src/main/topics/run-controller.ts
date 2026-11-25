@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   type RunFailure,
+  type RunTimeoutReason,
   type TopicBatch,
   type TopicGenerateRequest,
   type TopicRunState
@@ -156,7 +157,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     if (!run.clock) {
       run.clock = createRunTimers(timers, {
         onSlow: () => publish(run, { slow: true }),
-        onTimeout: () => timeout(run),
+        onTimeout: (reason) => timeout(run, reason),
         inactive: () => run.terminal
       })
     }
@@ -197,14 +198,14 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     }
   }
 
-  function timeout(run: ActiveRun<Snapshot>): void {
+  function timeout(run: ActiveRun<Snapshot>, reason: RunTimeoutReason): void {
     if (run.terminal) return
     run.abort.abort()
     if (!run.snapshot) return
     const mapped: MappedFailure = {
-      failure: { kind: 'timeout' },
+      failure: { kind: 'timeout', timeoutReason: reason },
       httpStatus: null,
-      providerMessage: 'run timed out'
+      providerMessage: `run timed out (${reason})`
     }
     const elapsedMs = elapsed(run)
     finish(run, { status: 'failed', failure: mapped.failure, batch: null })

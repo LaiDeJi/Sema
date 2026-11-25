@@ -41,7 +41,7 @@ function harness() {
   let inactive = false
   const set = createRunTimers(clock.timers, {
     onSlow: () => events.push('slow'),
-    onTimeout: () => events.push('timeout'),
+    onTimeout: (reason) => events.push(`timeout:${reason}`),
     inactive: () => inactive
   })
   return { clock, events, set, stop: () => (inactive = true) }
@@ -55,7 +55,7 @@ describe('shared run timers', () => {
     h.clock.advance(10_000)
     expect(h.events).toEqual(['slow'])
     h.clock.advance(RUN_ZERO_BYTES_MS)
-    expect(h.events).toEqual(['slow', 'timeout'])
+    expect(h.events).toEqual(['slow', 'timeout:zero-bytes'])
   })
 
   it('resets the zero-bytes window when a byte arrives', () => {
@@ -66,7 +66,7 @@ describe('shared run timers', () => {
     h.clock.advance(40_000)
     expect(h.events).toEqual(['slow'])
     h.clock.advance(5_000)
-    expect(h.events).toEqual(['slow', 'timeout'])
+    expect(h.events).toEqual(['slow', 'timeout:zero-bytes'])
   })
 
   it('hits the hard cap even while bytes keep arriving', () => {
@@ -76,7 +76,7 @@ describe('shared run timers', () => {
       h.clock.advance(10_000)
       h.set.bytes()
     }
-    expect(h.events).toEqual(['slow', 'timeout'])
+    expect(h.events).toEqual(['slow', 'timeout:hard-cap'])
   })
 
   it('never fires after stop or once the run is inactive', () => {

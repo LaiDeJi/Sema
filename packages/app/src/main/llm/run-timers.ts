@@ -1,4 +1,9 @@
-import { RUN_HARD_CAP_MS, RUN_SLOW_MS, RUN_ZERO_BYTES_MS } from '@sema/shared'
+import {
+  RUN_HARD_CAP_MS,
+  RUN_SLOW_MS,
+  RUN_ZERO_BYTES_MS,
+  type RunTimeoutReason
+} from '@sema/shared'
 
 /**
  * The clock seam every run engine injects in tests.
@@ -19,7 +24,7 @@ export interface RunTimerHooks {
   /** Once at 20 s while the run is still live. */
   onSlow(): void
   /** The zero-bytes window or the hard cap expired; the run must fail. */
-  onTimeout(): void
+  onTimeout(reason: RunTimeoutReason): void
   /**
    * True once no timer may act: terminal, cancelled, or (feedback) the commit
    * has started. Checked before every callback.
@@ -68,9 +73,9 @@ export function createRunTimers(timers: RunTimers, hooks: RunTimerHooks): RunTim
     handles.add(handle)
   }
 
-  function timeout(): void {
+  function timeout(reason: RunTimeoutReason): void {
     if (stopped || hooks.inactive()) return
-    hooks.onTimeout()
+    hooks.onTimeout(reason)
   }
 
   function armZeroBytes(): void {
@@ -78,7 +83,7 @@ export function createRunTimers(timers: RunTimers, hooks: RunTimerHooks): RunTim
     if (zeroTimer !== undefined) timers.clearTimeout(zeroTimer)
     zeroTimer = timers.setTimeout(() => {
       zeroTimer = undefined
-      timeout()
+      timeout('zero-bytes')
     }, RUN_ZERO_BYTES_MS)
   }
 
@@ -92,7 +97,7 @@ export function createRunTimers(timers: RunTimers, hooks: RunTimerHooks): RunTim
         hooks.onSlow()
       })
       armZeroBytes()
-      arm(RUN_HARD_CAP_MS, timeout)
+      arm(RUN_HARD_CAP_MS, () => timeout('hard-cap'))
     },
     bytes() {
       armZeroBytes()

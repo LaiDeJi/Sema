@@ -78,8 +78,7 @@ const output = {
   issues: [
     {
       quote: 'go',
-      start: 15,
-      end: 17,
+      occurrence: 1,
       category: '时态',
       suggestedFix: 'went',
       explanationL1: '上周末的事情应该用一般过去时。'

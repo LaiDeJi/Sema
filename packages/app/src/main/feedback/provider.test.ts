@@ -219,6 +219,43 @@ describe('feedback provider', () => {
     expect(calls[0]?.model).toBeDefined()
   })
 
+  it('accepts quote and occurrence without model-computed offsets', async () => {
+    const quoted = {
+      issues: [
+        {
+          quote: 'go',
+          occurrence: 1,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: 'B1'
+    }
+    const provider = createFeedbackProvider(snapshot, {
+      streamObject: () =>
+        fakeStream(
+          [
+            { type: 'text-delta', textDelta: JSON.stringify(quoted) },
+            { type: 'object', object: quoted },
+            { type: 'finish' }
+          ],
+          quoted
+        )
+    })
+
+    await expect(
+      provider.stream({
+        system: 's',
+        prompt: 'p',
+        signal: new AbortController().signal,
+        onBytes: () => {},
+        onPartial: () => {}
+      })
+    ).resolves.toEqual(quoted)
+  })
+
   it('rethrows a stream error part so the engine can map it', async () => {
     const failure = new Error('upstream exploded')
     const provider = createFeedbackProvider(snapshot, {

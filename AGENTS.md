@@ -84,9 +84,10 @@ hatches — `headers`, `requestBody`, and `providerOptions` as plain data, plus 
 ## Feedback contract (structured output)
 
 All LLM feedback goes through `streamObject`/`generateObject` with Zod schemas
-from `packages/shared`: issues with document spans, free-form category,
-suggested fix, explanation in L1, plus an `estimatedLevel` that is informative
-only — it never overrides the user's self-selected level.
+from `packages/shared`: issues with an exact quote and 1-based occurrence, a
+free-form category, suggested fix, and explanation in L1. Main resolves quotes
+to document spans; the model never computes offsets. `estimatedLevel` is
+informative only — it never overrides the user's self-selected level.
 
 ## Product loop (context for feature work)
 

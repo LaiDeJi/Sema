@@ -93,9 +93,9 @@ export function buildFeedbackMessages(input: FeedbackPromptInput): {
         ]
       : []),
     `Write every category name, explanation, and summary in ${languageName(input.l1)}.`,
-    'Return structured feedback only: issues with exact character offsets into the text, a short suggested fix, and one explanation per issue.',
-    'For every issue, start and end are JavaScript string indices into the text, end is exclusive, and text.slice(start, end) must equal quote exactly.',
-    'Do not rewrite or replace the text wholesale; each issue covers only the words that need changing.',
+    'Return structured feedback only: each issue quotes the exact words to change, names their 1-based occurrence in the text, gives a short suggested fix, and one explanation.',
+    'For every issue, quote must be an exact substring of the text. occurrence is 1 for the first identical quote, 2 for the second, and so on. Main locates the quote; do not count positions.',
+    'Keep each quote inside one sentence. Do not rewrite or replace the text wholesale; each issue covers only the words that need changing.',
     `The summary must stay under 200 characters. For estimatedLevel, return exactly one of these codes: ${codes}.`,
     'The estimatedLevel is informational only; it never replaces the level the learner chose.'
   ].join(' ')

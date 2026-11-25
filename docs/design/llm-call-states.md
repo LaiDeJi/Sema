@@ -56,7 +56,8 @@ Status only (#4):
   never flashes.
 - At 20 s a quiet second line appears:
   `比平时久一些… 可以继续等，或取消。`
-- 45 s with zero bytes, or the 120 s hard cap, is the same timeout failure.
+- 45 s with zero bytes, or the 120 s hard cap, is a timeout failure. The hard cap
+  keeps the same kind but says the model had been responding and did not finish.
 - During feedback the editor is read-only. A docbar pill reads
   `批改中 · 正文只读`; selection and copy still work; the only exit is `取消`.
 - No stale state exists anywhere.
@@ -150,6 +151,10 @@ need no internet; there is no offline banner (#4).
 | rejected            | 请求被拒绝（4xx） / Request rejected (4xx)  | 端点拒绝了这个请求，问题不在模型的回答。检查连接，确认服务地址和请求设置。 / The endpoint rejected this request; the model never produced an answer. Check the connection and the service settings. |
 
 The headline is a category, not a cause: every failure writes `httpStatus` and the redacted `providerMessage` to `userData/logs/llm-errors.jsonl`, so read the last lines there before diagnosing a report. A 4xx outside 401/403/404/429 reports as `rejected`, naming the endpoint as the cause instead of the model's answer.
+
+A hard-cap timeout uses the same `timeout` kind but different copy:
+`模型没有答完 / No finished response` and
+`模型一直在输出，但 120 秒内没有答完。重试一次。 / The model kept responding but did not finish within 120 seconds. Retry.`
 
 ## Verification coupling
 

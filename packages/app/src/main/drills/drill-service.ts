@@ -18,7 +18,8 @@ import {
   type DrillSessionSummary,
   type JournalEvent,
   type ProfileSettings,
-  type RunFailure
+  type RunFailure,
+  type RunTimeoutReason
 } from '@sema/shared'
 import { mapProviderFailure, type MappedFailure } from '../llm/failure'
 import {
@@ -159,6 +160,7 @@ interface JudgeRun {
   clock: RunTimerSet | null
   slow: boolean
   timedOut: boolean
+  timeoutReason: RunTimeoutReason | null
   cancelled: boolean
 }
 
@@ -210,7 +212,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     if (!run.clock) {
       run.clock = createRunTimers(timers, {
         onSlow: () => publish(run, { slow: true }),
-        onTimeout: () => timeoutGeneration(run),
+        onTimeout: (reason) => timeoutGeneration(run, reason),
         inactive: () => run.terminal
       })
     }
@@ -226,14 +228,14 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     return publish(run, patch)
   }
 
-  function timeoutGeneration(run: GenerationRun): void {
+  function timeoutGeneration(run: GenerationRun, reason: RunTimeoutReason): void {
     if (run.terminal) return
     run.abort.abort()
     if (run.terminal) return
     const mapped = {
-      failure: { kind: 'timeout' } as RunFailure,
+      failure: { kind: 'timeout', timeoutReason: reason } as RunFailure,
       httpStatus: null,
-      providerMessage: 'run timed out'
+      providerMessage: `run timed out (${reason})`
     }
     settleGeneration(run, {
       status: 'failed',
@@ -424,7 +426,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     return exercise
   }
 
-  function judgeClock(run: JudgeRun, timeout: () => void): RunTimerSet {
+  function judgeClock(run: JudgeRun, timeout: (reason: RunTimeoutReason) => void): RunTimerSet {
     if (!run.clock) {
       run.clock = createRunTimers(timers, {
         onSlow: () => {
@@ -562,14 +564,16 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         clock: null,
         slow: false,
         timedOut: false,
+        timeoutReason: null,
         cancelled: false
       }
       judgingRuns.set(options.runId, judgeRun)
       const startedAt = timers.now()
 
-      function timeout(): void {
+      function timeout(reason: RunTimeoutReason): void {
         if (judgeRun.timedOut) return
         judgeRun.timedOut = true
+        judgeRun.timeoutReason = reason
         judgeRun.abort.abort()
       }
 
@@ -675,9 +679,14 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         }
         const mapped = judgeRun.timedOut
           ? {
-              failure: { kind: 'timeout' } as RunFailure,
+              failure: {
+                kind: 'timeout',
+                ...(judgeRun.timeoutReason !== null
+                  ? { timeoutReason: judgeRun.timeoutReason }
+                  : {})
+              } as RunFailure,
               httpStatus: null,
-              providerMessage: 'judge timed out'
+              providerMessage: `judge timed out (${judgeRun.timeoutReason ?? 'unknown'})`
             }
           : mapProviderFailure(error, context?.baseUrl ?? round.baseUrl)
         void deps

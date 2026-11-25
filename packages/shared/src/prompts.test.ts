@@ -49,11 +49,11 @@ describe('feedback prompt', () => {
     expect(system).not.toContain('variety')
   })
 
-  it('asks for exact offsets and lists the framework scale for the estimate', () => {
+  it('asks for exact quotes and occurrences, never model-computed offsets', () => {
     const { system } = buildFeedbackMessages(input)
-    expect(system).toContain('start')
-    expect(system).toContain('end')
-    expect(system).toMatch(/exact|slice/i)
+    expect(system).toMatch(/exact substring/i)
+    expect(system).toMatch(/occurrence/i)
+    expect(system).not.toMatch(/character offsets|string indices|slice\(/i)
     for (const code of ['A2', 'B1', 'B2', 'C1']) expect(system).toContain(code)
     expect(system).not.toContain('HSK')
   })

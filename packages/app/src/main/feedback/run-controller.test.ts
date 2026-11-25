@@ -5,6 +5,7 @@ import { mapProviderFailure } from '../llm/failure'
 import type { RunTimers } from '../llm/run-timers'
 import type { VerificationOutcome } from '../llm/verification'
 import type { LogRecord } from '../logging/log-writer'
+import { createFeedbackProvider } from './provider'
 import {
   createFeedbackRunController,
   type FeedbackProvider,
@@ -35,8 +36,7 @@ const output: FeedbackOutput = {
   issues: [
     {
       quote: 'go',
-      start: 15,
-      end: 17,
+      occurrence: 1,
       category: '时态',
       suggestedFix: 'went',
       explanationL1: '上周末的事用过去时。'
@@ -91,6 +91,22 @@ function controlledProvider(): ControlledProvider {
   return control
 }
 
+function iterate<T>(items: readonly T[]): AsyncIterable<T> {
+  return {
+    [Symbol.asyncIterator]: () => {
+      let index = 0
+      return {
+        next: () =>
+          Promise.resolve(
+            index < items.length
+              ? { value: items[index++]!, done: false as const }
+              : { value: undefined, done: true as const }
+          )
+      }
+    }
+  }
+}
+
 function fakeClock() {
   let time = 0
   let nextId = 1
@@ -137,6 +153,8 @@ interface Harness {
 function harness(
   overrides: {
     provider?: ControlledProvider
+    /** A real provider stack, when the test needs the model-facing schema. */
+    modelProvider?: FeedbackProvider
     snapshot?: Partial<FeedbackRunSnapshot>
     settle?: () => Promise<{
       documentVersionId: string
@@ -163,7 +181,7 @@ function harness(
       Promise.resolve({
         ...snapshot,
         ...overrides.snapshot,
-        provider: control.provider
+        provider: overrides.modelProvider ?? control.provider
       }),
     settle: ({ feedback, elapsedMs }) => {
       settled.push({ feedback, elapsedMs })
@@ -242,6 +260,56 @@ describe('feedback run success', () => {
       endpointHost: 'api.example.com',
       model: 'deepseek-chat',
       elapsedMs: 0
+    })
+  })
+
+  it('anchors model quotes and occurrences before storing the report', async () => {
+    const modelOutput = {
+      issues: [
+        {
+          quote: 'go',
+          occurrence: 1,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: 'B1'
+    }
+    const provider = createFeedbackProvider(
+      {
+        name: 'Mock',
+        baseUrl: 'https://api.example.com/v1',
+        resolvedBaseUrl: null,
+        modelId: 'mock-model',
+        apiKey: null
+      },
+      {
+        streamObject: () => ({
+          fullStream: iterate([
+            { type: 'text-delta', textDelta: JSON.stringify(modelOutput) },
+            { type: 'object', object: modelOutput },
+            { type: 'finish' }
+          ]),
+          object: Promise.resolve(modelOutput)
+        })
+      }
+    )
+    const h = harness({ modelProvider: provider })
+
+    await h.controller.start({ profileId: 'p1', documentId: 'd1' })
+    const settled = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+
+    expect(settled?.status).toBe('settled')
+    expect(h.settled[0]?.feedback.issues[0]).toEqual({
+      id: 'issue-1',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
     })
   })
 
@@ -521,10 +589,10 @@ describe('failure mapping', () => {
     expect(h.logs[0]?.secrets).toEqual(['custom-key-abc'])
   })
 
-  it('fails an out-of-range or mismatched issue span as invalid', async () => {
+  it('fails a missing quote or an out-of-range occurrence as invalid', async () => {
     for (const issues of [
       [{ ...output.issues[0]!, quote: 'nope' }],
-      [{ ...output.issues[0]!, start: 100, end: 102 }]
+      [{ ...output.issues[0]!, occurrence: 2 }]
     ]) {
       const h = harness()
       await h.controller.start({ profileId: 'p1', documentId: 'd1' })
@@ -542,7 +610,7 @@ describe('failure mapping', () => {
     })
     await h.controller.start({ profileId: 'p1', documentId: 'd1' })
     h.control.resolve({
-      issues: [{ ...output.issues[0]!, quote: 'go. Then', start: 2, end: 10 }],
+      issues: [{ ...output.issues[0]!, quote: 'go. Then' }],
       summaryL1: '整体清楚。',
       estimatedLevel: 'B1'
     })
@@ -621,7 +689,10 @@ describe('timeouts and slow flag', () => {
     await flush()
 
     const state = current(h)
-    expect(state).toMatchObject({ status: 'failed', failure: { kind: 'timeout' } })
+    expect(state).toMatchObject({
+      status: 'failed',
+      failure: { kind: 'timeout', timeoutReason: 'zero-bytes' }
+    })
     expect(h.control.input().signal.aborted).toBe(true)
     expect(h.settled).toEqual([])
     expect(h.logs[0]?.failureKind).toBe('timeout')
@@ -650,7 +721,7 @@ describe('timeouts and slow flag', () => {
     }
     await flush()
     expect(current(h).status).toBe('failed')
-    expect(current(h).failure?.kind).toBe('timeout')
+    expect(current(h).failure).toMatchObject({ kind: 'timeout', timeoutReason: 'hard-cap' })
   })
 
   it('does not fail after settle when a timer would have fired', async () => {

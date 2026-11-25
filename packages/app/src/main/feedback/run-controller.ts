@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  anchorFeedbackIssues,
   attachFramework,
   assignIssueIds,
   sentenceForSpan,
@@ -10,7 +11,8 @@ import {
   type FrameworkId,
   type LevelRef,
   type RunFailure,
-  type RunState
+  type RunState,
+  type RunTimeoutReason
 } from '@sema/shared'
 import type { LogRecord } from '../logging/log-writer'
 import { mapProviderFailure } from '../llm/failure'
@@ -182,7 +184,7 @@ export function createFeedbackRunController(
     if (!run.clock) {
       run.clock = createRunTimers(timers, {
         onSlow: () => publish(run, { slow: true }),
-        onTimeout: () => timeout(run),
+        onTimeout: (reason) => timeout(run, reason),
         inactive: () => run.terminal || run.commitStarted
       })
     }
@@ -220,16 +222,16 @@ export function createFeedbackRunController(
     }
   }
 
-  function timeout(run: ActiveRun): void {
+  function timeout(run: ActiveRun, reason: RunTimeoutReason): void {
     // Once the model answered and the commit is writing, a late timer must not
     // turn a successful settle into a failure.
     if (run.terminal || run.commitStarted) return
     run.abort.abort()
     if (!run.snapshot) return
     const mapped: MappedFailure = {
-      failure: { kind: 'timeout' },
+      failure: { kind: 'timeout', timeoutReason: reason },
       httpStatus: null,
-      providerMessage: 'run timed out'
+      providerMessage: `run timed out (${reason})`
     }
     const elapsedMs = elapsed(run)
     finish(run, {
@@ -288,11 +290,15 @@ export function createFeedbackRunController(
 
     let feedback: Feedback
     try {
-      const spans = validateIssueSpans(output.issues, snapshot.text)
+      // The model names an exact quote and its occurrence; main owns offsets.
+      const anchored = anchorFeedbackIssues(output.issues, snapshot.text)
+      if (!anchored.ok) throw new Error(`invalid-issue-spans:${anchored.reason}`)
+
+      const spans = validateIssueSpans(anchored.issues, snapshot.text)
       if (!spans.ok) throw new Error(`invalid-issue-spans:${spans.reason}`)
       // Each issue must sit inside one sentence, so the journal can snapshot
       // the sentence and the target span without a lossy re-anchor.
-      for (const issue of output.issues) {
+      for (const issue of anchored.issues) {
         const head = sentenceForSpan(snapshot.text, issue.start, issue.start + 1)
         const tail = sentenceForSpan(snapshot.text, issue.end - 1, issue.end)
         if (
@@ -304,7 +310,10 @@ export function createFeedbackRunController(
           throw new Error('invalid-issue-spans:sentence-boundary')
         }
       }
-      feedback = assignIssueIds(attachFramework(output, snapshot.framework), newIssueId)
+      feedback = assignIssueIds(
+        attachFramework({ ...output, issues: anchored.issues }, snapshot.framework),
+        newIssueId
+      )
     } catch (error) {
       reportFailure(run, error)
       return
