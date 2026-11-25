@@ -264,8 +264,8 @@ line in [Settled after assembly](#settled-after-assembly):
 | JLPT N5–N1   | 50 / 80 / 120 / 160 / 200           |
 | TOPIK 1–6    | 40 / 80 / 120 / 200 / 300 / 500     |
 
-The custom range is 20–2000. The UI calls the value `Sema 建议下限` / `Sema
-practice minimum`; the hard feedback gate remains. Korean character counts use
+The custom range is 20–2000. The UI calls the suggested value `<level band> 推荐 · N`
+/ `<level band> recommendation · N`; the hard feedback gate remains. Korean character counts use
 `자`, not `字`. Source: product decision in the 2026-11-25 implementation thread, informed
 by [the writing-length research](../research/word-count-requirements-by-language.md);
 the surface detail is [new-document-panel.md](new-document-panel.md).

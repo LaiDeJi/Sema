@@ -342,8 +342,8 @@ function setPanelTitle(value: string): Promise<boolean> {
 function setPanelTarget(value: string): Promise<boolean> {
   return evaluate<boolean>(`(() => {
     const input = [...document.querySelectorAll('[role="dialog"] input')].find(
-      (entry) => entry.getAttribute('aria-label') === '自定义最低字数' ||
-        entry.getAttribute('aria-label') === 'Custom practice minimum'
+      (entry) => entry.getAttribute('aria-label') === '自定义字数' ||
+        entry.getAttribute('aria-label') === 'Custom length'
     );
     if (!input) return false;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -442,8 +442,8 @@ check(
   JSON.stringify(first.map((row) => row.chips))
 )
 check(
-  first.every((row) => row.target === 'Sema 建议下限 100 词'),
-  'rows use the B1 Sema practice minimum'
+  first.every((row) => row.target === 'B1 推荐 · 100 词'),
+  'rows use the B1 recommendation'
 )
 
 const header = await evaluate<HeaderSnapshot>(`(() => ({
@@ -927,7 +927,7 @@ await screenshot('topics-handoff-panel')
 await clickDialogButton('自定义')
 await waitFor(
   `Boolean([...document.querySelectorAll('[role="dialog"] input')].find(
-    (entry) => entry.getAttribute('aria-label') === '自定义最低字数'
+    (entry) => entry.getAttribute('aria-label') === '自定义字数'
   ))`,
   'the target is editable as a custom 20–2000 value'
 )
@@ -935,7 +935,7 @@ await setPanelTitle('My market morning')
 await setPanelTarget('150')
 await waitFor(
   `([...document.querySelectorAll('[role="dialog"] input')].find(
-    (entry) => entry.getAttribute('aria-label') === '自定义最低字数'
+    (entry) => entry.getAttribute('aria-label') === '自定义字数'
   )?.value ?? '') === '150'`,
   'the panel keeps the edited target'
 )
@@ -1246,8 +1246,8 @@ check(
   JSON.stringify(emptyJournal.map((row) => [row.titleLang, row.whyLang]))
 )
 check(
-  emptyJournal.every((row) => row.target === 'Sema practice minimum 50 words'),
-  'A2 picks the 50-word practice minimum'
+  emptyJournal.every((row) => row.target === 'A2 recommendation · 50 words'),
+  'A2 picks the 50-word recommendation'
 )
 const emptyHeader = await evaluate<string>(`document.querySelector('main header')?.innerText ?? ''`)
 check(

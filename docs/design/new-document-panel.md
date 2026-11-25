@@ -25,12 +25,12 @@ those belong to [topics.md](topics.md) and
 
 ## Fields
 
-| Field       | Settled behaviour                                                                                                                                                                                                           |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 标题        | Optional. Empty becomes `无标题` (#7). For a topic handoff, the candidate title is the default and the panel can change it (#11).                                                                                           |
-| 类型        | `自由写作 \| 练习` (#7). `练习` shows the topic block; candidate generation and reroll belong to topics (#7, #11).                                                                                                          |
-| 最低字数    | `Sema 建议下限 N · <level band>` from the per-framework practice table below, or `自定义` with a stepper, range 20–2000. Unit is `词` for space-delimited scripts, `字` for Chinese/Japanese, and `자` for Korean (#7, #8). |
-| Topic block | On a practice document, the prompt and why-line; filled by the topic handoff (#11).                                                                                                                                         |
+| Field       | Settled behaviour                                                                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 标题        | Optional. Empty becomes `无标题` (#7). For a topic handoff, the candidate title is the default and the panel can change it (#11).                                                                                  |
+| 类型        | `自由写作 \| 练习` (#7). `练习` shows the topic block; candidate generation and reroll belong to topics (#7, #11).                                                                                                 |
+| 推荐字数    | `<level band> 推荐 · N` from the per-framework practice table below, or `自定义` with a stepper, range 20–2000. Unit is `词` for space-delimited scripts, `字` for Chinese/Japanese, and `자` for Korean (#7, #8). |
+| Topic block | On a practice document, the prompt and why-line; filled by the topic handoff (#11).                                                                                                                                |
 
 The fresh panel defaults to `自由写作`; a topic prefill sets `练习` itself. It
 preselects the suggested practice minimum; `自定义` stays one tap away (#7).
@@ -128,7 +128,7 @@ existing document for the same `topic.key` (#11).
 ## Copy
 
 Settled Chinese strings: `新文档`, `标题`, `无标题`, `类型`, `自由写作`,
-`练习`, `最低字数`, `Sema 建议下限 N · <level band>`, `自定义`, `20–2000`,
+`练习`, `推荐字数`, `<level band> 推荐 · N`, `自定义`, `20–2000`,
 `开始写作`, `题目`, `最低 N 词`, `0 词`, `已开始 · N 词`, `继续写`,
 `先写满 N 个词再获取反馈。还差 M 个。` (#7, #11). English copy is written during
 implementation; `en` is the fallback language.

@@ -589,6 +589,7 @@ export function TopicsPage({
                       )}
                       <span className="ms-auto tabular-nums">
                         {t('topics.targetHint', {
+                          band: levelText,
                           target: candidate.targetWords,
                           unit: unitLabel(candidate.targetWords, candidate.unit)
                         })}

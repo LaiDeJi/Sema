@@ -23,7 +23,8 @@ independent of the profile level, and is not an official CEFR or exam
 requirement. Chinese and Japanese label characters 字; Korean labels them 자.
 
 Code: `practiceMinimums`, `suggestedPracticeMinimum`, `targetWords`.
-UI: "Sema 建议下限" / "Sema practice minimum".
+UI: "{{level}} 推荐 · N" / "{{level}} recommendation · N", with `自定义字数` /
+`Custom length` for an override.
 
 ## Script row
 
