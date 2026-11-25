@@ -52,7 +52,8 @@ describe('drill provider', () => {
       onPartial: (partial) => partials.push(partial)
     })
     expect(output.exercises[0]?.sourceEventId).toBe('e1')
-    expect(bytes).toBe(1)
+    // The text delta and the parsed partial both prove the endpoint is alive.
+    expect(bytes).toBe(2)
     expect(partials).toHaveLength(1)
     expect(fake.calls[0]?.maxRetries).toBe(0)
     expect(fake.calls[0]?.abortSignal).toBeInstanceOf(AbortSignal)

@@ -12,7 +12,7 @@ export interface TopicsGenerateInput {
   system: string
   prompt: string
   signal: AbortSignal
-  /** Any content byte arrived; resets the topic run's zero-bytes timeout. */
+  /** Provider activity arrived; resets the topic run's zero-bytes timeout. */
   onBytes: () => void
 }
 

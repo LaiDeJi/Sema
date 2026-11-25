@@ -37,6 +37,9 @@ export interface SurfaceViewProps {
   onConnectionChanged: (connection: ConnectionView) => void
   onConnectionDirtyChange: (dirty: boolean) => void
   onConnectionFocusConsumed: () => void
+  /** Explicit navigation to Writing asks the editor for focus once. */
+  surfaceFocusRequest: number
+  onSurfaceFocusConsumed: () => void
 }
 
 /**
@@ -65,7 +68,9 @@ export function SurfaceView({
   onAddProfile,
   onConnectionChanged,
   onConnectionDirtyChange,
-  onConnectionFocusConsumed
+  onConnectionFocusConsumed,
+  surfaceFocusRequest,
+  onSurfaceFocusConsumed
 }: SurfaceViewProps): JSX.Element {
   switch (surface) {
     case 'writing':
@@ -78,6 +83,8 @@ export function SurfaceView({
           onDocumentHandoffHandled={onDocumentHandoffHandled}
           onNavigate={onNavigate}
           onCheckConnection={onCheckConnection}
+          focusRequest={surfaceFocusRequest}
+          onFocusConsumed={onSurfaceFocusConsumed}
         />
       )
     case 'history':

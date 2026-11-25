@@ -79,8 +79,20 @@ describe('shell navigation', () => {
       settingsRequest: 0,
       connectionFocus: null,
       drillIntent: null,
-      drillRequest: 0
+      drillRequest: 0,
+      surfaceFocusRequest: 0
     })
+  })
+
+  it('requests editor focus only for an explicit navigation to writing', () => {
+    const first = navigateTo(INITIAL_NAVIGATION, 'writing')
+    expect(first.surfaceFocusRequest).toBe(1)
+
+    const second = navigateTo(first, 'writing')
+    expect(second.surfaceFocusRequest).toBe(2)
+
+    expect(navigateTo(second, 'history').surfaceFocusRequest).toBe(0)
+    expect(navigateTo(second, 'writing', { focus: false }).surfaceFocusRequest).toBe(0)
   })
 
   it('clears a pending settings section when the rail navigates', () => {
@@ -93,7 +105,8 @@ describe('shell navigation', () => {
       settingsRequest: 1,
       connectionFocus: null,
       drillIntent: null,
-      drillRequest: 0
+      drillRequest: 0,
+      surfaceFocusRequest: 0
     })
   })
 
@@ -108,7 +121,8 @@ describe('shell navigation', () => {
       settingsRequest: 2,
       connectionFocus: null,
       drillIntent: null,
-      drillRequest: 0
+      drillRequest: 0,
+      surfaceFocusRequest: 0
     })
   })
 
@@ -121,7 +135,8 @@ describe('shell navigation', () => {
       settingsRequest: 1,
       connectionFocus: 'key',
       drillIntent: null,
-      drillRequest: 0
+      drillRequest: 0,
+      surfaceFocusRequest: 0
     })
   })
 
@@ -141,7 +156,8 @@ describe('shell navigation', () => {
       settingsRequest: 0,
       connectionFocus: null,
       drillIntent: { mode: 'pick', category: '时态' },
-      drillRequest: 1
+      drillRequest: 1,
+      surfaceFocusRequest: 0
     })
 
     const next = navigateTo(opened, 'journal')
@@ -151,7 +167,8 @@ describe('shell navigation', () => {
       settingsRequest: 0,
       connectionFocus: null,
       drillIntent: null,
-      drillRequest: 1
+      drillRequest: 1,
+      surfaceFocusRequest: 0
     })
   })
 

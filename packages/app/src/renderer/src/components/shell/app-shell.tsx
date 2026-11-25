@@ -39,6 +39,8 @@ export interface AppShellProps {
   /** Settings' unsaved connection edits guard. */
   onConnectionDirtyChange: (dirty: boolean) => void
   onConnectionFocusConsumed: () => void
+  /** The studio consumed the one-shot writing focus request. */
+  onSurfaceFocusConsumed: () => void
 }
 
 /**
@@ -67,7 +69,8 @@ export function AppShell({
   onConnectionChanged,
   onCheckConnection,
   onConnectionDirtyChange,
-  onConnectionFocusConsumed
+  onConnectionFocusConsumed,
+  onSurfaceFocusConsumed
 }: AppShellProps): JSX.Element {
   const { t } = useTranslation()
   const [showToast, setShowToast] = useState(toast)
@@ -128,6 +131,8 @@ export function AppShell({
           onConnectionChanged={onConnectionChanged}
           onConnectionDirtyChange={onConnectionDirtyChange}
           onConnectionFocusConsumed={onConnectionFocusConsumed}
+          surfaceFocusRequest={navigation.surfaceFocusRequest}
+          onSurfaceFocusConsumed={onSurfaceFocusConsumed}
         />
       </main>
 

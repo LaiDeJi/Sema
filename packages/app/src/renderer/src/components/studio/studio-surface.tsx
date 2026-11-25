@@ -10,6 +10,7 @@ import {
   reviewKeyAction,
   versionLabel
 } from '../../lib/review'
+import { editorFocusAction } from '../../lib/studio-focus'
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
 import { InspectorPane } from './inspector-pane'
@@ -37,6 +38,9 @@ export interface StudioSurfaceProps {
   onNavigate: (surface: SurfaceId) => void
   /** `检查连接` → Settings › 模型与连接, focused by the failure kind. */
   onCheckConnection?: (kind?: RunFailureKind) => void
+  /** A one-shot request from an explicit navigation to Writing. */
+  focusRequest?: number
+  onFocusConsumed?: () => void
 }
 
 /**
@@ -53,7 +57,9 @@ export function StudioSurface({
   pendingDocumentId = null,
   onDocumentHandoffHandled,
   onNavigate,
-  onCheckConnection
+  onCheckConnection,
+  focusRequest = 0,
+  onFocusConsumed
 }: StudioSurfaceProps): JSX.Element {
   const { t } = useTranslation()
   const session = useDocumentSession(profile.id)
@@ -61,11 +67,13 @@ export function StudioSurface({
     void session.refresh()
   })
   const run = runSession.run
+  const feedbackHydrated = runSession.hydrated
   const running = run?.status === 'running'
 
   const [panelOpen, setPanelOpen] = useState(false)
   const [prefill, setPrefill] = useState<NewDocumentPrefill | null>(null)
-  const [autoFocusId, setAutoFocusId] = useState<string | null>(null)
+  const [createdDocumentId, setCreatedDocumentId] = useState<string | null>(null)
+  const [editorFocusToken, setEditorFocusToken] = useState(0)
   const [reviewOverride, setReviewOverride] = useState<{
     documentId: string
     versionId: string
@@ -149,6 +157,21 @@ export function StudioSurface({
       : null
   const panelPrefill = panelOpen ? prefill : pendingPrefill
   const panelVisible = panelOpen || pendingPrefill !== null
+  const focusAction = editorFocusAction({
+    session: session.status,
+    hasDocument: session.document !== null,
+    feedbackHydrated,
+    reviewing,
+    running,
+    panelVisible
+  })
+
+  // The editor consumes a request when it is the surface that won. Anything
+  // else (review, a run, a panel) consumes it without moving the caret.
+  useEffect(() => {
+    if (focusRequest === 0 || focusAction !== 'drop' || !onFocusConsumed) return
+    onFocusConsumed()
+  }, [focusAction, focusRequest, onFocusConsumed])
 
   // `继续写` opens the started document directly; App keeps the handoff until
   // this runs once, then clears it above.
@@ -170,6 +193,11 @@ export function StudioSurface({
     onDocumentHandoffHandled?.()
   }, [onDocumentHandoffHandled, openDocument, pendingDocumentId])
 
+  const handleEditorFocus = useCallback((): void => {
+    setEditorFocusToken(0)
+    onFocusConsumed?.()
+  }, [onFocusConsumed])
+
   function closePanel(): void {
     setDismissedTopic(pendingTopic)
     setPanelOpen(false)
@@ -186,7 +214,8 @@ export function StudioSurface({
           generatedAt: submission.topic.generatedAt
         })
       : await session.create(submission.draft)
-    setAutoFocusId(created.id)
+    setCreatedDocumentId(created.id)
+    setEditorFocusToken((token) => token + 1)
     closePanel()
   }
 
@@ -224,6 +253,7 @@ export function StudioSurface({
     setReviewOverride(null)
     resetReviewUi()
     previousReviewId.current = null
+    setEditorFocusToken((token) => token + 1)
   }
 
   function selectVersion(versionId: string): void {
@@ -362,8 +392,10 @@ export function StudioSurface({
             document={session.document}
             profile={profile}
             wordCount={session.wordCount}
-            autoFocus={autoFocusId === session.document.id}
-            topicExpanded={autoFocusId === session.document.id}
+            focusToken={editorFocusToken + focusRequest}
+            focusReady={focusAction === 'focus'}
+            onFocusConsumed={handleEditorFocus}
+            topicExpanded={createdDocumentId === session.document.id}
             readOnly={running}
             onChange={session.updateWorking}
           />

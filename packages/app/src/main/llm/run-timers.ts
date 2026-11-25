@@ -30,7 +30,7 @@ export interface RunTimerHooks {
 export interface RunTimerSet {
   /** Arms the slow line, the zero-bytes window, and the hard cap. */
   start(): void
-  /** Content arrived; restart the 45 s zero-bytes window. */
+  /** Provider activity arrived; restart the 45 s zero-bytes window. */
   bytes(): void
   /** The run reached content, failure, or cancel: clear every timer. */
   stop(): void

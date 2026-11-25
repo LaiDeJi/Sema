@@ -27,7 +27,7 @@ export interface SecondOpinionProvider {
     system: string
     prompt: string
     signal: AbortSignal
-    /** A content byte arrived; resets the 45 s zero-bytes timeout. */
+    /** Provider activity arrived; resets the 45 s zero-bytes timeout. */
     onBytes: () => void
   }): Promise<SecondOpinionOutput>
 }

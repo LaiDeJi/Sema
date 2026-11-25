@@ -8,8 +8,10 @@ const servers: Array<ReturnType<typeof createServer>> = []
 /** Every request's client headers, in arrival order. */
 type CapturedRequests = Array<Record<string, string | string[] | undefined>>
 
+type StreamPiece = string | { content?: string; reasoning_content?: string }
+
 function streamServer(
-  pieces: string[],
+  pieces: StreamPiece[],
   captured: CapturedRequests = []
 ): Promise<{ baseUrl: string }> {
   return new Promise((resolve) => {
@@ -39,7 +41,13 @@ function streamServer(
             object: 'chat.completion.chunk',
             created: 0,
             model: 'mock-model',
-            choices: [{ index: 0, delta: { content: piece }, finish_reason: null }]
+            choices: [
+              {
+                index: 0,
+                delta: typeof piece === 'string' ? { content: piece } : piece,
+                finish_reason: null
+              }
+            ]
           })
         }
         send({
@@ -121,6 +129,37 @@ describe('feedback provider over a real HTTP endpoint', () => {
 
     expect(result).toEqual(output)
     expect(partials.length).toBeGreaterThan(0)
+  })
+
+  it('counts reasoning before the first structured output as activity', async () => {
+    const { baseUrl } = await streamServer([
+      { reasoning_content: 'think 1 ' },
+      { reasoning_content: 'think 2 ' },
+      { reasoning_content: 'think 3 ' },
+      { reasoning_content: 'think 4 ' },
+      JSON.stringify(output)
+    ])
+    const provider = createFeedbackProvider({
+      name: 'Mock',
+      baseUrl,
+      resolvedBaseUrl: null,
+      modelId: 'mock-model',
+      apiKey: null
+    })
+    const events: string[] = []
+
+    await provider.stream({
+      system: 'system',
+      prompt: 'prompt',
+      signal: new AbortController().signal,
+      onBytes: () => events.push('bytes'),
+      onPartial: () => events.push('partial')
+    })
+
+    // streamObject hides reasoning parts; the shared adapter must count them
+    // before the SDK can hand over its first parsed object.
+    expect(events.slice(0, 4)).toEqual(['bytes', 'bytes', 'bytes', 'bytes'])
+    expect(events.indexOf('partial')).toBeGreaterThanOrEqual(4)
   })
 
   /**

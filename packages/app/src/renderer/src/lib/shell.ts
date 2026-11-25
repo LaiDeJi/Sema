@@ -69,6 +69,8 @@ export interface ShellNavigation {
   drillIntent: DrillIntent | null
   /** Increments on every handoff so a repeat request still starts fresh. */
   drillRequest: number
+  /** Increments on an explicit navigation to Writing; zero elsewhere. */
+  surfaceFocusRequest: number
 }
 
 export const INITIAL_NAVIGATION: ShellNavigation = {
@@ -77,7 +79,8 @@ export const INITIAL_NAVIGATION: ShellNavigation = {
   settingsRequest: 0,
   connectionFocus: null,
   drillIntent: null,
-  drillRequest: 0
+  drillRequest: 0,
+  surfaceFocusRequest: 0
 }
 
 /** DOM anchors on the Settings page; #27 keeps the section contents. */
@@ -85,14 +88,24 @@ export function settingsSectionId(section: SettingsSection): string {
   return `settings-${section}`
 }
 
-/** A rail click: open the surface at its top, dropping any pending deep link. */
-export function navigateTo(state: ShellNavigation, surface: SurfaceId): ShellNavigation {
+/**
+ * A rail click: open the surface at its top, dropping any pending deep link.
+ * Writing requests the editor only when the user explicitly navigated there;
+ * handoffs that already own focus pass `{ focus: false }`.
+ */
+export function navigateTo(
+  state: ShellNavigation,
+  surface: SurfaceId,
+  options: { focus?: boolean } = {}
+): ShellNavigation {
   return {
     ...state,
     surface,
     settingsSection: null,
     connectionFocus: null,
-    drillIntent: null
+    drillIntent: null,
+    surfaceFocusRequest:
+      surface === 'writing' && options.focus !== false ? state.surfaceFocusRequest + 1 : 0
   }
 }
 

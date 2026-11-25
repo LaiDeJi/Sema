@@ -308,7 +308,10 @@ export function App(): JSX.Element {
     setPendingTopic(handoff)
     setGate((current) =>
       current.status === 'shell'
-        ? { ...current, navigation: navigateTo(current.navigation, 'writing') }
+        ? {
+            ...current,
+            navigation: navigateTo(current.navigation, 'writing', { focus: false })
+          }
         : current
     )
   }
@@ -323,7 +326,10 @@ export function App(): JSX.Element {
     setPendingDocumentId(documentId)
     setGate((current) =>
       current.status === 'shell'
-        ? { ...current, navigation: navigateTo(current.navigation, 'writing') }
+        ? {
+            ...current,
+            navigation: navigateTo(current.navigation, 'writing', { focus: false })
+          }
         : current
     )
   }
@@ -386,6 +392,18 @@ export function App(): JSX.Element {
         : current
     )
   }
+
+  /** The studio consumed the one-shot writing focus request. */
+  const consumeSurfaceFocus = useCallback((): void => {
+    setGate((current) =>
+      current.status === 'shell' && current.navigation.surfaceFocusRequest !== 0
+        ? {
+            ...current,
+            navigation: { ...current.navigation, surfaceFocusRequest: 0 }
+          }
+        : current
+    )
+  }, [])
 
   function openConnectionSettings(kind?: RunFailureKind): void {
     setGate((current) =>
@@ -523,6 +541,7 @@ export function App(): JSX.Element {
         onCheckConnection={openConnectionSettings}
         onConnectionDirtyChange={setConnectionDirty}
         onConnectionFocusConsumed={clearConnectionFocus}
+        onSurfaceFocusConsumed={consumeSurfaceFocus}
       />
       {pendingLeave && (
         <DiscardConnectionDialog onStay={stayOnSettings} onDiscard={discardConnectionDraft} />

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createOpenAICompatible, type OpenAICompatibleProvider } from '@ai-sdk/openai-compatible'
-import { streamObject } from 'ai'
+import { streamObject, wrapLanguageModel } from 'ai'
 import {
   RESERVED_REQUEST_BODY_KEYS,
   presetRequiredHeaders,
@@ -185,7 +185,7 @@ export interface ObjectStreamInput {
   system: string
   prompt: string
   signal: AbortSignal
-  /** A content byte arrived; resets the 45 s zero-bytes timeout. */
+  /** Provider activity arrived, visible or hidden reasoning; resets the 45 s window. */
   onBytes: () => void
   /** Optional partial structured object, for a surface that counts as it goes. */
   onPartial?: (partial: unknown) => void
@@ -194,6 +194,23 @@ export interface ObjectStreamInput {
 /** One structured-output request over a run-start provider snapshot. */
 export interface ObjectStream {
   stream(input: ObjectStreamInput): Promise<unknown>
+}
+
+type StreamPartOf<T> = T extends ReadableStream<infer Part> ? Part : never
+
+/**
+ * A raw provider part that `streamObject` filters out. Reasoning is the one
+ * that matters for the zero-bytes window: a thinking model can spend the whole
+ * window there before it exposes any JSON text. Visible text and object parts
+ * are counted by the public stream below.
+ */
+function isHiddenResponseActivity(part: { type: string }): boolean {
+  return (
+    part.type === 'reasoning-delta' ||
+    part.type === 'tool-input-delta' ||
+    part.type === 'raw' ||
+    part.type === 'ping'
+  )
 }
 
 /**
@@ -213,8 +230,28 @@ export function createObjectStream(
 
   return {
     async stream(input) {
-      const result = stream({
+      const model = wrapLanguageModel({
         model: provider.chatModel(snapshot.modelId),
+        middleware: {
+          specificationVersion: 'v4',
+          wrapStream: async ({ doStream }) => {
+            const { stream: source, ...rest } = await doStream()
+            type SourcePart = StreamPartOf<typeof source>
+            const stream = source.pipeThrough(
+              new TransformStream<SourcePart, SourcePart>({
+                transform(part, controller) {
+                  if (isHiddenResponseActivity(part)) input.onBytes()
+                  controller.enqueue(part)
+                }
+              })
+            )
+            return { stream, ...rest }
+          }
+        }
+      })
+
+      const result = stream({
+        model,
         schema,
         system: input.system,
         prompt: input.prompt,
@@ -232,13 +269,11 @@ export function createObjectStream(
       void objectPromise.catch(() => {})
 
       for await (const part of result.fullStream) {
-        if (part.type === 'text-delta') {
-          input.onBytes()
-        } else if (part.type === 'object') {
-          input.onPartial?.(part['object'])
-        } else if (part.type === 'error') {
-          throw part['error']
-        }
+        if (part.type === 'error') throw part['error']
+        // Parsed partials prove activity too; `streamObject` can expose them
+        // without a raw text delta.
+        if (part.type === 'text-delta' || part.type === 'object') input.onBytes()
+        if (part.type === 'object') input.onPartial?.(part['object'])
       }
 
       return await objectPromise

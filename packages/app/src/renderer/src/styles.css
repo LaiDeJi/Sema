@@ -129,6 +129,8 @@ body {
   Scrollbars — Paper's one global treatment: a slim solid thumb, quiet at rest
   and ink on hover. The renderer is Chromium-only, so the webkit pseudo-elements
   are the mechanism; the standardized scrollbar-color cannot express hover.
+  The edge attribute comes from the delegated scroll listener: no thumb is
+  painted while the container sits at its top or bottom.
 */
 ::-webkit-scrollbar {
   width: 6px;
@@ -146,6 +148,11 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-3);
+}
+
+[data-scroll-edge]::-webkit-scrollbar-thumb:vertical,
+[data-scroll-edge]::-webkit-scrollbar-thumb:vertical:hover {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-corner {

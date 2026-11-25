@@ -3,6 +3,8 @@ import type { RunState } from '@sema/shared'
 
 export interface FeedbackRunSession {
   run: RunState | null
+  /** False until `state` answers for the current document; focus waits on it. */
+  hydrated: boolean
   /** Starts a run over the persisted working draft; the caller flushes first. */
   start: () => Promise<void>
   cancel: () => Promise<void>
@@ -12,6 +14,7 @@ interface LoadedRun {
   profileId: string | null
   documentId: string | null
   run: RunState | null
+  hydrated: boolean
 }
 
 /**
@@ -28,7 +31,8 @@ export function useFeedbackRun(
   const [loaded, setLoaded] = useState<LoadedRun>({
     profileId: null,
     documentId: null,
-    run: null
+    run: null,
+    hydrated: false
   })
   const idsRef = useRef({ profileId, documentId })
   const settledRef = useRef<string | null>(null)
@@ -44,7 +48,9 @@ export function useFeedbackRun(
   }, [onSettled])
 
   // A different document starts from idle without a cascading setState.
-  const run = loaded.profileId === profileId && loaded.documentId === documentId ? loaded.run : null
+  const current = loaded.profileId === profileId && loaded.documentId === documentId
+  const run = current ? loaded.run : null
+  const hydrated = current && loaded.hydrated
 
   useEffect(() => {
     return window.sema.feedback.onChanged((state) => {
@@ -52,7 +58,12 @@ export function useFeedbackRun(
       if (!ids.profileId || !ids.documentId) return
       if (state.profileId !== ids.profileId || state.documentId !== ids.documentId) return
       eventSeenRef.current = true
-      setLoaded({ profileId: state.profileId, documentId: state.documentId, run: state })
+      setLoaded({
+        profileId: state.profileId,
+        documentId: state.documentId,
+        run: state,
+        hydrated: true
+      })
     })
   }, [])
 
@@ -67,10 +78,10 @@ export function useFeedbackRun(
       .then((state) => {
         // An event that arrived while this read was in flight is newer.
         if (!active || eventSeenRef.current) return
-        setLoaded({ profileId, documentId, run: state })
+        setLoaded({ profileId, documentId, run: state, hydrated: true })
       })
       .catch(() => {
-        if (active) setLoaded({ profileId, documentId, run: null })
+        if (active) setLoaded({ profileId, documentId, run: null, hydrated: true })
       })
 
     return () => {
@@ -92,7 +103,9 @@ export function useFeedbackRun(
       const started = await window.sema.feedback.start({ profileId, documentId })
       // Main broadcasts the same transition first; a late response must not
       // overwrite a newer settled event.
-      if (!eventSeenRef.current) setLoaded({ profileId, documentId, run: started })
+      if (!eventSeenRef.current) {
+        setLoaded({ profileId, documentId, run: started, hydrated: true })
+      }
     } catch {
       // Blocked before a run (no connection, below target): no request left, so
       // there is no failure state to show. The surface keeps its current state.
@@ -107,12 +120,14 @@ export function useFeedbackRun(
         documentId,
         runId: run.runId
       })
-      if (!eventSeenRef.current) setLoaded({ profileId, documentId, run: cancelled })
+      if (!eventSeenRef.current) {
+        setLoaded({ profileId, documentId, run: cancelled, hydrated: true })
+      }
     } catch {
       // The run settled between the click and the request; the changed event
       // already carries the settled state.
     }
   }, [documentId, profileId, run])
 
-  return { run, start, cancel }
+  return { run, hydrated, start, cancel }
 }

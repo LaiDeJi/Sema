@@ -209,7 +209,8 @@ describe('feedback provider', () => {
     })
 
     expect(result).toEqual(output)
-    expect(onBytes).toHaveBeenCalledTimes(1)
+    // Both the raw text and the parsed partial prove the endpoint is alive.
+    expect(onBytes).toHaveBeenCalledTimes(2)
     expect(onPartial).toHaveBeenCalledWith({ issues: [{ quote: 'a' }] })
     expect(calls[0]?.system).toBe('system')
     expect(calls[0]?.prompt).toBe('prompt')

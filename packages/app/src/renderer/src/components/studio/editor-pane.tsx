@@ -7,8 +7,9 @@ import {
   type ProfileSettings,
   type TipTapDocument
 } from '@sema/shared'
-import { useEffect, type JSX } from 'react'
+import { useEffect, useRef, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isImeCommitEnter } from '../../lib/editor-ime'
 import { copyLanguageFor } from '../../lib/languages'
 import { TopicBrief } from './topic-brief'
 
@@ -16,8 +17,11 @@ export interface EditorPaneProps {
   document: Document
   profile: ProfileSettings
   wordCount: number
-  /** Only a freshly created draft takes the caret; reopening never steals it. */
-  autoFocus?: boolean
+  /** One-shot caret request from creation, Back to writing, or rail navigation. */
+  focusToken?: number
+  /** False until the destination knows the editor is the visible surface. */
+  focusReady?: boolean
+  onFocusConsumed?: () => void
   /** #26: the 题目 block starts open only for a document created just now. */
   topicExpanded?: boolean
   /** While a feedback run streams: selection and copy still work, typing does not. */
@@ -34,12 +38,15 @@ export function EditorPane({
   document,
   profile,
   wordCount,
-  autoFocus = false,
+  focusToken = 0,
+  focusReady = false,
+  onFocusConsumed,
   topicExpanded = false,
   readOnly = false,
   onChange
 }: EditorPaneProps): JSX.Element {
   const { t, i18n } = useTranslation()
+  const compositionEndedAt = useRef<number | null>(null)
   const attributes = proseAttributes(profile.targetLanguage)
   const copy = copyLanguageFor(i18n.language)
   const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
@@ -53,7 +60,6 @@ export function EditorPane({
   const editor = useEditor({
     extensions: [StarterKit],
     content: document.working,
-    autofocus: autoFocus ? 'end' : false,
     editable: !readOnly,
     editorProps: {
       attributes: {
@@ -61,6 +67,25 @@ export function EditorPane({
         'aria-label': t('editor.label'),
         'aria-multiline': 'true',
         ...(readOnly ? { 'aria-readonly': 'true' } : {})
+      },
+      handleDOMEvents: {
+        compositionstart: () => {
+          compositionEndedAt.current = null
+          return false
+        },
+        compositionend: () => {
+          compositionEndedAt.current = Date.now()
+          return false
+        },
+        blur: () => {
+          compositionEndedAt.current = null
+          return false
+        }
+      },
+      handleKeyDown: (_view, event) => {
+        const endedAt = compositionEndedAt.current
+        compositionEndedAt.current = null
+        return isImeCommitEnter(event, endedAt, Date.now())
       }
     },
     onUpdate: ({ editor: instance }) => {
@@ -73,6 +98,12 @@ export function EditorPane({
   useEffect(() => {
     editor?.setEditable(!readOnly)
   }, [editor, readOnly])
+
+  useEffect(() => {
+    if (!editor || !focusReady || focusToken === 0) return
+    editor.commands.focus('end')
+    onFocusConsumed?.()
+  }, [editor, focusReady, focusToken, onFocusConsumed])
 
   return (
     <section
