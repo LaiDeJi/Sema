@@ -3,7 +3,8 @@ import {
   buildLevelJournalEvent,
   type DocumentKind,
   type Feedback,
-  type JournalEvent
+  type JournalEvent,
+  type ReasoningEffort
 } from '@sema/shared'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from '../journal/journal-store'
@@ -31,6 +32,7 @@ export interface SettleSnapshot {
   wordCount: number
   framework: Feedback['estimatedLevel']['framework']
   modelId: string
+  effort?: ReasoningEffort
   feedback: Feedback
   elapsedMs: number
 }
@@ -54,6 +56,7 @@ export async function settleFeedbackRun(
     estimatedLevel: snapshot.feedback.estimatedLevel,
     wordCount: snapshot.wordCount,
     model: snapshot.modelId,
+    ...(snapshot.effort !== undefined ? { effort: snapshot.effort } : {}),
     elapsedMs: snapshot.elapsedMs
   })
 

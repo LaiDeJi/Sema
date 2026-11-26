@@ -31,14 +31,16 @@ const version: DocumentVersion = {
   elapsedMs: 1200
 }
 
-function render(filedIssueCount: number | null): string {
+function render(filedIssueCount: number | null, activeIssueId: string | null = null): string {
   return renderToStaticMarkup(
     <ReportPanel
       version={version}
+      profileId="p1"
+      documentId="d1"
       l1="zh-Hans"
       targetLanguage="en"
       filedIssueCount={filedIssueCount}
-      activeIssueId={null}
+      activeIssueId={activeIssueId}
       categoryFilter={null}
       onCategoryFilter={() => undefined}
       seenCounts={null}
@@ -48,6 +50,8 @@ function render(filedIssueCount: number | null): string {
       scrollCardToken={0}
       onActivate={() => undefined}
       onAnnounce={() => undefined}
+      onRefreshDocument={() => undefined}
+      onCheckConnection={() => undefined}
     />
   )
 }
@@ -66,5 +70,13 @@ describe('report filing line', () => {
     const html = render(1)
     expect(html).toContain('lang="en"')
     expect(html).toContain('lang="zh-Hans"')
+  })
+
+  it('shows Ask beside Copy but keeps the thread and composer hidden until asked', () => {
+    const html = render(null, 'i1')
+    expect(html).toContain('复制')
+    expect(html).toContain('追问')
+    expect(html).not.toContain('针对这一条继续提问')
+    expect(html).not.toContain('>发送<')
   })
 })

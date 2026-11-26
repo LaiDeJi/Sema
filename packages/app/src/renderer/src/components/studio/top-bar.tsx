@@ -12,8 +12,10 @@ export interface TopBarProps {
   onNewDocument: () => void
   /** The run is streaming: the only exit is 取消 and the text is read-only. */
   running: boolean
-  /** A settled report is open; `回到写作` returns to the live draft. */
+  /** The marked snapshot is open in the left pane; `回到写作` swaps it out. */
   reviewing: boolean
+  /** A saved report is available in the inspector without a model call. */
+  reportAvailable: boolean
   /** The version being read; the menu lists every snapshot, newest first. */
   currentVersionId: string | null
   targetLanguage: LanguageId
@@ -24,6 +26,8 @@ export interface TopBarProps {
   onStart: () => void
   onCancel: () => void
   onBackToWriting: () => void
+  /** Reopens the saved snapshot without starting another paid run. */
+  onViewFeedback: () => void
 }
 
 /**
@@ -36,6 +40,7 @@ export function TopBar({
   onNewDocument,
   running,
   reviewing,
+  reportAvailable,
   currentVersionId,
   targetLanguage,
   onSelectVersion,
@@ -43,7 +48,8 @@ export function TopBar({
   hasReport,
   onStart,
   onCancel,
-  onBackToWriting
+  onBackToWriting,
+  onViewFeedback
 }: TopBarProps): JSX.Element {
   const { t } = useTranslation()
   const kindLabel = document
@@ -84,7 +90,7 @@ export function TopBar({
         )}
       </div>
 
-      {document && reviewing && currentVersionId && (
+      {document && reportAvailable && currentVersionId && (
         <VersionMenu
           versions={document.versions}
           currentVersionId={currentVersionId}
@@ -95,10 +101,16 @@ export function TopBar({
       )}
 
       <div className="ms-auto flex shrink-0 items-center gap-[10px]">
-        {reviewing && (
+        {reviewing ? (
           <Button variant="outline" size="sm" onClick={onBackToWriting}>
             {t('actions.backToWriting')}
           </Button>
+        ) : (
+          reportAvailable && (
+            <Button variant="outline" size="sm" onClick={onViewFeedback}>
+              {t('feedback.viewFeedback')}
+            </Button>
+          )
         )}
         <Button variant="outline" size="sm" disabled={running} onClick={onNewDocument}>
           {t('documents.new')}

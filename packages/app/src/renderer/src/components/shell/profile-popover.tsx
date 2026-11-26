@@ -12,8 +12,7 @@ export interface ProfilePopoverProps {
   switchError: boolean
   onSwitch: (profile: ProfileSettings) => void
   onClose: () => void
-  onAddProfile: () => void
-  onOpenConnection: () => void
+  onOpenSettings: () => void
 }
 
 const ROW_CLASS =
@@ -23,8 +22,8 @@ const DISC_CLASS =
   'grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-accent text-[10px] font-medium text-accent-ink'
 
 /**
- * The rail's anchored profile menu: profiles, divider, add-profile and
- * model/connection. Switching happens only here (#2/#3).
+ * The rail's anchored profile menu: profile switching and Settings only.
+ * Add-profile and model/connection live inside the Settings window.
  */
 export function ProfilePopover({
   profiles,
@@ -33,8 +32,7 @@ export function ProfilePopover({
   switchError,
   onSwitch,
   onClose,
-  onAddProfile,
-  onOpenConnection
+  onOpenSettings
 }: ProfilePopoverProps): JSX.Element {
   const { t } = useTranslation()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -102,21 +100,10 @@ export function ProfilePopover({
         className={ROW_CLASS}
         onClick={() => {
           onClose()
-          onAddProfile()
+          onOpenSettings()
         }}
       >
-        {t('shell.newProfile')}
-      </button>
-      <button
-        type="button"
-        disabled={busy}
-        className={ROW_CLASS}
-        onClick={() => {
-          onClose()
-          onOpenConnection()
-        }}
-      >
-        {t('shell.modelConnection')}
+        {t('shell.settings')}
       </button>
 
       {switchError && (

@@ -31,12 +31,11 @@ One 480px column centred on `--surface-desk`; wordmark 18px italic; page title
 `下一步` and `返回` open their screen at the top. Saving or cancelling the
 connection scrolls the summary back into view (#3).
 
-The add-profile entry point, **＋ 新建档案…** in the profile popover, skips
+The add-profile entry point, **＋ 新建档案…** in Settings › 当前档案, skips
 screen 1 entirely: it reuses screen 2's column with the title `再建一个档案`
-and a `← 返回写作` link, then returns to the shell with the new profile active
-(#3). It shows no provider UI, and 开始写作 never checks the connection there
-(#3). Settings also carries a `＋新建档案…` link: it opens this add-profile flow
-and returns to Settings when finished (#12).
+and a `← 返回写作` link, then returns to Settings with the new profile active
+(#3, #12). It shows no provider UI, and 开始写作 never checks the connection
+there (#3).
 
 ## Pickers
 
@@ -216,14 +215,13 @@ The rail's foot card opens an anchored popover (#2, #3):
 - the profile list: avatar disc, name, `L1 → L2 · level`, a check on the active
   one;
 - a divider;
-- **＋ 新建档案…** — the profile screen only; the app-level connection is
-  already set;
-- **模型与连接…** — Settings; the connection is app-level and a change applies
-  to every profile.
+- **设置…** — opens the Settings window at 当前档案.
 
 Switching happens here only and swaps the active profile together with its UI
-language (#3). Profile deletion is not part of the v1 popover; if it is added
-later it belongs to Settings (#3, #12).
+language (#3). New-profile creation lives in Settings › 当前档案; model and
+connection editing lives in Settings › 模型与连接, because the connection is
+app-level and a change applies to every profile (#12). Profile deletion is not
+part of the v1 popover; if it is added later it belongs to Settings (#3, #12).
 
 ## Data and contract implications
 

@@ -19,6 +19,7 @@ import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
 import { createFeedbackProvider } from './provider'
 import { createFeedbackRunController, type FeedbackRunSnapshot } from './run-controller'
+import { resolveFeedbackRunConfiguration } from './run-settings'
 import { settleFeedbackRun } from './settle'
 import { seenCountsForVersion } from '../journal/seen-counts'
 
@@ -84,6 +85,14 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         )
       })
 
+      // The writing's footer can override the app-level model and effort. Main
+      // reads the persisted document, so a renderer payload never decides what
+      // reaches the provider or what a settled version records.
+      const { modelId, effort, providerOptions } = resolveFeedbackRunConfiguration(
+        document.meta,
+        connection
+      )
+
       return {
         profileId,
         documentId,
@@ -93,7 +102,8 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         wordCount,
         framework: profile.level.framework,
         level: profile.level,
-        modelId: connection.modelId,
+        modelId,
+        ...(effort !== undefined ? { effort } : {}),
         apiKey,
         connectionId: connection.credentialId,
         endpointHost: new URL(connection.resolvedBaseUrl ?? connection.baseUrl).host,
@@ -103,14 +113,12 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
           name: connection.name,
           baseUrl: connection.baseUrl,
           resolvedBaseUrl: connection.resolvedBaseUrl,
-          modelId: connection.modelId,
+          modelId,
           apiKey,
           runSessionId: randomUUID(),
           ...(connection.headers !== undefined ? { headers: connection.headers } : {}),
           ...(connection.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
-          ...(connection.providerOptions !== undefined
-            ? { providerOptions: connection.providerOptions }
-            : {}),
+          ...(providerOptions !== undefined ? { providerOptions } : {}),
           ...(connection.quirks !== undefined ? { quirks: connection.quirks } : {})
         })
       }
@@ -127,6 +135,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
           wordCount: input.snapshot.wordCount,
           framework: input.snapshot.framework,
           modelId: input.snapshot.modelId,
+          ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
           feedback: input.feedback,
           elapsedMs: input.elapsedMs
         },

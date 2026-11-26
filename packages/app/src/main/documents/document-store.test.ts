@@ -200,7 +200,9 @@ describe('document store', () => {
     // The prompt is metadata: the stored body is empty, so the count is zero.
     expect(extractTextFromTipTap(document.working)).toBe('')
     expect(JSON.stringify(document.working)).not.toContain(candidate.prompt)
-    expect(await store.list('p1')).toEqual([{ id: 'd1', meta: document.meta, wordCount: 0 }])
+    expect(await store.list('p1')).toEqual([
+      { id: 'd1', meta: document.meta, wordCount: 0, hasVersions: false }
+    ])
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
   })
 
@@ -361,6 +363,46 @@ describe('document store', () => {
     const restarted = createDocumentStore(join(dir, 'profiles'))
     expect((await restarted.get('p1', created.id)).working).toEqual(working)
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
+  })
+
+  it('persists and clears per-writing model and effort overrides', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+
+    const configured = await store.updateRunSettings('p1', created.id, {
+      modelId: 'qwen3-max',
+      effort: 'high'
+    })
+    expect(configured.meta.modelId).toBe('qwen3-max')
+    expect(configured.meta.effort).toBe('high')
+    expect(configured.meta.updatedAt).toBe(created.meta.updatedAt)
+    expect((await store.get('p1', created.id)).meta.modelId).toBe('qwen3-max')
+
+    const cleared = await store.updateRunSettings('p1', created.id, {
+      modelId: null,
+      effort: null
+    })
+    expect(cleared.meta.modelId).toBeUndefined()
+    expect(cleared.meta.effort).toBeUndefined()
+  })
+
+  it('flags reviewed documents for History even when their draft is blank', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    await store.applyReview('p1', created.id, {
+      text: 'I wrote a short line.',
+      issues: [],
+      summaryL1: '清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 5,
+      model: 'deepseek-chat',
+      elapsedMs: 1000
+    })
+
+    const [summary] = await store.list('p1')
+    expect(summary).toMatchObject({ wordCount: 0, hasVersions: true })
   })
 
   it('rejects an unknown document and an unsafe document id', async () => {
@@ -525,6 +567,124 @@ describe('document store', () => {
 
     expect(second.replaced).toBe(true)
     expect(second.version.issues.map((entry) => entry.id)).toEqual(['i-old', 'i-new-2'])
+  })
+
+  it('persists per-issue follow-up messages on the reviewed version', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const reviewed = await store.applyReview('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [
+        {
+          id: 'i1',
+          quote: 'go',
+          start: 15,
+          end: 17,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'deepseek-chat',
+      elapsedMs: 1000
+    })
+
+    await store.appendDiscussionMessage('p1', created.id, reviewed.version.id, 'i1', {
+      id: 'm1',
+      role: 'user',
+      text: '为什么这里用 went？',
+      createdAt: '2026-11-21T08:10:00.000Z'
+    })
+    await store.appendDiscussionMessage('p1', created.id, reviewed.version.id, 'i1', {
+      id: 'm2',
+      role: 'assistant',
+      text: '因为 last weekend 指过去的时间。',
+      createdAt: '2026-11-21T08:11:00.000Z'
+    })
+
+    const reloaded = await store.get('p1', created.id)
+    expect(reloaded.versions[0]?.discussions?.i1?.messages).toEqual([
+      {
+        id: 'm1',
+        role: 'user',
+        text: '为什么这里用 went？',
+        createdAt: '2026-11-21T08:10:00.000Z'
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        text: '因为 last weekend 指过去的时间。',
+        createdAt: '2026-11-21T08:11:00.000Z'
+      }
+    ])
+    await expect(
+      store.appendDiscussionMessage('p1', created.id, reviewed.version.id, 'missing', {
+        id: 'm3',
+        role: 'user',
+        text: 'unknown issue',
+        createdAt: '2026-11-21T08:12:00.000Z'
+      })
+    ).rejects.toThrow('issue-not-found')
+  })
+
+  it('keeps threads on preserved issues and leaves them on a changed version', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const issue = {
+      id: 'i-old',
+      quote: 'go',
+      start: 15,
+      end: 17,
+      category: '时态',
+      suggestedFix: 'went',
+      explanationL1: '上周末的事用过去时。'
+    }
+    const first = await store.applyReview('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [issue],
+      summaryL1: '第一次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-a',
+      elapsedMs: 1000
+    })
+    await store.appendDiscussionMessage('p1', created.id, first.version.id, 'i-old', {
+      id: 'm1',
+      role: 'user',
+      text: '为什么？',
+      createdAt: '2026-11-21T08:10:00.000Z'
+    })
+
+    const unchanged = await store.applyReview('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [{ ...issue, id: 'i-fresh' }],
+      summaryL1: '第二次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-b',
+      elapsedMs: 1200
+    })
+    expect(unchanged.version.id).toBe(first.version.id)
+    expect(unchanged.version.issues[0]?.id).toBe('i-old')
+    expect(unchanged.version.discussions?.['i-old']?.messages[0]?.text).toBe('为什么？')
+
+    const changed = await store.applyReview('p1', created.id, {
+      text: 'Last weekend I went to a coffee shop.',
+      issues: [{ ...issue, id: 'i-new', quote: 'go', start: 15, end: 17 }],
+      summaryL1: '第三次小结。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 7,
+      model: 'model-c',
+      elapsedMs: 1400
+    })
+    expect(changed.replaced).toBe(false)
+    expect(changed.version.discussions).toBeUndefined()
+    expect(changed.document.versions[0]?.discussions?.['i-old']?.messages[0]?.text).toBe('为什么？')
   })
 
   it('appends a new version when the text differs from the latest, even if it matches an older one', async () => {

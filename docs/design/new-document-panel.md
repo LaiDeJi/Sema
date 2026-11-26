@@ -78,8 +78,9 @@ existing document for the same `topic.key` (#11).
 
 ## Studio after creation
 
-- Docbar: `练习 / title / 练习`; kicker:
-  `练习 · scenario · 最低 N 词 · 0 词` (#11).
+- Docbar: `练习 / title / 练习`; kicker: `练习 · scenario · 最低 N 词`. The
+  live count lives in the fixed studio footer, so it stays visible while the
+  prose scrolls (#11).
 - The prompt and why sit in a collapsible `题目` block above the writing
   surface. The brief is expanded on creation and collapsed when reopening a
   started document (#11).

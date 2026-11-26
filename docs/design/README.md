@@ -27,18 +27,18 @@ the code in `packages/` are the design and behaviour record.
 
 ## Files
 
-| File                                             | Surface                                                                     | Source tickets                     |
-| ------------------------------------------------ | --------------------------------------------------------------------------- | ---------------------------------- |
-| [app-shell.md](app-shell.md)                     | One-window shell, left rail, profile foot card, page headers                | #2, with #3, #4, #9, #10, #12      |
-| [onboarding-profiles.md](onboarding-profiles.md) | First run, add-profile, profile fields, provider gate, handoff              | #3, with #2, #4, #11, #12          |
-| [llm-call-states.md](llm-call-states.md)         | Shared run, streaming, cancel, blocked, empty, failure, log policy          | #4, with #7, #9, #10, #11, #12     |
-| [feedback-studio.md](feedback-studio.md)         | Writing surface, read-only review, marks, cards, queue, versions            | #7, with #4, #5, #9, #10, #11      |
-| [new-document-panel.md](new-document-panel.md)   | New-document panel, practice minimum, topic-prefilled creation              | #7 and #11, with #3, #4            |
-| [journal-stats.md](journal-stats.md)             | One ledger page, stats band, exclusions, practice marks, level suggestion   | #9, with #2, #4, #7, #10, #11, #12 |
-| [drill-mode.md](drill-mode.md)                   | Journal-sentence drills, 3/6/12 rounds, judging, practice history           | #10, with #4, #9, #12              |
-| [topics.md](topics.md)                           | Explicit topic generation, durable latest batch, reroll, freshness, handoff | #11, with #4, #7, #9, #10          |
-| [settings.md](settings.md)                       | Profile preferences, app-level connection, advanced options, logs           | #12, with #2, #3, #4, #9           |
-| [typography.md](typography.md)                   | Per-script prose stacks, metrics, spacing, quotes, RTL posture              | #6 and #8, with #3, #7, #9, #10    |
+| File                                             | Surface                                                                            | Source tickets                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------- |
+| [app-shell.md](app-shell.md)                     | One-window shell, left rail, profile foot card, page headers                       | #2, with #3, #4, #9, #10, #12      |
+| [onboarding-profiles.md](onboarding-profiles.md) | First run, add-profile, profile fields, provider gate, handoff                     | #3, with #2, #4, #11, #12          |
+| [llm-call-states.md](llm-call-states.md)         | Shared run, streaming, cancel, blocked, empty, failure, log policy                 | #4, with #7, #9, #10, #11, #12     |
+| [feedback-studio.md](feedback-studio.md)         | Writing surface, read-only review, marks, cards, queue, versions                   | #7, with #4, #5, #9, #10, #11      |
+| [new-document-panel.md](new-document-panel.md)   | New-document panel, practice minimum, topic-prefilled creation                     | #7 and #11, with #3, #4            |
+| [journal-stats.md](journal-stats.md)             | One ledger page, stats band, exclusions, practice marks, level suggestion          | #9, with #2, #4, #7, #10, #11, #12 |
+| [drill-mode.md](drill-mode.md)                   | Journal-sentence drills, 3/6/12 rounds, judging, practice history                  | #10, with #4, #9, #12              |
+| [topics.md](topics.md)                           | Explicit topic generation, durable latest batch, reroll, freshness, handoff        | #11, with #4, #7, #9, #10          |
+| [settings.md](settings.md)                       | Settings window: profile preferences, app-level connection, advanced options, logs | #12, with #2, #3, #4, #9           |
+| [typography.md](typography.md)                   | Per-script prose stacks, metrics, spacing, quotes, RTL posture                     | #6 and #8, with #3, #7, #9, #10    |
 
 ## Shared conventions
 

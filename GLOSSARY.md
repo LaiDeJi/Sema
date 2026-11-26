@@ -40,6 +40,17 @@ Grammarly call it. In code and ADRs, say **variety**: spoken dialects
 (Cantonese, regional Arabic) are out of scope for practice writing and must not
 be confused with the setting.
 
+## Run configuration
+
+The model and reasoning effort a writing's next feedback run uses. The app has
+one connection-level default model; a document may override that model and may
+set an effort of low, medium, or high. Absent overrides fall back to the
+connection and the provider's own default. These choices belong to the writing,
+not to the profile or the learner's level.
+
+Code: `DocumentMeta.modelId`, `DocumentMeta.effort`, `DocumentRunSettings`.
+UI: "App default" / 应用默认 and "Reasoning effort" / 推理强度.
+
 ## Mixed-variety issue
 
 An LLM-generated feedback issue for text that mixes conventions of another

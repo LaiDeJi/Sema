@@ -4,14 +4,7 @@
  */
 import type { RunFailureKind } from '@sema/shared'
 
-export const SURFACE_IDS = [
-  'writing',
-  'history',
-  'journal',
-  'drills',
-  'topics',
-  'settings'
-] as const
+export const SURFACE_IDS = ['writing', 'history', 'journal', 'drills', 'topics'] as const
 export type SurfaceId = (typeof SURFACE_IDS)[number]
 
 export interface SurfaceDefinition {
@@ -25,8 +18,7 @@ export const SURFACE_DEFINITIONS: readonly SurfaceDefinition[] = [
   { id: 'history', labelKey: 'shell.navHistory' },
   { id: 'journal', labelKey: 'shell.navJournal' },
   { id: 'drills', labelKey: 'shell.navDrills' },
-  { id: 'topics', labelKey: 'shell.navTopics' },
-  { id: 'settings', labelKey: 'shell.navSettings' }
+  { id: 'topics', labelKey: 'shell.navTopics' }
 ]
 
 export function isSurfaceId(value: string): value is SurfaceId {
@@ -59,9 +51,11 @@ export interface DrillIntent {
 
 export interface ShellNavigation {
   surface: SurfaceId
-  /** Pending section for #27's Settings page; consumed once scrolled to. */
+  /** Settings is an in-app window over the current surface, not a rail page. */
+  settingsOpen: boolean
+  /** The window's active section. */
   settingsSection: SettingsSection | null
-  /** Increments on every deep link so a repeat request still scrolls. */
+  /** Increments on every deep link so a repeat request still focuses. */
   settingsRequest: number
   /** #30's `检查连接` target inside the connection section; null for a plain landing. */
   connectionFocus: ConnectionFocus | null
@@ -75,6 +69,7 @@ export interface ShellNavigation {
 
 export const INITIAL_NAVIGATION: ShellNavigation = {
   surface: 'writing',
+  settingsOpen: false,
   settingsSection: null,
   settingsRequest: 0,
   connectionFocus: null,
@@ -101,6 +96,7 @@ export function navigateTo(
   return {
     ...state,
     surface,
+    settingsOpen: false,
     settingsSection: null,
     connectionFocus: null,
     drillIntent: null,
@@ -118,15 +114,27 @@ export function openDrills(state: ShellNavigation, intent: DrillIntent): ShellNa
   }
 }
 
-/** `模型与连接…`: open Settings at one section and flag a fresh request. */
+/** `模型与连接…` / `设置…`: open the window at one section over this surface. */
 export function openSettingsSection(
   state: ShellNavigation,
   section: SettingsSection
 ): ShellNavigation {
   return {
-    ...navigateTo(state, 'settings'),
+    ...state,
+    settingsOpen: true,
     settingsSection: section,
-    settingsRequest: state.settingsRequest + 1
+    settingsRequest: state.settingsRequest + 1,
+    connectionFocus: null
+  }
+}
+
+/** Close the Settings window without changing the surface underneath it. */
+export function closeSettings(state: ShellNavigation): ShellNavigation {
+  return {
+    ...state,
+    settingsOpen: false,
+    settingsSection: null,
+    connectionFocus: null
   }
 }
 

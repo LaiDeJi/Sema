@@ -4,15 +4,20 @@ import {
   estimatedLevelLabel,
   proseAttributes,
   type DocumentVersion,
-  type LanguageId
+  type LanguageId,
+  type RunFailureKind
 } from '@sema/shared'
 import { copyLanguageFor } from '../../lib/languages'
 import { categoryCounts, filteredIssues, orderIssues, seenCountForIssue } from '../../lib/review'
+import { IssueDiscussion } from './issue-discussion'
 
 export type ActivationSource = 'card' | 'queue'
 
 export interface ReportPanelProps {
   version: DocumentVersion
+  /** The owning profile/document, for the saved follow-up threads. */
+  profileId?: string
+  documentId?: string | null
   /** The reviewed text's first language, for the L1 summary/explanation. */
   l1: LanguageId
   /** The profile's target language, for quotes, fixes, and their stack. */
@@ -37,18 +42,24 @@ export interface ReportPanelProps {
   scrollCardToken: number
   onActivate: (issueId: string, source: ActivationSource) => void
   onAnnounce: (message: string) => void
+  /** Re-reads the document after a follow-up question or answer is saved. */
+  onRefreshDocument?: () => void
+  onCheckConnection?: (kind?: RunFailureKind) => void
 }
 
 /**
  * The settled report, rendered once and complete
  * (docs/design/feedback-studio.md:54-101). Cards are in document order and
  * exactly the active one expands. Category chips are the run's exact strings
- * with counts and only narrow this list. Copy is the only action — there is no
- * Accept and no bulk apply. The `见过 N 次` chip is read from main and only
+ * with counts and only narrow this list. Copy and Ask are the card actions —
+ * there is no Accept and no bulk apply; Ask reveals the saved thread and
+ * composer only when opened. The `见过 N 次` chip is read from main and only
  * rendered here.
  */
 export function ReportPanel({
   version,
+  profileId,
+  documentId,
   l1,
   targetLanguage,
   filedIssueCount,
@@ -61,7 +72,9 @@ export function ReportPanel({
   focusCardToken,
   scrollCardToken,
   onActivate,
-  onAnnounce
+  onAnnounce,
+  onRefreshDocument,
+  onCheckConnection
 }: ReportPanelProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const copyLanguage = copyLanguageFor(i18n.language)
@@ -74,11 +87,17 @@ export function ReportPanel({
     0,
     ordered.findIndex((issue) => issue.id === activeIssueId)
   )
+  const canDiscuss =
+    profileId !== undefined &&
+    documentId !== null &&
+    documentId !== undefined &&
+    onRefreshDocument !== undefined
   const cardRefs = useRef(new Map<string, HTMLButtonElement>())
   const summaryTriggerRef = useRef<HTMLButtonElement>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [openDiscussionId, setOpenDiscussionId] = useState<string | null>(null)
   const copyTimer = useRef<number | null>(null)
   const lastFocusToken = useRef(focusCardToken)
   const lastScrollCardToken = useRef(scrollCardToken)
@@ -255,13 +274,28 @@ export function ReportPanel({
                         </span>
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      className="shrink-0 rounded px-1 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                      onClick={() => void copy(issue.id, issue.suggestedFix)}
-                    >
-                      {copiedId === issue.id ? t('feedback.copied') : t('feedback.copy')}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        className="rounded px-1 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                        onClick={() => void copy(issue.id, issue.suggestedFix)}
+                      >
+                        {copiedId === issue.id ? t('feedback.copied') : t('feedback.copy')}
+                      </button>
+                      {canDiscuss && (
+                        <button
+                          type="button"
+                          aria-expanded={active && openDiscussionId === issue.id}
+                          className="rounded px-1 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                          onClick={() => {
+                            if (!active) onActivate(issue.id, 'card')
+                            setOpenDiscussionId(issue.id)
+                          }}
+                        >
+                          {t('feedback.ask')}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {active && (
@@ -275,6 +309,22 @@ export function ReportPanel({
                       >
                         {issue.explanationL1}
                       </p>
+                      {openDiscussionId === issue.id &&
+                        canDiscuss &&
+                        profileId &&
+                        documentId &&
+                        onRefreshDocument && (
+                          <IssueDiscussion
+                            profileId={profileId}
+                            documentId={documentId}
+                            version={version}
+                            issue={issue}
+                            l1={l1}
+                            onHide={() => setOpenDiscussionId(null)}
+                            onRefreshDocument={onRefreshDocument}
+                            onCheckConnection={(kind) => onCheckConnection?.(kind)}
+                          />
+                        )}
                     </div>
                   )}
                 </li>

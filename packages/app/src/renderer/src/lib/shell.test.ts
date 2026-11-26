@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConnectionView, ProfileSettings } from '@sema/shared'
 import {
+  closeSettings,
   INITIAL_NAVIGATION,
   SURFACE_DEFINITIONS,
   connectionFocusForFailure,
@@ -54,14 +55,13 @@ const connection: ConnectionView = {
 }
 
 describe('surface registry', () => {
-  it('lists the six rail surfaces in the settled order', () => {
+  it('lists the five rail surfaces in the settled order', () => {
     expect(SURFACE_DEFINITIONS.map((surface) => surface.id)).toEqual([
       'writing',
       'history',
       'journal',
       'drills',
-      'topics',
-      'settings'
+      'topics'
     ])
   })
 
@@ -72,9 +72,10 @@ describe('surface registry', () => {
 })
 
 describe('shell navigation', () => {
-  it('starts on writing with no pending settings section', () => {
+  it('starts on writing with the settings window closed', () => {
     expect(INITIAL_NAVIGATION).toEqual({
       surface: 'writing',
+      settingsOpen: false,
       settingsSection: null,
       settingsRequest: 0,
       connectionFocus: null,
@@ -95,12 +96,13 @@ describe('shell navigation', () => {
     expect(navigateTo(second, 'writing', { focus: false }).surfaceFocusRequest).toBe(0)
   })
 
-  it('clears a pending settings section when the rail navigates', () => {
+  it('closes the settings window when the rail navigates', () => {
     const opened = openSettingsSection(INITIAL_NAVIGATION, 'connection')
     const next = navigateTo(opened, 'journal')
 
     expect(next).toEqual({
       surface: 'journal',
+      settingsOpen: false,
       settingsSection: null,
       settingsRequest: 1,
       connectionFocus: null,
@@ -110,15 +112,32 @@ describe('shell navigation', () => {
     })
   })
 
-  it('marks every deep link as a new settings request', () => {
+  it('marks every deep link as a new settings request over the same surface', () => {
     const first = openSettingsSection(INITIAL_NAVIGATION, 'connection')
     const second = openSettingsSection(first, 'connection')
 
     expect(first.settingsSection).toBe('connection')
     expect(second).toEqual({
-      surface: 'settings',
+      surface: 'writing',
+      settingsOpen: true,
       settingsSection: 'connection',
       settingsRequest: 2,
+      connectionFocus: null,
+      drillIntent: null,
+      drillRequest: 0,
+      surfaceFocusRequest: 0
+    })
+  })
+
+  it('closes settings without disturbing the surface underneath', () => {
+    const opened = openSettingsSection(navigateTo(INITIAL_NAVIGATION, 'history'), 'logs')
+    const closed = closeSettings(opened)
+
+    expect(closed).toEqual({
+      surface: 'history',
+      settingsOpen: false,
+      settingsSection: null,
+      settingsRequest: 1,
       connectionFocus: null,
       drillIntent: null,
       drillRequest: 0,
@@ -130,7 +149,8 @@ describe('shell navigation', () => {
     const opened = openConnectionSettings(INITIAL_NAVIGATION, 'key')
 
     expect(opened).toEqual({
-      surface: 'settings',
+      surface: 'writing',
+      settingsOpen: true,
       settingsSection: 'connection',
       settingsRequest: 1,
       connectionFocus: 'key',
@@ -152,6 +172,7 @@ describe('shell navigation', () => {
     const opened = openDrills(INITIAL_NAVIGATION, { mode: 'pick', category: '时态' })
     expect(opened).toEqual({
       surface: 'drills',
+      settingsOpen: false,
       settingsSection: null,
       settingsRequest: 0,
       connectionFocus: null,
@@ -163,6 +184,7 @@ describe('shell navigation', () => {
     const next = navigateTo(opened, 'journal')
     expect(next).toEqual({
       surface: 'journal',
+      settingsOpen: false,
       settingsSection: null,
       settingsRequest: 0,
       connectionFocus: null,

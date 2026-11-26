@@ -7,12 +7,13 @@ and judging), #11 (topics), #12 (Settings probe and logs).
 ## Scope
 
 One state policy covers every user-facing LLM call: studio feedback (streaming
-structured output), drill generation, drill judging, and topic generation.
-Drill judging reuses the frame; #9's journal false-positive second opinion is a
-lightweight run in the same frame. Chrome copy follows the profile's UI language (English
-fallback, #3); model content — categories, explanations, summaries, why-lines,
-instructions, and judge notes — stays in the user's L1, never mixed (#4, #9,
-#10, #11).
+structured output), saved per-issue follow-up Q&A, drill generation, drill
+judging, and topic generation. Drill judging reuses the frame; #9's journal
+false-positive second opinion is a lightweight run in the same frame. Chrome
+copy follows the profile's UI language (English fallback, #3); model content —
+categories, explanations, summaries, why-lines, instructions, follow-up
+answers, and judge notes — stays in the user's L1, never mixed (#4, #9, #10,
+#11).
 
 ## Vocabulary
 
@@ -33,6 +34,10 @@ instructions, and judge notes — stays in the user's L1, never mixed (#4, #9,
   surface or switching profiles never cancels it, results land on the document
   under the profile that started them, and the studio returns to its running
   state (#4).
+- A follow-up run belongs to one `documentVersionId + issueId` and keeps
+  going across navigation or a hidden thread. One issue has at most one live
+  follow-up. A retry is a new run that reuses the latest unanswered question;
+  it never appends that question again.
 - Topic generation is surface-scoped: a live run cancels on leaving 选题, while
   its latest settled batch is saved and restored on the next visit (#11).
 - Nothing is persisted while running. Quit or crash drops the run; the next
@@ -91,9 +96,19 @@ replaces that version's report and files one `level` event with no `issue`
 events; changed text creates a new version, files its issues once, and files one
 `level` event. Reports and journal events address the version by
 `documentVersionId` (#4, #7, #9). The flat version carries `model` (the
-modelId at review time) and `elapsedMs`, satisfying #12's provenance rule.
+modelId at review time) and `elapsedMs`, satisfying #12's provenance rule. An
+unchanged re-review keeps follow-up threads for issue ids that survive; a
+changed draft starts a new version without them and leaves the old threads on
+their original version.
 Review-mode presentation, the version list, and compare affordances are #7's
 ([feedback-studio.md](feedback-studio.md)).
+
+A follow-up commits in two atomic steps. The learner's question is appended to
+the version's issue thread and written before the request leaves main; on a
+complete `{ answerL1 }` response the assistant answer is appended. A failed,
+cancelled, or timed-out run commits no answer, but the saved question remains
+and is the retry target. The answer is explanatory only: it never rewrites the
+document or produces text the app could apply.
 
 ## Blocked before a run
 
@@ -172,7 +187,8 @@ Global, per the research: `userData/logs/llm-calls.jsonl` — one line per run,
 file a user can attach to a report (#4). Fields: `schemaVersion, ts,
 appVersion, profileId|null, surface, failureKind, endpointHost` (URL host only),
 `model, httpStatus, providerMessage` (secret-redacted, whitespace-collapsed,
-≤ 300 chars), `elapsedMs`. Keys, headers, bodies, and prompts have no field —
+≤ 300 chars), `elapsedMs`. `surface` includes `discussion` for saved follow-up
+runs. Keys, headers, bodies, and prompts have no field —
 unrepresentable means unleakable (#4).
 
 One `O_APPEND` writer in the main process, queued and non-fatal: a full disk
@@ -226,6 +242,12 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
 
 - **Studio feedback.** As above (#4); presentation in
   [feedback-studio.md](feedback-studio.md).
+- **Follow-up Q&A.** A lightweight run over one saved issue thread. The
+  question is persisted first; main answers from the immutable reviewed text,
+  quote, fix, original explanation, language pair, and earlier thread. It is
+  status-only and cancellable, and retries reuse the unanswered question.
+  Verification and redacted logging follow the shared rules. Presentation is in
+  [feedback-studio.md](feedback-studio.md).
 - **Topics.** The same frame in the topic-card region. `换一个` is a new run
   (new prompt; #11 owns candidate display); `重试` reuses the snapshot; empty is
   the neutral dead end (#4). A live run cancels on leaving 选题, the old batch
@@ -252,7 +274,8 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
 
 `packages/shared`: a `RunState`/failure envelope (the failure-kinds enum), IPC
 channels carrying run ids with abort, the essay file schema above,
-`JournalEventSchema.documentVersionId`, and the level→practice-minimum table in
+`JournalEventSchema.documentVersionId`, the per-issue discussion messages /
+structured output / run-state schemas, and the level→practice-minimum table in
 `levels.ts`. `src/main`: the log writer and the abort wiring. No app code
 changes during the map (#4).
 

@@ -23,6 +23,10 @@ function createWindow(): void {
     minHeight: 620,
     title: 'Sema',
     backgroundColor: '#F7F9F4',
+    // Native traffic lights stay; the renderer paints the Paper drag strip.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

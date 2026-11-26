@@ -3,9 +3,11 @@ import type {
   Document,
   DocumentCreateDraft,
   DocumentFromTopicDraft,
+  DocumentRunSettings,
   DocumentSummary,
   TipTapDocument
 } from './documents'
+import type { DiscussionState } from './discussion'
 import type {
   DrillAttempt,
   DrillGenerationState,
@@ -62,11 +64,18 @@ export const IPC = {
   documentsOpenOrCreateFromTopic: 'documents:openOrCreateFromTopic',
   documentsGet: 'documents:get',
   documentsSaveWorking: 'documents:save-working',
+  documentsUpdateRunSettings: 'documents:update-run-settings',
   feedbackStart: 'feedback:start',
   feedbackCancel: 'feedback:cancel',
   feedbackState: 'feedback:state',
   /** main → renderer; one run's whole renderer-safe state, keyed by run id. */
   feedbackChanged: 'feedback:changed',
+  /** Saved per-issue follow-up; the question is persisted before the call. */
+  discussionStart: 'discussion:start',
+  discussionCancel: 'discussion:cancel',
+  discussionState: 'discussion:state',
+  /** main → renderer; one follow-up run's renderer-safe state. */
+  discussionChanged: 'discussion:changed',
   journalSeenCounts: 'journal:seenCounts',
   journalList: 'journal:list',
   journalStats: 'journal:stats',
@@ -196,6 +205,12 @@ export interface DocumentsApi {
   get(profileId: string, documentId: string): Promise<Document>
   /** Autosave: replaces only `working` and bumps `updatedAt`. */
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
+  /** Per-writing model/effort override; null restores the app default. */
+  updateRunSettings(
+    profileId: string,
+    documentId: string,
+    settings: DocumentRunSettings
+  ): Promise<Document>
 }
 
 /**
@@ -222,6 +237,41 @@ export interface FeedbackApi {
   state(request: FeedbackStartRequest): Promise<RunState | null>
   /** Subscribes to every run's state changes; returns the unsubscribe. */
   onChanged(listener: (state: RunState) => void): () => void
+}
+
+/**
+ * One saved follow-up conversation about a reviewed issue. Sending a question
+ * appends it atomically before the request; omitting it retries the latest
+ * unanswered question, so a retry never duplicates the learner's message.
+ */
+export interface DiscussionStartRequest {
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  issueId: string
+  /** A new question; absent or null retries the latest unanswered one. */
+  question?: string | null
+}
+
+export interface DiscussionStateRequest {
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  issueId: string
+}
+
+export interface DiscussionCancelRequest extends DiscussionStateRequest {
+  runId: string
+}
+
+export interface DiscussionApi {
+  /** Saves a new question, or retries the last unanswered one, then streams. */
+  start(request: DiscussionStartRequest): Promise<DiscussionState>
+  cancel(request: DiscussionCancelRequest): Promise<DiscussionState>
+  /** Null when this app session has no run state for the issue. */
+  state(request: DiscussionStateRequest): Promise<DiscussionState | null>
+  /** Subscribes to every follow-up run's state changes; returns the unsubscribe. */
+  onChanged(listener: (state: DiscussionState) => void): () => void
 }
 
 export interface JournalSeenCountsRequest {
@@ -476,6 +526,7 @@ export interface SemaApi {
   logs: LogsApi
   documents: DocumentsApi
   feedback: FeedbackApi
+  discussion: DiscussionApi
   journal: JournalApi
   drills: DrillsApi
   topics: TopicsApi

@@ -11,15 +11,18 @@ new-document panel).
 The studio is the writing and review surface. A user writes a live TipTap draft;
 `获取反馈` runs feedback; a settled run opens a read-only review of that
 version's immutable snapshot. The studio renders marks, cards, the ordered
-queue, the summary/level popover, and the version control. It never accepts or
-applies a model rewrite. New-document creation is specified in
-[new-document-panel.md](new-document-panel.md).
+queue, the summary/level popover, the version control, and saved per-issue
+follow-up threads. It never accepts or applies a model rewrite. New-document
+creation is specified in [new-document-panel.md](new-document-panel.md).
 
 ## Write mode
 
 The live working draft is the only thing regular editing touches (#4). The
-docbar carries document identity and studio actions; the current count and the
-essay's practice minimum are visible (#2, #4, #7). `获取反馈` is enabled only
+docbar carries document identity and studio actions. A fixed footer below the
+scrolling prose carries the live count (and the practice minimum on practice
+documents), so both stay visible while writing (#2, #4, #7). The same footer
+carries this writing's model and reasoning-effort controls; they are disabled
+while a run streams and persist with the document. `获取反馈` is enabled only
 when the draft meets that minimum; below it the inspector shows
 `先写满 N 个词再获取反馈。还差 M 个。` and the action is disabled — blocked, not
 failed (#4, #7). No marks render on live text (#7).
@@ -27,10 +30,19 @@ failed (#4, #7). No marks render on live text (#7).
 ## Review is a snapshot, read-only
 
 A settled run opens review mode on that version's immutable snapshot: its text,
-its issues, its summary. The editor is read-only here. `回到写作` returns to the
-live working draft with no marks, and the next settle appends a new version
-(#4, #7). Marks never render on live text, and nothing red appears while a run
-streams (#7).
+its issues, its summary. The editor is read-only here. `回到写作` swaps only the
+left pane back to the live working draft with no marks; the inspector keeps the
+same report, selected version, active issue, category filter, and mark
+preference. `查看反馈` / View feedback reopens that marked snapshot with no
+model call, while `重新批改` is the explicit new paid review. A document with
+saved versions therefore reopens its latest report after navigation or restart
+without re-reviewing. The next settle appends a new version (#4, #7). Marks
+never render on live text, and nothing red appears while a run streams (#7).
+
+The writing/model footer is a sibling of the whole writing/report work area, so
+it spans under both the editor and the inspector. It shares the rail profile
+footer's `--chrome-footer` height (66px) and bottom position, making their top
+borders one continuous rule. Review mode hides the writing/model footer.
 
 ## Marks — two tiers, one red
 
@@ -39,8 +51,13 @@ streams (#7).
 - The **active issue** is the only saturated mark: a 1.5px solid underline plus
   a `--feedback-soft` wash. Every other issue is a 1px dotted underline in
   `--feedback-line` (#7).
-- Marks carry **no superscript numbers**; numbers live in the cards, in
-  document order (#7).
+- Marks carry one **zero-padded order number** (`01`…) as a raised superscript
+  after the error text, matching the cards, on the issue's first visible
+  fragment in document order. A quote spanning lines (or interrupted by an
+  overlap) shows the number once. Numbers stay document-wide when category
+  filters narrow the cards; with `全部标记` off, only the active issue keeps
+  its number. The number is `aria-hidden` and `user-select: none`, so it never
+  duplicates the mark's accessible name or copied prose (#7).
 - Hover shows a small dark bubble with category + quote only. `explanationL1`
   never appears on hover — it is too long, and keyboard/touch users would lose
   it (#7).
@@ -57,8 +74,25 @@ Cards are ordered by span start. Collapsed, a card is: index (`01`…), category
 as a small text label in `--text-3` (typography, never a hue), the journal chip
 when present, then `~~quote~~ → suggestedFix` — the struck quote in
 `--text-3`/`--feedback-line`, the fix in ink at weight 600, never italic
-— and **Copy as the only action**. Selecting a card expands exactly one
-explanation (the active card's), below a dashed rule (#7, #9).
+— with **Copy** and **Ask** as the card actions. Selecting a card expands
+exactly one explanation (the active card's), below a dashed rule (#7, #9).
+
+## Saved follow-up Q&A
+
+`Ask` / `追问` opens the saved conversation and composer below that issue's
+original explanation; the thread is not always visible. `Hide` / `收起` inside
+the opened thread collapses it again. Each question and answer is persisted on
+the reviewed version, so threads survive navigation, restart, and an unchanged
+re-review that preserves the version and issue ids; a changed draft leaves old
+threads on their original version.
+
+The answer is explanatory L1 prose. It is grounded in the immutable reviewed
+text, the exact quote, suggested fix, original explanation, the profile's
+L1/target language, and the earlier thread. The app never auto-applies a rewrite
+and never silently edits the learner's text. One issue has at most one live
+follow-up run; retry reuses the latest unanswered question and never duplicates
+it. A failed or cancelled run keeps the saved question with `重试`; success
+appends exactly one assistant message.
 
 There is no Accept, no bulk apply, and no improved-text pane; the document is
 never rewritten by the app (#7). Span selection (`选中原文`) is deferred: review
@@ -138,7 +172,9 @@ surface competes with the user's text and with the one-red layer) (#7).
 changed text and replaces the report for unchanged text. An empty result still
 becomes a version with 0 issues (#4, #7). The stored version is the flat
 snapshot addressed by `documentVersionId` (#4, #9). Versions are never
-individually deleted; they live and die with their document (#9).
+individually deleted; they live and die with their document (#9). An optional
+per-issue `discussions` map on the version holds the saved Q&A threads; older
+documents without it stay readable.
 
 ## New essay
 
@@ -168,8 +204,18 @@ The suggested fix never uses italics in any script; weight 600 and ink alone
 
 - A version is self-contained. `versions[]` stores id, documentId,
   reviewedAt, text, issues, summaryL1, estimatedLevel, wordCount, `model` (the
-  modelId at review time), and `elapsedMs`, addressed by `documentVersionId`
-  (#4, #9, #12).
+  modelId at review time), optional `effort` (the per-writing reasoning effort
+  at review time), `elapsedMs`, and an optional `discussions` map
+  (issueId → `{ messages: [{ id, role, text, createdAt }] }`), addressed by
+  `documentVersionId` (#4, #9, #12).
+- Follow-up Q&A uses typed IPC. The renderer sends profile/document/version/issue
+  ids and, for a new ask, the question; main validates ownership, appends the
+  question atomically before the request, builds the prompt, and appends the
+  assistant answer only after a complete `{ answerL1 }` response. Omit the
+  question to retry the latest unanswered one. Cancellation, timeout, failure
+  kinds, verification, redacted logging, and one-run-per-issue follow
+  [llm-call-states.md](llm-call-states.md). The renderer never calls a model or
+  reads a file.
 - Issues use the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
   free-form `category`, `suggestedFix`, `explanationL1`) (#3, #4, #7).
   `estimatedLevel` becomes framework-scoped post-map (#3, #9).
@@ -179,17 +225,21 @@ The suggested fix never uses italics in any script; weight 600 and ink alone
 - Filing at settle appends journal `issue` events once and stores the version
   together; no renderer file I/O (#4, #7).
 - Document metadata includes `kind: free | practice`, `scenarioId`,
-  `targetWords`, timestamps; practice documents add `unit` and topic metadata
-  (#4, #7, #11).
+  `targetWords`, timestamps; practice documents add `unit` and topic metadata.
+  Optional `modelId` and `effort` are this writing's run overrides; absent means
+  the app-level connection and provider default (#4, #7, #11).
 
 ## Copy
 
 Settled Chinese strings include: `全部标记`, `见过 N 次`, `本轮小结`,
 `估算等级 X · 仅供参考`, `已自动记入错题本 · N 条`, `没有发现问题`, `0 个问题`,
-`回到写作`, `重新批改`, `＋新文档`, `选中原文` (deferred). The English wording is
-written during implementation; `en` is the fallback language. #4 supplies the
-shared call-state labels. The `~~quote~~ → suggestedFix` diff is rendered inside
-the card; the struck quote and fix are text, not a new control (#7).
+`回到写作`, `查看反馈`, `重新批改`, `＋新文档`, `追问`, `收起`, `发送` (the
+answer itself is L1 model content), and `选中原文` (deferred). The English
+wording is written during implementation; `en` is the fallback language. #4
+supplies the shared call-state labels. The `~~quote~~ → suggestedFix` diff is
+rendered inside the card; the struck quote and fix are text, not a new control
+(#7). Follow-up UI chrome ships in `en` and `zh-CN`; answers are written in the
+profile's L1.
 
 ## Not decided here
 

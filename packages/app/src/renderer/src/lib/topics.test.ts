@@ -359,6 +359,7 @@ describe('started topics', () => {
     return {
       id,
       wordCount,
+      hasVersions: false,
       meta: {
         title: id,
         kind,

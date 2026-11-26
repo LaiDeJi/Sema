@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IPC,
   type ConnectionView,
+  type DiscussionState,
   type DrillGenerationState,
   type JournalChanged,
   type RunState,
@@ -43,7 +44,9 @@ const api: SemaApi = {
       ipcRenderer.invoke(IPC.documentsOpenOrCreateFromTopic, { profileId, draft }),
     get: (profileId, documentId) => ipcRenderer.invoke(IPC.documentsGet, { profileId, documentId }),
     saveWorking: (profileId, documentId, working) =>
-      ipcRenderer.invoke(IPC.documentsSaveWorking, { profileId, documentId, working })
+      ipcRenderer.invoke(IPC.documentsSaveWorking, { profileId, documentId, working }),
+    updateRunSettings: (profileId, documentId, settings) =>
+      ipcRenderer.invoke(IPC.documentsUpdateRunSettings, { profileId, documentId, settings })
   },
   feedback: {
     start: (request) => ipcRenderer.invoke(IPC.feedbackStart, request),
@@ -54,6 +57,18 @@ const api: SemaApi = {
       ipcRenderer.on(IPC.feedbackChanged, handler)
       return () => {
         ipcRenderer.removeListener(IPC.feedbackChanged, handler)
+      }
+    }
+  },
+  discussion: {
+    start: (request) => ipcRenderer.invoke(IPC.discussionStart, request),
+    cancel: (request) => ipcRenderer.invoke(IPC.discussionCancel, request),
+    state: (request) => ipcRenderer.invoke(IPC.discussionState, request),
+    onChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: DiscussionState): void => listener(state)
+      ipcRenderer.on(IPC.discussionChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.discussionChanged, handler)
       }
     }
   },

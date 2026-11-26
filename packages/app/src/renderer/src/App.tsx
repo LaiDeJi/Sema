@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type JSX } from 'react'
+import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   defaultProfileDraft,
@@ -11,6 +11,7 @@ import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
 import { AppShell } from './components/shell/app-shell'
 import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
+import { WindowFrame } from './components/shell/window-frame'
 import { Button } from './components/ui/button'
 import { applyUiLanguage } from './lib/languages'
 import {
@@ -19,6 +20,7 @@ import {
   firstRunUiLanguage
 } from './lib/wizard-language'
 import {
+  closeSettings as closeSettingsNavigation,
   INITIAL_NAVIGATION,
   navigateTo,
   openConnectionSettings as openConnectionSettingsNavigation,
@@ -55,6 +57,15 @@ type GateState =
   | ShellState
   | { status: 'add-profile'; previous: ShellState; draft: ProfileDraft }
 
+/** Pre-shell screens keep the same Paper drag strip under the traffic lights. */
+function ScreenFrame({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <WindowFrame>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+    </WindowFrame>
+  )
+}
+
 export function App(): JSX.Element {
   const { t } = useTranslation()
   const [gate, setGate] = useState<GateState>({ status: 'loading' })
@@ -69,7 +80,10 @@ export function App(): JSX.Element {
   const [connectionDirty, setConnectionDirty] = useState(false)
   /** What to do after the user confirms discarding the connection draft. */
   const [pendingLeave, setPendingLeave] = useState<
-    { type: 'navigate'; surface: SurfaceId } | { type: 'add-profile' } | null
+    | { type: 'navigate'; surface: SurfaceId }
+    | { type: 'add-profile' }
+    | { type: 'close-settings' }
+    | null
   >(null)
   const shellUiLanguage = gate.status === 'shell' ? gate.profile.uiLanguage : null
   const shellProfileId = gate.status === 'shell' ? gate.profile.id : null
@@ -266,12 +280,7 @@ export function App(): JSX.Element {
   }
 
   function navigate(surface: SurfaceId): void {
-    if (
-      gate.status === 'shell' &&
-      gate.navigation.surface === 'settings' &&
-      surface !== 'settings' &&
-      connectionDirty
-    ) {
+    if (gate.status === 'shell' && gate.navigation.settingsOpen && connectionDirty) {
       setPendingLeave({ type: 'navigate', surface })
       return
     }
@@ -280,11 +289,35 @@ export function App(): JSX.Element {
 
   function requestAddProfile(): void {
     if (gate.status !== 'shell') return
-    if (gate.navigation.surface === 'settings' && connectionDirty) {
+    if (gate.navigation.settingsOpen && connectionDirty) {
       setPendingLeave({ type: 'add-profile' })
       return
     }
     openAddProfile(gate)
+  }
+
+  function openSettings(): void {
+    setGate((current) =>
+      current.status === 'shell'
+        ? {
+            ...current,
+            navigation: openSettingsSection(current.navigation, 'profile')
+          }
+        : current
+    )
+  }
+
+  function requestCloseSettings(): void {
+    if (gate.status !== 'shell') return
+    if (connectionDirty) {
+      setPendingLeave({ type: 'close-settings' })
+      return
+    }
+    setGate((current) =>
+      current.status === 'shell'
+        ? { ...current, navigation: closeSettingsNavigation(current.navigation) }
+        : current
+    )
   }
 
   function stayOnSettings(): void {
@@ -298,6 +331,14 @@ export function App(): JSX.Element {
     if (!pending) return
     if (pending.type === 'navigate') {
       navigateNow(pending.surface)
+      return
+    }
+    if (pending.type === 'close-settings') {
+      setGate((current) =>
+        current.status === 'shell'
+          ? { ...current, navigation: closeSettingsNavigation(current.navigation) }
+          : current
+      )
       return
     }
     if (gate.status === 'shell') openAddProfile(gate)
@@ -423,96 +464,108 @@ export function App(): JSX.Element {
 
   if (gate.status === 'loading') {
     return (
-      <div className="grid h-full place-items-center bg-desk">
-        <p className="text-[12.5px] text-ink-3">{t('onboarding.bootLoading')}</p>
-      </div>
+      <ScreenFrame>
+        <div className="grid h-full place-items-center bg-desk">
+          <p className="text-[12.5px] text-ink-3">{t('onboarding.bootLoading')}</p>
+        </div>
+      </ScreenFrame>
     )
   }
 
   if (gate.status === 'error') {
     return (
-      <div className="grid h-full place-items-center bg-desk px-6">
-        <div className="text-center">
-          <p className="mb-4 text-[12.5px] text-ink-3">{t('onboarding.bootError')}</p>
-          <Button variant="outline" onClick={retry}>
-            {t('onboarding.retry')}
-          </Button>
+      <ScreenFrame>
+        <div className="grid h-full place-items-center bg-desk px-6">
+          <div className="text-center">
+            <p className="mb-4 text-[12.5px] text-ink-3">{t('onboarding.bootError')}</p>
+            <Button variant="outline" onClick={retry}>
+              {t('onboarding.retry')}
+            </Button>
+          </div>
         </div>
-      </div>
+      </ScreenFrame>
     )
   }
 
   if (gate.status === 'connect') {
     return (
-      <OnboardingScreen
-        initialConnection={gate.connection}
-        uiLanguage={gate.uiLanguage}
-        onUiLanguageChange={(code) => {
-          applyUiLanguage(code)
-          setGate((current) =>
-            current.status === 'connect' ? { ...current, uiLanguage: code } : current
-          )
-        }}
-        onDone={(connection) => finishConnection(connection, gate.draft, gate.uiLanguage)}
-      />
+      <ScreenFrame>
+        <OnboardingScreen
+          initialConnection={gate.connection}
+          uiLanguage={gate.uiLanguage}
+          onUiLanguageChange={(code) => {
+            applyUiLanguage(code)
+            setGate((current) =>
+              current.status === 'connect' ? { ...current, uiLanguage: code } : current
+            )
+          }}
+          onDone={(connection) => finishConnection(connection, gate.draft, gate.uiLanguage)}
+        />
+      </ScreenFrame>
     )
   }
 
   if (gate.status === 'create-profile') {
     return (
-      <ProfileFormScreen
-        mode="first-run"
-        draft={gate.draft}
-        onDraftChange={(draft) =>
-          setGate((current) =>
-            current.status === 'create-profile' ? { ...current, draft } : current
-          )
-        }
-        onBack={() =>
-          setGate({
-            status: 'connect',
-            connection: gate.connection,
-            draft: gate.draft,
-            uiLanguage: gate.draft.uiLanguage
-          })
-        }
-        onCreated={(profile) => {
-          applyUiLanguage(profile.uiLanguage)
-          setGate({
-            status: 'shell',
-            profile,
-            profiles: [profile],
-            connection: gate.connection,
-            navigation: INITIAL_NAVIGATION,
-            toast: true
-          })
-        }}
-      />
+      <ScreenFrame>
+        <ProfileFormScreen
+          mode="first-run"
+          draft={gate.draft}
+          onDraftChange={(draft) =>
+            setGate((current) =>
+              current.status === 'create-profile' ? { ...current, draft } : current
+            )
+          }
+          onBack={() =>
+            setGate({
+              status: 'connect',
+              connection: gate.connection,
+              draft: gate.draft,
+              uiLanguage: gate.draft.uiLanguage
+            })
+          }
+          onCreated={(profile) => {
+            applyUiLanguage(profile.uiLanguage)
+            setGate({
+              status: 'shell',
+              profile,
+              profiles: [profile],
+              connection: gate.connection,
+              navigation: INITIAL_NAVIGATION,
+              toast: true
+            })
+          }}
+        />
+      </ScreenFrame>
     )
   }
 
   if (gate.status === 'add-profile') {
     return (
-      <ProfileFormScreen
-        mode="add"
-        draft={gate.draft}
-        onDraftChange={(draft) =>
-          setGate((current) => (current.status === 'add-profile' ? { ...current, draft } : current))
-        }
-        onBack={() => {
-          applyUiLanguage(gate.previous.profile.uiLanguage)
-          setGate(gate.previous)
-        }}
-        onCreated={(profile) => {
-          applyUiLanguage(profile.uiLanguage)
-          setGate({
-            ...gate.previous,
-            profile,
-            profiles: upsertProfile(gate.previous.profiles, profile),
-            toast: false
-          })
-        }}
-      />
+      <ScreenFrame>
+        <ProfileFormScreen
+          mode="add"
+          draft={gate.draft}
+          onDraftChange={(draft) =>
+            setGate((current) =>
+              current.status === 'add-profile' ? { ...current, draft } : current
+            )
+          }
+          onBack={() => {
+            applyUiLanguage(gate.previous.profile.uiLanguage)
+            setGate(gate.previous)
+          }}
+          onCreated={(profile) => {
+            applyUiLanguage(profile.uiLanguage)
+            setGate({
+              ...gate.previous,
+              profile,
+              profiles: upsertProfile(gate.previous.profiles, profile),
+              toast: false
+            })
+          }}
+        />
+      </ScreenFrame>
     )
   }
 
@@ -536,7 +589,8 @@ export function App(): JSX.Element {
         onProfileSwitched={switchProfile}
         onProfileUpdated={updateProfile}
         onAddProfile={requestAddProfile}
-        onOpenConnectionSettings={() => openConnectionSettings()}
+        onOpenSettings={openSettings}
+        onCloseSettings={requestCloseSettings}
         onConnectionChanged={setConnection}
         onCheckConnection={openConnectionSettings}
         onConnectionDirtyChange={setConnectionDirty}

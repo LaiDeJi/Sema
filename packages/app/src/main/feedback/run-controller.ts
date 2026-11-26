@@ -10,6 +10,7 @@ import {
   type FeedbackOutput,
   type FrameworkId,
   type LevelRef,
+  type ReasoningEffort,
   type RunFailure,
   type RunState,
   type RunTimeoutReason
@@ -47,6 +48,8 @@ export interface FeedbackRunSnapshot {
   framework: FrameworkId
   level: LevelRef
   modelId: string
+  /** Per-writing reasoning effort; absent means the provider's default. */
+  effort?: ReasoningEffort
   /** The key read at run start; redacted from any logged provider text. */
   apiKey: string | null
   /** The credential id at run start; a mid-run Settings save is not retargeted. */

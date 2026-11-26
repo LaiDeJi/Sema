@@ -2,10 +2,9 @@ import type { JSX } from 'react'
 import { DrillsPage } from '../drills/drills-page'
 import { HistoryPage } from '../history/history-page'
 import { JournalPage } from '../journal/journal-page'
-import { SettingsPage } from '../settings/settings-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
-import type { ConnectionFocus, DrillIntent, SettingsSection, SurfaceId } from '../../lib/shell'
+import type { DrillIntent, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
 import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
 
@@ -13,9 +12,6 @@ export interface SurfaceViewProps {
   profile: ProfileSettings
   connection: ConnectionView | null
   surface: SurfaceId
-  settingsSection: SettingsSection | null
-  connectionFocus: ConnectionFocus | null
-  settingsRequest: number
   /** Pending drill scope for #24; the journal's one handoff. */
   drillIntent: DrillIntent | null
   drillRequest: number
@@ -33,10 +29,6 @@ export interface SurfaceViewProps {
   onStartDrills: (intent: DrillIntent) => void
   onCheckConnection: (kind?: RunFailureKind) => void
   onProfileUpdated: (profile: ProfileSettings) => void
-  onAddProfile: () => void
-  onConnectionChanged: (connection: ConnectionView) => void
-  onConnectionDirtyChange: (dirty: boolean) => void
-  onConnectionFocusConsumed: () => void
   /** Explicit navigation to Writing asks the editor for focus once. */
   surfaceFocusRequest: number
   onSurfaceFocusConsumed: () => void
@@ -50,9 +42,6 @@ export function SurfaceView({
   profile,
   connection,
   surface,
-  settingsSection,
-  connectionFocus,
-  settingsRequest,
   drillIntent,
   drillRequest,
   pendingTopic,
@@ -65,10 +54,6 @@ export function SurfaceView({
   onStartDrills,
   onCheckConnection,
   onProfileUpdated,
-  onAddProfile,
-  onConnectionChanged,
-  onConnectionDirtyChange,
-  onConnectionFocusConsumed,
   surfaceFocusRequest,
   onSurfaceFocusConsumed
 }: SurfaceViewProps): JSX.Element {
@@ -77,6 +62,7 @@ export function SurfaceView({
       return (
         <StudioSurface
           profile={profile}
+          connection={connection}
           pendingTopic={pendingTopic}
           pendingDocumentId={pendingDocumentId}
           onTopicHandoffHandled={onTopicHandoffHandled}
@@ -124,21 +110,6 @@ export function SurfaceView({
           profile={profile}
           onUseTopic={onUseTopic}
           onCheckConnection={onCheckConnection}
-        />
-      )
-    case 'settings':
-      return (
-        <SettingsPage
-          profile={profile}
-          connection={connection}
-          pendingSection={settingsSection}
-          connectionFocus={connectionFocus}
-          onConnectionFocusConsumed={onConnectionFocusConsumed}
-          settingsRequest={settingsRequest}
-          onProfileUpdated={onProfileUpdated}
-          onAddProfile={onAddProfile}
-          onConnectionChanged={onConnectionChanged}
-          onConnectionDirtyChange={onConnectionDirtyChange}
         />
       )
   }

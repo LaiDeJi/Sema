@@ -6,24 +6,28 @@ call states), #9 (level suggestion and IPC).
 
 ## Scope
 
-Settings is a full rail surface, not a modal. It owns the active profile's name,
-level, UI language and writing scenarios; the one app-level connection; and the
-call-log row. It does not own profile switching or creation (the rail popover),
-the L1/target pair (fixed at creation), profile deletion (not v1), theme,
-updates, export/import, or document settings (#12).
+Settings is an in-app window over the current surface, not a rail destination.
+It owns the active profile's name, level, UI language and writing scenarios; the
+one app-level connection; and the call-log row. It does not own profile
+switching or creation (the rail popover), the L1/target pair (fixed at
+creation), profile deletion (not v1), theme, updates, export/import, or document
+settings (#12).
 
-The page is one column, max-width ~720px, with a page header at 22px/12px:
-`设置 · 语言、模型与连接 · 密钥存在系统钥匙串`. Sections in order:
-**当前档案 · 模型与连接 · 日志**; a quiet version footer ends the page.
-Settings is the **documented exception** to the page-header primary action:
-there is no page-level primary action; profile preferences save inline, and the
-connection form owns its own `保存连接 / 取消` (#2, #12).
+The window is a centered two-pane surface: a narrow section rail for
+**当前档案 · 模型与连接 · 日志** and a scrollable content pane, with the sub
+`语言、模型与连接 · 密钥存在系统钥匙串` and a quiet version footer. It has no
+page-level primary action; profile preferences save inline, and the connection
+form owns its own `保存连接 / 取消` (#2, #12). Escape, the backdrop, and the
+close control all use the same unsaved-connection guard. All sections stay
+mounted while the window is open so switching tabs cannot discard a connection
+draft (#12).
 
-The profile popover's `模型与连接…` opens Settings at the connection section. A
-failure's `检查连接` carries the failure kind: 401 opens the form with the key
-field focused, 404 opens it with the model field focused, other failures focus
-`测试连接`. Switching profiles while Settings is open swaps only 当前档案; the
-connection and log sections stay (#12).
+The profile popover's `设置…` opens the window at 当前档案; the 模型与连接
+section is the one home for connection editing. A failure's `检查连接` carries
+the failure kind: 401 opens the form with the key field focused, 404 opens it
+with the model field focused, other failures focus `测试连接`. The
+window leaves the surface underneath mounted, so closing it returns to the
+writing, review, or page state that was open (#12).
 
 ## 当前档案
 
@@ -240,7 +244,7 @@ The record has no `modelLabel`; the connection display is `name` + `modelId`
   to the language's default variety. It rejects L1/target/provider.
 - `logs:info`, `logs:clear`, `logs:openFolder` cover the log row (#12).
 
-The settings page composes the #3 profile read with `connection:get` and
+The settings window composes the #3 profile read with `connection:get` and
 `logs:info`; there is no bespoke `settings:get`. Main owns normalization, origin
 comparison, `credentialId`, secret reads/writes, file writes, and the probe; the
 renderer never passes a `credentialId` and never sees the key. The key crosses
@@ -295,7 +299,7 @@ uiLanguage changes; `schemaVersion`), `presets.ts` (existing
 `scenarios.ts` (six preset entries with zh/en labels). `src/main`: connection
 store, secret store, probe, quirk lookup, provider factory (uses
 `resolvedBaseUrl ?? baseUrl`), profile settings writer, log writer clear,
-`connection:changed` emitter. `src/renderer`: Settings page, shared provider
+`connection:changed` emitter. `src/renderer`: Settings window, shared provider
 form with an `advanced` prop, profile preference controls, deep-link handling.
 `AGENTS.md`: data layout and Provider model edits. `docs/design/settings.md`:
 this file. Vitest contract tests cover the schemas, origin comparison,
@@ -323,9 +327,9 @@ Still unspecified on this surface:
 
 ## Coherence notes
 
-- **Resolved at assembly:** Settings is the documented exception to the
-  page-header primary action; its preferences auto-save inline and the
-  connection form owns `保存连接` (#2, #12).
+- **Superseded:** Settings is no longer a rail page or page-header surface; it
+  is an in-app window over the current surface. Its preferences still auto-save
+  inline and the connection form owns `保存连接` (#12).
 - **Resolved at assembly:** the connection record has no `modelLabel`; the
   display is `name` + `modelId` (#3, #12).
 - **Resolved at assembly:** `credentialId` is origin-scoped, with a new id per

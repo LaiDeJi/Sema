@@ -1,10 +1,13 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
+import { hasRailCollapsePreference, persistRailCollapsed, readRailCollapsed } from '../../lib/rail'
 import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
+import { SettingsWindow } from '../settings/settings-page'
 import { Rail } from './rail'
 import { SurfaceView } from './surface-view'
+import { WindowFrame } from './window-frame'
 
 export interface AppShellProps {
   profile: ProfileSettings
@@ -32,7 +35,10 @@ export interface AppShellProps {
   onProfileSwitched: (profile: ProfileSettings) => void
   onProfileUpdated: (profile: ProfileSettings) => void
   onAddProfile: () => void
-  onOpenConnectionSettings: () => void
+  /** `设置…` in the profile popover. */
+  onOpenSettings: () => void
+  /** Escape, backdrop, or the close button; App owns the dirty guard. */
+  onCloseSettings: () => void
   onConnectionChanged: (connection: ConnectionView) => void
   /** A `检查连接` failure action; opens Settings › connection at its field. */
   onCheckConnection: (kind?: RunFailureKind) => void
@@ -65,7 +71,8 @@ export function AppShell({
   onProfileSwitched,
   onProfileUpdated,
   onAddProfile,
-  onOpenConnectionSettings,
+  onOpenSettings,
+  onCloseSettings,
   onConnectionChanged,
   onCheckConnection,
   onConnectionDirtyChange,
@@ -74,6 +81,17 @@ export function AppShell({
 }: AppShellProps): JSX.Element {
   const { t } = useTranslation()
   const [showToast, setShowToast] = useState(toast)
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    if (typeof window === 'undefined') return false
+    let storage: Storage | null = null
+    try {
+      storage = window.localStorage
+    } catch {
+      // The responsive fallback still works without storage.
+    }
+    return readRailCollapsed(storage, window.matchMedia('(min-width: 900px)').matches)
+  })
+  const hasRailPreference = useRef(false)
 
   useEffect(() => {
     if (!toast) return
@@ -81,60 +99,103 @@ export function AppShell({
     return () => window.clearTimeout(timer)
   }, [toast])
 
+  useEffect(() => {
+    const storage = (() => {
+      try {
+        return window.localStorage
+      } catch {
+        return null
+      }
+    })()
+    hasRailPreference.current = hasRailCollapsePreference(storage)
+    const media = window.matchMedia('(min-width: 900px)')
+    const onWidthChanged = (): void => {
+      if (!hasRailPreference.current) setRailCollapsed(!media.matches)
+    }
+    media.addEventListener('change', onWidthChanged)
+    return () => media.removeEventListener('change', onWidthChanged)
+  }, [])
+
+  function toggleRail(): void {
+    hasRailPreference.current = true
+    setRailCollapsed((current) => {
+      const next = !current
+      let storage: Storage | null = null
+      try {
+        storage = window.localStorage
+      } catch {
+        // A non-persistent toggle still works for this session.
+      }
+      persistRailCollapsed(storage, next)
+      return next
+    })
+  }
+
   return (
-    <div className="flex h-full min-h-0 bg-desk text-ink">
-      <a
-        href="#main-surface"
-        className="fixed start-4 top-3 z-[200] -translate-y-[160%] rounded-md bg-ink px-3 py-2 text-[13px] text-accent-ink transition-transform focus:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
-      >
-        {t('shell.skipToContent')}
-      </a>
+    <WindowFrame rail={{ collapsed: railCollapsed, onToggle: toggleRail }}>
+      <div className="flex h-full min-h-0 flex-1 text-ink" inert={navigation.settingsOpen}>
+        <a
+          href="#main-surface"
+          className="skip-link rounded-md bg-ink px-3 py-2 text-[13px] text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+        >
+          {t('shell.skipToContent')}
+        </a>
 
-      <Rail
-        profile={profile}
-        profiles={profiles}
-        connection={connection}
-        activeSurface={navigation.surface}
-        journalCount={journalCount}
-        onNavigate={onNavigate}
-        onProfileSwitched={onProfileSwitched}
-        onAddProfile={onAddProfile}
-        onOpenConnectionSettings={onOpenConnectionSettings}
-        onConnectionChanged={onConnectionChanged}
-      />
+        <Rail
+          profile={profile}
+          profiles={profiles}
+          connection={connection}
+          activeSurface={navigation.surface}
+          journalCount={journalCount}
+          collapsed={railCollapsed}
+          onNavigate={onNavigate}
+          onProfileSwitched={onProfileSwitched}
+          onOpenSettings={onOpenSettings}
+          onConnectionChanged={onConnectionChanged}
+        />
 
-      <main
-        id="main-surface"
-        tabIndex={-1}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-desk focus:outline-none"
-      >
-        <SurfaceView
+        <main
+          id="main-surface"
+          tabIndex={-1}
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-desk focus:outline-none"
+        >
+          <SurfaceView
+            profile={profile}
+            connection={connection}
+            surface={navigation.surface}
+            drillIntent={navigation.drillIntent}
+            drillRequest={navigation.drillRequest}
+            pendingTopic={pendingTopic}
+            pendingDocumentId={pendingDocumentId}
+            onNavigate={onNavigate}
+            onUseTopic={onUseTopic}
+            onTopicHandoffHandled={onTopicHandoffHandled}
+            onOpenDocument={onOpenDocument}
+            onDocumentHandoffHandled={onDocumentHandoffHandled}
+            onStartDrills={onStartDrills}
+            onCheckConnection={onCheckConnection}
+            onProfileUpdated={onProfileUpdated}
+            surfaceFocusRequest={navigation.surfaceFocusRequest}
+            onSurfaceFocusConsumed={onSurfaceFocusConsumed}
+          />
+        </main>
+      </div>
+
+      {navigation.settingsOpen && (
+        <SettingsWindow
           profile={profile}
           connection={connection}
-          surface={navigation.surface}
-          settingsSection={navigation.settingsSection}
+          pendingSection={navigation.settingsSection}
           connectionFocus={navigation.connectionFocus}
           settingsRequest={navigation.settingsRequest}
-          drillIntent={navigation.drillIntent}
-          drillRequest={navigation.drillRequest}
-          pendingTopic={pendingTopic}
-          pendingDocumentId={pendingDocumentId}
-          onNavigate={onNavigate}
-          onUseTopic={onUseTopic}
-          onTopicHandoffHandled={onTopicHandoffHandled}
-          onOpenDocument={onOpenDocument}
-          onDocumentHandoffHandled={onDocumentHandoffHandled}
-          onStartDrills={onStartDrills}
-          onCheckConnection={onCheckConnection}
           onProfileUpdated={onProfileUpdated}
           onAddProfile={onAddProfile}
           onConnectionChanged={onConnectionChanged}
           onConnectionDirtyChange={onConnectionDirtyChange}
           onConnectionFocusConsumed={onConnectionFocusConsumed}
-          surfaceFocusRequest={navigation.surfaceFocusRequest}
-          onSurfaceFocusConsumed={onSurfaceFocusConsumed}
+          onClose={onCloseSettings}
         />
-      </main>
+      )}
 
       {showToast && (
         <div
@@ -147,6 +208,6 @@ export function AppShell({
           </p>
         </div>
       )}
-    </div>
+    </WindowFrame>
   )
 }

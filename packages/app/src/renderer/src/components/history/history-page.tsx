@@ -85,6 +85,10 @@ export function HistoryList({
   const { t, i18n } = useTranslation()
   const locale = copyLanguageFor(i18n.language)
   const target = proseAttributes(profile.targetLanguage)
+  // A never-written draft stays resumable in Writing without becoming a History
+  // row. A reviewed document remains here even if its current draft is cleared.
+  const visibleDocuments =
+    documents?.filter((document) => document.wordCount > 0 || document.hasVersions) ?? null
 
   return (
     <PageSurface>
@@ -103,7 +107,7 @@ export function HistoryList({
         </div>
       )}
 
-      {documents !== null && !error && documents.length === 0 && (
+      {visibleDocuments !== null && !error && visibleDocuments.length === 0 && (
         <div className="rounded-token border border-dashed border-line-strong px-6 py-10 text-center">
           <p className="text-[12.5px] leading-[1.8] text-ink-2">{t('history.empty')}</p>
           <Button className="mt-3" onClick={onStartWriting}>
@@ -112,9 +116,9 @@ export function HistoryList({
         </div>
       )}
 
-      {documents !== null && !error && documents.length > 0 && (
+      {visibleDocuments !== null && !error && visibleDocuments.length > 0 && (
         <ul className="overflow-hidden rounded-token border border-line bg-card">
-          {documents.map((document) => (
+          {visibleDocuments.map((document) => (
             <li key={document.id} className="border-b border-line last:border-b-0">
               <button
                 type="button"

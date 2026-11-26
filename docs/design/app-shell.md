@@ -6,30 +6,45 @@ state), #10 (drill history under 专项练习), #12 (Settings page).
 
 ## Scope
 
-Sema is one window with one persistent chrome: a left rail. The rail switches
-surfaces and holds the active profile, its level, and the connection state in a
-pinned foot card. The studio keeps its own document bar; the other surfaces
-open with their own page header. There are no top tabs and no command palette.
-Onboarding is a pre-shell state with no rail and no document bar (#2).
+Sema is one window with one persistent chrome: a left rail under a Paper title
+bar. The rail switches surfaces and holds the active profile, its level, and the
+connection state in a pinned foot card. The studio keeps its own document bar;
+the other surfaces open with their own page header. There are no top tabs and no
+command palette. Onboarding is a pre-shell state with no rail and no document
+bar (#2), but keeps the draggable title-bar strip.
+
+## Title bar
+
+The macOS window uses Electron's `hiddenInset` title-bar style, preserving the
+native traffic lights. The renderer paints a 40px Paper-colored drag row across
+the window (`-webkit-app-region: drag`); interactive controls opt out with
+`no-drag`. The sidebar collapse/expand control sits in that row clear of the
+traffic lights and never moves when the rail changes width. Onboarding, loading,
+error, and add-profile screens get the same drag strip without the control. No
+custom minimize, maximize, or close controls are added.
 
 ## Rail
 
-- Width is 208px at window widths ≥900px and 64px below 900px. At 64px the
-  labels are hidden and the profile becomes an avatar (#2).
+- Width is 208px expanded and 64px collapsed. A manual panel control in the
+  window's title bar remembers the choice across restarts; below 900px the rail
+  starts collapsed when no manual preference exists. Collapsed labels move to
+  title and accessible-name text, and the profile becomes an avatar.
+- The rail's width, padding, and labels animate over 220ms; the label fades with
+  the width. `prefers-reduced-motion` removes the transition.
 - Ground is `--surface-bar` with a 1px `--line` right border (#2).
-- Top: the wordmark, Inter italic, 17px (#2).
-- Six items at 13px with an 8px rhythm: **写作 · 写作记录 · 错题本 (with a
-  tabular count) · 专项练习 · 选题 · 设置** (#2). The 错题本 badge counts
-  all-time non-excluded `issue` events, matching the journal page header;
-  excluded events never count (#2, #9). 写作记录 is the sixth item, added after
-  写作; #2's five-item rail is superseded on that point.
+- There is no rail header and no wordmark. The control stays in one fixed spot
+  beside the macOS traffic lights whether the rail is expanded or collapsed.
+- Five items at 13px with an 8px rhythm, each with its own line icon in both
+  rail states: **写作 · 写作记录 · 错题本 (with a tabular count) · 专项练习 ·
+  选题**. The 错题本 badge counts all-time non-excluded `issue` events, matching
+  the journal page header; excluded events never count (#2, #9).
 - The active item is ink at weight 500, with a 2px ink left indicator and the
   soft hover ground. Inactive items are `--text-2`. Colour is never used for
   navigation state (#2).
 - Screen readers get `aria-current="page"`; a skip link precedes the rail (#2).
 - The rail is the only persistent chrome. Writing history, journal & stats,
-  drills, topics, and settings each open with their own page header instead of
-  a shared document bar (#2).
+  drills, and topics each open with their own page header instead of a shared
+  document bar (#2). Settings is a window opened from the profile popover.
 
 The rail's 错题本 badge and the journal page header show the same all-time
 non-excluded `issue` count (#2, #9).
@@ -39,6 +54,10 @@ non-excluded `issue` count (#2, #9).
 The rail's pinned foot card holds all three; none is repeated in the studio
 document bar (#2).
 
+- The foot card is exactly `--chrome-footer` (66px) tall and ends at the window
+  bottom. The studio's writing/model footer uses the same token and bottom
+  position, so their 1px top borders form one continuous horizontal rule
+  expanded or collapsed.
 - Avatar disc: 26px, ink ground, initials in `--accent-ink` (#2).
 - Profile name: 13px (#2).
 - `L1 → L2 · level`: 10.5px in `--text-3` (#2). The level is the
@@ -51,10 +70,11 @@ document bar (#2).
   `已验证 / 未验证` plus `密钥已保存 / 无需密钥 / 密钥缺失`.
 
 Clicking the card opens an anchored popover. It lists the profiles (avatar
-disc, name, `L1 → L2 · level`, a check on the active one), then a divider, then
-**＋ 新建档案…** and **模型与连接…** (#2, #3). The full popover behaviour is in
-[onboarding-profiles.md](onboarding-profiles.md); switching happens only here
-(#3).
+disc, name, `L1 → L2 · level`, a check on the active one), then a divider and
+**设置…**. Profile switching happens only here (#3). New-profile creation and
+model/connection editing live in the Settings window instead of duplicating
+shortcuts in this menu. The full popover behaviour is in
+[onboarding-profiles.md](onboarding-profiles.md).
 
 ## Studio document bar
 
@@ -73,29 +93,25 @@ The studio itself is specified in [feedback-studio.md](feedback-studio.md).
 
 ## Page headers
 
-Journal & stats, writing history, drills, topics, and settings each open with a
-page header: 22px title and 12px sub, instead of a shared document bar. The
-template also expects one primary action, except on Settings (#2). The
-per-surface actions are:
+Journal & stats, writing history, drills, and topics each open with a page
+header: 22px title and 12px sub, instead of a shared document bar. The template
+also expects one primary action. The per-surface actions are:
 
 - journal & stats: `开始专项练习` (#9);
 - writing history: none — the rows are the action; only the empty state carries
   `开始写作`;
 - drills: the range screen's start action (#10);
 - topics: `生成` / `Generate` before the first saved batch, then
-  `重新生成` / `Regenerate` beside the current batch; entry never auto-runs;
-- settings: the **documented exception** — no page-level primary action.
-  Preferences auto-save inline and the connection form owns its own
-  `保存连接` (#2, #12).
+  `重新生成` / `Regenerate` beside the current batch; entry never auto-runs.
 
-Settings is the only documented exception to the primary-action template (#2,
-#12).
+Settings has no page-level primary action: preferences auto-save inline and the
+connection form owns its own `保存连接` (#2, #12).
 
 ## Onboarding as a pre-shell state
 
 Onboarding has no rail and no document bar: one 480px column centred on
-`--surface-desk`, entered for a first run or from **＋ 新建档案…** in the
-profile popover, and left via `开始写作` (#2). #2 explicitly defers onboarding
+`--surface-desk`, entered for a first run or from **＋ 新建档案…** in Settings ›
+当前档案, and left via `开始写作` (#2). #2 explicitly defers onboarding
 fields and validation to #3. The settled flow is two screens — connection
 first, then profile — with add-profile skipping the connection screen; it is
 specified in [onboarding-profiles.md](onboarding-profiles.md). #2's earlier
@@ -116,11 +132,14 @@ is not normative.
   the profile, newest `updatedAt` first, opened from the same
   `documents:list` read the studio uses; a row only hands the document id to
   the writing surface, which opens it instead of the newest draft.
-- Settings is a full rail surface, not a modal (#12).
-- The rail labels and foot-card labels are chrome and follow the profile's UI
-  language (#2, #3, #4, #12); the wordmark is the brand string `Sema`. #2 gives
-  the Chinese labels; the English navigation labels are written during
-  implementation, with `en` as the fallback.
+- Settings is an in-app window over the current surface, opened from the
+  profile popover. It does not replace or unmount the writing, review, or other
+  page underneath; closing it returns to that exact state (#12).
+- The rail labels, title-bar control, and foot-card labels are chrome and
+  follow the profile's UI language (#2, #3, #4, #12). #2 gives the Chinese
+  labels; the English navigation labels are written during implementation, with
+  `en` as the fallback. Onboarding keeps the brand string `Sema` in its own
+  header; the rail does not repeat it.
 
 ## Data and IPC
 
@@ -135,12 +154,12 @@ that; profile and connection channels are specified in
 ## Copy
 
 Settled Chinese labels (#2): rail items `写作`, `写作记录`, `错题本`, `专项练习`,
-`选题`, `设置`; wordmark `Sema`; foot-card state example `DeepSeek · 已保存`;
-unverified state `未验证`; popover entries `＋ 新建档案…` and `模型与连接…`;
-studio actions `获取反馈` / `重新批改` and `回到写作`; read-only pill
-`批改中 · 正文只读` (#2, #4, #12). The English rail label for 写作记录 is
-`History`. English navigation labels are written during implementation; `en` is
-the fallback language.
+`选题`; title-bar panel control `收起侧栏` / `展开侧栏`; foot-card state example
+`DeepSeek · 已保存`; unverified state `未验证`; popover entries `设置…`; studio
+actions `获取反馈` / `重新批改`, `回到写作`, and `查看反馈`; read-only pill
+`批改中 · 正文只读` (#2, #4, #12).
+The English rail label for 写作记录 is `History`. English navigation labels are
+written during implementation; `en` is the fallback language.
 
 ## Rejected for v1
 
@@ -154,9 +173,11 @@ crossed surfaces (#2).
 - A skip link precedes the rail (#2).
 - The active rail item exposes `aria-current="page"` (#2).
 - Colour alone never carries navigation state (#2).
-- The collapsed rail hides labels and shows the profile as an avatar (#2); the
-  ticket does not state the tooltip or accessible-name treatment for the
-  collapsed items or the avatar.
+- The collapsed rail hides labels and shows the profile as an avatar. Every
+  item keeps its accessible name through `aria-label`, and the title bar's
+  panel control exposes `收起侧栏` / `展开侧栏` plus `aria-expanded`.
+- The title bar is draggable chrome; its one button opts out of the drag region
+  and keeps a visible focus ring.
 - The profile popover is anchored to the foot card; its keyboard/focus
   behaviour is not specified in #2/#3 beyond the general control conventions.
 
@@ -168,9 +189,8 @@ profile popover's full contents (#3). This file does not reopen them.
 
 Still unspecified on this surface:
 
-- tooltip/accessible-name treatment in the 64px rail;
 - the minimum window size and the rail's behaviour at widths below the 64px
-  breakpoint (only ≥900 / <900 is settled);
+  breakpoint;
 - which page-level primary action topics carries; #11 names none.
 
 ## Coherence notes
@@ -181,11 +201,12 @@ Still unspecified on this surface:
   the document bar's baseline role; #4's read-only pill and #7's version control
   are settled studio-state additions. #2 does not enumerate those later states,
   and they do not change the bar's role.
-- **Resolved at assembly:** Settings is the documented exception to #2's
-  page-header primary action; its preferences auto-save inline and the
-  connection form owns `保存连接` (#2, #12).
-- **Additive, not open:** #2's five-item rail gains 写作记录 as a sixth item
-  after 写作; the drill history stays a view under 专项练习 (#2, #10).
+- **Superseded:** Settings left the rail and became an in-app window opened from
+  the profile popover; its preferences still auto-save inline and the connection
+  form owns `保存连接` (#12).
+- **Additive, not open:** #2's five-item rail gains 写作记录 after 写作 and
+  loses 设置, leaving five destinations; the drill history stays a view under
+  专项练习 (#2, #10).
 - **Settled after assembly:** the 错题本 badge counts all-time non-excluded
   `issue` events, matching the page header; an unverified connection shows a
   hollow dot + `未验证` in `--text-3`, and tapping it re-probes (#2, #9, #12).

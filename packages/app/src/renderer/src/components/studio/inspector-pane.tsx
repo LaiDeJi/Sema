@@ -13,6 +13,9 @@ export interface InspectorPaneProps {
   run: RunState | null
   /** The version under review, when the run settled or was restored. */
   version: DocumentVersion | null
+  /** The owning profile/document, for saved follow-up Q&A. */
+  profileId: string
+  documentId: string | null
   /** First language for the report's summary and explanations. */
   l1: LanguageId
   /** The profile's target language for quotes, fixes, and their stack. */
@@ -28,6 +31,8 @@ export interface InspectorPaneProps {
   onActivate: (issueId: string, source: ActivationSource) => void
   onStart: () => void
   onCheckConnection: (kind?: RunFailureKind) => void
+  /** Re-reads the document after a follow-up question or answer is saved. */
+  onRefreshDocument: () => void
 }
 
 /**
@@ -41,6 +46,8 @@ export function InspectorPane({
   wordCount,
   run,
   version,
+  profileId,
+  documentId,
   l1,
   targetLanguage,
   activeIssueId,
@@ -53,7 +60,8 @@ export function InspectorPane({
   scrollCardToken,
   onActivate,
   onStart,
-  onCheckConnection
+  onCheckConnection,
+  onRefreshDocument
 }: InspectorPaneProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const [copied, setCopied] = useState<{
@@ -94,8 +102,8 @@ export function InspectorPane({
       ? t('feedback.cancelled')
       : failure
         ? t('feedback.failed')
-        : version && (run?.status === 'settled' || run?.status === 'settled-empty')
-          ? t('feedback.issueCount', { count: run.issueCount ?? 0 })
+        : version
+          ? t('feedback.issueCount', { count: version.issues.length })
           : t('feedback.statusWaiting')
 
   return (
@@ -167,6 +175,8 @@ export function InspectorPane({
       ) : version ? (
         <ReportPanel
           version={version}
+          profileId={profileId}
+          documentId={documentId}
           l1={l1}
           targetLanguage={targetLanguage}
           filedIssueCount={filedIssueCount}
@@ -180,6 +190,8 @@ export function InspectorPane({
           scrollCardToken={scrollCardToken}
           onActivate={onActivate}
           onAnnounce={(text) => setCopied({ text, runId: run?.runId ?? null, nonce: Date.now() })}
+          onRefreshDocument={onRefreshDocument}
+          onCheckConnection={onCheckConnection}
         />
       ) : (
         <div className="flex-1 overflow-y-auto p-4">

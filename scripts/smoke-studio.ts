@@ -6,10 +6,21 @@ import { join } from 'node:path'
 const endpoint = process.env.CDP ?? 'http://127.0.0.1:9341'
 const mockPort = Number(process.env.SEMA_FEEDBACK_MOCK_PORT ?? 11435)
 const feedbackOutput = JSON.stringify({
-  issues: [],
+  issues: [
+    {
+      quote: 'word',
+      occurrence: 1,
+      category: '用词',
+      suggestedFix: 'term',
+      explanationL1: '这里换一个更具体的词。'
+    }
+  ],
   summaryL1: '整体清楚。',
   estimatedLevel: 'B1'
 })
+const discussionOutput = JSON.stringify({ answerL1: '因为 last weekend 指过去的时间。' })
+let feedbackCalls = 0
+let discussionCalls = 0
 const feedbackServer = createServer((request, response) => {
   if (request.method === 'GET' && (request.url ?? '').endsWith('/models')) {
     response.writeHead(200, { 'content-type': 'application/json' })
@@ -21,30 +32,40 @@ const feedbackServer = createServer((request, response) => {
     response.end(JSON.stringify({ error: { message: 'not found' } }))
     return
   }
-  request.resume()
-  response.writeHead(200, {
-    'content-type': 'text/event-stream',
-    'cache-control': 'no-cache',
-    connection: 'keep-alive'
+
+  const chunks: Buffer[] = []
+  request.on('data', (chunk: Buffer) => chunks.push(chunk))
+  request.on('end', () => {
+    const body = Buffer.concat(chunks).toString('utf8')
+    const discussion = body.includes("Learner's new question")
+    if (discussion) discussionCalls += 1
+    else feedbackCalls += 1
+    const output = discussion ? discussionOutput : feedbackOutput
+
+    response.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive'
+    })
+    const send = (delta: Record<string, unknown>, finishReason: string | null = null): void => {
+      response.write(
+        `data: ${JSON.stringify({
+          id: discussion ? 'chatcmpl-discussion' : 'chatcmpl-feedback',
+          object: 'chat.completion.chunk',
+          created: 0,
+          model: 'mock-model',
+          choices: [{ index: 0, delta, finish_reason: finishReason }]
+        })}\n\n`
+      )
+    }
+    send({ role: 'assistant' })
+    for (let index = 0; index < output.length; index += 16) {
+      send({ content: output.slice(index, index + 16) })
+    }
+    send({}, 'stop')
+    response.write('data: [DONE]\n\n')
+    response.end()
   })
-  const send = (delta: Record<string, unknown>, finishReason: string | null = null): void => {
-    response.write(
-      `data: ${JSON.stringify({
-        id: 'chatcmpl-feedback',
-        object: 'chat.completion.chunk',
-        created: 0,
-        model: 'mock-model',
-        choices: [{ index: 0, delta, finish_reason: finishReason }]
-      })}\n\n`
-    )
-  }
-  send({ role: 'assistant' })
-  for (let index = 0; index < feedbackOutput.length; index += 16) {
-    send({ content: feedbackOutput.slice(index, index + 16) })
-  }
-  send({}, 'stop')
-  response.write('data: [DONE]\n\n')
-  response.end()
 })
 await new Promise<void>((resolve, reject) => {
   feedbackServer.once('error', reject)
@@ -317,6 +338,238 @@ check(
   JSON.stringify({ beforeShift, afterShift })
 )
 
+const skipLinkProbe = await evaluate<{
+  restClip: string
+  restHitsLink: boolean
+  restTop: number
+  focusClip: string
+  focusHitsLink: boolean
+  focusTop: number
+  titleBarBottom: number
+} | null>(`(() => {
+  const link = document.querySelector('a[href="#main-surface"]');
+  const bar = document.querySelector('[data-title-bar]');
+  if (!link || !bar) return null;
+  const rect = link.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const hitsLink = () => {
+    const hit = document.elementFromPoint(x, y);
+    return Boolean(hit && link.contains(hit));
+  };
+  const restClip = getComputedStyle(link).clipPath;
+  const restHitsLink = hitsLink();
+  link.focus();
+  return {
+    restClip,
+    restHitsLink,
+    restTop: Math.round(rect.top),
+    focusClip: getComputedStyle(link).clipPath,
+    focusHitsLink: hitsLink(),
+    focusTop: Math.round(link.getBoundingClientRect().top),
+    titleBarBottom: Math.round(bar.getBoundingClientRect().bottom)
+  };
+})()`)
+check(Boolean(skipLinkProbe), 'the shell carries a skip link to the main surface')
+check(
+  skipLinkProbe !== null &&
+    skipLinkProbe.restClip !== 'none' &&
+    skipLinkProbe.restClip !== '' &&
+    !skipLinkProbe.restHitsLink,
+  'the skip link is clipped and untargetable at rest',
+  JSON.stringify(skipLinkProbe)
+)
+check(
+  skipLinkProbe !== null && skipLinkProbe.focusClip === 'none' && skipLinkProbe.focusHitsLink,
+  'focus reveals the skip link',
+  JSON.stringify(skipLinkProbe)
+)
+check(
+  skipLinkProbe !== null &&
+    skipLinkProbe.focusTop >= skipLinkProbe.titleBarBottom &&
+    skipLinkProbe.focusTop === skipLinkProbe.restTop,
+  'the revealed skip link sits below the title bar without moving',
+  JSON.stringify(skipLinkProbe)
+)
+
+const skipLinkActivated = await evaluate<boolean>(`(() => {
+  const link = document.querySelector('a[href="#main-surface"]');
+  if (!link) return false;
+  link.click();
+  return true;
+})()`)
+check(skipLinkActivated, 'the skip link is activatable')
+const skippedToMain = await waitFor(
+  `document.activeElement?.id === 'main-surface'`,
+  'skip-link activation settles on the main surface',
+  2000
+)
+check(skippedToMain, 'skip-link activation focuses the main surface')
+
+const footerVisible = await evaluate<boolean>(`(() => {
+  const footer = document.querySelector('main footer');
+  const scroller = document.querySelector('.doc-editor')?.closest('section');
+  if (!footer || !scroller) return false;
+  const before = (footer.innerText || '').trim();
+  scroller.scrollTop = scroller.scrollHeight;
+  const rect = footer.getBoundingClientRect();
+  return (
+    before.length > 0 &&
+    rect.height >= 40 &&
+    rect.bottom <= window.innerHeight + 1 &&
+    rect.bottom > 0
+  );
+})()`)
+check(footerVisible, 'the writing count stays in the fixed footer while the prose scrolls')
+check(
+  await evaluate<boolean>(`Boolean(
+    document.querySelector('main footer button[aria-label="写作模型"]') &&
+    document.querySelector('main footer button[aria-label="推理强度"]')
+  )`),
+  'the writing footer exposes per-writing model and effort controls'
+)
+
+const titleBar = await evaluate<{ left: number; top: number } | null>(`(() => {
+  const bar = document.querySelector('[data-title-bar]');
+  const toggle = bar?.querySelector('button[aria-label="收起侧栏"]');
+  if (!bar || !toggle) return null;
+  const rect = toggle.getBoundingClientRect();
+  return { left: Math.round(rect.left), top: Math.round(rect.top) };
+})()`)
+check(Boolean(titleBar), 'the shell has a title-bar sidebar control')
+check(
+  await evaluate<boolean>(
+    `getComputedStyle(document.querySelector('[data-title-bar]')).getPropertyValue('-webkit-app-region') === 'drag'`
+  ),
+  'the title bar is a draggable region'
+)
+
+const collapseClicked = await evaluate<boolean>(`(() => {
+  const button = document.querySelector('[data-title-bar] button[aria-label="收起侧栏"]');
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+const collapsed = collapseClicked
+  ? await waitFor(
+      `Math.round(document.querySelector('aside').getBoundingClientRect().width) === 64`,
+      'the title-bar control collapses the sidebar',
+      2000
+    )
+  : false
+check(collapsed, 'the title-bar control collapses the sidebar')
+const collapsedTitleBar = await evaluate<{ left: number; top: number } | null>(`(() => {
+  const button = document.querySelector('[data-title-bar] button[aria-label="展开侧栏"]');
+  if (!button) return null;
+  const rect = button.getBoundingClientRect();
+  return { left: Math.round(rect.left), top: Math.round(rect.top) };
+})()`)
+check(
+  Boolean(titleBar && collapsedTitleBar) &&
+    titleBar?.left === collapsedTitleBar?.left &&
+    titleBar?.top === collapsedTitleBar?.top,
+  'the sidebar control stays in the same place while collapsed',
+  JSON.stringify({ titleBar, collapsedTitleBar })
+)
+check(
+  await evaluate<boolean>(
+    `Boolean(document.querySelector('[data-title-bar] button[aria-label="展开侧栏"]'))`
+  ),
+  'the collapsed rail keeps the expand control'
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const writing = document.querySelector('main [data-footer="writing"]');
+    const rail = document.querySelector('aside [data-footer="rail"]');
+    if (!writing || !rail) return false;
+    const a = writing.getBoundingClientRect();
+    const b = rail.getBoundingClientRect();
+    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1 && Math.round(a.height) === 66;
+  })()`),
+  'the rail and writing footers share one continuous bottom rule while collapsed'
+)
+await evaluate<boolean>(`(() => {
+  const button = document.querySelector('[data-title-bar] button[aria-label="展开侧栏"]');
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+await waitFor(
+  `Math.round(document.querySelector('aside').getBoundingClientRect().width) === 208`,
+  'the title-bar control expands the sidebar',
+  2000
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const writing = document.querySelector('main [data-footer="writing"]');
+    const rail = document.querySelector('aside [data-footer="rail"]');
+    if (!writing || !rail) return false;
+    const a = writing.getBoundingClientRect();
+    const b = rail.getBoundingClientRect();
+    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1 && Math.round(a.height) === 66;
+  })()`),
+  'the rail and writing footers share one continuous bottom rule while expanded'
+)
+
+const profileMenuOpened = await evaluate<boolean>(`(() => {
+  const trigger = document.querySelector('aside [aria-haspopup="dialog"]');
+  if (!trigger) return false;
+  trigger.click();
+  return true;
+})()`)
+check(profileMenuOpened, 'the profile menu opens from the rail foot')
+check(
+  await waitFor(
+    `[...document.querySelectorAll('[aria-haspopup="dialog"] + div button')].some(
+      (button) => (button.innerText || '').trim() === '设置…'
+    ) || [...document.querySelectorAll('button')].some(
+      (button) => (button.innerText || '').trim() === '设置…'
+    )`,
+    'the profile menu carries Settings'
+  ),
+  'the profile menu carries Settings'
+)
+check(
+  !(await evaluate<boolean>(`[...document.querySelectorAll('aside nav button')].some(
+    (button) => (button.innerText || '').trim() === '设置'
+  )`)),
+  'Settings no longer occupies a rail destination'
+)
+const openedSettings = await evaluate<boolean>(`(() => {
+  const button = [...document.querySelectorAll('button')].find(
+    (entry) => (entry.innerText || '').trim() === '设置…'
+  );
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+check(openedSettings, 'Settings opens from the profile menu')
+await waitFor(
+  `Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`,
+  'the Settings window mounts'
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+    if (!dialog) return false;
+    const text = dialog.innerText || '';
+    return text.includes('当前档案') && text.includes('模型与连接') && text.includes('日志');
+  })()`),
+  'the Settings window exposes Current profile, Model & connection, and Logs'
+)
+await screenshot('settings-window')
+const closedSettings = await evaluate<boolean>(`(() => {
+  const button = document.querySelector('[role="dialog"][aria-modal="true"] button[aria-label="关闭设置"]');
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+check(closedSettings, 'the Settings window has a close control')
+await waitFor(
+  `!document.querySelector('[role="dialog"][aria-modal="true"]')`,
+  'the Settings window closes'
+)
+
 const railJournal = await evaluate<boolean>(`(() => {
   const buttons = [...document.querySelectorAll('aside nav button')];
   const button = buttons[2];
@@ -374,6 +627,17 @@ check(
   'the scrollbar is hidden at the bottom'
 )
 
+const blankTitle = `blank-history-smoke-${Date.now()}`
+const createdBlank = await evaluate<boolean>(`(async () => {
+  const document = await window.sema.documents.create('p1', {
+    title: ${JSON.stringify(blankTitle)},
+    kind: 'free',
+    targetWords: 20
+  });
+  return Boolean(document.id);
+})()`)
+check(createdBlank, 'an untouched blank document can be created')
+
 const railHistory = await evaluate<boolean>(`(() => {
   const buttons = [...document.querySelectorAll('aside nav button')];
   const button = buttons[1];
@@ -383,6 +647,13 @@ const railHistory = await evaluate<boolean>(`(() => {
 })()`)
 check(railHistory, 'history rail item is available')
 await waitFor(`Boolean(document.querySelector('main h1'))`, 'history surface mounts')
+await sleep(350)
+check(
+  !(await evaluate<boolean>(
+    `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(blankTitle)})`
+  )),
+  'History hides an untouched blank draft'
+)
 
 const railWriting = await evaluate<boolean>(`(() => {
   const button = document.querySelector('aside nav button');
@@ -413,6 +684,68 @@ check(resetDocument, 'the active draft is long enough for feedback')
 await send('Page.reload')
 await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'writing editor remounts')
 
+await waitFor(
+  `[...document.querySelectorAll('main header button')].some(
+    (entry) => (entry.innerText || '').trim() === '获取反馈' && !entry.disabled
+  )`,
+  'the feedback action becomes ready after reload'
+)
+await evaluate<boolean>(`(() => {
+  const button = document.querySelector('main footer button[aria-label="写作模型"]');
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+await waitFor(
+  `[...document.querySelectorAll('[role="option"]')].some(
+    (option) => (option.innerText || '').trim() === 'mock-model'
+  )`,
+  'the writing model list loads from the connection'
+)
+const modelSelected = await evaluate<boolean>(`(() => {
+  const option = [...document.querySelectorAll('[role="option"]')].find(
+    (entry) => (entry.innerText || '').trim() === 'mock-model'
+  );
+  if (!option) return false;
+  option.click();
+  return true;
+})()`)
+check(modelSelected, 'a per-writing model can be selected')
+const modelPersisted = await waitFor(
+  `window.sema.documents.list('p1').then((documents) => documents[0]?.meta.modelId === 'mock-model')`,
+  'the writing model persists on the document',
+  5000
+)
+check(modelPersisted, 'the writing model persists on the document')
+
+await evaluate<boolean>(`(() => {
+  const button = document.querySelector('main footer button[aria-label="推理强度"]');
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+await waitFor(
+  `[...document.querySelectorAll('[role="option"]')].some(
+    (option) => (option.innerText || '').trim() === '高'
+  )`,
+  'the effort menu opens'
+)
+const effortSelected = await evaluate<boolean>(`(() => {
+  const option = [...document.querySelectorAll('[role="option"]')].find(
+    (entry) => (entry.innerText || '').trim() === '高'
+  );
+  if (!option) return false;
+  option.click();
+  return true;
+})()`)
+check(effortSelected, 'a per-writing reasoning effort can be selected')
+const effortPersisted = await waitFor(
+  `window.sema.documents.list('p1').then((documents) => documents[0]?.meta.effort === 'high')`,
+  'the reasoning effort persists on the document',
+  5000
+)
+check(effortPersisted, 'the reasoning effort persists on the document')
+
 const startedFeedback = await evaluate<boolean>(`(() => {
   const button = [...document.querySelectorAll('main header button')].find(
     (entry) => (entry.innerText || '').trim() === '获取反馈'
@@ -428,6 +761,46 @@ await waitFor(
   )`,
   'review opens after the run settles',
   20_000
+)
+check(feedbackCalls === 1, 'one paid feedback call made the report')
+check(
+  await evaluate<boolean>(`!document.querySelector('main [data-footer="writing"]')`),
+  'review mode hides the writing/model footer'
+)
+
+const reviewNumbers = await evaluate<{
+  marks: number
+  numbers: number
+  texts: string[]
+  hidden: boolean
+  userSelect: string
+  verticalAlign: string
+  last: boolean
+} | null>(`(() => {
+  const marks = [...document.querySelectorAll('.review-mark[data-issue-id]')];
+  const numbers = [...document.querySelectorAll('.review-mark-number')];
+  if (marks.length === 0 || numbers.length === 0) return null;
+  const style = getComputedStyle(numbers[0]);
+  return {
+    marks: marks.length,
+    numbers: numbers.length,
+    texts: numbers.map((number) => (number.textContent || '').trim()),
+    hidden: numbers.every((number) => number.getAttribute('aria-hidden') === 'true'),
+    userSelect: style.userSelect || style.webkitUserSelect,
+    verticalAlign: style.verticalAlign,
+    last: marks.every((mark) => mark.lastElementChild?.classList.contains('review-mark-number'))
+  };
+})()`)
+check(
+  reviewNumbers !== null &&
+    reviewNumbers.numbers === reviewNumbers.marks &&
+    reviewNumbers.texts.join(',') === '01' &&
+    reviewNumbers.hidden &&
+    reviewNumbers.userSelect === 'none' &&
+    reviewNumbers.verticalAlign === 'super' &&
+    reviewNumbers.last,
+  'every review mark carries exactly one raised, decorative 01 superscript',
+  JSON.stringify(reviewNumbers)
 )
 
 const backToWriting = await evaluate<boolean>(`(() => {
@@ -446,6 +819,108 @@ check(
   'back to writing places the caret in the editor',
   await evaluate<string>(`document.activeElement?.tagName ?? ''`)
 )
+check(
+  await evaluate<boolean>(`(() => {
+    const writing = document.querySelector('main [data-footer="writing"]');
+    const rail = document.querySelector('aside [data-footer="rail"]');
+    if (!writing || !rail) return false;
+    const a = writing.getBoundingClientRect();
+    const b = rail.getBoundingClientRect();
+    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1;
+  })()`),
+  'the footers stay aligned in writing mode with a saved report'
+)
+check(
+  await evaluate<boolean>(
+    `(document.querySelector('main aside')?.innerText || '').includes('用词')`
+  ),
+  'back to writing keeps the report in the inspector'
+)
+
+const viewFeedbackClicked = await evaluate<boolean>(`(() => {
+  const button = [...document.querySelectorAll('button')].find(
+    (entry) => (entry.innerText || '').trim() === '查看反馈'
+  );
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+check(viewFeedbackClicked, 'View feedback is available after Back to writing')
+await waitFor(
+  `[...document.querySelectorAll('button')].some(
+    (button) => (button.innerText || '').trim() === '回到写作'
+  )`,
+  'the saved snapshot reopens'
+)
+check(feedbackCalls === 1, 'View feedback restores the report with zero feedback calls')
+
+const askClicked = await evaluate<boolean>(`(() => {
+  const button = [...document.querySelectorAll('main aside button')].find(
+    (entry) => (entry.innerText || '').trim() === '追问'
+  );
+  if (!button) return false;
+  button.click();
+  return true;
+})()`)
+check(askClicked, 'Ask opens the saved follow-up thread')
+await waitFor(
+  `Boolean(document.querySelector('main aside textarea[aria-label="针对这一条继续提问…"]'))`,
+  'the follow-up composer appears below the explanation'
+)
+const filledQuestion = await evaluate<boolean>(`(() => {
+  const textarea = document.querySelector('main aside textarea[aria-label="针对这一条继续提问…"]');
+  if (!textarea) return false;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  setter?.call(textarea, '为什么这里用 term？');
+  textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+})()`)
+await sleep(120)
+const asked =
+  filledQuestion &&
+  (await evaluate<boolean>(`(() => {
+    const button = [...document.querySelectorAll('main aside button')].find(
+      (entry) => (entry.innerText || '').trim() === '发送'
+    );
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`))
+check(asked, 'a follow-up question can be sent')
+const discussionAnswered = await waitFor(
+  `(document.querySelector('main aside')?.innerText || '').includes('因为 last weekend 指过去的时间。')`,
+  'the saved answer appears in the thread',
+  20_000
+)
+check(discussionAnswered, 'the follow-up answer renders in the saved thread')
+check(discussionCalls === 1, 'one discussion call answered the follow-up')
+check(
+  await evaluate<boolean>(`(async () => {
+    const documents = await window.sema.documents.list('p1');
+    const selected = documents.find((document) => document.meta.modelId === 'mock-model');
+    if (!selected) return false;
+    const document = await window.sema.documents.get('p1', selected.id);
+    const version = document.versions.at(-1);
+    return Object.values(version?.discussions ?? {}).some((thread) => {
+      const roles = thread.messages.map((message) => message.role);
+      return (
+        roles.join(',') === 'user,assistant' &&
+        thread.messages[0]?.text === '为什么这里用 term？'
+      );
+    });
+  })()`),
+  'the follow-up thread persists on the reviewed version'
+)
+
+const versionProvenance = await evaluate<boolean>(`(async () => {
+  const documents = await window.sema.documents.list('p1');
+  const selected = documents.find((document) => document.meta.modelId === 'mock-model');
+  if (!selected) return false;
+  const document = await window.sema.documents.get('p1', selected.id);
+  const version = document.versions.at(-1);
+  return version?.model === 'mock-model' && version?.effort === 'high';
+})()`)
+check(versionProvenance, 'the settled version records the writing model and effort')
 
 await screenshot('studio')
 ws.close()

@@ -1,4 +1,4 @@
-import type { ProfileSettings, RunFailureKind } from '@sema/shared'
+import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
@@ -10,6 +10,12 @@ import {
   reviewKeyAction,
   versionLabel
 } from '../../lib/review'
+import {
+  initialReviewSession,
+  resolveReportVersionId,
+  reviewSessionReducer,
+  type ReviewSessionAction
+} from '../../lib/review-session'
 import { editorFocusAction } from '../../lib/studio-focus'
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
@@ -24,9 +30,12 @@ import { TopBar } from './top-bar'
 import { useDocumentSession } from './use-document-session'
 import { useFeedbackRun } from './use-feedback-run'
 import { useReviewUi } from './use-review-ui'
+import { WritingStatusBar } from './writing-status-bar'
 
 export interface StudioSurfaceProps {
   profile: ProfileSettings
+  /** The app-level connection supplies the footer's default model label. */
+  connection: ConnectionView | null
   /** `用这篇`: #26 reads this to open the prefilled new-document panel. */
   pendingTopic?: TopicHandoff | null
   /** #26 calls this once the prefilled panel is open. */
@@ -52,6 +61,7 @@ export interface StudioSurfaceProps {
  */
 export function StudioSurface({
   profile,
+  connection,
   pendingTopic = null,
   onTopicHandoffHandled,
   pendingDocumentId = null,
@@ -69,16 +79,15 @@ export function StudioSurface({
   const run = runSession.run
   const feedbackHydrated = runSession.hydrated
   const running = run?.status === 'running'
+  const documentId = session.document?.id ?? null
 
   const [panelOpen, setPanelOpen] = useState(false)
   const [prefill, setPrefill] = useState<NewDocumentPrefill | null>(null)
   const [createdDocumentId, setCreatedDocumentId] = useState<string | null>(null)
   const [editorFocusToken, setEditorFocusToken] = useState(0)
-  const [reviewOverride, setReviewOverride] = useState<{
-    documentId: string
-    versionId: string
-  } | null>(null)
-  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null)
+  const [storedReviewSession, setStoredReviewSession] = useState(() =>
+    initialReviewSession(documentId)
+  )
   const [seenState, setSeenState] = useState<{
     key: string | null
     counts: Readonly<Record<string, number>> | null
@@ -88,6 +97,8 @@ export function StudioSurface({
   const [scrollCardToken, setScrollCardToken] = useState(0)
   const [scrollMarkToken, setScrollMarkToken] = useState(0)
   const previousReviewId = useRef<string | null>(null)
+  /** The settled run already adopted into the review session. */
+  const adoptedRunRef = useRef<string | null>(null)
   /** The handoff object already consumed; App keeps it until the panel closes. */
   const handledTopicRef = useRef<TopicHandoff | null>(null)
   /** A dismissed handoff stays closed even before App clears the prop. */
@@ -96,35 +107,43 @@ export function StudioSurface({
   const handledDocumentRef = useRef<string | null>(null)
   const announceNonce = useRef(0)
 
-  const documentId = session.document?.id ?? null
   const openDocument = session.open
   const ui = useReviewUi(documentId)
-  const {
-    activeIssueId,
-    categoryFilter,
-    showAllMarks,
-    update: updateReviewUi,
-    reset: resetReviewUi
-  } = ui
+  const { activeIssueId, categoryFilter, showAllMarks, update: updateReviewUi } = ui
   const gate = session.document
     ? documentGate(session.document.meta.targetWords, session.wordCount)
     : null
 
-  // Review opens from the settled run itself, so returning to this surface
-  // shows the report without a second round of state. 回到写作 dismisses only
-  // this run; an explicit restore (cancel of a re-run) wins over it.
+  // Review has two independent pieces: the report stays available in the
+  // inspector, while the left pane swaps between the draft and the marked
+  // snapshot. 回到写作 only closes the snapshot; View feedback reopens it with
+  // zero model calls.
+  const reviewSession =
+    storedReviewSession.documentId === documentId
+      ? storedReviewSession
+      : initialReviewSession(documentId)
+  const dispatchReview = useCallback(
+    (action: ReviewSessionAction): void => {
+      setStoredReviewSession((current) =>
+        reviewSessionReducer(
+          current.documentId === documentId ? current : initialReviewSession(documentId),
+          action
+        )
+      )
+    },
+    [documentId]
+  )
+  const settledRunId =
+    run && (run.status === 'settled' || run.status === 'settled-empty') ? run.runId : null
   const settledVersionId =
-    run &&
-    (run.status === 'settled' || run.status === 'settled-empty') &&
-    run.runId !== dismissedRunId
+    run && (run.status === 'settled' || run.status === 'settled-empty')
       ? run.documentVersionId
       : null
-  const overrideVersionId =
-    reviewOverride && reviewOverride.documentId === documentId ? reviewOverride.versionId : null
-  const reviewVersionId = overrideVersionId ?? settledVersionId
-  const reviewVersion =
-    session.document?.versions.find((version) => version.id === reviewVersionId) ?? null
-  const reviewing = reviewVersion !== null && !running
+  const versions = session.document?.versions ?? []
+  const reviewVersionId = resolveReportVersionId(versions, reviewSession, settledVersionId)
+  const reviewVersion = versions.find((version) => version.id === reviewVersionId) ?? null
+  const reviewing = reviewVersion !== null && reviewSession.snapshotOpen && !running
+  const reportAvailable = reviewVersion !== null && !running && run?.status !== 'failed'
   const defaultIssueId = reviewVersion ? (orderIssues(reviewVersion.issues)[0]?.id ?? null) : null
   const effectiveActiveIssueId =
     activeIssueId && reviewVersion?.issues.some((issue) => issue.id === activeIssueId)
@@ -142,6 +161,15 @@ export function StudioSurface({
     announceNonce.current += 1
     setAnnouncement({ text, nonce: announceNonce.current })
   }, [])
+
+  // A settled run opens its snapshot once. Returning from 回到写作 keeps the
+  // same run adopted, so it does not pop open again until View feedback.
+  useEffect(() => {
+    if (!settledRunId || !settledVersionId) return
+    if (adoptedRunRef.current === settledRunId) return
+    adoptedRunRef.current = settledRunId
+    dispatchReview({ type: 'settled', versionId: settledVersionId })
+  }, [dispatchReview, settledRunId, settledVersionId])
 
   function openNewDocument(next: NewDocumentPrefill | null = null): void {
     setDismissedTopic(pendingTopic)
@@ -223,12 +251,7 @@ export function StudioSurface({
     if (!session.document) return
     if (reviewVersion) previousReviewId.current = reviewVersion.id
     else if (run?.status !== 'failed') previousReviewId.current = null
-    // Keep the previous settled report hidden while the new run is starting;
-    // the new run has its own id, so this cannot suppress its own report.
-    if (run && (run.status === 'settled' || run.status === 'settled-empty')) {
-      setDismissedRunId(run.runId)
-    }
-    setReviewOverride(null)
+    dispatchReview({ type: 'start-run' })
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     // Main reviews its persisted copy, so the last keystroke must land first.
     await session.flush()
@@ -243,17 +266,21 @@ export function StudioSurface({
       documentId &&
       session.document?.versions.some((version) => version.id === previous)
     ) {
-      setReviewOverride({ documentId, versionId: previous })
+      dispatchReview({ type: 'cancel-run', versionId: previous })
       updateReviewUi({ activeIssueId: null, categoryFilter: null })
+    } else {
+      dispatchReview({ type: 'cancel-run', versionId: null })
     }
   }
 
   function backToWriting(): void {
-    setDismissedRunId(run?.runId ?? null)
-    setReviewOverride(null)
-    resetReviewUi()
+    dispatchReview({ type: 'back-to-writing' })
     previousReviewId.current = null
     setEditorFocusToken((token) => token + 1)
+  }
+
+  function viewFeedback(): void {
+    dispatchReview({ type: 'view-feedback' })
   }
 
   function selectVersion(versionId: string): void {
@@ -261,7 +288,7 @@ export function StudioSurface({
     const version = session.document.versions.find((entry) => entry.id === versionId)
     if (!version) return
     // The whole snapshot swaps together: text, marks, cards, summary, level.
-    setReviewOverride({ documentId, versionId })
+    dispatchReview({ type: 'select-version', versionId })
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     announce(
       t('feedback.announceVersion', {
@@ -300,7 +327,7 @@ export function StudioSurface({
   )
 
   useEffect(() => {
-    if (!reviewVersion || !documentId || !reviewing || !seenKey) return
+    if (!reviewVersion || !documentId || !seenKey) return
     let active = true
     void window.sema.journal
       .seenCounts({
@@ -318,7 +345,7 @@ export function StudioSurface({
       active = false
     }
     // seenKey changes when an unchanged re-run replaces the report with new ids.
-  }, [documentId, profile.id, reviewVersion, reviewing, seenKey])
+  }, [documentId, profile.id, reviewVersion, seenKey])
 
   useEffect(() => {
     if (!reviewing || running || !reviewVersion) return
@@ -347,7 +374,8 @@ export function StudioSurface({
         onNewDocument={() => openNewDocument()}
         running={running}
         reviewing={reviewing}
-        currentVersionId={reviewing ? (reviewVersion?.id ?? null) : null}
+        reportAvailable={reportAvailable}
+        currentVersionId={reviewVersion?.id ?? null}
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
         phase={run?.status ?? 'idle'}
@@ -355,95 +383,111 @@ export function StudioSurface({
         onStart={() => void startRun()}
         onCancel={() => void cancelRun()}
         onBackToWriting={backToWriting}
+        onViewFeedback={viewFeedback}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden max-[1100px]:flex-col">
-        {session.status === 'loading' && (
-          <div className="grid min-w-0 flex-1 place-items-center px-6">
-            <p className="text-[12.5px] text-ink-3">{t('documents.loading')}</p>
-          </div>
-        )}
-
-        {session.status === 'error' && (
-          <div className="grid min-w-0 flex-1 place-items-center px-6">
-            <div className="text-center">
-              <p className="mb-3 text-[12.5px] text-ink-3">{t('documents.loadError')}</p>
-              <Button variant="outline" size="sm" onClick={session.reload}>
-                {t('connection.retry')}
-              </Button>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 overflow-hidden max-[1100px]:flex-col">
+          {session.status === 'loading' && (
+            <div className="grid min-w-0 flex-1 place-items-center px-6">
+              <p className="text-[12.5px] text-ink-3">{t('documents.loading')}</p>
             </div>
-          </div>
-        )}
+          )}
 
-        {session.status === 'ready' && session.document && reviewing && reviewVersion && (
-          <ReviewPane
-            document={session.document}
-            version={reviewVersion}
-            profile={profile}
-            activeIssueId={effectiveActiveIssueId}
-            showAllMarks={showAllMarks}
-            scrollMarkToken={scrollMarkToken}
-            onActivate={(issueId) => activate(issueId, 'mark')}
-          />
-        )}
-
-        {session.status === 'ready' && session.document && !reviewing && (
-          <EditorPane
-            key={`${profile.id}:${session.document.id}`}
-            document={session.document}
-            profile={profile}
-            wordCount={session.wordCount}
-            focusToken={editorFocusToken + focusRequest}
-            focusReady={focusAction === 'focus'}
-            onFocusConsumed={handleEditorFocus}
-            topicExpanded={createdDocumentId === session.document.id}
-            readOnly={running}
-            onChange={session.updateWorking}
-          />
-        )}
-
-        {session.status === 'ready' && !session.document && (
-          <section
-            aria-label={t('editor.label')}
-            className="grid min-w-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
-          >
-            <div className="w-full max-w-[520px] rounded-token border border-dashed border-line-strong px-6 py-9 text-center">
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button onClick={() => openNewDocument()}>{t('studio.startFirst')}</Button>
-                <Button variant="outline" onClick={() => openNewDocument()}>
-                  {t('documents.newDocument')}
+          {session.status === 'error' && (
+            <div className="grid min-w-0 flex-1 place-items-center px-6">
+              <div className="text-center">
+                <p className="mb-3 text-[12.5px] text-ink-3">{t('documents.loadError')}</p>
+                <Button variant="outline" size="sm" onClick={session.reload}>
+                  {t('connection.retry')}
                 </Button>
-                <button
-                  type="button"
-                  className="px-1 text-[12.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                  onClick={() => onNavigate('topics')}
-                >
-                  {t('documents.goToTopics')}
-                </button>
               </div>
             </div>
-          </section>
-        )}
+          )}
 
-        <InspectorPane
-          document={session.document}
-          wordCount={session.wordCount}
-          run={run}
-          version={reviewVersion}
-          l1={profile.l1}
-          targetLanguage={profile.targetLanguage}
-          activeIssueId={effectiveActiveIssueId}
-          categoryFilter={categoryFilter}
-          onCategoryFilter={(category) => updateReviewUi({ categoryFilter: category })}
-          seenCounts={seenCounts}
-          showAllMarks={showAllMarks}
-          onToggleMarks={() => updateReviewUi({ showAllMarks: !showAllMarks })}
-          focusCardToken={focusCardToken}
-          scrollCardToken={scrollCardToken}
-          onActivate={(issueId, source) => activate(issueId, source)}
-          onStart={() => void startRun()}
-          onCheckConnection={(kind) => onCheckConnection?.(kind)}
-        />
+          {session.status === 'ready' && session.document && reviewing && reviewVersion && (
+            <ReviewPane
+              document={session.document}
+              version={reviewVersion}
+              profile={profile}
+              activeIssueId={effectiveActiveIssueId}
+              showAllMarks={showAllMarks}
+              scrollMarkToken={scrollMarkToken}
+              onActivate={(issueId) => activate(issueId, 'mark')}
+            />
+          )}
+
+          {session.status === 'ready' && session.document && !reviewing && (
+            <EditorPane
+              key={`${profile.id}:${session.document.id}`}
+              document={session.document}
+              profile={profile}
+              focusToken={editorFocusToken + focusRequest}
+              focusReady={focusAction === 'focus'}
+              onFocusConsumed={handleEditorFocus}
+              topicExpanded={createdDocumentId === session.document.id}
+              readOnly={running}
+              onChange={session.updateWorking}
+            />
+          )}
+
+          {session.status === 'ready' && !session.document && (
+            <section
+              aria-label={t('editor.label')}
+              className="grid min-w-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
+            >
+              <div className="w-full max-w-[520px] rounded-token border border-dashed border-line-strong px-6 py-9 text-center">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button onClick={() => openNewDocument()}>{t('studio.startFirst')}</Button>
+                  <Button variant="outline" onClick={() => openNewDocument()}>
+                    {t('documents.newDocument')}
+                  </Button>
+                  <button
+                    type="button"
+                    className="px-1 text-[12.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    onClick={() => onNavigate('topics')}
+                  >
+                    {t('documents.goToTopics')}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <InspectorPane
+            document={session.document}
+            wordCount={session.wordCount}
+            run={run}
+            version={reviewVersion}
+            profileId={profile.id}
+            documentId={documentId}
+            l1={profile.l1}
+            targetLanguage={profile.targetLanguage}
+            activeIssueId={effectiveActiveIssueId}
+            categoryFilter={categoryFilter}
+            onCategoryFilter={(category) => updateReviewUi({ categoryFilter: category })}
+            seenCounts={seenCounts}
+            showAllMarks={showAllMarks}
+            onToggleMarks={() => updateReviewUi({ showAllMarks: !showAllMarks })}
+            focusCardToken={focusCardToken}
+            scrollCardToken={scrollCardToken}
+            onActivate={(issueId, source) => activate(issueId, source)}
+            onStart={() => void startRun()}
+            onCheckConnection={(kind) => onCheckConnection?.(kind)}
+            onRefreshDocument={() => void session.refresh()}
+          />
+        </div>
+
+        {!reviewing && session.status === 'ready' && session.document && (
+          <WritingStatusBar
+            document={session.document}
+            wordCount={session.wordCount}
+            connection={connection}
+            targetLanguage={profile.targetLanguage}
+            disabled={running}
+            onChange={session.updateRunSettings}
+          />
+        )}
       </div>
 
       {panelVisible && (

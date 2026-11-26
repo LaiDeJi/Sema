@@ -19,15 +19,16 @@ export interface RailProps {
   activeSurface: SurfaceId
   /** All-time non-excluded `issue` count; shared with the journal header. */
   journalCount: number
+  /** Lifted to the shell so the title-bar control stays in one place. */
+  collapsed: boolean
   onNavigate: (surface: SurfaceId) => void
   onProfileSwitched: (profile: ProfileSettings) => void
-  onAddProfile: () => void
-  onOpenConnectionSettings: () => void
+  onOpenSettings: () => void
   onConnectionChanged: (connection: ConnectionView) => void
 }
 
 const ITEM_CLASS =
-  'relative flex w-full items-center gap-2 rounded-token py-2 pe-2.5 ps-2 text-start text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent max-[900px]:justify-center max-[900px]:px-1'
+  'relative flex w-full items-center gap-2 rounded-token py-2 pe-2.5 ps-2 text-start text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 const DISC_CLASS =
   'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-accent text-[11px] font-medium text-accent-ink'
@@ -84,20 +85,13 @@ function RailIcon({ surface }: { surface: SurfaceId }): JSX.Element {
           <path d="m11.2 10.2.4 1.3 1.3.4-1.3.4-.4 1.3-.4-1.3-1.3-.4 1.3-.4.4-1.3Z" />
         </svg>
       )
-    case 'settings':
-      return (
-        <svg {...common}>
-          <path d="M2 4.3h5.2M9.8 4.3H12M2 9.7h2.2M6.8 9.7H12" />
-          <circle cx="8.6" cy="4.3" r="1.2" />
-          <circle cx="5.4" cy="9.7" r="1.2" />
-        </svg>
-      )
   }
 }
 
 /**
- * The one persistent chrome: 208px rail (64px below 900px), wordmark, five
- * surfaces, and the pinned profile/connection foot card with its popover.
+ * The one persistent chrome: a manually collapsible 208px/64px rail and five
+ * surfaces. The collapse control lives in the shell's title bar; the pinned
+ * profile/connection foot card keeps its popover.
  */
 export function Rail({
   profile,
@@ -105,10 +99,10 @@ export function Rail({
   connection,
   activeSurface,
   journalCount,
+  collapsed,
   onNavigate,
   onProfileSwitched,
-  onAddProfile,
-  onOpenConnectionSettings,
+  onOpenSettings,
   onConnectionChanged
 }: RailProps): JSX.Element {
   const { t } = useTranslation()
@@ -186,12 +180,13 @@ export function Rail({
   return (
     <aside
       aria-label={t('shell.navAria')}
-      className="flex w-16 shrink-0 flex-col border-e border-line bg-bar px-1.5 pb-3 pt-3.5 min-[900px]:w-[208px] min-[900px]:px-2.5 min-[900px]:pt-4"
+      data-rail=""
+      data-collapsed={collapsed ? 'true' : 'false'}
+      className={cn(
+        'flex shrink-0 flex-col border-e border-line bg-bar pt-3 transition-[width,padding] duration-[var(--rail-motion)] ease-out motion-reduce:transition-none',
+        collapsed ? 'w-16 px-1.5' : 'w-[208px] px-2.5 pt-4'
+      )}
     >
-      <div className="px-2.5 pb-4 max-[900px]:px-0 max-[900px]:pb-3.5 max-[900px]:text-center">
-        <span className="text-[15px] italic min-[900px]:text-[17px]">Sema</span>
-      </div>
-
       <nav className="flex flex-col gap-px">
         {SURFACE_DEFINITIONS.map((surface) => {
           const active = surface.id === activeSurface
@@ -208,6 +203,7 @@ export function Rail({
               title={label}
               className={cn(
                 ITEM_CLASS,
+                collapsed && 'justify-center px-1',
                 active
                   ? 'bg-hover font-medium text-ink'
                   : 'text-ink-2 hover:bg-hover hover:text-ink'
@@ -221,14 +217,24 @@ export function Rail({
                   active ? 'bg-accent' : 'bg-transparent'
                 )}
               />
-              <span className="hidden shrink-0 max-[900px]:block" aria-hidden="true">
+              <span className="shrink-0" aria-hidden="true">
                 <RailIcon surface={surface.id} />
               </span>
-              <span className="hidden min-[900px]:inline">{label}</span>
+              <span
+                className={cn(
+                  'overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-[var(--rail-motion)] ease-out motion-reduce:transition-none',
+                  collapsed ? 'max-w-0 opacity-0' : 'max-w-[128px] opacity-100'
+                )}
+              >
+                {label}
+              </span>
               {count !== null && (
                 <span
                   aria-hidden="true"
-                  className="ms-auto text-[10.5px] tabular-nums text-ink-3 max-[900px]:hidden"
+                  className={cn(
+                    'ms-auto overflow-hidden text-[10.5px] whitespace-nowrap tabular-nums text-ink-3 transition-[max-width,opacity] duration-[var(--rail-motion)] ease-out motion-reduce:transition-none',
+                    collapsed ? 'max-w-0 opacity-0' : 'max-w-[48px] opacity-100'
+                  )}
                 >
                   {count}
                 </span>
@@ -242,7 +248,8 @@ export function Rail({
 
       <div
         ref={cardRef}
-        className="relative border-t border-line pt-2.5"
+        data-footer="rail"
+        className="relative mt-auto flex h-[var(--chrome-footer)] shrink-0 flex-col justify-center border-t border-line"
         onBlur={(event) => {
           if (!menuOpen) return
           if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false)
@@ -254,19 +261,29 @@ export function Rail({
           aria-label={triggerLabel}
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
-          className="flex w-full items-center gap-[9px] rounded-token px-2 py-1.5 text-start text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent max-[900px]:justify-center max-[900px]:px-0"
+          className={cn(
+            'flex w-full items-center gap-[9px] rounded-token py-1 text-start text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+            collapsed ? 'justify-center px-0' : 'px-2'
+          )}
           onClick={() => setMenuOpen((open) => !open)}
         >
           <span className={DISC_CLASS} aria-hidden="true">
             {profileInitials(profile.name)}
           </span>
-          <span className="flex min-w-0 flex-col gap-0.5 max-[900px]:hidden">
-            <span className="truncate text-[13px]">{profile.name}</span>
-            <span className="truncate text-[10.5px] text-ink-3">{profileSubline(profile)}</span>
+          <span
+            className={cn(
+              'flex min-w-0 flex-col gap-0.5 overflow-hidden transition-[max-width,opacity] duration-[var(--rail-motion)] ease-out motion-reduce:transition-none',
+              collapsed ? 'max-w-0 opacity-0' : 'max-w-[150px] opacity-100'
+            )}
+          >
+            <span className="truncate text-[13px] whitespace-nowrap">{profile.name}</span>
+            <span className="truncate text-[10.5px] whitespace-nowrap text-ink-3">
+              {profileSubline(profile)}
+            </span>
           </span>
         </button>
 
-        <div className="mx-2 mt-0.5 ps-[35px] max-[900px]:hidden" aria-live="polite">
+        <div className={cn('mx-2 ps-[35px]', collapsed && 'hidden')} aria-live="polite">
           {provider && connection ? (
             provider.verified ? (
               <p className="flex items-center gap-1.5 text-[10.5px] whitespace-nowrap text-ink-3">
@@ -311,8 +328,7 @@ export function Rail({
             switchError={switchError}
             onSwitch={(target) => void switchProfile(target)}
             onClose={() => closeMenu(false)}
-            onAddProfile={onAddProfile}
-            onOpenConnection={onOpenConnectionSettings}
+            onOpenSettings={onOpenSettings}
           />
         )}
       </div>

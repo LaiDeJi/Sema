@@ -71,6 +71,11 @@
 
   --radius: 4px;
 
+  /* Shared chrome metric: the rail profile card and writing/model footer are
+     one continuous bottom rule, so both use this exact height. */
+  --chrome-footer: 66px;
+  --rail-motion: 220ms;
+
   /*
     Paper's one shadow family: neutral ink at increasing elevation. Components
     reference these tokens; no component invents its own rgba shadow.
@@ -114,6 +119,36 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* The hidden-inset title bar keeps native traffic lights; this strip moves the
+   window, and every interactive control opts out. */
+.window-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.window-no-drag,
+.window-no-drag * {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/*
+  Skip link: a fixed overlay clipped instead of translated, so it can never
+  bleed into the h-10 title bar. Focus reveals it just below that strip.
+*/
+.skip-link {
+  position: fixed;
+  inset-block-start: 48px;
+  inset-inline-start: 16px;
+  z-index: 200;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link:focus {
+  clip-path: none;
 }
 
 body {
@@ -429,6 +464,22 @@ body {
 .review-mark:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/*
+  The order number is a raised, non-selectable annotation after the error text.
+  It mirrors the cards' zero-padded index and never adds line height.
+*/
+.review-mark-number {
+  margin-inline-start: 1px;
+  color: var(--text-3);
+  font-size: 0.62em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 0;
+  vertical-align: super;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /*

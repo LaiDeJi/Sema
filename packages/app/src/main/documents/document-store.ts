@@ -2,26 +2,33 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  DISCUSSION_THREAD_MAX,
   DOCUMENT_SCHEMA_VERSION,
+  DiscussionMessageSchema,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
+  DocumentRunSettingsSchema,
   DocumentSchema,
   DocumentVersionSchema,
   ProfileSettingsSchema,
   TipTapDocumentSchema,
   UNTITLED_DOCUMENT_TITLE,
+  carryDiscussions,
   countWritingUnits,
   emptyWorkingDocument,
   extractTextFromTipTap,
   targetUnit,
+  type DiscussionMessage,
   type Document,
   type DocumentCreateDraft,
   type DocumentFromTopicDraft,
   type DocumentMeta,
+  type DocumentRunSettings,
   type DocumentVersion,
   type Issue,
   type LevelRef,
   type ProfileSettings,
+  type ReasoningEffort,
   type TipTapDocument
 } from '@sema/shared'
 import { writeFileAtomic } from '../connection/atomic-write'
@@ -44,8 +51,22 @@ export interface DocumentStore {
   openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
+  /** Persists the footer's per-writing model/effort override. */
+  updateRunSettings(
+    profileId: string,
+    documentId: string,
+    settings: DocumentRunSettings
+  ): Promise<Document>
   /** Settle: append the version, or replace the latest report for unchanged text. */
   applyReview(profileId: string, documentId: string, review: ReviewInput): Promise<ReviewResult>
+  /** Appends one follow-up message to a version's issue thread, atomically. */
+  appendDiscussionMessage(
+    profileId: string,
+    documentId: string,
+    documentVersionId: string,
+    issueId: string,
+    message: DiscussionMessage
+  ): Promise<{ document: Document; version: DocumentVersion }>
   /** Best-effort rollback for a settle whose journal append failed. */
   restore(profileId: string, document: Document): Promise<void>
 }
@@ -58,6 +79,7 @@ export interface ReviewInput {
   estimatedLevel: LevelRef
   wordCount: number
   model: string
+  effort?: ReasoningEffort
   elapsedMs: number
 }
 
@@ -79,6 +101,7 @@ export interface DocumentSummary {
   id: string
   meta: DocumentMeta
   wordCount: number
+  hasVersions: boolean
 }
 
 /** The identity a report keeps when the same issue is found again. */
@@ -119,6 +142,26 @@ export function createDocumentStore(
   const newVersionId = options.newVersionId ?? (() => randomUUID())
   const now = options.now ?? (() => new Date().toISOString())
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
+  /**
+   * Read-modify-write operations share one queue per document. A draft autosave
+   * and a follow-up append (or a settle) must never overwrite each other with
+   * an older snapshot; every write itself is still temp-file + rename.
+   */
+  const documentQueues = new Map<string, Promise<void>>()
+
+  function serialize<T>(profileId: string, documentId: string, task: () => Promise<T>): Promise<T> {
+    const key = `${profileId}\u0000${documentId}`
+    const previous = documentQueues.get(key) ?? Promise.resolve()
+    const run = previous.then(task, task)
+    const tail = run.then(
+      () => undefined,
+      () => undefined
+    )
+    documentQueues.set(key, tail)
+    return run.finally(() => {
+      if (documentQueues.get(key) === tail) documentQueues.delete(key)
+    })
+  }
 
   function documentsDir(profileId: string): string {
     return join(profilesDir, safeId(profileId, 'profile-id'), 'documents')
@@ -189,7 +232,8 @@ export function createDocumentStore(
     return {
       id: document.id,
       meta: document.meta,
-      wordCount: countWritingUnits(extractTextFromTipTap(document.working), document.meta.unit)
+      wordCount: countWritingUnits(extractTextFromTipTap(document.working), document.meta.unit),
+      hasVersions: document.versions.length > 0
     }
   }
 
@@ -326,52 +370,116 @@ export function createDocumentStore(
     async saveWorking(profileId, documentId, working) {
       await readProfile(profileId)
       const parsed = TipTapDocumentSchema.parse(working)
-      const existing = await read(profileId, documentId)
-      const updated: Document = {
-        ...existing,
-        meta: { ...existing.meta, updatedAt: now() },
-        working: parsed,
-        versions: existing.versions
-      }
-      await write(updated, profileId)
-      return updated
+      return serialize(profileId, documentId, async () => {
+        const existing = await read(profileId, documentId)
+        const updated: Document = {
+          ...existing,
+          meta: { ...existing.meta, updatedAt: now() },
+          working: parsed,
+          versions: existing.versions
+        }
+        await write(updated, profileId)
+        return updated
+      })
+    },
+
+    async updateRunSettings(profileId, documentId, settings) {
+      await readProfile(profileId)
+      const parsed = DocumentRunSettingsSchema.parse(settings)
+      return serialize(profileId, documentId, async () => {
+        const existing = await read(profileId, documentId)
+        const meta: DocumentMeta = { ...existing.meta }
+        if (parsed.modelId === null) delete meta.modelId
+        else meta.modelId = parsed.modelId
+        if (parsed.effort === null) delete meta.effort
+        else meta.effort = parsed.effort
+
+        const updated: Document = { ...existing, meta }
+        await write(updated, profileId)
+        return updated
+      })
     },
 
     async restore(profileId, document) {
       await readProfile(profileId)
       const parsed = DocumentSchema.parse(document)
       if (parsed.id !== document.id) throw new Error('document-invalid')
-      await write(parsed, profileId)
+      await serialize(profileId, document.id, () => write(parsed, profileId))
     },
 
     async applyReview(profileId, documentId, review) {
       await readProfile(profileId)
-      const existing = await read(profileId, documentId)
-      const reviewedAt = now()
-      const latest = existing.versions.at(-1)
-      // Unchanged text replaces that version's report; the id and position stay,
-      // so journal events already filed for it still address the same snapshot.
-      const replaced = latest !== undefined && latest.text === review.text
-      const issues = replaced ? preserveIssueIds(latest.issues, review.issues) : review.issues
-      const version = DocumentVersionSchema.parse({
-        id: replaced ? latest.id : newVersionId(),
-        documentId,
-        reviewedAt,
-        text: review.text,
-        issues,
-        summaryL1: review.summaryL1,
-        estimatedLevel: review.estimatedLevel,
-        wordCount: review.wordCount,
-        model: review.model,
-        elapsedMs: review.elapsedMs
-      })
+      return serialize(profileId, documentId, async () => {
+        const existing = await read(profileId, documentId)
+        const reviewedAt = now()
+        const latest = existing.versions.at(-1)
+        // Unchanged text replaces that version's report; the id and position stay,
+        // so journal events already filed for it still address the same snapshot.
+        const replaced = latest !== undefined && latest.text === review.text
+        const issues = replaced ? preserveIssueIds(latest.issues, review.issues) : review.issues
+        // Threads belong to preserved issue ids only. A changed draft becomes a
+        // new version and leaves old conversations on their original version.
+        const discussions = replaced
+          ? carryDiscussions(
+              latest.discussions,
+              issues.map((issue) => issue.id)
+            )
+          : undefined
+        const version = DocumentVersionSchema.parse({
+          id: replaced ? latest.id : newVersionId(),
+          documentId,
+          reviewedAt,
+          text: review.text,
+          issues,
+          summaryL1: review.summaryL1,
+          estimatedLevel: review.estimatedLevel,
+          wordCount: review.wordCount,
+          model: review.model,
+          ...(review.effort !== undefined ? { effort: review.effort } : {}),
+          elapsedMs: review.elapsedMs,
+          ...(discussions !== undefined ? { discussions } : {})
+        })
 
-      const versions = replaced
-        ? [...existing.versions.slice(0, -1), version]
-        : [...existing.versions, version]
-      const updated: Document = { ...existing, versions }
-      await write(updated, profileId)
-      return { document: updated, version, replaced }
+        const versions = replaced
+          ? [...existing.versions.slice(0, -1), version]
+          : [...existing.versions, version]
+        const updated: Document = { ...existing, versions }
+        await write(updated, profileId)
+        return { document: updated, version, replaced }
+      })
+    },
+
+    async appendDiscussionMessage(profileId, documentId, documentVersionId, issueId, message) {
+      await readProfile(profileId)
+      const parsedMessage = DiscussionMessageSchema.parse(message)
+      return serialize(profileId, documentId, async () => {
+        const existing = await read(profileId, documentId)
+        const version = existing.versions.find((entry) => entry.id === documentVersionId)
+        if (!version) throw new Error('document-version-not-found')
+        if (!version.issues.some((issue) => issue.id === issueId)) {
+          throw new Error('issue-not-found')
+        }
+
+        const thread = version.discussions?.[issueId] ?? { messages: [] }
+        if (thread.messages.length >= DISCUSSION_THREAD_MAX) {
+          throw new Error('discussion-thread-full')
+        }
+        const updatedVersion: DocumentVersion = {
+          ...version,
+          discussions: {
+            ...version.discussions,
+            [issueId]: { messages: [...thread.messages, parsedMessage] }
+          }
+        }
+        const updated: Document = {
+          ...existing,
+          versions: existing.versions.map((entry) =>
+            entry.id === documentVersionId ? updatedVersion : entry
+          )
+        }
+        await write(updated, profileId)
+        return { document: updated, version: updatedVersion }
+      })
     }
   }
 }

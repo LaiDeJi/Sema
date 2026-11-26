@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { IssueDiscussionsSchema } from './discussion'
 import { IssueSchema } from './feedback'
 import { LevelRefSchema } from './levels'
 import { TARGET_UNITS, type TargetUnit } from './languages'
@@ -33,6 +34,11 @@ export type DocumentTimestamp = z.infer<typeof DocumentTimestampSchema>
 
 export const DocumentKindSchema = z.enum(['free', 'practice'])
 export type DocumentKind = z.infer<typeof DocumentKindSchema>
+
+/** Per-writing reasoning effort; absent means the connection/provider default. */
+export const REASONING_EFFORTS = ['low', 'medium', 'high'] as const
+export const ReasoningEffortSchema = z.enum(REASONING_EFFORTS)
+export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>
 
 export const DocumentTargetSchema = z
   .number()
@@ -100,6 +106,10 @@ export const DocumentMetaSchema = z.object({
   unit: z.enum(TARGET_UNITS),
   /** Present on a practice document created from a topic (#26). */
   topic: TopicDocumentBlockSchema.optional(),
+  /** Per-writing override; absent means the app-level connection's model. */
+  modelId: z.string().trim().min(1).optional(),
+  /** Per-writing reasoning effort; absent means the provider's own default. */
+  effort: ReasoningEffortSchema.optional(),
   createdAt: DocumentTimestampSchema,
   updatedAt: DocumentTimestampSchema
 })
@@ -124,8 +134,16 @@ export const DocumentVersionSchema = z.object({
   wordCount: z.number().int().nonnegative(),
   /** The modelId at review time. */
   model: z.string().min(1),
+  /** The reasoning effort at review time, when this writing set one. */
+  effort: ReasoningEffortSchema.optional(),
   /** Run duration; provenance for Settings' log row. */
-  elapsedMs: z.number().int().nonnegative()
+  elapsedMs: z.number().int().nonnegative(),
+  /**
+   * Per-issue follow-up threads. Optional so documents written before the
+   * feature still parse; an unchanged re-review keeps threads for preserved
+   * issue ids and a changed draft starts a new version with none.
+   */
+  discussions: IssueDiscussionsSchema.optional()
 })
 export type DocumentVersion = z.infer<typeof DocumentVersionSchema>
 
@@ -173,7 +191,21 @@ export interface DocumentSummary {
   id: string
   meta: DocumentMeta
   wordCount: number
+  /** History keeps a reviewed document even when its current draft is cleared. */
+  hasVersions: boolean
 }
+
+/**
+ * The writing footer's run configuration. Null clears an override and returns
+ * that field to the app-level connection/provider default.
+ */
+export const DocumentRunSettingsSchema = z
+  .object({
+    modelId: z.string().trim().min(1).nullable(),
+    effort: ReasoningEffortSchema.nullable()
+  })
+  .strict()
+export type DocumentRunSettings = z.infer<typeof DocumentRunSettingsSchema>
 
 const BLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock'])
 

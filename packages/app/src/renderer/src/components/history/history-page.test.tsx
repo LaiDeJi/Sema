@@ -34,7 +34,8 @@ function summary(
       createdAt: '2026-11-20T04:00:00.000Z',
       updatedAt: '2026-11-24T04:00:00.000Z'
     },
-    wordCount: 88
+    wordCount: 88,
+    hasVersions: false
   }
   return { ...base, ...overrides, meta: { ...base.meta, ...(overrides.meta ?? {}) } }
 }
@@ -77,6 +78,32 @@ describe('writing history list', () => {
     const html = render({ documents: [] })
     expect(html).toContain('还没有写过文章')
     expect(html).toContain('开始写作')
+  })
+
+  it('hides an untouched blank draft but keeps a reviewed blank document', () => {
+    const html = render({
+      documents: [
+        summary({ id: 'blank', wordCount: 0, meta: { title: 'Blank draft' } }),
+        summary({
+          id: 'reviewed',
+          wordCount: 0,
+          hasVersions: true,
+          meta: { title: 'Reviewed draft' }
+        })
+      ]
+    })
+
+    expect(html).not.toContain('Blank draft')
+    expect(html).toContain('Reviewed draft')
+  })
+
+  it('shows the empty state when every document is an untouched blank draft', () => {
+    const html = render({
+      documents: [summary({ id: 'blank', wordCount: 0, meta: { title: 'Blank draft' } })]
+    })
+
+    expect(html).not.toContain('Blank draft')
+    expect(html).toContain('还没有写过文章')
   })
 
   it('offers a retry instead of an empty list when the read fails', () => {

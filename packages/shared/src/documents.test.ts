@@ -4,6 +4,7 @@ import {
   DOCUMENT_TARGET_MIN,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
+  DocumentRunSettingsSchema,
   DocumentSchema,
   DocumentVersionSchema,
   clampDocumentTarget,
@@ -59,8 +60,9 @@ const validVersion = {
 }
 
 describe('document version', () => {
-  it('is one flat, self-contained snapshot with model provenance', () => {
+  it('is one flat, self-contained snapshot with model and effort provenance', () => {
     expect(DocumentVersionSchema.parse(validVersion)).toEqual(validVersion)
+    expect(DocumentVersionSchema.parse({ ...validVersion, effort: 'medium' }).effort).toBe('medium')
   })
 
   it('requires the framework-qualified estimate and the model fields', () => {
@@ -187,6 +189,30 @@ describe('document contract', () => {
     expect(parsed.meta.kind).toBe('practice')
     expect(parsed.meta.scenarioId).toBe('daily')
     expect(parsed.meta.unit).toBe('character')
+  })
+
+  it('stores optional per-writing model and effort overrides', () => {
+    const parsed = DocumentSchema.parse({
+      ...validDocument,
+      meta: { ...validDocument.meta, modelId: 'qwen3-max', effort: 'high' }
+    })
+
+    expect(parsed.meta.modelId).toBe('qwen3-max')
+    expect(parsed.meta.effort).toBe('high')
+    expect(
+      DocumentSchema.safeParse({
+        ...validDocument,
+        meta: { ...validDocument.meta, effort: 'extreme' }
+      }).success
+    ).toBe(false)
+  })
+
+  it('uses null to clear both run overrides back to the app default', () => {
+    expect(DocumentRunSettingsSchema.parse({ modelId: null, effort: null })).toEqual({
+      modelId: null,
+      effort: null
+    })
+    expect(DocumentRunSettingsSchema.safeParse({ modelId: '', effort: 'low' }).success).toBe(false)
   })
 
   it('rejects a target outside the settled 20-2000 range', () => {

@@ -17,7 +17,6 @@ import { TopicBrief } from './topic-brief'
 export interface EditorPaneProps {
   document: Document
   profile: ProfileSettings
-  wordCount: number
   /** One-shot caret request from creation, Back to writing, or rail navigation. */
   focusToken?: number
   /** False until the destination knows the editor is the visible surface. */
@@ -38,7 +37,6 @@ export interface EditorPaneProps {
 export function EditorPane({
   document,
   profile,
-  wordCount,
   focusToken = 0,
   focusReady = false,
   onFocusConsumed,
@@ -127,13 +125,6 @@ export function EditorPane({
                 document.meta.unit,
                 document.meta.targetWords
               )
-            })}
-          </span>
-          <span aria-hidden="true"> · </span>
-          <span className="tabular-nums">
-            {t('editor.count', {
-              amount: wordCount,
-              unit: unitLabel(t, profile.targetLanguage, document.meta.unit, wordCount)
             })}
           </span>
         </p>

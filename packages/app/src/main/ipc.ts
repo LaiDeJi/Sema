@@ -5,6 +5,7 @@ import {
   ConnectionDraftSchema,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
+  DocumentRunSettingsSchema,
   IPC,
   ProbeRequestSchema,
   ProfileDraftSchema,
@@ -39,6 +40,7 @@ import { applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
 import { createDrillService } from './drills/drill-service'
 import { createDrillStore } from './drills/drill-store'
+import { registerDiscussionIpc } from './discussion/register-discussion'
 import { createDrillProvider } from './drills/provider'
 import { registerDrillsIpc } from './drills/register-drills'
 import { registerFeedbackIpc } from './feedback/register-feedback'
@@ -363,6 +365,19 @@ export function registerIpc(): void {
     )
   })
 
+  ipcMain.handle(
+    IPC.documentsUpdateRunSettings,
+    async (_event, raw: unknown): Promise<Document> => {
+      const body = objectBody(raw, 'document-request-invalid')
+      const { profileId, documentId, settings } = body
+      return documentStore.updateRunSettings(
+        requiredId(profileId, 'profile-id-invalid'),
+        requiredId(documentId, 'document-id-invalid'),
+        DocumentRunSettingsSchema.parse(settings)
+      )
+    }
+  )
+
   registerJournalIpc({
     reader: journalReader,
     decisions: createJournalDecisions({ journal: journalStore }),
@@ -449,6 +464,15 @@ export function registerIpc(): void {
     profileStore,
     documentStore,
     journalStore,
+    logWriter,
+    broadcastConnection
+  })
+
+  registerDiscussionIpc({
+    connectionStore,
+    secretStore,
+    profileStore,
+    documentStore,
     logWriter,
     broadcastConnection
   })

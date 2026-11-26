@@ -12,7 +12,8 @@ import type { LogFileInfo, LogsInfo, RunFailureKind } from '@sema/shared'
  */
 export const LOG_SCHEMA_VERSION = 1
 
-export type LogSurface = 'feedback' | 'second-opinion' | 'topics' | 'drills' | 'probe' | 'settings'
+export type LogSurface =
+  'feedback' | 'discussion' | 'second-opinion' | 'topics' | 'drills' | 'probe' | 'settings'
 
 export interface LogRecord {
   profileId: string | null

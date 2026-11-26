@@ -35,9 +35,11 @@ interface MarkTooltip {
 /**
  * The settled report's immutable text, read-only. Marks are focusable buttons
  * with index + category + quote in the accessible name; the active one is the
- * only saturated mark, every other is a dotted hairline. Hover and focus show
- * category + quote only — never `explanationL1`. No superscripts and no caret:
- * review reads and copies, it never edits.
+ * only saturated mark, every other is a dotted hairline. Each issue's first
+ * visible fragment carries a zero-padded order number as a decorative raised
+ * superscript (`01`…), matching the cards; it is hidden from the accessible
+ * name and text selection. Hover and focus show category + quote only — never
+ * `explanationL1`. No caret: review reads and copies, it never edits.
  */
 export function ReviewPane({
   document,
@@ -58,6 +60,18 @@ export function ReviewPane({
   const ordered = orderIssues(version.issues)
   const issueIndex = new Map(ordered.map((issue, index) => [issue.id, index]))
   const paragraphs = reviewParagraphs(version.text, ordered)
+  const isVisibleIssue = (issueId: string | null): issueId is string =>
+    issueId !== null && (showAllMarks || issueId === activeIssueId)
+  // Only the first visible fragment of each issue carries its number, so a
+  // quote spanning lines (or interrupted by an overlap) never repeats it.
+  const numberedFragments = new Map<string, { start: number; index: number }>()
+  for (const paragraph of paragraphs) {
+    paragraph.segments.forEach((segment, index) => {
+      const issueId = segment.issueId
+      if (!isVisibleIssue(issueId) || numberedFragments.has(issueId)) return
+      numberedFragments.set(issueId, { start: paragraph.start, index })
+    })
+  }
   const sectionRef = useRef<HTMLElement>(null)
   const lastScrollToken = useRef(scrollMarkToken)
   const [tooltip, setTooltip] = useState<MarkTooltip | null>(null)
@@ -172,15 +186,15 @@ export function ReviewPane({
             <p key={paragraph.start}>
               {paragraph.segments.length === 1 && paragraph.segments[0]?.text === '' && <br />}
               {paragraph.segments.map((segment, index) => {
-                if (segment.issueId === null) {
-                  return <span key={index}>{segment.text}</span>
-                }
-                const issue = ordered.find((entry) => entry.id === segment.issueId)
-                if (!issue) return <span key={index}>{segment.text}</span>
-                if (!showAllMarks && issue.id !== activeIssueId) {
+                const issue =
+                  segment.issueId === null
+                    ? undefined
+                    : ordered.find((entry) => entry.id === segment.issueId)
+                if (!issue || !isVisibleIssue(issue.id)) {
                   return <span key={index}>{segment.text}</span>
                 }
                 const position = (issueIndex.get(issue.id) ?? 0) + 1
+                const firstFragment = numberedFragments.get(issue.id)
                 return (
                   <button
                     key={`${segment.issueId}-${index}`}
@@ -203,6 +217,11 @@ export function ReviewPane({
                     onBlur={() => setTooltip(null)}
                   >
                     {segment.text}
+                    {firstFragment?.start === paragraph.start && firstFragment.index === index && (
+                      <sup aria-hidden="true" className="review-mark-number">
+                        {String(position).padStart(2, '0')}
+                      </sup>
+                    )}
                   </button>
                 )
               })}
