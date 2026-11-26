@@ -6,9 +6,10 @@ import {
   type RunFailureKind,
   type SecondOpinionState
 } from '@sema/shared'
-import type { JSX } from 'react'
+import type { ComponentProps, JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { journalDate, shortVersionId } from '../../lib/journal'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 
 export interface JournalRowProps {
@@ -40,6 +41,26 @@ export interface JournalRowProps {
   onKeep: () => void
   /** `撤销排除`: one append-only undo, no call and no re-ask. */
   onUnexclude: () => void
+}
+
+/**
+ * Every action inside a ledger row shares one compact control: one height, one
+ * type scale, and the same hover/focus treatment in collapsed, expanded,
+ * excluded, and second-opinion states. Behaviour is unchanged.
+ */
+function RowAction({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof Button>, 'variant' | 'size'>): JSX.Element {
+  return (
+    <Button
+      {...props}
+      variant="ghost"
+      size="sm"
+      data-row-action=""
+      className={cn('h-7 px-2 text-[10.5px] font-normal', className)}
+    />
+  )
 }
 
 /**
@@ -97,17 +118,12 @@ export function JournalRow({
   function opinionActions(outcome: JournalExclusionOutcome): JSX.Element {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={decisionBusy}
-          onClick={() => onExclude(outcome)}
-        >
+        <RowAction disabled={decisionBusy} onClick={() => onExclude(outcome)}>
           {outcome === 'unavailable' ? t('journal.excludeUnavailable') : t('journal.excludeAnyway')}
-        </Button>
-        <Button variant="ghost" size="sm" disabled={decisionBusy} onClick={onKeep}>
+        </RowAction>
+        <RowAction disabled={decisionBusy} onClick={onKeep}>
           {t('journal.keepRecord')}
-        </Button>
+        </RowAction>
       </div>
     )
   }
@@ -118,14 +134,9 @@ export function JournalRow({
     if (secondOpinion === null) {
       return (
         <div className="mt-3">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={decisionBusy}
-            onClick={onStartSecondOpinion}
-          >
+          <RowAction disabled={decisionBusy} onClick={onStartSecondOpinion}>
             {t('journal.flagFalsePositive')}
-          </Button>
+          </RowAction>
         </div>
       )
     }
@@ -139,9 +150,7 @@ export function JournalRow({
           )}
           <span aria-hidden="true" className="mt-2 block h-0.5 w-full bg-line-strong" />
           <div className="mt-2">
-            <Button variant="ghost" size="sm" onClick={onCancelSecondOpinion}>
-              {t('feedback.cancel')}
-            </Button>
+            <RowAction onClick={onCancelSecondOpinion}>{t('feedback.cancel')}</RowAction>
           </div>
         </div>
       )
@@ -152,9 +161,7 @@ export function JournalRow({
         <div className="mt-3 border-t border-dashed border-line-strong pt-2.5">
           <p className="text-[11.5px] text-ink-3">{t('feedback.cancelled')}</p>
           <div className="mt-2">
-            <Button variant="outline" size="sm" onClick={onStartSecondOpinion}>
-              {t('journal.flagFalsePositive')}
-            </Button>
+            <RowAction onClick={onStartSecondOpinion}>{t('journal.flagFalsePositive')}</RowAction>
           </div>
         </div>
       )
@@ -167,22 +174,12 @@ export function JournalRow({
             {t('journal.modelUnavailable')}
           </p>
           {opinionActions('unavailable')}
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-              onClick={onStartSecondOpinion}
-            >
-              {t('feedback.retry')}
-            </button>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <RowAction onClick={onStartSecondOpinion}>{t('feedback.retry')}</RowAction>
             {secondOpinion.failure && (
-              <button
-                type="button"
-                className="rounded px-1 py-0.5 text-[10.5px] text-accent underline underline-offset-2 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                onClick={() => onCheckConnection(secondOpinion.failure?.kind)}
-              >
+              <RowAction onClick={() => onCheckConnection(secondOpinion.failure?.kind)}>
                 {t('feedback.checkConnection')}
-              </button>
+              </RowAction>
             )}
           </div>
         </div>
@@ -284,7 +281,7 @@ export function JournalRow({
         </button>
       </div>
 
-      <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[10.5px] text-ink-3">
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-ink-3">
         <span {...target} className="prose-script min-w-0 max-w-full truncate">
           {row.documentTitle}
         </span>
@@ -293,23 +290,13 @@ export function JournalRow({
         <span aria-hidden="true">·</span>
         <span className="tabular-nums">{version}</span>
         <span className="ms-auto flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={openingSource}
-            className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
-            onClick={onOpenSource}
-          >
+          <RowAction disabled={openingSource} onClick={onOpenSource}>
             {openingSource ? t('journal.openingSource') : t('journal.openSource')}
-          </button>
+          </RowAction>
           {row.excluded && (
-            <button
-              type="button"
-              disabled={decisionBusy}
-              className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
-              onClick={onUnexclude}
-            >
+            <RowAction disabled={decisionBusy} onClick={onUnexclude}>
               {t('journal.undoExclusion')}
-            </button>
+            </RowAction>
           )}
         </span>
       </p>
@@ -335,12 +322,10 @@ export function JournalRow({
             {after}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={onPracticeCategory}>
-              {t('journal.practiceCategory')}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onCopyFix}>
+            <RowAction onClick={onPracticeCategory}>{t('journal.practiceCategory')}</RowAction>
+            <RowAction onClick={onCopyFix}>
               {copied ? t('journal.copied') : t('journal.copyFix')}
-            </Button>
+            </RowAction>
           </div>
           {secondOpinionPanel()}
         </div>

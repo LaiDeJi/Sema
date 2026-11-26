@@ -302,10 +302,125 @@ function rowSnapshot(text: string): Promise<RowSnapshot | null> {
   })()`)
 }
 
+interface RowActionControl {
+  label: string
+  height: number
+  fontSize: string
+  fontWeight: string
+  paddingX: string
+  paddingY: string
+  radius: string
+  borderColor: string
+  background: string
+  left: number
+  right: number
+  bottom: number
+  group: number
+}
+
+interface RowActionReport {
+  controls: RowActionControl[]
+  gaps: number[]
+  /** Largest bottom-edge spread inside one action group; 0 when one action. */
+  baselineSpread: number
+}
+
+function rowActions(rowText?: string): Promise<RowActionReport | null> {
+  return evaluate<RowActionReport | null>(`(() => {
+    const rows = [...document.querySelectorAll('main ul > li')].filter((row) =>
+      ${JSON.stringify(rowText ?? '')} ? (row.innerText || '').includes(${JSON.stringify(rowText ?? '')}) : true
+    );
+    const groups = new Map();
+    const controls = [];
+    for (const row of rows) {
+      for (const button of row.querySelectorAll('button[data-row-action]')) {
+        const rect = button.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const style = getComputedStyle(button);
+        let group = groups.get(button.parentElement);
+        if (!group) {
+          group = { index: groups.size, rects: [] };
+          groups.set(button.parentElement, group);
+        }
+        group.rects.push({ left: rect.left, right: rect.right, bottom: rect.bottom });
+        controls.push({
+          label: (button.innerText || button.getAttribute('aria-label') || '').trim(),
+          height: rect.height,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          paddingX: style.paddingLeft + ' ' + style.paddingRight,
+          paddingY: style.paddingTop + ' ' + style.paddingBottom,
+          radius: style.borderRadius,
+          borderColor: style.borderTopColor,
+          background: style.backgroundColor,
+          left: rect.left,
+          right: rect.right,
+          bottom: rect.bottom,
+          group: group.index
+        });
+      }
+    }
+    const gaps = [];
+    let baselineSpread = 0;
+    for (const group of groups.values()) {
+      const rects = group.rects.slice().sort((left, right) => left.left - right.left);
+      for (let index = 1; index < rects.length; index += 1) {
+        gaps.push(rects[index].left - rects[index - 1].right);
+      }
+      if (rects.length > 1) {
+        const bottoms = rects.map((rect) => rect.bottom);
+        baselineSpread = Math.max(baselineSpread, Math.max(...bottoms) - Math.min(...bottoms));
+      }
+    }
+    return { controls, gaps, baselineSpread };
+  })()`)
+}
+
+function checkRowActions(report: RowActionReport | null, label: string): void {
+  if (report === null || report.controls.length < 2) {
+    check(false, `${label}: multiple action controls render`, String(report?.controls.length))
+    return
+  }
+  const heights = report.controls.map((control) => control.height)
+  check(
+    Math.max(...heights) - Math.min(...heights) <= 0.5,
+    `${label}: actions share one control height`,
+    JSON.stringify([...new Set(heights)])
+  )
+  const treatments = new Set(
+    report.controls.map((control) =>
+      [
+        control.fontSize,
+        control.fontWeight,
+        control.paddingX,
+        control.paddingY,
+        control.radius,
+        control.borderColor,
+        control.background
+      ].join('|')
+    )
+  )
+  check(
+    treatments.size === 1,
+    `${label}: actions share one control treatment`,
+    JSON.stringify([...treatments])
+  )
+  check(
+    report.gaps.length > 0 && report.gaps.every((gap) => Math.abs(gap - 8) <= 0.5),
+    `${label}: actions keep one spacing`,
+    JSON.stringify(report.gaps)
+  )
+  check(
+    report.baselineSpread <= 0.5,
+    `${label}: actions share one baseline`,
+    String(report.baselineSpread)
+  )
+}
+
 function journalCounts(): Promise<JournalCounts> {
   return evaluate<JournalCounts>(`(() => ({
     header: document.querySelector('main header p')?.innerText ?? '',
-    rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
+    rail: document.querySelector('aside nav button[data-surface="journal"]')?.getAttribute('aria-label') ?? '',
     band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? '',
     excludedSection: document.querySelector('#journal-excluded-heading')?.parentElement?.innerText ?? '',
     excludedRows: [...document.querySelectorAll('#journal-excluded-heading ~ ul > li')].length,
@@ -322,7 +437,7 @@ await send('Page.enable')
 
 // 1. Boot into the seeded profile and open 错题本.
 await waitFor(`Boolean(document.querySelector('aside nav'))`, 'app shell boots')
-await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
+await evaluate(`document.querySelector('aside nav button[data-surface="journal"]').click()`)
 await waitFor(
   `document.querySelector('main header')?.innerText.includes('错题本')`,
   'journal page opens'
@@ -332,7 +447,7 @@ const initial = await evaluate<InitialJournalSnapshot>(`(() => {
   const band = document.querySelector('section[aria-label="错题统计"]');
   return {
     header: document.querySelector('main header p')?.innerText ?? '',
-    rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
+    rail: document.querySelector('aside nav button[data-surface="journal"]')?.getAttribute('aria-label') ?? '',
     band: band?.innerText ?? '',
     bandRows: [...(band?.querySelectorAll('button[aria-pressed]') ?? [])].map((button) => ({
       label: button.getAttribute('aria-label') ?? '',
@@ -399,6 +514,7 @@ check(
   'band summarizes the categories below the top six',
   initial.band.split('\n').find((line) => line.startsWith('另有'))
 )
+checkRowActions(await rowActions(), 'collapsed rows')
 await screenshot('journal-default')
 await send('Emulation.setDeviceMetricsOverride', {
   width: 1024,
@@ -588,6 +704,7 @@ await waitFor(
   `[...document.querySelectorAll('main ul > li')].find((row) => (row.innerText || '').includes('buyed'))?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`,
   'row expands'
 )
+checkRowActions(await rowActions('buyed'), 'expanded row')
 await clickRowButton('buyed', '打开原文')
 await waitFor(
   `Boolean([...document.querySelectorAll('main button')].find((button) => (button.innerText || '').includes('返回错题本')))`,
@@ -598,7 +715,7 @@ const detail = await evaluate<JournalDetailSnapshot>(`(() => {
   const activeCard = [...document.querySelectorAll('main button[aria-expanded="true"]')];
   return {
     text: document.querySelector('main')?.innerText ?? '',
-    activeMark: activeMark?.innerText ?? '',
+    activeMark: activeMark?.getAttribute('data-issue-id') ?? '',
     markInView: activeMark
       ? activeMark.getBoundingClientRect().top >= 0 &&
         activeMark.getBoundingClientRect().bottom <= window.innerHeight
@@ -609,7 +726,7 @@ const detail = await evaluate<JournalDetailSnapshot>(`(() => {
   };
 })()`)
 check(detail.text.includes('原文快照'), 'detail shows the review snapshot')
-check(detail.activeMark === 'buyed', 'the linked issue is the active mark', detail.activeMark)
+check(detail.activeMark === 'i2-buyed', 'the linked issue is the active mark', detail.activeMark)
 check(detail.markInView, 'the active mark is scrolled into view')
 check(detail.activeCards >= 1, 'matching card is expanded')
 check(detail.marks >= 2, 'other marks stay visible')
@@ -671,14 +788,23 @@ await waitFor(
   `document.querySelector('main header')?.innerText.includes('错题本')`,
   'ledger after scroll test'
 )
-await sleep(200)
+// The restore lands on the next animation frame; a backgrounded window may
+// throttle that frame, so wait for the value instead of a fixed sleep.
+const scrollRestored = await waitFor(
+  `(() => {
+    const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
+    return scroller ? Math.abs(scroller.scrollTop - ${beforeScroll}) <= 2 : false;
+  })()`,
+  'return restores the scroll position',
+  3000
+)
 const afterScroll = await evaluate<number>(`(() => {
   const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
   return scroller?.scrollTop ?? 0;
 })()`)
 check(beforeScroll > 0, 'ledger was scrolled before opening the source', String(beforeScroll))
 check(
-  Math.abs(afterScroll - beforeScroll) <= 2,
+  scrollRestored && Math.abs(afterScroll - beforeScroll) <= 2,
   'return restores the scroll position',
   `${beforeScroll} -> ${afterScroll}`
 )
@@ -718,7 +844,7 @@ const empty = await evaluate<EmptyJournalSnapshot>(`(() => {
   const band = document.querySelector('section[aria-label="Mistake statistics"]');
   return {
     header: document.querySelector('main header p')?.innerText ?? '',
-    rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
+    rail: document.querySelector('aside nav button[data-surface="journal"]')?.getAttribute('aria-label') ?? '',
     band: band?.innerText ?? '',
     slots: band?.querySelectorAll('[data-level-slot]').length ?? -1,
     drill: [...document.querySelectorAll('main button')].some((button) =>
@@ -749,7 +875,7 @@ await waitFor(
 )
 const plainHeader = await evaluate<PlainHeaderSnapshot>(`({
   header: document.querySelector('main header p')?.innerText ?? '',
-  rail: document.querySelectorAll('aside nav button')[1]?.getAttribute('aria-label') ?? '',
+  rail: document.querySelector('aside nav button[data-surface="journal"]')?.getAttribute('aria-label') ?? '',
   band: document.querySelector('section[aria-label="错题统计"]')?.innerText ?? ''
 })`)
 check(
@@ -802,7 +928,7 @@ check(
   ),
   'drill range keeps the local-save line'
 )
-await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
+await evaluate(`document.querySelector('aside nav button[data-surface="journal"]').click()`)
 await waitFor(
   `Boolean(document.querySelector('main input[type="search"]'))`,
   'journal back from drills'
@@ -825,7 +951,7 @@ check(
   ),
   'row handoff carries its category'
 )
-await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
+await evaluate(`document.querySelector('aside nav button[data-surface="journal"]').click()`)
 await waitFor(`Boolean(document.querySelector('main input[type="search"]'))`, 'journal final')
 
 // 12. False positives: second opinion, exclusions, undo, cancel/retry, replay state.
@@ -844,6 +970,7 @@ check(
   (await rowSnapshot('buyed'))?.text.includes('模型认同：不是错误'),
   'agreed renders the settled zh copy'
 )
+checkRowActions(await rowActions('buyed'), 'second-opinion row')
 await screenshot('journal-second-opinion-agreed')
 await clickRowButton('buyed', '保留这条')
 await waitFor(
@@ -893,6 +1020,7 @@ check(excludedBuyed?.text.includes('模型坚持：有错'), 'excluded row recor
 check(excludedBuyed?.text.includes('这里用过去式也对。'), 'excluded row records the L1 reason')
 check(excludedBuyed?.undo === true, '撤销排除 is visible on the excluded row')
 check(excludedBuyed?.expanded === 'true', 'the expanded row survives the refresh')
+checkRowActions(await rowActions('buyed'), 'excluded row')
 await screenshot('journal-excluded-section')
 
 await clickRowButton('buyed', '撤销排除')
@@ -921,6 +1049,7 @@ await waitFor(
   'failed call is the unavailable outcome'
 )
 check((await rowSnapshot('quick'))?.text.includes('照样标记'), 'unavailable offers 照样标记')
+checkRowActions(await rowActions('quick'), 'unavailable second-opinion row')
 await clickRowButton('quick', '照样标记')
 await waitFor(
   `document.querySelector('main header p')?.innerText === '13 条记录 · 2 条已排除' &&
@@ -1070,14 +1199,21 @@ check(
   'grouping survives the scroll refresh',
   JSON.stringify(counts.pressed)
 )
-await sleep(200)
+const excludeScrollKept = await waitFor(
+  `(() => {
+    const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
+    return scroller ? Math.abs(scroller.scrollTop - ${beforeExcludeScroll}) <= 2 : false;
+  })()`,
+  'exclude refresh keeps the scroll position',
+  3000
+)
 const afterExcludeScroll = await evaluate<number>(`(() => {
   const scroller = [...document.querySelectorAll('main div')].find((entry) => entry.scrollHeight > entry.clientHeight + 200);
   return scroller?.scrollTop ?? 0;
 })()`)
 check(beforeExcludeScroll > 0, 'ledger was scrolled before excluding', String(beforeExcludeScroll))
 check(
-  Math.abs(afterExcludeScroll - beforeExcludeScroll) <= 2,
+  excludeScrollKept && Math.abs(afterExcludeScroll - beforeExcludeScroll) <= 2,
   'exclude refresh keeps the scroll position',
   `${beforeExcludeScroll} -> ${afterExcludeScroll}`
 )

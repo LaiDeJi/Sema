@@ -34,8 +34,15 @@ await mkdir(join(root, 'profiles', 'p2'), { recursive: true })
 await mkdir(join(root, 'profiles', 'p3', 'documents'), { recursive: true })
 await mkdir(join(root, 'profiles', 'p3', 'journal'), { recursive: true })
 
+const SEED_ANCHOR = new Date(2026, 10, 21, 12)
+const seedShiftMs = Date.now() - SEED_ANCHOR.getTime()
+
 function localIso(year: number, monthIndex: number, day: number, hour = 12): string {
-  return new Date(year, monthIndex, day, hour).toISOString()
+  // The fixture is a story relative to "now". Fixed calendar dates would drift
+  // out of the 8-week and 6-month windows as the seed ages, so shift every
+  // timestamp by the same offset from the authored anchor.
+  const authored = new Date(year, monthIndex, day, hour)
+  return new Date(authored.getTime() + seedShiftMs).toISOString()
 }
 
 type TargetSnapshot = Pick<

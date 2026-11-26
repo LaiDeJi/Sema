@@ -27,6 +27,12 @@ export interface RailProps {
   onConnectionChanged: (connection: ConnectionView) => void
 }
 
+/**
+ * Nav items stay start-aligned in both rail states. In the collapsed 64px rail
+ * the 6px rail padding, 8px item padding, 2px indicator, and 8px gap put the
+ * 16px icon's center on the rail's center. Centering the row instead would let
+ * the zero-width label/count gaps pull the icon off-center.
+ */
 const ITEM_CLASS =
   'relative flex w-full items-center gap-2 rounded-token py-2 pe-2.5 ps-2 text-start text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
@@ -198,12 +204,12 @@ export function Rail({
             <button
               key={surface.id}
               type="button"
+              data-surface={surface.id}
               aria-current={active ? 'page' : undefined}
               aria-label={accessibleLabel}
               title={label}
               className={cn(
                 ITEM_CLASS,
-                collapsed && 'justify-center px-1',
                 active
                   ? 'bg-hover font-medium text-ink'
                   : 'text-ink-2 hover:bg-hover hover:text-ink'

@@ -6,6 +6,7 @@ import {
   buildIssueJournalEvent,
   buildLevelJournalEvent,
   type Feedback,
+  type Issue,
   type JournalEvent,
   type ProfileSettings
 } from '@sema/shared'
@@ -337,6 +338,153 @@ describe('journal reader', () => {
         documentId: 'missing',
         documentVersionId: 'v1',
         issueId: 'i1'
+      })
+    ).toEqual({ available: false, reason: 'document-missing' })
+  })
+
+  it('opens every filed issue after an unchanged re-review replaces the report', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sema-journal-reader-'))
+    tempDirs.push(dir)
+    const profilesDir = join(dir, 'profiles')
+    const profile: ProfileSettings = {
+      schemaVersion: 1,
+      id: 'p1',
+      name: '林',
+      l1: 'zh-Hans',
+      targetLanguage: 'en',
+      uiLanguage: 'zh-Hans',
+      level: { framework: 'cefr', level: 'B1' },
+      scenarios: []
+    }
+    await mkdir(join(profilesDir, 'p1'), { recursive: true })
+    await writeFile(
+      join(profilesDir, 'p1', 'settings.json'),
+      `${JSON.stringify(profile, null, 2)}\n`,
+      'utf8'
+    )
+
+    const documents = createDocumentStore(profilesDir, {
+      newVersionId: () => 'v1',
+      now: () => localIso(2026, 10, 20, 9)
+    })
+    const journal = createJournalStore(profilesDir)
+    const document = await documents.create('p1', {
+      title: 'A Late Latte',
+      kind: 'free',
+      targetWords: 50
+    })
+    const text = 'Last weekend I go to a coffee shop. Later I buy a latte.'
+    const issueAt = (id: string, quote: string, category: string): Issue => {
+      const start = text.indexOf(quote)
+      return {
+        id,
+        quote,
+        start,
+        end: start + quote.length,
+        category,
+        suggestedFix: quote,
+        explanationL1: '这条记录使用最初的批改快照。'
+      }
+    }
+    const firstIssues = [issueAt('i-go', 'go', '时态'), issueAt('i-buy', 'buy', '时态')]
+
+    const first = await documents.applyReview('p1', document.id, {
+      text,
+      issues: firstIssues,
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 10,
+      model: 'm',
+      elapsedMs: 10
+    })
+    const filed = firstIssues.map((issue, index) =>
+      buildIssueJournalEvent({
+        id: `e${index + 1}`,
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: first.version.id,
+        documentTitle: document.meta.title,
+        documentKind: document.meta.kind,
+        filedAt: localIso(2026, 10, 18),
+        text,
+        issue
+      })
+    )
+    await journal.append('p1', filed)
+
+    // The same text is reviewed again. The first issue still matches its quote,
+    // span, and category, so it keeps its id; the second issue is gone from the
+    // replaced report, leaving only its immutable event snapshot addressable.
+    const second = await documents.applyReview('p1', document.id, {
+      text,
+      issues: [issueAt('retry-go', 'go', '时态'), issueAt('i-latte', 'a latte', '冠词')],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 10,
+      model: 'm',
+      elapsedMs: 10
+    })
+    expect(second.replaced).toBe(true)
+    expect(second.version.id).toBe(first.version.id)
+    expect(second.version.issues.map((issue) => issue.id)).toEqual(['i-go', 'i-latte'])
+
+    const reader = createJournalReader({
+      journal,
+      documents,
+      profiles: {
+        list: () => Promise.resolve({ activeId: 'p1', profiles: [profile], warnings: [] })
+      },
+      now: () => now
+    })
+
+    for (const event of filed) {
+      const resolved = await reader.resolveSource({
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: event.documentVersionId,
+        issueId: event.issue.id
+      })
+      if (!resolved.available) throw new Error(`expected ${event.issue.id}: ${resolved.reason}`)
+      expect(resolved.version.id).toBe(first.version.id)
+      expect(resolved.version.text).toBe(text)
+      expect(resolved.issue).toEqual(event.issue)
+      expect(resolved.version.issues.some((issue) => issue.id === event.issue.id)).toBe(true)
+    }
+
+    // The dropped issue opens the issue set the journal actually filed for
+    // that version, not the newer report's cards.
+    const dropped = await reader.resolveSource({
+      profileId: 'p1',
+      documentId: document.id,
+      documentVersionId: first.version.id,
+      issueId: 'i-buy'
+    })
+    if (!dropped.available) throw new Error(dropped.reason)
+    expect(dropped.version.issues.map((issue) => issue.id)).toEqual(['i-go', 'i-buy'])
+
+    // Exact matching only: an issue id that was never filed stays unavailable.
+    expect(
+      await reader.resolveSource({
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: first.version.id,
+        issueId: 'never-filed'
+      })
+    ).toEqual({ available: false, reason: 'issue-missing' })
+    expect(
+      await reader.resolveSource({
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: 'v9',
+        issueId: 'i-buy'
+      })
+    ).toEqual({ available: false, reason: 'version-missing' })
+    expect(
+      await reader.resolveSource({
+        profileId: 'p1',
+        documentId: 'gone',
+        documentVersionId: first.version.id,
+        issueId: 'i-buy'
       })
     ).toEqual({ available: false, reason: 'document-missing' })
   })

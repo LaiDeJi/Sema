@@ -141,6 +141,11 @@ export type JournalSourceResolution =
   | {
       available: true
       document: Document
+      /**
+       * The stored version. When an unchanged re-review replaced its report and
+       * dropped a filed issue, this is the journal-backed view rebuilt from the
+       * version's `issue` events instead.
+       */
       version: DocumentVersion
       issue: Issue
     }
@@ -467,18 +472,37 @@ export function groupJournalRows(
  * The exact source link (#9): `documentId + documentVersionId + issue id`.
  * Missing anything means unavailable — there is no fuzzy re-anchoring, and the
  * row keeps its own snapshot.
+ *
+ * An unchanged re-review replaces the latest report in place, so an issue that
+ * was filed earlier may no longer be in the stored version's list. The caller
+ * may pass the exact issue snapshots filed for that version; the stored version
+ * then becomes a journal-backed view with that issue set, so the detail shows
+ * the report the journal recorded instead of mixing in the newer report. The
+ * snapshot is only ever consulted by id — never by quote or span.
  */
 export function resolveJournalSource(
   document: Document | null,
   documentVersionId: string,
-  issueId: string
+  issueId: string,
+  filedIssues: readonly Issue[] | null = null
 ): JournalSourceResolution {
   if (!document) return { available: false, reason: 'document-missing' }
   const version = document.versions.find((entry) => entry.id === documentVersionId)
   if (!version) return { available: false, reason: 'version-missing' }
   const issue = version.issues.find((entry) => entry.id === issueId)
-  if (!issue) return { available: false, reason: 'issue-missing' }
-  return { available: true, document, version, issue }
+  if (issue) return { available: true, document, version, issue }
+  if (filedIssues !== null) {
+    const snapshotIssue = filedIssues.find((entry) => entry.id === issueId)
+    if (snapshotIssue !== undefined) {
+      return {
+        available: true,
+        document,
+        version: { ...version, issues: [...filedIssues] },
+        issue: snapshotIssue
+      }
+    }
+  }
+  return { available: false, reason: 'issue-missing' }
 }
 
 /**

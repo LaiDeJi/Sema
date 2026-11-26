@@ -491,6 +491,39 @@ describe('journal rows', () => {
     })
   })
 
+  it('opens a filed snapshot only when its exact issue id is the requested one', () => {
+    const document = documentFixture()
+    const start = sentence.indexOf('shop')
+    const snapshot = {
+      ...issueEvent('e-old').issue,
+      id: 'i-old',
+      quote: 'shop',
+      start,
+      end: start + 4
+    }
+
+    const resolved = resolveJournalSource(document, 'v1', 'i-old', [snapshot])
+    expect(resolved).toMatchObject({ available: true, issue: { id: 'i-old' } })
+    if (!resolved.available) throw new Error(resolved.reason)
+    expect(resolved.version.id).toBe('v1')
+    expect(resolved.version.text).toBe(sentence)
+    expect(resolved.version.issues.map((issue) => issue.id)).toEqual(['i-old'])
+
+    // A snapshot for another id never satisfies this address.
+    expect(resolveJournalSource(document, 'v1', 'i-other', [snapshot])).toEqual({
+      available: false,
+      reason: 'issue-missing'
+    })
+    expect(resolveJournalSource(document, 'missing', 'i-old', [snapshot])).toEqual({
+      available: false,
+      reason: 'version-missing'
+    })
+    expect(resolveJournalSource(null, 'v1', 'i-old', [snapshot])).toEqual({
+      available: false,
+      reason: 'document-missing'
+    })
+  })
+
   it('keeps the latest outcome when an excluded row is excluded again', () => {
     const rows = journalRows(
       [

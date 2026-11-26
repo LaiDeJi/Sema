@@ -14,6 +14,7 @@ import {
   type JournalTotals,
   type JournalEvent,
   type Document,
+  type Issue,
   type LevelImpressionsRead,
   type ProfileSettings
 } from '@sema/shared'
@@ -147,7 +148,27 @@ export function createJournalReader(deps: JournalReaderDeps): JournalReader {
         // its snapshot and the page says 原文已不可用 · 记录仍保留.
         document = null
       }
-      return resolveJournalSource(document, request.documentVersionId, request.issueId)
+      const exact = resolveJournalSource(document, request.documentVersionId, request.issueId)
+      // An unchanged re-review replaces the report in place and may drop an
+      // issue that was already filed. The journal's issue events for this exact
+      // version are then the only remaining copy of that report. Rebuild the
+      // view from those snapshots by id; never re-anchor a quote or span.
+      if (exact.available || exact.reason !== 'issue-missing') return exact
+      const { events } = await deps.journal.read(request.profileId)
+      const filed = new Map<string, Issue>()
+      for (const event of events) {
+        if (
+          event.kind === 'issue' &&
+          event.documentId === request.documentId &&
+          event.documentVersionId === request.documentVersionId &&
+          !filed.has(event.issue.id)
+        ) {
+          filed.set(event.issue.id, event.issue)
+        }
+      }
+      return resolveJournalSource(document, request.documentVersionId, request.issueId, [
+        ...filed.values()
+      ])
     },
 
     async topCategories(request) {

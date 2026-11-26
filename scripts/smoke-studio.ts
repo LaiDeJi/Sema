@@ -458,6 +458,53 @@ const collapsed = collapseClicked
     )
   : false
 check(collapsed, 'the title-bar control collapses the sidebar')
+// The width transition is 220ms; measure only after it has fully settled.
+await sleep(350)
+const collapsedRail = await evaluate<{
+  railCenter: number
+  icons: { x: number; y: number }[]
+  heights: number[]
+} | null>(`(() => {
+  const rail = document.querySelector('aside[data-rail]');
+  const buttons = [...document.querySelectorAll('aside nav button')];
+  const icons = buttons.map((button) => button.querySelector('svg')).filter(Boolean);
+  if (!rail || buttons.length !== 5 || icons.length !== 5) return null;
+  const railRect = rail.getBoundingClientRect();
+  return {
+    railCenter: railRect.left + railRect.width / 2,
+    icons: icons.map((icon) => {
+      const rect = icon.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }),
+    heights: buttons.map((button) => button.getBoundingClientRect().height)
+  };
+})()`)
+const iconCenters = collapsedRail?.icons.map((icon) => icon.x) ?? []
+const iconXs = iconCenters.length === 5 ? iconCenters : [0]
+const iconGaps =
+  collapsedRail?.icons.slice(1).map((icon, index) => icon.y - collapsedRail.icons[index]!.y) ?? []
+check(
+  collapsedRail !== null && Math.max(...iconXs) - Math.min(...iconXs) <= 0.5,
+  'all collapsed rail icons share one horizontal center',
+  JSON.stringify(collapsedRail?.icons)
+)
+check(
+  collapsedRail !== null &&
+    Math.max(...(collapsedRail?.heights ?? [0])) - Math.min(...(collapsedRail?.heights ?? [0])) <=
+      0.5,
+  'all collapsed rail items share one height',
+  JSON.stringify(collapsedRail?.heights)
+)
+check(
+  iconGaps.length === 4 && iconGaps.every((gap) => Math.abs(gap - iconGaps[0]!) <= 0.5),
+  'collapsed rail icons keep consistent vertical spacing',
+  JSON.stringify(iconGaps)
+)
+check(
+  collapsedRail !== null && iconCenters.every((x) => Math.abs(x - collapsedRail.railCenter) <= 1),
+  'collapsed rail icons sit on the rail center',
+  JSON.stringify({ railCenter: collapsedRail?.railCenter, iconCenters })
+)
 const collapsedTitleBar = await evaluate<{ left: number; top: number } | null>(`(() => {
   const button = document.querySelector('[data-title-bar] button[aria-label="展开侧栏"]');
   if (!button) return null;
@@ -571,8 +618,7 @@ await waitFor(
 )
 
 const railJournal = await evaluate<boolean>(`(() => {
-  const buttons = [...document.querySelectorAll('aside nav button')];
-  const button = buttons[2];
+  const button = document.querySelector('aside nav button[data-surface="journal"]');
   if (!button) return false;
   button.click();
   return true;
@@ -639,8 +685,7 @@ const createdBlank = await evaluate<boolean>(`(async () => {
 check(createdBlank, 'an untouched blank document can be created')
 
 const railHistory = await evaluate<boolean>(`(() => {
-  const buttons = [...document.querySelectorAll('aside nav button')];
-  const button = buttons[1];
+  const button = document.querySelector('aside nav button[data-surface="history"]');
   if (!button) return false;
   button.click();
   return true;
@@ -656,7 +701,7 @@ check(
 )
 
 const railWriting = await evaluate<boolean>(`(() => {
-  const button = document.querySelector('aside nav button');
+  const button = document.querySelector('aside nav button[data-surface="writing"]');
   if (!button) return false;
   button.click();
   return true;
