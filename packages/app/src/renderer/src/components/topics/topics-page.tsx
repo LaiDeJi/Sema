@@ -418,6 +418,7 @@ export function TopicsPage({
               {t('topics.adjustRequest')}
             </span>
             <input
+              name="topic-adjust-request"
               className="w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-[13px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               value={draftRequest}
               maxLength={400}

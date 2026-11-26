@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseDefaultModel, looksNonChatModel } from './model-choice'
+import { chooseDefaultModel, looksNonChatModel, savedModelCatalog } from './model-choice'
 
 describe('default model choice', () => {
   it('skips embedding, audio, and image models', () => {
@@ -20,5 +20,19 @@ describe('default model choice', () => {
 
   it('has no default for an empty list', () => {
     expect(chooseDefaultModel([])).toBeUndefined()
+  })
+})
+
+describe('saved model catalog hydration', () => {
+  it('returns null when no validated catalog was saved', () => {
+    expect(savedModelCatalog(null)).toBeNull()
+    expect(savedModelCatalog({})).toBeNull()
+    expect(savedModelCatalog({ modelCatalog: { models: [] } })).toBeNull()
+  })
+
+  it('returns the saved list for both model pickers', () => {
+    expect(savedModelCatalog({ modelCatalog: { models: ['deepseek-chat'] } })).toEqual([
+      'deepseek-chat'
+    ])
   })
 })

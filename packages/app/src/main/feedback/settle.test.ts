@@ -2,7 +2,15 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Feedback, ProfileSettings } from '@sema/shared'
+import {
+  journalCount,
+  journalRows,
+  journalStats,
+  resolveJournalSource,
+  type Feedback,
+  type ProfileSettings
+} from '@sema/shared'
+import { buildDrillSet } from '../drills/set-builder'
 import { createDocumentStore } from '../documents/document-store'
 import { createJournalStore } from '../journal/journal-store'
 import { settleFeedbackRun, type SettleDeps, type SettleSnapshot } from './settle'
@@ -211,11 +219,159 @@ describe('settle a feedback run', () => {
     expect(stored.versions[0]?.issues.some((issue) => issue.id === issueEvent.issue.id)).toBe(true)
   })
 
+  it('revises a changed correction in place for report, journal, and drills', async () => {
+    const f = await fixture()
+    const snapshot: SettleSnapshot = {
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text,
+      wordCount: 11,
+      framework: 'cefr',
+      modelId: 'model-a',
+      feedback,
+      elapsedMs: 1000
+    }
+    await f.settle(snapshot)
+    const correctedFix = 'went over'
+    const correctedExplanation = '这里强调“去”这个动作。'
+    const second = await f.settle({
+      ...snapshot,
+      feedback: {
+        ...feedback,
+        issues: [
+          {
+            ...feedback.issues[0]!,
+            id: 'i-fresh',
+            suggestedFix: correctedFix,
+            explanationL1: correctedExplanation
+          }
+        ]
+      },
+      elapsedMs: 2000
+    })
+
+    expect(second).toMatchObject({ replaced: true, issueCount: 1, filedIssueCount: 0 })
+    const stored = await f.documents.get('p1', f.document.id)
+    const reportIssue = stored.versions[0]?.issues[0]
+    // Identity is unchanged, so the id and the journal address stay stable.
+    expect(reportIssue).toMatchObject({ id: 'i1', suggestedFix: correctedFix })
+
+    const { events } = await f.journal.read('p1')
+    expect(events.filter((event) => event.kind === 'issue')).toHaveLength(1)
+    const revision = events.find((event) => event.kind === 'issue_revision')
+    expect(revision).toMatchObject({
+      targetEventId: 'e1',
+      issue: { id: 'i1', suggestedFix: correctedFix }
+    })
+
+    const rows = journalRows(events)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      eventId: 'e1',
+      issueId: 'i1',
+      suggestedFix: correctedFix,
+      explanationL1: correctedExplanation
+    })
+    expect(journalCount(events)).toMatchObject({ issues: 1, reviews: 2 })
+    expect(journalStats(events, 'all', new Date('2026-11-21T12:00:00.000Z')).rangeTotal).toBe(1)
+
+    const source = resolveJournalSource(stored, 'v1', 'i1')
+    expect(source.available && source.issue.suggestedFix).toBe(correctedFix)
+
+    const drill = buildDrillSet({
+      events,
+      scope: { mode: 'all' },
+      length: 6,
+      now: new Date('2026-11-21T12:00:00.000Z'),
+      attemptedSentences: new Set()
+    })
+    expect(drill.candidates).toHaveLength(1)
+    expect(drill.candidates[0]).toMatchObject({
+      sourceEventId: 'e1',
+      suggestedFix: correctedFix,
+      explanationL1: correctedExplanation
+    })
+  })
+
+  it('files a new id and retracts a removed one on a replacement report', async () => {
+    const f = await fixture()
+    const twoIssueFeedback: Feedback = {
+      ...feedback,
+      issues: [
+        feedback.issues[0]!,
+        {
+          id: 'i2',
+          quote: 'stayed',
+          start: 43,
+          end: 49,
+          category: '用词',
+          suggestedFix: 'remained',
+          explanationL1: '更正式。'
+        }
+      ]
+    }
+    const base: SettleSnapshot = {
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text,
+      wordCount: 11,
+      framework: 'cefr',
+      modelId: 'model-a',
+      feedback: twoIssueFeedback,
+      elapsedMs: 1000
+    }
+    await f.settle(base)
+    const next = await f.settle({
+      ...base,
+      feedback: {
+        ...twoIssueFeedback,
+        issues: [
+          {
+            id: 'i3',
+            quote: 'coffee',
+            start: 23,
+            end: 29,
+            category: '用词',
+            suggestedFix: 'café',
+            explanationL1: '更具体。'
+          }
+        ]
+      },
+      elapsedMs: 2000
+    })
+
+    expect(next.filedIssueCount).toBe(1)
+    const { events } = await f.journal.read('p1')
+    expect(events.filter((event) => event.kind === 'issue').map((event) => event.issue.id)).toEqual(
+      ['i1', 'i2', 'i3']
+    )
+    expect(events.filter((event) => event.kind === 'issue_retraction')).toHaveLength(2)
+
+    const rows = journalRows(events)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ eventId: 'e4', issueId: 'i3', suggestedFix: 'café' })
+    expect(journalCount(events)).toMatchObject({ issues: 1, reviews: 2 })
+
+    const drill = buildDrillSet({
+      events,
+      scope: { mode: 'all' },
+      length: 6,
+      now: new Date('2026-11-21T12:00:00.000Z'),
+      attemptedSentences: new Set()
+    })
+    expect(drill.candidates.map((candidate) => candidate.sourceEventId)).toEqual(['e4'])
+  })
+
   it('restores the previous document when the journal append fails', async () => {
     const f = await fixture()
     const before = await f.documents.get('p1', f.document.id)
     const failingJournal: SettleDeps['journal'] = {
-      append: () => Promise.reject(new Error('ENOSPC'))
+      append: () => Promise.reject(new Error('ENOSPC')),
+      read: () => Promise.resolve({ events: [], warnings: [] })
     }
 
     await expect(

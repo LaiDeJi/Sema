@@ -140,8 +140,11 @@ implementation; `en` is the fallback language.
   behaviour, and whether `练习` requires a topic before `开始写作`.
 - Whether `开始第一篇` and `新建文档` are the same entry, and their exact
   placement in the empty state.
-- The panel's visible dismiss action and its focus/return behaviour; only Esc
-  is stated (#7).
+- The panel's visible dismiss action and its focus/return behaviour. Settled:
+  the panel is a modal dialog with initial focus on the title field, a Tab
+  trap, a focus return to its opener on close, and an inert background; Esc,
+  the backdrop, and the visible dismiss action all close it while creation is
+  not in flight (#7).
 - Document title renaming after creation; #11 leaves generated-title renaming
   to the studio, and #7 does not specify it.
 - The exact free-document create IPC channel.

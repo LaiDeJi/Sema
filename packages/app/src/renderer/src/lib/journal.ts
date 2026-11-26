@@ -1,4 +1,4 @@
-import type { JournalCategoryRow, JournalRange, JournalStats } from '@sema/shared'
+import type { JournalCategoryRow, JournalGroup, JournalRange, JournalStats } from '@sema/shared'
 
 export interface BandRows {
   rows: JournalCategoryRow[]
@@ -57,6 +57,45 @@ export function monthGroupLabel(year: number, month: number, locale: string): st
   return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(
     new Date(year, month - 1, 1)
   )
+}
+
+export interface JournalPageGroups {
+  /** Groups in display order; a collapsed category group keeps its full rows. */
+  groups: JournalGroup[]
+  /** Rows available in open groups but beyond this page. */
+  hidden: number
+}
+
+/**
+ * Bounds a long ledger without splitting a group's count. Time groups are all
+ * pageable; only open category groups consume the page, so a collapsed group
+ * never hides another group's first rows. The caller renders only the rows of
+ * open groups and offers 显示更多 for `hidden`.
+ */
+export function paginateJournalGroups(
+  groups: readonly JournalGroup[],
+  limit: number,
+  openCategoryGroups: ReadonlySet<string>
+): JournalPageGroups {
+  const pageSize = Math.max(0, Math.trunc(limit))
+  let remaining = pageSize
+  let pageable = 0
+  let shown = 0
+
+  const paged = groups.map((group) => {
+    const isPageable = group.kind !== 'category' || openCategoryGroups.has(group.key)
+    if (!isPageable) return group
+    pageable += group.rows.length
+    const rows = group.rows.slice(0, remaining)
+    remaining -= rows.length
+    shown += rows.length
+    return { ...group, rows }
+  })
+
+  return {
+    groups: paged.filter((group) => group.count > 0),
+    hidden: Math.max(0, pageable - shown)
+  }
 }
 
 /**

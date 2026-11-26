@@ -30,11 +30,18 @@ function Button({
   variant,
   size,
   asChild = false,
+  type,
   ...props
 }: ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean }): JSX.Element {
   const Comp = asChild ? Slot : 'button'
-  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />
+  // A native button defaults to type="button" so it cannot submit an enclosing
+  // form by accident. asChild keeps the child's own semantics; only an explicit
+  // type is forwarded there.
+  const buttonType = asChild ? (type !== undefined ? { type } : {}) : { type: type ?? 'button' }
+  return (
+    <Comp className={cn(buttonVariants({ variant, size }), className)} {...buttonType} {...props} />
+  )
 }
 
 export { Button, buttonVariants }

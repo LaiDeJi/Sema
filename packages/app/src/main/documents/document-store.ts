@@ -33,6 +33,7 @@ import {
 } from '@sema/shared'
 import { writeFileAtomic } from '../connection/atomic-write'
 import { safeId } from '../ids'
+import { createKeyedQueue } from '../keyed-queue'
 
 /**
  * One `profiles/<id>/documents/<documentId>.json` per document
@@ -50,6 +51,8 @@ export interface DocumentStore {
    */
   openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
+  /** Every readable document with its versions, for journal reconciliation. */
+  all(profileId: string): Promise<Document[]>
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
   /** Persists the footer's per-writing model/effort override. */
   updateRunSettings(
@@ -88,6 +91,8 @@ export interface ReviewResult {
   version: DocumentVersion
   /** True when the latest version's report was replaced instead of appended. */
   replaced: boolean
+  /** The issue payloads the replaced report had; empty for a new version. */
+  previousIssues: Issue[]
 }
 
 export interface DocumentStoreOptions {
@@ -117,7 +122,8 @@ function issueMatchKey(issue: Issue): string {
 /**
  * An unchanged re-run replaces the version's report but keeps the journal
  * usable: an issue that still matches (normalized quote + span + category)
- * keeps its previous id, so `documentVersionId + issue.id` links resolve.
+ * keeps its previous id, even when its suggested fix or L1 explanation
+ * changed. The correction text is then filed as an append-only revision.
  */
 function preserveIssueIds(previous: readonly Issue[], next: readonly Issue[]): Issue[] {
   const priorIds = new Map<string, string>()
@@ -147,20 +153,10 @@ export function createDocumentStore(
    * and a follow-up append (or a settle) must never overwrite each other with
    * an older snapshot; every write itself is still temp-file + rename.
    */
-  const documentQueues = new Map<string, Promise<void>>()
+  const documentQueues = createKeyedQueue()
 
   function serialize<T>(profileId: string, documentId: string, task: () => Promise<T>): Promise<T> {
-    const key = `${profileId}\u0000${documentId}`
-    const previous = documentQueues.get(key) ?? Promise.resolve()
-    const run = previous.then(task, task)
-    const tail = run.then(
-      () => undefined,
-      () => undefined
-    )
-    documentQueues.set(key, tail)
-    return run.finally(() => {
-      if (documentQueues.get(key) === tail) documentQueues.delete(key)
-    })
+    return documentQueues(`${profileId}\u0000${documentId}`, task)
   }
 
   function documentsDir(profileId: string): string {
@@ -367,6 +363,11 @@ export function createDocumentStore(
       return read(profileId, documentId)
     },
 
+    async all(profileId) {
+      await readProfile(profileId)
+      return scan(profileId)
+    },
+
     async saveWorking(profileId, documentId, working) {
       await readProfile(profileId)
       const parsed = TipTapDocumentSchema.parse(working)
@@ -445,7 +446,12 @@ export function createDocumentStore(
           : [...existing.versions, version]
         const updated: Document = { ...existing, versions }
         await write(updated, profileId)
-        return { document: updated, version, replaced }
+        return {
+          document: updated,
+          version,
+          replaced,
+          previousIssues: replaced ? [...latest.issues] : []
+        }
       })
     },
 

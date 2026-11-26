@@ -1,4 +1,4 @@
-import { seenIssueCount } from '@sema/shared'
+import { currentJournalIssueEvents, seenIssueCount, type JournalEvent } from '@sema/shared'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from './journal-store'
 
@@ -13,6 +13,8 @@ import type { JournalStore } from './journal-store'
 export interface SeenCountsInput {
   documents: Pick<DocumentStore, 'get'>
   journal: Pick<JournalStore, 'read'>
+  /** Main's upgrade reconciliation, so the count uses the current projection. */
+  reconcile?: (profileId: string) => Promise<{ events: JournalEvent[] }>
   profileId: string
   documentId: string
   documentVersionId: string
@@ -25,19 +27,22 @@ export async function seenCountsForVersion(
   const version = document.versions.find((entry) => entry.id === input.documentVersionId)
   if (!version) return {}
 
-  const { events } = await input.journal.read(input.profileId)
+  const events = input.reconcile
+    ? (await input.reconcile(input.profileId)).events
+    : (await input.journal.read(input.profileId)).events
   const filedForThisVersion = new Set<string>()
-  for (const event of events) {
-    if (event.kind === 'issue' && event.documentVersionId === version.id) {
-      filedForThisVersion.add(event.issue.id)
+  for (const current of currentJournalIssueEvents(events)) {
+    if (current.event.documentVersionId === version.id) {
+      filedForThisVersion.add(current.issue.id)
     }
   }
 
   const counts: Record<string, number> = {}
   for (const issue of version.issues) {
     const stored = seenIssueCount(events, issue)
-    // An unchanged re-run files no new issue events but replaces the report, so
-    // the current issue may have no event of its own. It still counts as one.
+    // A replacement report can introduce a new id whose event is not yet in
+    // the read, or keep an id whose original event was retracted. It still
+    // counts as one current occurrence.
     counts[issue.id] = filedForThisVersion.has(issue.id) ? stored : stored + 1
   }
   return counts

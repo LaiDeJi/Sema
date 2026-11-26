@@ -53,7 +53,7 @@ export function ConnectionSummary({ connection, onChange }: ConnectionSummaryPro
         {onChange && (
           <button
             type="button"
-            className="ml-auto text-[11.5px] text-accent underline underline-offset-2 hover:opacity-75"
+            className="ml-auto rounded px-0.5 py-0.5 text-[11.5px] text-accent underline underline-offset-2 transition-colors hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={onChange}
           >
             {t('connection.change')}

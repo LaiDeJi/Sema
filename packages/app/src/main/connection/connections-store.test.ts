@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ConnectionRecord } from '@sema/shared'
+import { connectionCatalogEvidence, toConnectionView, type ConnectionRecord } from '@sema/shared'
 import { createConnectionStore } from './connections-store'
 
 const tempDirs: string[] = []
@@ -37,6 +37,33 @@ describe('connections store', () => {
     const raw = await readFile(file, 'utf8')
     expect(raw).toContain('"schemaVersion": 1')
     expect(raw).not.toContain('apiKey')
+  })
+
+  it('round-trips the non-secret model catalog', async () => {
+    const { store } = await storeAtTemp()
+    const evidence = connectionCatalogEvidence({
+      baseUrl: record.baseUrl,
+      resolvedBaseUrl: record.resolvedBaseUrl,
+      credentialId: record.credentialId,
+      credentialVersion: 'gen-1'
+    })
+    const cached: ConnectionRecord = {
+      ...record,
+      credentialVersion: 'gen-1',
+      modelCatalog: {
+        models: ['deepseek-chat', 'deepseek-reasoner'],
+        evidence
+      }
+    }
+
+    await store.save(cached)
+
+    const loaded = await store.load()
+    expect(loaded.connection).toEqual(cached)
+    expect(toConnectionView(loaded.connection!, true).modelCatalog?.models).toEqual([
+      'deepseek-chat',
+      'deepseek-reasoner'
+    ])
   })
 
   it('drops unknown keys on load and reports a warning for each', async () => {

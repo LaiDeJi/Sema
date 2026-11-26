@@ -79,6 +79,26 @@ The probe, presets, origin-scoped key rules, and 已验证/未验证 behaviour a
 specified in [onboarding-profiles.md](onboarding-profiles.md); Settings reuses
 that form. Settings adds (#12):
 
+- Save stores the non-secret `/models` result with the connection. Reopening
+  Settings or the app hydrates the form's picker from it, so `获取模型列表`
+  is a refresh, not a requirement; manual model-ID entry stays available. The
+  writing footer's model menu hydrates from the same saved list.
+- A connection saved before either field existed is upgraded on read: main
+  writes one non-secret `credentialVersion` through the ordinary atomic record
+  path, drops any catalog that predates the token, and then lazily probes with
+  the stored key when Settings' provider form or the writing model picker is
+  opened. That probe persists only the catalog, never the key; a failure writes
+  nothing, so the next open retries and `获取模型列表` stays the manual refresh.
+- The cache is valid only for the exact endpoint (`baseUrl` and
+  `resolvedBaseUrl`), credential generation, headers, requestBody,
+  providerOptions, and quirks it was fetched with. A change to any of those
+  drops or replaces it; a name, model-ID, or verification-stamp change keeps
+  it. Switching to another connection never shows the previous connection's
+  list. The generation token is non-secret and changes with the stored secret,
+  so no key-derived data enters `connections.json`.
+- A fresh probe wins over an older one: editing the endpoint, key, or advanced
+  data invalidates an in-flight result before it can land in the form.
+
 - Save is blocked by a bad scheme/path, a missing key on a remote origin,
   invalid advanced data, or a missing model after a failed probe. It is never
   blocked by reachability.
@@ -203,13 +223,17 @@ Inherited from #4 (#12):
 array, no `activeId`, no per-profile pointer (#12).
 
 `ConnectionRecord` is `name` (1–24), normalized `baseUrl`, `resolvedBaseUrl`
-(nullable), `modelId`, `credentialId`, `verifiedAt` (nullable), and optional
-`headers`, `requestBody`, `providerOptions`, `quirks`. It has no `apiKey`,
-`hasKey`, `modelLabel`, `presetId`, or `lastError`; `hasKey` is derived, the
-preset is derived from the base URL, and the connection `name` + `modelId` are
-the display strings. `ConnectionView` adds `requiresKey`, `hasKey`, `verified`;
-`ConnectionDraft` may carry a write-only `apiKey` and no
-`credentialId`/`verifiedAt`/`resolvedBaseUrl`. The provider factory uses
+(nullable), `modelId`, `credentialId`, an optional non-secret
+`credentialVersion`, `verifiedAt` (nullable), an optional non-secret
+`modelCatalog` (`models` + the opaque `evidence` that validated them), and
+optional `headers`, `requestBody`, `providerOptions`, `quirks`. It
+has no `apiKey`, `hasKey`, `modelLabel`, `presetId`, or `lastError`; `hasKey`
+is derived, the preset is derived from the base URL, and the connection
+`name` + `modelId` are the display strings. `ConnectionView` adds `requiresKey`,
+`hasKey`, `verified`, forwards the non-secret `credentialVersion`, and exposes
+only a validated `modelCatalog.models`;
+`ConnectionDraft` may carry a write-only `apiKey`, a fresh `models` list, and
+no `credentialId`/`verifiedAt`/`resolvedBaseUrl`. The provider factory uses
 `resolvedBaseUrl ?? baseUrl`. The file is written atomically; the secret lives
 only in the safeStorage-encrypted store. The loader drops unknown keys with a
 warning, copies a corrupt file to `connections.json.bak`, and treats it as no
@@ -233,7 +257,21 @@ The record has no `modelLabel`; the connection display is `name` + `modelId`
 - `connection:get` → `ConnectionView` (#12).
 - `connection:probe` `{ baseUrl, apiKey?, useStoredKey?, headers? }` →
   `ProbeResult` (no write) (#12).
-- `connection:save` `ConnectionDraft` → `ConnectionView` (#12).
+- `connection:save` `ConnectionDraft` → `ConnectionView` (#12); a fresh
+  `models` list is stored with the record under the save's evidence.
+- `connection:cacheModels` `{ baseUrl, credentialVersion, models }` →
+  `ConnectionView | null`: a typed stale-safe catalog write for a caller that
+  already holds a fresh `/models` result. The footer and Settings lazy path use
+  `connection:ensureCatalog`; this channel keeps that lower-level write
+  available. Main verifies that `baseUrl` and the credential generation still
+  match the saved record; a stale endpoint or previous key generation is a
+  no-op. It never stamps `verifiedAt`; it broadcasts the updated view so a
+  later Settings open hydrates, while an open form ignores a catalog-only
+  change and keeps its draft.
+- `connection:ensureCatalog` → `{ connection, probe } | null`: the lazy upgrade
+  probe. Main upgrades a legacy record, reuses a current catalog without a
+  network call, otherwise probes with the stored key and saves the non-secret
+  list. A failed probe returns its result without writing anything.
 - `connection:verify` → `{ connection, probe }` (uses the saved record/key,
   writes the stamp) (#12).
 - `connection:changed` is a main→renderer event carrying `ConnectionView` (#12).
@@ -271,7 +309,7 @@ run-driven stamps (#12).
 | Key states       | 密钥已保存 · 无需密钥 · 密钥缺失                                         | Key saved · No key needed · Key missing                                                                     |
 | Key placeholder  | 已保存 · 留空沿用                                                        | Saved · leave blank to keep                                                                                 |
 | Origin change    | 端点已更改 · 请重新填写                                                  | Endpoint changed · enter the key again                                                                      |
-| Origin hint      | 旧端点的密钥不会发送到新地址。                                           | The previous endpoint's key is never sent to the new address.                                               |
+| Origin hint      | 旧端点的密钥不会发送到新地址。                                           | The previous endpoint’s key is never sent to the new address.                                               |
 | Advanced         | 高级选项 · 请求头 · 请求体附加字段 · 兼容性                              | Advanced · Headers · Extra request body fields · Compatibility                                              |
 | Quirks           | 默认 · 仅 JSON 对象 · 不支持 response_format                             | Default · JSON object only · No response_format                                                             |
 | JSON error       | 这段不是合法的 JSON 对象。                                               | This is not a valid JSON object.                                                                            |
@@ -282,7 +320,7 @@ run-driven stamps (#12).
 | Variety hint     | 用于反馈和生成题目；级别、练习和统计仍按 {{language}} 计算。             | Used in feedback and generated topics; levels, drills and stats stay keyed to {{language}}.                 |
 | Scenarios hint   | 选题时用这些题材出题。可多选。                                           | Topics draw on these scenarios. Pick any.                                                                   |
 | Topics erase     | 更改级别、方言或写作题材会清除已保存的选题建议；写作和练习文档不受影响。 | Changing level, dialect, or scenarios clears saved Topics suggestions; writing and practice documents stay. |
-| UI fallback      | 这个界面的翻译还没有完成，先显示英文。                                   | This interface isn't translated yet, so it shows in English for now.                                        |
+| UI fallback      | 这个界面的翻译还没有完成，先显示英文。                                   | This interface isn’t translated yet, so it shows in English for now.                                        |
 | Logs             | 调用日志 · 打开文件夹 · 清除日志 · 清除全部日志？不能恢复。              | Call logs · Open folder · Clear logs · Clear all logs? This cannot be undone.                               |
 | Logs hint        | 日志只在本机，不会上传。                                                 | Logs stay on this machine and are never uploaded.                                                           |
 | Footer           | 全部数据保存在这台电脑上。                                               | Everything stays on this computer.                                                                          |
@@ -315,7 +353,7 @@ a saved-connections shelf or per-profile providers (post-v1); changing L1/target
 after creation (new profile); an http-to-remote warning (the settled form
 accepts http/https; if added, it belongs to the shared form); the studio's
 no-connection blocked state (#4's call-states policy); topic/drill/journal
-internals; provider catalogs, remote model metadata, fallback chains, and
+internals; provider preset catalogs, remote model metadata, fallback chains, and
 multi-wire adapters. This file does not reopen them.
 
 Still unspecified on this surface:

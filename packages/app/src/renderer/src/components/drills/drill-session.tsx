@@ -433,6 +433,7 @@ function DrillQuestion({
           <textarea
             id={answerId}
             ref={textareaRef}
+            name="drill-answer"
             {...target}
             rows={3}
             spellCheck={false}

@@ -17,7 +17,7 @@ import {
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { journalRangeKey, monthGroupLabel } from '../../lib/journal'
+import { journalRangeKey, monthGroupLabel, paginateJournalGroups } from '../../lib/journal'
 import { copyLanguageFor } from '../../lib/languages'
 import { bareLevelLabel } from '../../lib/levels'
 import type { DrillIntent } from '../../lib/shell'
@@ -29,6 +29,11 @@ import type { AppliedLevel } from './level-band'
 import { StatsBand } from './stats-band'
 
 type ResolvedSource = Extract<JournalSourceResolution, { available: true }>
+
+/** Long ledgers render in bounded pages; groups keep their full counts. */
+const ROW_PAGE_SIZE = 50
+/** A keystroke does not start an IPC read until the learner pauses. */
+const SEARCH_DEBOUNCE_MS = 200
 
 /**
  * A run's `start` response and its broadcast can cross in flight: the settle
@@ -89,7 +94,9 @@ export function JournalPage({
   const [range, setRange] = useState<JournalRange>('8w')
   const [grouping, setGrouping] = useState<JournalGrouping>('time')
   const [category, setCategory] = useState<string | null>(null)
+  const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
+  const [rowLimit, setRowLimit] = useState(ROW_PAGE_SIZE)
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null)
   const [openCategoryGroups, setOpenCategoryGroups] = useState<Set<string>>(new Set())
   const [totals, setTotals] = useState<JournalTotals | null>(null)
@@ -124,6 +131,13 @@ export function JournalPage({
   const activeRows = rows.filter((row) => !row.excluded)
   const excludedRows = rows.filter((row) => row.excluded)
   const groups = groupJournalRows(activeRows, grouping)
+  // The ledger is bounded for long histories. Group counts stay the full count,
+  // and 显示更多 reveals the next page without re-reading the journal.
+  const pagedGroups = paginateJournalGroups(groups, rowLimit, openCategoryGroups)
+  const visibleGroups = pagedGroups.groups
+  const hiddenActiveCount = pagedGroups.hidden
+  const visibleExcludedRows = excludedRows.slice(0, rowLimit)
+  const hiddenExcludedCount = excludedRows.length - visibleExcludedRows.length
   const groupSignature = groups.map((group) => group.key).join('\u0000')
   const rangeLabel = t(journalRangeKey(range))
   const activeFilter = category !== null || query.trim().length > 0
@@ -138,6 +152,14 @@ export function JournalPage({
     announceNonceRef.current += 1
     setAnnouncement({ text, nonce: announceNonceRef.current })
   }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(queryInput)
+      setRowLimit(ROW_PAGE_SIZE)
+    }, SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [queryInput])
 
   // A run can settle while 错题本 is open (feedback survives navigation). Main
   // broadcasts that settle, so the header, band, and list refresh without
@@ -333,6 +355,7 @@ export function JournalPage({
     setStats(null)
     setList(null)
     setLoadError(false)
+    setRowLimit(ROW_PAGE_SIZE)
     // A new range is a new category ranking; open its top group.
     if (grouping === 'category') categoryEntryRef.current = false
     setRange(next)
@@ -345,6 +368,7 @@ export function JournalPage({
 
   function selectCategory(next: string | null): void {
     setCategory(next)
+    setRowLimit(ROW_PAGE_SIZE)
     if (next !== null && grouping === 'category') {
       setOpenCategoryGroups((current) => new Set(current).add(next))
     }
@@ -352,7 +376,9 @@ export function JournalPage({
 
   function clearFilters(): void {
     setCategory(null)
+    setQueryInput('')
     setQuery('')
+    setRowLimit(ROW_PAGE_SIZE)
   }
 
   function toggleCategoryGroup(key: string): void {
@@ -759,6 +785,7 @@ export function JournalPage({
           <label className="ms-auto flex items-center gap-2">
             <span className="sr-only">{t('journal.categoryFilter')}</span>
             <select
+              name="journal-category"
               value={category ?? ''}
               className="max-w-[220px] rounded-token border border-line bg-card px-2 py-1 text-[11.5px] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onChange={(event) => selectCategory(event.target.value || null)}
@@ -779,10 +806,13 @@ export function JournalPage({
             <span className="sr-only">{t('journal.searchLabel')}</span>
             <input
               type="search"
-              value={query}
+              name="journal-search"
+              value={queryInput}
               placeholder={t('journal.searchPlaceholder')}
+              autoComplete="off"
+              spellCheck={false}
               className="w-[260px] rounded-token border border-line bg-card px-2.5 py-1 text-[11.5px] text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent max-[760px]:w-[190px]"
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => setQueryInput(event.target.value)}
             />
           </label>
         </div>
@@ -828,7 +858,7 @@ export function JournalPage({
             </div>
           ) : (
             <>
-              {groups.map((group) => {
+              {visibleGroups.map((group) => {
                 if (group.kind === 'month') {
                   return (
                     <section key={group.key} className="mb-6">
@@ -870,6 +900,16 @@ export function JournalPage({
                 )
               })}
 
+              {hiddenActiveCount > 0 && (
+                <button
+                  type="button"
+                  className="mt-1 rounded-token border border-line px-3 py-1.5 text-[11.5px] text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  onClick={() => setRowLimit((limit) => limit + ROW_PAGE_SIZE)}
+                >
+                  {t('journal.showMore', { count: hiddenActiveCount })}
+                </button>
+              )}
+
               {excludedRows.length > 0 && (
                 <section
                   aria-labelledby="journal-excluded-heading"
@@ -884,7 +924,16 @@ export function JournalPage({
                       {t('journal.groupCount', { count: excludedRows.length })}
                     </span>
                   </h2>
-                  <ul className="flex flex-col gap-2">{excludedRows.map(rowElement)}</ul>
+                  <ul className="flex flex-col gap-2">{visibleExcludedRows.map(rowElement)}</ul>
+                  {hiddenExcludedCount > 0 && (
+                    <button
+                      type="button"
+                      className="mt-2 rounded-token border border-line px-3 py-1.5 text-[11.5px] text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                      onClick={() => setRowLimit((limit) => limit + ROW_PAGE_SIZE)}
+                    >
+                      {t('journal.showMore', { count: hiddenExcludedCount })}
+                    </button>
+                  )}
                 </section>
               )}
             </>

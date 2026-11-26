@@ -1,7 +1,7 @@
 import { toConnectionView, type ConnectionView } from '@sema/shared'
 import { applyRunVerification } from '../connection/verify'
-import type { ConnectionStore } from '../connection/connections-store'
 import type { SecretStore } from '../connection/save'
+import type { ConnectionStore } from '../connection/connections-store'
 
 /**
  * Any successful run refreshes the connection's `verifiedAt`; auth and
@@ -46,7 +46,6 @@ export function createRunVerifier(
     const update = applyRunVerification(connection, outcome, new Date().toISOString())
     if (!update.changed) return
     await deps.connectionStore.save(update.record)
-    const hasKey = (await deps.secretStore.read(update.record.credentialId)) !== null
-    deps.broadcastConnection(toConnectionView(update.record, hasKey))
+    deps.broadcastConnection(toConnectionView(update.record, currentKey !== null))
   }
 }

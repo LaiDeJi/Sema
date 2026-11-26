@@ -8,7 +8,10 @@ import type { DocumentKind, DocumentTimestamp } from './documents'
  * `profiles/<id>/journal/events.jsonl` (docs/design/journal-stats.md).
  * SQLite is only a rebuildable index, never the source of truth.
  *
- * #20 owns the `issue` and `level` variants; #25 appends `exclusion`.
+ * #20 owns the `issue` and `level` variants; #25 appends `exclusion`. An
+ * unchanged-text re-review may append `issue_revision` / `issue_retraction`
+ * rather than rewriting a filed event: the latest report is canonical, while
+ * every older event remains in the file as history.
  */
 export const JOURNAL_SCHEMA_VERSION = 1
 
@@ -68,6 +71,38 @@ export const JournalIssueEventSchema = z
     }
   })
 export type JournalIssueEvent = z.infer<typeof JournalIssueEventSchema>
+
+/**
+ * A same-text re-review's changed correction for an issue already filed. It
+ * targets the original `issue` event by id and carries the complete current
+ * issue, so readers can project the latest correction without mutating the
+ * ledger. Event ids stay stable: exclusions and practice counts still address
+ * the original filing.
+ */
+export const JournalIssueRevisionEventSchema = z.object({
+  ...JournalBaseFields,
+  kind: z.literal('issue_revision'),
+  documentVersionId: z.string().min(1),
+  /** The `issue` event whose correction this replaces. */
+  targetEventId: z.string().min(1),
+  issue: IssueSchema
+})
+export type JournalIssueRevisionEvent = z.infer<typeof JournalIssueRevisionEventSchema>
+
+/**
+ * A same-text re-review no longer reports a previously filed issue. The event
+ * stays in the ledger; the projection hides it from the live report, stats,
+ * and drill building. Nothing is deleted, so an index rebuild replays the same
+ * visible state.
+ */
+export const JournalIssueRetractionEventSchema = z.object({
+  ...JournalBaseFields,
+  kind: z.literal('issue_retraction'),
+  documentVersionId: z.string().min(1),
+  /** The `issue` event the latest report no longer contains. */
+  targetEventId: z.string().min(1)
+})
+export type JournalIssueRetractionEvent = z.infer<typeof JournalIssueRetractionEventSchema>
 
 /** One level impression per settled review, including empty and unchanged. */
 export const JournalLevelEventSchema = z.object({
@@ -168,7 +203,9 @@ export function buildExclusionJournalEvent(input: ExclusionEventInput): JournalE
 export const JournalEventSchema = z.discriminatedUnion('kind', [
   JournalIssueEventSchema,
   JournalLevelEventSchema,
-  JournalExclusionEventSchema
+  JournalExclusionEventSchema,
+  JournalIssueRevisionEventSchema,
+  JournalIssueRetractionEventSchema
 ])
 export type JournalEvent = z.infer<typeof JournalEventSchema>
 
@@ -297,6 +334,60 @@ export function buildIssueJournalEvent(input: IssueEventInput): JournalIssueEven
     targetStart: input.issue.start - snapshot.sentenceStart,
     targetEnd: input.issue.end - snapshot.sentenceStart,
     issue: input.issue
+  }
+}
+
+export interface IssueRevisionEventInput {
+  id: string
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  targetEventId: string
+  filedAt: DocumentTimestamp
+  issue: Issue
+}
+
+/** Builds one correction update for an issue already filed under this version. */
+export function buildIssueRevisionJournalEvent(
+  input: IssueRevisionEventInput
+): JournalIssueRevisionEvent {
+  return {
+    v: JOURNAL_SCHEMA_VERSION,
+    id: input.id,
+    kind: 'issue_revision',
+    profileId: input.profileId,
+    documentId: input.documentId,
+    documentVersionId: input.documentVersionId,
+    filedAt: input.filedAt,
+    source: 'feedback',
+    targetEventId: input.targetEventId,
+    issue: input.issue
+  }
+}
+
+export interface IssueRetractionEventInput {
+  id: string
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  targetEventId: string
+  filedAt: DocumentTimestamp
+}
+
+/** Builds the append-only note that the latest report no longer has an issue. */
+export function buildIssueRetractionJournalEvent(
+  input: IssueRetractionEventInput
+): JournalIssueRetractionEvent {
+  return {
+    v: JOURNAL_SCHEMA_VERSION,
+    id: input.id,
+    kind: 'issue_retraction',
+    profileId: input.profileId,
+    documentId: input.documentId,
+    documentVersionId: input.documentVersionId,
+    filedAt: input.filedAt,
+    source: 'feedback',
+    targetEventId: input.targetEventId
   }
 }
 

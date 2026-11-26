@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { JournalCategoryRow } from '@sema/shared'
-import { bandRows, journalRangeKey } from './journal'
+import type { JournalCategoryRow, JournalGroup, JournalIssueRow } from '@sema/shared'
+import { bandRows, journalRangeKey, paginateJournalGroups } from './journal'
 
 function row(category: string, count: number): JournalCategoryRow {
   return { category, count, bucketCounts: [count] }
@@ -16,6 +16,52 @@ const categories = [
   row('拼写', 3),
   row('冠词', 2)
 ]
+
+describe('long ledger paging', () => {
+  function rows(prefix: string, count: number): JournalIssueRow[] {
+    return Array.from(
+      { length: count },
+      (_, index) => ({ eventId: `${prefix}-${index}` }) as JournalIssueRow
+    )
+  }
+
+  const timeGroups: JournalGroup[] = [
+    { key: '2026-11', kind: 'month', year: 2026, month: 11, count: 30, rows: rows('a', 30) },
+    { key: '2026-10', kind: 'month', year: 2026, month: 10, count: 30, rows: rows('b', 30) }
+  ]
+
+  it('renders one page and reports the rest without changing group counts', () => {
+    const page = paginateJournalGroups(timeGroups, 50, new Set())
+
+    expect(page.groups.map((group) => group.rows.length)).toEqual([30, 20])
+    expect(page.groups.map((group) => group.count)).toEqual([30, 30])
+    expect(page.hidden).toBe(10)
+  })
+
+  it('does not let a collapsed category group consume the page', () => {
+    const categoryGroups: JournalGroup[] = [
+      {
+        key: '时态',
+        kind: 'category',
+        category: '时态',
+        count: 30,
+        rows: rows('a', 30)
+      },
+      {
+        key: '用词',
+        kind: 'category',
+        category: '用词',
+        count: 30,
+        rows: rows('b', 30)
+      }
+    ]
+
+    const page = paginateJournalGroups(categoryGroups, 50, new Set(['用词']))
+
+    expect(page.groups.find((group) => group.key === '用词')?.rows).toHaveLength(30)
+    expect(page.hidden).toBe(0)
+  })
+})
 
 describe('stats band rows', () => {
   it('shows the top six and the tail as 另有 N 类 · M 条', () => {

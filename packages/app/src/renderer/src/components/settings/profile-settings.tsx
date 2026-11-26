@@ -421,6 +421,7 @@ export function ProfileSettingsSection({
           </label>
           <input
             id={`${sectionId}-name`}
+            name="profile-name"
             className={`${FIELD_CLASS} max-w-[360px] ${
               error === 'name' ? 'border-feedback-line bg-feedback-soft' : 'border-line-strong'
             }`}
@@ -538,6 +539,7 @@ export function ProfileSettingsSection({
           </div>
           <input
             className={`${FIELD_CLASS} mt-2 border-line-strong text-[12.5px]`}
+            name="profile-custom-scenario"
             value={customScenario}
             maxLength={PROFILE_SCENARIO_CUSTOM_MAX}
             placeholder={t('settings.customScenario')}

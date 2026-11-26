@@ -198,6 +198,7 @@ export function IssueDiscussion({
 
       <form className="flex flex-col gap-1.5" onSubmit={(event) => void ask(event)}>
         <textarea
+          name="issue-follow-up"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={t('feedback.discussionPlaceholder')}

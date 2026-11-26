@@ -46,6 +46,10 @@ write it initiates is an explicit level apply (#9).
 - No severity, no confidence, no "resolved / mastered" state, no SRS, no date
   picker, no editing or deleting events (#9). Exclusions are append-only events,
   not a mutable status (see below).
+- Free text is debounced before the IPC read, and a ledger longer than 50 rows
+  renders one page with `显示更多`; group counts remain the full counts. This
+  keeps a long history responsive without a second, scroll-virtualised reading
+  mode.
 - Categories are not canonicalised or merged. The band carries
   `类别由批改生成，叫法可能不同；统计按原文分组，不做合并。` The prompt asks
   for a short, stable L1 label, but the journal never invents a taxonomy (#9).
@@ -73,11 +77,19 @@ write it initiates is an explicit level apply (#9).
 - Expanded: the L1 explanation and the source sentence with the error span
   marked, plus `打开原文 · version`, `练这一类`, and `复制改法` (#9).
 - The exact link is `documentId + documentVersionId + issue id`: it opens the
-  immutable review snapshot in the studio at that issue, with the active mark
-  scrolled into view, the matching card expanded, and the other cards in the
-  report. The rail keeps 错题本 current — the snapshot is a detail of the
-  journal, not a switch into the live studio — and `返回错题本` restores the
-  journal's filters, grouping, expanded row, and scroll position (#9).
+  current report in the studio at that issue, with the active mark scrolled
+  into view, the matching card expanded, and the other cards in the report.
+  The rail keeps 错题本 current — the snapshot is a detail of the journal, not
+  a switch into the live studio — and `返回错题本` restores the journal's
+  filters, grouping, expanded row, and scroll position (#9).
+- The stored version is the canonical current report. An unchanged-text
+  re-review can change a correction without creating a new version; a surviving
+  issue id keeps its id and its original `issue` event address. The correction
+  is appended as an `issue_revision`, so this row and `打开原文` show the same
+  fix and explanation as the studio report. An issue absent from the new report
+  gets an `issue_retraction`; it leaves the live list, stats, and drills, while
+  its old event remains in the ledger as history. Neither event is edited or
+  deleted (#9).
 - If the exact version is no longer present, the event does not fuzzy-match:
   the row keeps the snapshotted document title, quote, fix, and explanation, and
   says `原文已不可用 · 记录仍保留`. There is no fuzzy re-anchoring and no
@@ -214,6 +226,15 @@ marker on journal rows (#9). The marker rejection was reversed by the settle
      `outcome: 'agreed' | 'disagreed' | 'unavailable'` (exclude only),
      `reasonL1?`, `at`; the last decision per target wins, nothing is deleted,
      and index rebuild replays it.
+   - `issue_revision` adds `kind: 'issue_revision'`, `documentVersionId`,
+     `targetEventId` (the original filing), and the complete current `issue`.
+     It is appended when a surviving issue's quote, category, suggested fix,
+     or L1 explanation changed (including a legacy alias that needs the current
+     issue id); event ids stay stable for exclusions, practice counts, and
+     drill source links.
+   - `issue_retraction` adds `kind: 'issue_retraction'`, `documentVersionId`,
+     and `targetEventId`; it marks an issue absent from the latest report. The
+     projection hides it from rows, stats, and drills, but the event remains.
    - The event keeps `v`, `id`, `profileId`, `documentId`, `filedAt`,
      `source: 'feedback'` (#9).
 3. Document versions are first-class flat snapshots: id, documentId,
@@ -249,6 +270,35 @@ marker on journal rows (#9). The marker rejection was reversed by the settle
 9. i18n: all chrome keys en + zh-CN; category and explanation content in L1;
    target/L1 `lang` per run; CJK not italicised (#9).
 
+## Upgrade reconciliation
+
+The installed app may already hold a report whose journal was written before
+replacements preserved corrections. Before every journal list, count, stats,
+detail, seen-count, and drill read, main runs one idempotent reconciliation over
+every stored document version; it is serialized with settle so neither sees a
+half-committed pair (#9).
+
+- A current issue is matched to its original `issue` event by
+  `documentVersionId + issue.id` first. A legacy replacement that changed ids
+  falls back to normalized quote + exact absolute span + exact trimmed category
+  within the same version, one-to-one and only for an event whose id is absent
+  from the current report.
+- A matched filing whose quote, category, suggested fix, or L1 explanation
+  differs appends one `issue_revision` targeting the original event. The event
+  id stays the stable address, so exclusions and practice counts remain
+  attached; the revision carries the current issue id as well.
+- A current issue with no matching event appends one normal `issue` event built
+  from the version's `reviewedAt` and `text`.
+- An original filing no longer represented in the stored report, and not adopted
+  by the legacy fallback, appends one `issue_retraction`. An already retracted
+  filing is never retracted twice.
+- Existing lines are never edited or deleted, and the append is one atomic
+  journal write. A second run plans nothing. Deleted documents keep their
+  history and are not retracted.
+- List rows, detail resolution, stats, `见过 N 次`, and drill candidates all
+  read the replayed projection, so the report, 错题本, and drills show the same
+  current correction.
+
 ## Copy
 
 Settled Chinese strings include: `近 8 周`, `近 6 个月`, `全部`, `按时间`,
@@ -275,14 +325,15 @@ consolidated spec (#13).
 
 Still unspecified on this surface:
 
-- the journal list's pagination beyond the current list. All other items above
-  are settled.
+- virtual scrolling beyond the 50-row page and 显示更多 control. All other
+  items above are settled.
 
 ## Coherence notes
 
 - **Resolved at assembly:** every settled review files one `level` event,
-  including zero-issue and unchanged reviews; no `issue` events are filed for a
-  zero-issue or unchanged report (#4, #7, #9).
+  including zero-issue and unchanged reviews. An identical report files no
+  issue events; a replacement report files only revision/retraction/new-id
+  events, never a duplicate occurrence (#4, #7, #9).
 - **Resolved at assembly:** versions use the flat `documentVersionId` model;
   there is no `vid`/`ranAt`/nested `report` (#4, #9).
 - **Resolved at assembly:** `profile:update` is the one partial-update channel

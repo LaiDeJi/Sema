@@ -57,6 +57,8 @@ export interface DrillCallContext {
 
 export interface DrillServiceDeps {
   journal: { read(profileId: string): Promise<{ events: JournalEvent[] }> }
+  /** Upgrade reconciliation before drill candidates are built. */
+  reconcile?: (profileId: string) => Promise<{ events: JournalEvent[] }>
   drills: DrillStore
   /** Reads the profile, the saved connection, and the key at run start. */
   loadContext(profileId: string): Promise<DrillCallContext>
@@ -193,6 +195,8 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
   const now = deps.now ?? (() => new Date())
   const newId = deps.newId ?? (() => randomUUID())
   const isoNow = (): string => now().toISOString()
+  const readJournal = (profileId: string): Promise<{ events: JournalEvent[] }> =>
+    deps.reconcile ? deps.reconcile(profileId) : deps.journal.read(profileId)
 
   const rounds = new Map<string, ActiveRound>()
   const generationByProfile = new Map<string, GenerationRun>()
@@ -442,7 +446,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
   return {
     async preview(request) {
       const [{ events }, attemptedSentences, sessions] = await Promise.all([
-        deps.journal.read(request.profileId),
+        readJournal(request.profileId),
         deps.drills.attemptedSentences(request.profileId),
         deps.drills.list(request.profileId)
       ])
@@ -478,7 +482,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
       }
 
       const [{ events }, attemptedSentences, context] = await Promise.all([
-        deps.journal.read(request.profileId),
+        readJournal(request.profileId),
         deps.drills.attemptedSentences(request.profileId),
         deps.loadContext(request.profileId)
       ])

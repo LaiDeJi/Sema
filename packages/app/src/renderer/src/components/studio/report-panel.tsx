@@ -8,6 +8,7 @@ import {
   type RunFailureKind
 } from '@sema/shared'
 import { copyLanguageFor } from '../../lib/languages'
+import { preferredScrollBehavior } from '../../lib/motion'
 import { categoryCounts, filteredIssues, orderIssues, seenCountForIssue } from '../../lib/review'
 import { IssueDiscussion } from './issue-discussion'
 
@@ -33,7 +34,7 @@ export interface ReportPanelProps {
   onCategoryFilter: (category: string | null) => void
   /** Issue id → `见过 N 次` count from main; null until the read settles. */
   seenCounts: Readonly<Record<string, number>> | null
-  /** Inspector foot's 全部标记: on shows the hairline layer, off keeps one mark. */
+  /** Inspector foot's 显示全部标记: on shows the hairline layer, off keeps one mark. */
   showAllMarks: boolean
   onToggleMarks: () => void
   /** Increments when a mark asks its card to take focus and scroll. */
@@ -108,14 +109,16 @@ export function ReportPanel({
     if (!activeIssueId) return
     const card = cardRefs.current.get(activeIssueId)
     card?.focus({ preventScroll: true })
-    card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    card?.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() })
   }, [activeIssueId, focusCardToken])
 
   useEffect(() => {
     if (scrollCardToken === lastScrollCardToken.current) return
     lastScrollCardToken.current = scrollCardToken
     if (!activeIssueId) return
-    cardRefs.current.get(activeIssueId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    cardRefs.current
+      .get(activeIssueId)
+      ?.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() })
   }, [activeIssueId, scrollCardToken])
 
   useEffect(() => {
@@ -129,14 +132,13 @@ export function ReportPanel({
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        setSummaryOpen(false)
-        summaryTriggerRef.current?.focus()
+        closeSummary()
       }
     }
     const onPointerDown = (event: PointerEvent): void => {
       if (summaryRef.current?.contains(event.target as Node)) return
       if (summaryTriggerRef.current?.contains(event.target as Node)) return
-      setSummaryOpen(false)
+      closeSummary()
     }
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('pointerdown', onPointerDown)
@@ -145,6 +147,16 @@ export function ReportPanel({
       document.removeEventListener('pointerdown', onPointerDown)
     }
   }, [summaryOpen])
+
+  useEffect(() => {
+    if (!summaryOpen) return
+    summaryRef.current?.focus()
+  }, [summaryOpen])
+
+  function closeSummary(): void {
+    setSummaryOpen(false)
+    summaryTriggerRef.current?.focus()
+  }
 
   function move(delta: number): void {
     const next = ordered[activeIndex + delta]
@@ -238,7 +250,7 @@ export function ReportPanel({
                       type="button"
                       aria-expanded={active}
                       aria-controls={explanationId}
-                      className="flex min-w-0 flex-1 items-baseline gap-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="flex min-w-0 flex-1 items-baseline gap-2 rounded-token text-start transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       onClick={() => onActivate(issue.id, 'card')}
                     >
                       <span className="shrink-0 text-[10.5px] tabular-nums text-ink-3">
@@ -352,8 +364,8 @@ export function ReportPanel({
             aria-pressed={showAllMarks}
             className={
               showAllMarks
-                ? 'rounded-full border border-line-strong bg-card px-2 py-0.5 text-[10.5px] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
-                : 'rounded-full border border-dashed border-line px-2 py-0.5 text-[10.5px] text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+                ? 'rounded-full border border-line-strong bg-card px-2 py-0.5 text-[10.5px] text-ink-2 transition-colors hover:border-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+                : 'rounded-full border border-dashed border-line px-2 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
             }
             onClick={onToggleMarks}
           >
@@ -398,7 +410,8 @@ export function ReportPanel({
             ref={summaryRef}
             role="dialog"
             aria-label={t('feedback.summary')}
-            className="mt-2 rounded-token border border-line-strong bg-card px-3 py-2.5 shadow-[var(--shadow-panel)]"
+            tabIndex={-1}
+            className="mt-2 rounded-token border border-line-strong bg-card px-3 py-2.5 shadow-[var(--shadow-panel)] focus:outline-none"
           >
             <p
               {...proseAttributes(l1)}
@@ -412,10 +425,7 @@ export function ReportPanel({
             <button
               type="button"
               className="mt-1 rounded px-1 py-0.5 text-[10.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-              onClick={() => {
-                setSummaryOpen(false)
-                summaryTriggerRef.current?.focus()
-              }}
+              onClick={closeSummary}
             >
               {t('feedback.close')}
             </button>

@@ -1,5 +1,6 @@
 import {
   REASONING_EFFORTS,
+  connectionEndpointIdentity,
   type ConnectionView,
   type Document,
   type DocumentRunSettings,
@@ -9,6 +10,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { unitLabel } from '../../lib/documents'
+import { savedModelCatalog } from '../../lib/model-choice'
 import { cn } from '../../lib/utils'
 
 export interface WritingStatusBarProps {
@@ -46,13 +48,43 @@ export function WritingStatusBar({
 }: WritingStatusBarProps): JSX.Element {
   const { t } = useTranslation()
   const [menu, setMenu] = useState<Menu>(null)
-  const [models, setModels] = useState<string[] | null>(null)
-  const [loadingModels, setLoadingModels] = useState(false)
-  const [modelsFailed, setModelsFailed] = useState(false)
   const [manualModel, setManualModel] = useState('')
   const [busy, setBusy] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+
+  const connectionSource = connection
+    ? `${connectionEndpointIdentity(connection)}\u0000${connection.credentialVersion ?? ''}`
+    : ''
+  const catalogKey = connection?.modelCatalog?.models.join('\u0000') ?? ''
+  const modelKey = `${connectionSource}\u0000${catalogKey}`
+
+  // Model state is keyed by the connection it was fetched for. An old endpoint's
+  // result can finish later, but this render reads the current key and ignores
+  // it; the saved catalog is the fallback until a new probe settles.
+  const [loadedModels, setLoadedModels] = useState<{
+    key: string
+    models: string[] | null
+    loading: boolean
+    failed: boolean
+  }>(() => ({
+    key: modelKey,
+    models: savedModelCatalog(connection),
+    loading: false,
+    failed: false
+  }))
+  const activeModels =
+    loadedModels.key === modelKey
+      ? loadedModels
+      : { key: modelKey, models: savedModelCatalog(connection), loading: false, failed: false }
+  const models = activeModels.models
+  const loadingModels = activeModels.loading
+  const modelsFailed = activeModels.failed
+  const modelKeyRef = useRef(modelKey)
+
+  useEffect(() => {
+    modelKeyRef.current = modelKey
+  }, [modelKey])
 
   useEffect(() => {
     if (!menu) return
@@ -79,23 +111,22 @@ export function WritingStatusBar({
 
   async function loadModels(): Promise<void> {
     if (models !== null || loadingModels || !connection) return
-    setLoadingModels(true)
-    setModelsFailed(false)
+    const key = modelKey
+    setLoadedModels({ key, models: null, loading: true, failed: false })
     try {
-      const result = await window.sema.connection.probe({
-        baseUrl: connection.resolvedBaseUrl ?? connection.baseUrl,
-        useStoredKey: true,
-        ...(connection.headers !== undefined ? { headers: connection.headers } : {})
-      })
-      if (result.kind === 'ok') {
-        setModels([...new Set(result.models)])
+      // Main probes with the stored key and persists the non-secret list, so a
+      // connection saved before the catalog existed hydrates on first open.
+      const result = await window.sema.connection.ensureCatalog()
+      if (key !== modelKeyRef.current) return
+      const next = result?.connection.modelCatalog?.models ?? null
+      if (next !== null && next.length > 0) {
+        setLoadedModels({ key, models: next, loading: false, failed: false })
       } else {
-        setModelsFailed(true)
+        setLoadedModels({ key, models: null, loading: false, failed: true })
       }
     } catch {
-      setModelsFailed(true)
-    } finally {
-      setLoadingModels(false)
+      if (key !== modelKeyRef.current) return
+      setLoadedModels({ key, models: null, loading: false, failed: true })
     }
   }
 
@@ -166,6 +197,9 @@ export function WritingStatusBar({
             type="button"
             className={TRIGGER_CLASS}
             aria-label={t('writingStatus.modelLabel')}
+            title={
+              models ? t('writingStatus.availableModels', { count: models.length }) : undefined
+            }
             aria-haspopup="listbox"
             aria-expanded={menu === 'model'}
             disabled={disabled || busy}
@@ -256,9 +290,12 @@ export function WritingStatusBar({
               >
                 <input
                   value={manualModel}
+                  name="writing-model-id"
                   onChange={(event) => setManualModel(event.target.value)}
                   placeholder={t('writingStatus.manualPlaceholder')}
                   aria-label={t('writingStatus.manualModel')}
+                  autoComplete="off"
+                  spellCheck={false}
                   className="min-w-0 flex-1 rounded-token border border-line bg-panel px-2 py-1.5 text-[11px] text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                 />
                 <button

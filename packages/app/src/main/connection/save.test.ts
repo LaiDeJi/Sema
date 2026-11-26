@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnectionDraft, ConnectionRecord } from '@sema/shared'
+import {
+  connectionCatalogEvidence,
+  type ConnectionDraft,
+  type ConnectionRecord
+} from '@sema/shared'
 import {
   fingerprintHeaders,
   fingerprintSecret,
@@ -197,6 +201,87 @@ describe('connection save and credential lifecycle', () => {
 
     expect(record.verifiedAt).toBeNull()
     expect(record.resolvedBaseUrl).toBe(existing.resolvedBaseUrl)
+  })
+
+  it('persists a fetched model list and keeps it across a name-only save', async () => {
+    const env = setup({ record: null })
+    const first = await saveConnection(
+      {
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        modelId: 'deepseek-chat',
+        apiKey: 'sk-new',
+        models: ['deepseek-chat', 'deepseek-reasoner']
+      },
+      env.deps
+    )
+    expect(first.modelCatalog?.models).toEqual(['deepseek-chat', 'deepseek-reasoner'])
+
+    const renamed = await saveConnection({ ...baseDraft, name: 'My DeepSeek' }, env.deps)
+
+    expect(renamed.modelCatalog).toEqual(first.modelCatalog)
+    expect(env.state.record?.modelCatalog).toEqual(first.modelCatalog)
+  })
+
+  it('drops the cached list when the key or advanced data changes', async () => {
+    const cached = {
+      ...existing,
+      credentialVersion: 'gen-old',
+      modelCatalog: {
+        models: ['deepseek-chat'],
+        evidence: connectionCatalogEvidence({
+          ...existing,
+          credentialVersion: 'gen-old'
+        })
+      }
+    }
+    const keyEnv = setup({ record: cached, key: 'sk-old' })
+    const rotated = await saveConnection({ ...baseDraft, apiKey: 'sk-rotated' }, keyEnv.deps)
+    expect(rotated.modelCatalog).toBeUndefined()
+    expect(rotated.credentialVersion).not.toBe('gen-old')
+
+    const headerEnv = setup({ record: cached, key: 'sk-old' })
+    const withHeaders = await saveConnection(
+      { ...baseDraft, headers: { 'x-tenant': 'sema' } },
+      headerEnv.deps
+    )
+    expect(withHeaders.modelCatalog).toBeUndefined()
+
+    const bodyEnv = setup({ record: cached, key: 'sk-old' })
+    const withBody = await saveConnection(
+      { ...baseDraft, requestBody: { temperature: 0.2 } },
+      bodyEnv.deps
+    )
+    expect(withBody.modelCatalog).toBeUndefined()
+  })
+
+  it('replaces a cached list only with the models from this save', async () => {
+    const cached = {
+      ...existing,
+      credentialVersion: 'gen-old',
+      modelCatalog: {
+        models: ['old-model'],
+        evidence: connectionCatalogEvidence({
+          ...existing,
+          credentialVersion: 'gen-old'
+        })
+      }
+    }
+    const env = setup({ record: cached, key: 'sk-old' })
+
+    const record = await saveConnection({ ...baseDraft, models: ['new-model'] }, env.deps)
+
+    expect(record.modelCatalog?.models).toEqual(['new-model'])
+  })
+
+  it('gives a legacy record a generation token on its first ordinary save', async () => {
+    const env = setup({ key: 'sk-old' })
+
+    const record = await saveConnection({ ...baseDraft, name: 'My DeepSeek' }, env.deps)
+
+    expect(record.credentialVersion).toBeTruthy()
+    expect(record.credentialVersion).not.toBe('gen-old')
+    expect(JSON.stringify(record)).not.toContain('sk-old')
   })
 
   it('persists a fresh probe stamp and the /v1 alternate from matching evidence', async () => {

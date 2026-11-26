@@ -142,4 +142,29 @@ describe('journal store', () => {
     expect((await store.read('p1')).events.map((event) => event.id)).toEqual(['e1'])
     expect((await store.read('p2')).events.map((event) => event.id)).toEqual(['e2'])
   })
+
+  it('serializes exclusive read-plan-append tasks per profile', async () => {
+    const { store } = await storeAtTemp()
+    const order: string[] = []
+    let release: (() => void) | null = null
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    const first = store.runExclusive('p1', async () => {
+      order.push('first:start')
+      await gate
+      order.push('first:end')
+    })
+    const second = store.runExclusive('p1', () => {
+      order.push('second')
+      return Promise.resolve()
+    })
+
+    await Promise.resolve()
+    expect(order).toEqual(['first:start'])
+    release!()
+    await Promise.all([first, second])
+    expect(order).toEqual(['first:start', 'first:end', 'second'])
+  })
 })

@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest'
 import {
   ConnectionDraftSchema,
   ConnectionFileSchema,
+  ConnectionModelsCacheRequestSchema,
   ConnectionRecordSchema,
+  connectionCatalogEvidence,
+  connectionCatalogIsCurrent,
   connectionKeyState,
   findReservedRequestBodyKey,
   hasAdvancedConnectionData,
   headerIssue,
   isLocalOrigin,
   normalizeBaseUrl,
+  normalizeConnectionModels,
   originOf,
   parseConnectionJsonObject,
   sanitizeConnectionFile,
+  toConnectionView,
   validateConnectionAdvanced,
   validateConnectionHeaders
 } from './connection'
@@ -253,6 +258,129 @@ describe('origin comparison', () => {
     expect(connectionKeyState('http://api.deepseek.com/v1', saved)).toBe('changed')
     expect(connectionKeyState('https://api.openai.com/v1', saved)).toBe('changed')
     expect(connectionKeyState('https://api.deepseek.com/v1', null)).toBe('none')
+  })
+})
+
+describe('connection model catalog', () => {
+  const credentialVersion = 'gen-1'
+  const evidence = connectionCatalogEvidence({
+    baseUrl: record.baseUrl,
+    resolvedBaseUrl: record.resolvedBaseUrl,
+    credentialId: record.credentialId,
+    credentialVersion,
+    headers: undefined,
+    requestBody: undefined,
+    providerOptions: undefined,
+    quirks: undefined
+  })
+  const cached = {
+    ...record,
+    credentialVersion,
+    modelCatalog: { models: ['deepseek-chat', 'deepseek-reasoner'], evidence }
+  }
+
+  it('trims and de-duplicates a fetched list', () => {
+    expect(normalizeConnectionModels([' a ', 'b', 'a', '  ', 'b'])).toEqual(['a', 'b'])
+  })
+
+  it('shows the catalog only when the endpoint, credential generation, and advanced data still match', () => {
+    expect(toConnectionView(cached, true).modelCatalog?.models).toEqual([
+      'deepseek-chat',
+      'deepseek-reasoner'
+    ])
+    expect(toConnectionView({ ...cached, credentialVersion: 'gen-2' }, true)).not.toHaveProperty(
+      'modelCatalog'
+    )
+    expect(
+      toConnectionView({ ...cached, baseUrl: 'https://api.deepseek.com/v2' }, true)
+    ).not.toHaveProperty('modelCatalog')
+    expect(
+      toConnectionView({ ...cached, headers: { 'x-tenant': 'sema' } }, true)
+    ).not.toHaveProperty('modelCatalog')
+    expect(
+      toConnectionView({ ...cached, requestBody: { temperature: 0.2 } }, true)
+    ).not.toHaveProperty('modelCatalog')
+    expect(toConnectionView({ ...cached, providerOptions: { a: 1 } }, true)).not.toHaveProperty(
+      'modelCatalog'
+    )
+    expect(toConnectionView({ ...cached, quirks: 'json-object' }, true)).not.toHaveProperty(
+      'modelCatalog'
+    )
+    expect(toConnectionView({ ...cached, credentialId: 'cred-2' }, true)).not.toHaveProperty(
+      'modelCatalog'
+    )
+    expect(
+      toConnectionView({ ...cached, resolvedBaseUrl: 'https://api.deepseek.com' }, true)
+    ).not.toHaveProperty('modelCatalog')
+    expect(connectionCatalogIsCurrent(cached)).toBe(true)
+  })
+
+  it('keeps the catalog across a name, model, verification-stamp, or key-presence change', () => {
+    const renamed = {
+      ...cached,
+      name: 'My DeepSeek',
+      modelId: 'deepseek-reasoner',
+      verifiedAt: '2026-11-22T08:00:00.000Z'
+    }
+
+    expect(toConnectionView(renamed, true).modelCatalog?.models).toEqual([
+      'deepseek-chat',
+      'deepseek-reasoner'
+    ])
+    expect(toConnectionView(cached, false).modelCatalog?.models).toEqual([
+      'deepseek-chat',
+      'deepseek-reasoner'
+    ])
+  })
+
+  it('treats header names as case-insensitive in the cache identity', () => {
+    expect(
+      connectionCatalogEvidence({
+        baseUrl: record.baseUrl,
+        resolvedBaseUrl: null,
+        credentialId: 'cred-1',
+        credentialVersion,
+        headers: { 'X-Tenant': 'sema' }
+      })
+    ).toBe(
+      connectionCatalogEvidence({
+        baseUrl: record.baseUrl,
+        resolvedBaseUrl: null,
+        credentialId: 'cred-1',
+        credentialVersion,
+        headers: { 'x-tenant': 'sema' }
+      })
+    )
+  })
+
+  it('accepts a fresh model list on a save draft and hides the cache evidence from the view', () => {
+    const draft = ConnectionDraftSchema.parse({
+      name: 'DeepSeek',
+      baseUrl: record.baseUrl,
+      modelId: record.modelId,
+      models: ['deepseek-chat']
+    })
+    expect(draft.models).toEqual(['deepseek-chat'])
+    expect(toConnectionView(cached, true)).not.toHaveProperty('credentialId')
+    expect(JSON.stringify(toConnectionView(cached, true))).not.toContain('evidence')
+  })
+
+  it('parses the footer cache request with the credential generation only', () => {
+    const request = ConnectionModelsCacheRequestSchema.parse({
+      baseUrl: 'https://api.deepseek.com/v1',
+      credentialVersion,
+      models: ['deepseek-chat'],
+      credentialId: 'never'
+    })
+
+    expect(request).toEqual({
+      baseUrl: 'https://api.deepseek.com/v1',
+      credentialVersion,
+      models: ['deepseek-chat']
+    })
+    expect(ConnectionModelsCacheRequestSchema.safeParse({ baseUrl: '', models: [] }).success).toBe(
+      false
+    )
   })
 })
 

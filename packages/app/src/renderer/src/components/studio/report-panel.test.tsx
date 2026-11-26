@@ -60,6 +60,7 @@ describe('report filing line', () => {
   it('shows the live settle count, including zero on an unchanged re-run', () => {
     expect(render(0)).toContain('已自动记入错题本 · 0 条')
     expect(render(1)).toContain('已自动记入错题本 · 1 条')
+    expect(render(1)).toContain('显示全部标记')
   })
 
   it('hides the filing line on a historical report', () => {

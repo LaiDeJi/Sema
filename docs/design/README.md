@@ -139,7 +139,8 @@ Use these terms consistently:
 - **docbar** — the studio's 54px document bar.
 - **studio** — the writing and review surface.
 - **journal event** — an append-only record in `journal/events.jsonl`; kinds
-  are `issue`, `level`, and `exclusion` (#9).
+  are `issue`, `issue_revision`, `issue_retraction`, `level`, and `exclusion`
+  (#9).
 - **impression** — one framework-qualified `estimatedLevel` recorded by a
   settled review.
 - **drill round** — one generated set of exercises and its session record.
@@ -307,7 +308,7 @@ live in each surface's **Not decided here**.
 - An http-to-remote warning, if it is added; it belongs to the shared provider
   form (#12).
 - Manual category merge/rename, planned post-v1; exact strings stay in v1 (#9).
-- Provider catalogs, remote model metadata, fallback chains, and multi-wire
+- Provider preset catalogs, remote model metadata, fallback chains, and multi-wire
   adapters (#3, #12).
 - Formal placement exams and exam item banks; v1 estimates levels from
   self-selection plus feedback, never automatically (#1).

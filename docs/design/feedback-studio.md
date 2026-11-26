@@ -55,7 +55,7 @@ borders one continuous rule. Review mode hides the writing/model footer.
   after the error text, matching the cards, on the issue's first visible
   fragment in document order. A quote spanning lines (or interrupted by an
   overlap) shows the number once. Numbers stay document-wide when category
-  filters narrow the cards; with `全部标记` off, only the active issue keeps
+  filters narrow the cards; with `显示全部标记` off, only the active issue keeps
   its number. The number is `aria-hidden` and `user-select: none`, so it never
   duplicates the mark's accessible name or copied prose (#7).
 - Hover shows a small dark bubble with category + quote only. `explanationL1`
@@ -63,10 +63,11 @@ borders one continuous rule. Review mode hides the writing/model footer.
   it (#7).
 - Click commits: the card focuses and expands, and the mark scrolls into view;
   the caret never moves (#7).
-- The inspector foot's **`全部标记`** toggle controls the hairline layer: on by
-  default (the scope of the report is visible), off hides every mark except the
-  active one for focused reading. No state ever turns all marks saturated; one
-  loud mark is the ceiling (#7).
+- The inspector foot's **`显示全部标记`** (`Show all highlights`) toggle
+  controls the hairline layer: on by default (the scope of the report is
+  visible), off hides every mark except the active one for focused reading. It
+  changes only what is highlighted; it never changes journal state. No state
+  ever turns all marks saturated; one loud mark is the ceiling (#7).
 
 ## The card
 
@@ -176,6 +177,14 @@ individually deleted; they live and die with their document (#9). An optional
 per-issue `discussions` map on the version holds the saved Q&A threads; older
 documents without it stay readable.
 
+The replaced report is canonical. A surviving issue id keeps its id when only
+the suggested fix or explanation changed; main appends an `issue_revision`
+event, so the card, the 错题本 row/detail, and the next drill candidate read the
+same correction. New ids file one `issue` event and removed ids append an
+`issue_retraction`; the old events stay in the ledger as history and are never
+edited or deleted (#4, #9). An identical re-review changes nothing in the
+journal beyond its one `level` event.
+
 ## New essay
 
 `＋新文档` opens the new-document panel: title, type (`自由写作 | 练习`), and
@@ -185,7 +194,7 @@ the practice minimum. It is specified in
 ## Accessibility
 
 Marks are focusable buttons whose accessible name carries index, category, and
-quote; cards are focusable; filter chips and `全部标记` expose `aria-pressed`;
+quote; cards are focusable; filter chips and `显示全部标记` expose `aria-pressed`;
 one polite live-region announcement per settle, selection, version switch, and
 copy; `j` / `k` act only when focus is outside fields; Esc closes the summary
 popover, the version menu, and the new-document panel. Hover is never the only
@@ -231,7 +240,7 @@ The suggested fix never uses italics in any script; weight 600 and ink alone
 
 ## Copy
 
-Settled Chinese strings include: `全部标记`, `见过 N 次`, `本轮小结`,
+Settled Chinese strings include: `显示全部标记`, `见过 N 次`, `本轮小结`,
 `估算等级 X · 仅供参考`, `已自动记入错题本 · N 条`, `没有发现问题`, `0 个问题`,
 `回到写作`, `查看反馈`, `重新批改`, `＋新文档`, `追问`, `收起`, `发送` (the
 answer itself is L1 model content), and `选中原文` (deferred). The English

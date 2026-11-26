@@ -230,7 +230,9 @@ export function JournalRow({
   return (
     <li
       className={`rounded-token border px-4 py-3 transition-colors ${
-        expanded ? 'border-line-strong bg-card' : 'border-line bg-card/60'
+        expanded
+          ? 'border-line-strong bg-card'
+          : 'border-line bg-card/60 hover:border-line-strong hover:bg-card'
       }`}
     >
       <div className="flex items-start gap-4">

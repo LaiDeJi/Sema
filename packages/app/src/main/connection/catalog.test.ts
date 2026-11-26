@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest'
+import { connectionCatalogIsCurrent, type ConnectionRecord, type ProbeResult } from '@sema/shared'
+import {
+  ensureConnectionCatalog,
+  type ConnectionCatalogDeps,
+  type ConnectionCatalogSecretStore
+} from './catalog'
+import { upgradeConnectionRecord } from './upgrade'
+
+const legacy: ConnectionRecord = {
+  name: 'opencode Go',
+  baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+  resolvedBaseUrl: null,
+  modelId: 'hy4-flash-free',
+  credentialId: 'cred-legacy',
+  credentialVersion: 'gen-1',
+  verifiedAt: '2026-11-26T10:41:18.942Z'
+}
+
+class FakeSecrets implements ConnectionCatalogSecretStore {
+  constructor(readonly key: string | null) {}
+
+  read(): Promise<string | null> {
+    return Promise.resolve(this.key)
+  }
+}
+
+function setup(options: { record?: ConnectionRecord; key?: string | null; probes: ProbeResult[] }) {
+  const operations: string[] = []
+  const record = options.record ?? legacy
+  const probes = [...options.probes]
+  const deps: ConnectionCatalogDeps = {
+    writeRecord: (next) => {
+      operations.push('commit')
+      state.record = next
+      return Promise.resolve()
+    },
+    secrets: new FakeSecrets(options.key === undefined ? 'sk-stored' : options.key),
+    probe: () => {
+      operations.push('probe')
+      const result = probes.shift()
+      if (!result) throw new Error('unexpected probe')
+      return Promise.resolve(result)
+    }
+  }
+  const state = { record }
+  return { deps, state, operations }
+}
+
+describe('lazy connection catalog backfill', () => {
+  it('probes with the stored key and commits the non-secret list', async () => {
+    const env = setup({
+      probes: [{ kind: 'ok', models: ['hy4-flash-free', 'hy4-pro'], resolvedBaseUrl: null }]
+    })
+
+    const result = await ensureConnectionCatalog(env.state.record, env.deps)
+
+    expect(env.operations).toEqual(['probe', 'commit'])
+    expect(result.changed).toBe(true)
+    expect(result.probe?.kind).toBe('ok')
+    expect(result.record.modelCatalog?.models).toEqual(['hy4-flash-free', 'hy4-pro'])
+    expect(connectionCatalogIsCurrent(result.record)).toBe(true)
+    expect(JSON.stringify(result.record)).not.toContain('sk-stored')
+  })
+
+  it('does not probe or write again when the catalog is current', async () => {
+    const env = setup({
+      probes: [{ kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null }]
+    })
+    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    env.operations.length = 0
+
+    const second = await ensureConnectionCatalog(first.record, env.deps)
+
+    expect(second.changed).toBe(false)
+    expect(second.probe).toBeNull()
+    expect(second.record).toEqual(first.record)
+    expect(env.operations).toEqual([])
+  })
+
+  it('keeps a failed probe retryable and leaves the record untouched', async () => {
+    const env = setup({
+      probes: [
+        { kind: 'auth', status: 401 },
+        { kind: 'unreachable' },
+        { kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null }
+      ]
+    })
+    const before = env.state.record
+
+    const denied = await ensureConnectionCatalog(env.state.record, env.deps)
+    expect(denied.probe).toEqual({ kind: 'auth', status: 401 })
+    expect(denied.changed).toBe(false)
+    expect(env.state.record).toEqual(before)
+
+    const offline = await ensureConnectionCatalog(env.state.record, env.deps)
+    expect(offline.probe).toEqual({ kind: 'unreachable' })
+    expect(offline.changed).toBe(false)
+    expect(env.state.record).toEqual(before)
+    expect(env.operations).toEqual(['probe', 'probe'])
+
+    const recovered = await ensureConnectionCatalog(env.state.record, env.deps)
+    expect(recovered.changed).toBe(true)
+    expect(recovered.record.modelCatalog?.models).toEqual(['hy4-flash-free'])
+    expect(env.operations).toEqual(['probe', 'probe', 'probe', 'commit'])
+  })
+
+  it('replaces a catalog whose evidence no longer matches the connection', async () => {
+    const env = setup({
+      probes: [
+        { kind: 'ok', models: ['old-model'], resolvedBaseUrl: null },
+        { kind: 'ok', models: ['new-model'], resolvedBaseUrl: null }
+      ]
+    })
+    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    const changed = { ...first.record, headers: { 'x-tenant': 'sema' } }
+
+    const refreshed = await ensureConnectionCatalog(changed, env.deps)
+
+    expect(refreshed.changed).toBe(true)
+    expect(refreshed.record.modelCatalog?.models).toEqual(['new-model'])
+    expect(connectionCatalogIsCurrent(refreshed.record)).toBe(true)
+    expect(refreshed.record.modelCatalog?.evidence).not.toBe(first.record.modelCatalog?.evidence)
+  })
+
+  it('does not call an endpoint without its remote key', async () => {
+    const env = setup({
+      key: null,
+      probes: [{ kind: 'ok', models: ['never'], resolvedBaseUrl: null }]
+    })
+
+    const result = await ensureConnectionCatalog(env.state.record, env.deps)
+
+    expect(result.probe).toEqual({ kind: 'missing-key' })
+    expect(result.changed).toBe(false)
+    expect(env.operations).toEqual([])
+  })
+
+  it('probes a local endpoint without a key', async () => {
+    const local: ConnectionRecord = {
+      ...legacy,
+      name: 'Ollama',
+      baseUrl: 'http://localhost:11434/v1',
+      credentialId: 'cred-local'
+    }
+    const env = setup({
+      record: local,
+      key: null,
+      probes: [{ kind: 'ok', models: ['llama3.2'], resolvedBaseUrl: null }]
+    })
+
+    const result = await ensureConnectionCatalog(local, env.deps)
+
+    expect(result.changed).toBe(true)
+    expect(result.record.modelCatalog?.models).toEqual(['llama3.2'])
+  })
+
+  it('upgrades a legacy record, retries a failed backfill, and drops its pre-token list', async () => {
+    const { credentialVersion: _ignored, ...withoutVersion } = legacy
+    void _ignored
+    const operations: string[] = []
+    const staleLegacy: ConnectionRecord = {
+      ...withoutVersion,
+      modelCatalog: { models: ['pre-token-model'], evidence: 'stale-evidence' }
+    }
+    const state = { record: staleLegacy }
+    const upgraded = await upgradeConnectionRecord({
+      loadRecord: () => Promise.resolve(state.record),
+      writeRecord: (next) => {
+        operations.push('upgrade')
+        state.record = next
+        return Promise.resolve()
+      },
+      newCredentialVersion: () => 'gen-new'
+    })
+    const env = setup({
+      record: upgraded.record!,
+      probes: [
+        { kind: 'auth', status: 401 },
+        {
+          kind: 'ok',
+          models: ['hy4-flash-free'],
+          resolvedBaseUrl: 'https://opencode.ai/inference/go/openai/v1'
+        }
+      ]
+    })
+
+    expect(upgraded.record?.credentialVersion).toBe('gen-new')
+    expect(upgraded.record).not.toHaveProperty('modelCatalog')
+    expect(operations).toEqual(['upgrade'])
+
+    const denied = await ensureConnectionCatalog(upgraded.record!, env.deps)
+    expect(denied.probe).toEqual({ kind: 'auth', status: 401 })
+    expect(denied.changed).toBe(false)
+    expect(env.state.record).not.toHaveProperty('modelCatalog')
+
+    const result = await ensureConnectionCatalog(env.state.record, env.deps)
+    expect(result.changed).toBe(true)
+    expect(result.record.credentialVersion).toBe('gen-new')
+    expect(result.record.modelCatalog?.models).toEqual(['hy4-flash-free'])
+    expect(result.record.resolvedBaseUrl).toBe('https://opencode.ai/inference/go/openai/v1')
+    expect(connectionCatalogIsCurrent(result.record)).toBe(true)
+  })
+})

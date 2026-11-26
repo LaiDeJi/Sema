@@ -1,3 +1,4 @@
+import { currentJournalIssueEvents } from './journal-reads'
 import type { JournalEvent, JournalIssueEvent } from './journal'
 
 /**
@@ -35,15 +36,14 @@ export function journalIssueMatches(left: IssueIdentity, right: IssueIdentity): 
 }
 
 /**
- * How many stored `issue` events match, including the current issue when its
- * event has already been filed. Level events are ignored; exclusion filtering
- * (#25) happens before this call.
+ * How many current stored issues match, including the current issue when its
+ * event has already been filed. Revisions count once per filing; retractions
+ * are gone from the projection. Level and decision events are ignored.
  */
 export function seenIssueCount(events: readonly JournalEvent[], target: IssueIdentity): number {
   let count = 0
-  for (const event of events) {
-    if (event.kind !== 'issue') continue
-    if (journalIssueMatches(event.issue, target)) count += 1
+  for (const current of currentJournalIssueEvents(events)) {
+    if (journalIssueMatches(current.issue, target)) count += 1
   }
   return count
 }

@@ -6,6 +6,7 @@ import {
   countWritingUnits,
   extractTextFromTipTap,
   type ConnectionView,
+  type JournalEvent,
   type JournalSeenCounts,
   type RunState
 } from '@sema/shared'
@@ -34,6 +35,8 @@ export interface FeedbackIpcDeps {
   profileStore: ProfileStore
   documentStore: DocumentStore
   journalStore: JournalStore
+  /** Upgrade reconciliation before the report's seen counts. */
+  reconcile?: (profileId: string) => Promise<{ events: JournalEvent[] }>
   logWriter: LogWriter
   broadcastConnection: (view: ConnectionView) => void
 }
@@ -187,6 +190,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
       return seenCountsForVersion({
         documents: deps.documentStore,
         journal: deps.journalStore,
+        ...(deps.reconcile !== undefined ? { reconcile: deps.reconcile } : {}),
         profileId: requiredId(profileId, 'profile-id-invalid'),
         documentId: requiredId(documentId, 'document-id-invalid'),
         documentVersionId: requiredId(documentVersionId, 'document-version-id-invalid')

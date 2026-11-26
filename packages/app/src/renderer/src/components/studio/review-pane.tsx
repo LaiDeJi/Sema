@@ -10,6 +10,7 @@ import {
 } from '@sema/shared'
 import { unitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
+import { preferredScrollBehavior } from '../../lib/motion'
 import { orderIssues, reviewParagraphs } from '../../lib/review'
 
 export interface ReviewPaneProps {
@@ -17,7 +18,7 @@ export interface ReviewPaneProps {
   version: DocumentVersion
   profile: ProfileSettings
   activeIssueId: string | null
-  /** The inspector foot's 全部标记 toggle; off keeps only the active mark. */
+  /** The inspector foot's 显示全部标记 toggle; off keeps only the active mark. */
   showAllMarks: boolean
   /** Increments when a card or the queue asks the mark to scroll into view. */
   scrollMarkToken: number
@@ -82,7 +83,7 @@ export function ReviewPane({
     if (!activeIssueId) return
     const marks = sectionRef.current?.querySelectorAll<HTMLElement>('[data-issue-id]') ?? []
     const mark = [...marks].find((element) => element.dataset.issueId === activeIssueId)
-    mark?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    mark?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() })
   }, [activeIssueId, scrollMarkToken])
 
   // The bubble is a visual hint for the element under the pointer or focus.

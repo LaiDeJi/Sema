@@ -342,7 +342,7 @@ describe('journal reader', () => {
     ).toEqual({ available: false, reason: 'document-missing' })
   })
 
-  it('opens every filed issue after an unchanged re-review replaces the report', async () => {
+  it('opens the current report after an unchanged re-review replaces it', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'sema-journal-reader-'))
     tempDirs.push(dir)
     const profilesDir = join(dir, 'profiles')
@@ -413,8 +413,8 @@ describe('journal reader', () => {
     await journal.append('p1', filed)
 
     // The same text is reviewed again. The first issue still matches its quote,
-    // span, and category, so it keeps its id; the second issue is gone from the
-    // replaced report, leaving only its immutable event snapshot addressable.
+    // span, and category, so it keeps its id and its journal address. The second
+    // issue is gone from the canonical replaced report.
     const second = await documents.applyReview('p1', document.id, {
       text,
       issues: [issueAt('retry-go', 'go', '时态'), issueAt('i-latte', 'a latte', '冠词')],
@@ -437,30 +437,27 @@ describe('journal reader', () => {
       now: () => now
     })
 
-    for (const event of filed) {
-      const resolved = await reader.resolveSource({
-        profileId: 'p1',
-        documentId: document.id,
-        documentVersionId: event.documentVersionId,
-        issueId: event.issue.id
-      })
-      if (!resolved.available) throw new Error(`expected ${event.issue.id}: ${resolved.reason}`)
-      expect(resolved.version.id).toBe(first.version.id)
-      expect(resolved.version.text).toBe(text)
-      expect(resolved.issue).toEqual(event.issue)
-      expect(resolved.version.issues.some((issue) => issue.id === event.issue.id)).toBe(true)
-    }
-
-    // The dropped issue opens the issue set the journal actually filed for
-    // that version, not the newer report's cards.
-    const dropped = await reader.resolveSource({
+    const kept = await reader.resolveSource({
       profileId: 'p1',
       documentId: document.id,
       documentVersionId: first.version.id,
-      issueId: 'i-buy'
+      issueId: 'i-go'
     })
-    if (!dropped.available) throw new Error(dropped.reason)
-    expect(dropped.version.issues.map((issue) => issue.id)).toEqual(['i-go', 'i-buy'])
+    if (!kept.available) throw new Error(kept.reason)
+    expect(kept.version.id).toBe(first.version.id)
+    expect(kept.version.text).toBe(text)
+    expect(kept.issue).toEqual(second.version.issues[0])
+
+    // A retracted issue is not in the latest report, so it has no live source
+    // link. Its old event is history, not a second current card.
+    expect(
+      await reader.resolveSource({
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: first.version.id,
+        issueId: 'i-buy'
+      })
+    ).toEqual({ available: false, reason: 'issue-missing' })
 
     // Exact matching only: an issue id that was never filed stays unavailable.
     expect(

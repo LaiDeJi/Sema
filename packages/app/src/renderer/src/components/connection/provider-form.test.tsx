@@ -60,4 +60,21 @@ describe('ProviderForm base URL visibility (#33)', () => {
     expect(html).toContain('Base URL')
     expect(html).toContain('https://example.com/v1')
   })
+
+  it('hydrates the model picker from the saved catalog', () => {
+    const html = render({
+      ...saved,
+      modelCatalog: { models: ['deepseek-chat', 'deepseek-reasoner'] }
+    })
+
+    expect(html).toContain('2 个模型 · 已保存')
+    expect(html).not.toContain('name="connection-model-id"')
+    expect(html).toContain('deepseek-chat')
+  })
+
+  it('falls back to the manual model field without a saved catalog', () => {
+    const html = render(saved)
+
+    expect(html).toContain('name="connection-model-id"')
+  })
 })

@@ -1,5 +1,4 @@
 import {
-  buildIssueJournalEvent,
   buildLevelJournalEvent,
   type DocumentKind,
   type Feedback,
@@ -8,6 +7,7 @@ import {
 } from '@sema/shared'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from '../journal/journal-store'
+import { planJournalReconciliation } from '../journal/reconcile'
 import type { RunSettleResult } from './run-controller'
 
 /**
@@ -15,7 +15,9 @@ import type { RunSettleResult } from './run-controller'
  * (docs/design/llm-call-states.md:71-95):
  *
  *   1. append a flat version, or replace the latest report for unchanged text;
- *   2. file one `issue` event per issue — none for zero-issue or unchanged;
+ *   2. file the correction delta — issue events for new ids, append-only
+ *      revisions for changed fixes/explanations, retractions for removed ids;
+ *      an identical re-run files no issue events;
  *   3. file exactly one `level` event;
  *   4. only then may the renderer show the report.
  *
@@ -39,12 +41,27 @@ export interface SettleSnapshot {
 
 export interface SettleDeps {
   documents: Pick<DocumentStore, 'get' | 'applyReview' | 'restore'>
-  journal: Pick<JournalStore, 'append'>
+  /** Main's store always serializes; a pure test fake may omit the queue. */
+  journal: Pick<JournalStore, 'append' | 'read'> & Partial<Pick<JournalStore, 'runExclusive'>>
   newEventId: () => string
   now: () => string
 }
 
+/** The pure reconciliation planner supplies the same delta for a new review. */
+
 export async function settleFeedbackRun(
+  snapshot: SettleSnapshot,
+  deps: SettleDeps
+): Promise<RunSettleResult> {
+  // The document write and the journal delta are one unit against a concurrent
+  // reconciliation: neither may observe the new version before its events.
+  if (deps.journal.runExclusive) {
+    return deps.journal.runExclusive(snapshot.profileId, () => settleUnlocked(snapshot, deps))
+  }
+  return settleUnlocked(snapshot, deps)
+}
+
+async function settleUnlocked(
   snapshot: SettleSnapshot,
   deps: SettleDeps
 ): Promise<RunSettleResult> {
@@ -60,25 +77,23 @@ export async function settleFeedbackRun(
     elapsedMs: snapshot.elapsedMs
   })
 
+  let filedIssueCount: number
   try {
     const filedAt = deps.now()
-    const events: JournalEvent[] = review.replaced
-      ? []
-      : snapshot.feedback.issues.map((issue) =>
-          buildIssueJournalEvent({
-            id: deps.newEventId(),
-            profileId: snapshot.profileId,
-            documentId: snapshot.documentId,
-            documentVersionId: review.version.id,
-            documentTitle: snapshot.documentTitle,
-            documentKind: snapshot.documentKind,
-            filedAt,
-            text: snapshot.text,
-            issue
-          })
-        )
+    const { events: journalEvents } = await deps.journal.read(snapshot.profileId)
+    // The same planner that repairs old ledgers builds this run's delta: an
+    // identical report plans nothing, a changed correction plans a revision,
+    // new ids plan issue events, and removed ids plan retractions.
+    const delta = planJournalReconciliation({
+      profileId: snapshot.profileId,
+      documents: [review.document],
+      events: journalEvents,
+      newEventId: deps.newEventId
+    })
+    filedIssueCount = delta.filter((event) => event.kind === 'issue').length
 
-    events.push(
+    const events: JournalEvent[] = [
+      ...delta,
       buildLevelJournalEvent({
         id: deps.newEventId(),
         profileId: snapshot.profileId,
@@ -88,7 +103,7 @@ export async function settleFeedbackRun(
         framework: snapshot.feedback.estimatedLevel.framework,
         level: snapshot.feedback.estimatedLevel.level
       })
-    )
+    ]
 
     await deps.journal.append(snapshot.profileId, events)
   } catch (error) {
@@ -105,8 +120,8 @@ export async function settleFeedbackRun(
 
   return {
     documentVersionId: review.version.id,
-    issueCount: snapshot.feedback.issues.length,
-    filedIssueCount: review.replaced ? 0 : snapshot.feedback.issues.length,
+    issueCount: review.version.issues.length,
+    filedIssueCount,
     replaced: review.replaced
   }
 }

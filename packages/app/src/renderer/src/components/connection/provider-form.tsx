@@ -9,6 +9,8 @@ import {
   originOf,
   presetById,
   presetExposesBaseUrl,
+  connectionEndpointFields,
+  stableJson,
   type ConnectionDraft,
   type ConnectionView,
   type ProbeResult
@@ -24,7 +26,7 @@ import {
   type AdvancedDraftError,
   type AdvancedPayload
 } from '../../lib/connection-form'
-import { chooseDefaultModel } from '../../lib/model-choice'
+import { chooseDefaultModel, savedModelCatalog } from '../../lib/model-choice'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
 import { AdvancedFields, type AdvancedFieldsHandle } from './advanced-fields'
@@ -50,16 +52,34 @@ export interface ProviderFormProps {
   onFocusHandled?: () => void
 }
 
-type ProbeStatus = 'idle' | 'probing' | 'ok' | 'empty' | 'error'
+type ProbeStatus = 'idle' | 'probing' | 'ok' | 'cached' | 'empty' | 'error'
 type UrlError = 'scheme' | 'path' | null
 
 const DEFAULT_PRESET = presetById('deepseek') ?? PROVIDER_PRESETS[0]!
+
+const LINK_CLASS =
+  'rounded px-0.5 py-0.5 text-[11.5px] text-accent underline underline-offset-2 transition-colors hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 function fieldClasses(hasError: boolean): string {
   return [
     'w-full rounded-token border bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
     hasError ? 'border-feedback-line bg-feedback-soft' : 'border-line-strong'
   ].join(' ')
+}
+
+/** A catalog-only broadcast is not a record edit the open draft must notice. */
+function connectionRecordKey(connection: ConnectionView | null): string {
+  if (!connection) return ''
+  return stableJson({
+    ...connectionEndpointFields(connection),
+    name: connection.name,
+    modelId: connection.modelId,
+    credentialVersion: connection.credentialVersion ?? null,
+    verifiedAt: connection.verifiedAt,
+    verified: connection.verified,
+    requiresKey: connection.requiresKey,
+    hasKey: connection.hasKey
+  })
 }
 
 /**
@@ -86,11 +106,18 @@ export function ProviderForm({
   const [baseUrl, setBaseUrl] = useState(connection?.baseUrl ?? initialPreset?.baseUrl ?? '')
   const [apiKey, setApiKey] = useState('')
   const [modelId, setModelId] = useState(connection?.modelId ?? '')
-  const [manualModel, setManualModel] = useState(connection !== null || focusField === 'model')
-  const [models, setModels] = useState<string[]>([])
+  const [manualModel, setManualModel] = useState(
+    focusField === 'model' || (connection !== null && savedModelCatalog(connection) === null)
+  )
+  const [manualTouched, setManualTouched] = useState(focusField === 'model')
+  const [models, setModels] = useState<string[]>(() => savedModelCatalog(connection) ?? [])
   const [probe, setProbe] = useState<ProbeResult | null>(null)
-  const [status, setStatus] = useState<ProbeStatus>('idle')
-  const [resolvedBaseUrl, setResolvedBaseUrl] = useState<string | null>(null)
+  const [status, setStatus] = useState<ProbeStatus>(() =>
+    savedModelCatalog(connection) !== null ? 'cached' : 'idle'
+  )
+  const [resolvedBaseUrl, setResolvedBaseUrl] = useState<string | null>(
+    connection?.resolvedBaseUrl ?? null
+  )
   const [urlError, setUrlError] = useState<UrlError>(null)
   const [nameError, setNameError] = useState(false)
   const [keyError, setKeyError] = useState(false)
@@ -105,15 +132,29 @@ export function ProviderForm({
   const [advancedError, setAdvancedError] = useState<AdvancedDraftError | null>(null)
   const modelInputRef = useRef<HTMLInputElement>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const baseUrlInputRef = useRef<HTMLInputElement>(null)
   const advancedRef = useRef<AdvancedFieldsHandle>(null)
   const focusManualRef = useRef(false)
   const typedKeyOriginRef = useRef<string | null>(null)
+  /** A user gesture wins over the silent legacy-catalog probe. */
+  const manualTouchedRef = useRef(focusField === 'model')
+  const autoCatalogRef = useRef(false)
+  /** Monotonic probe generation; a stale endpoint result can never land. */
+  const probeTokenRef = useRef(0)
   /** The connection at mount; a later `connection:changed` is render-visible. */
   const [initialConnection] = useState(connection)
   const nameId = useId()
   const baseUrlId = useId()
   const keyId = useId()
   const modelIdField = useId()
+  const nameErrorId = useId()
+  const urlErrorId = useId()
+  const keyHintId = useId()
+  const keyErrorId = useId()
+  const keyUnavailableId = useId()
+  const modelErrorId = useId()
+  const saveErrorId = useId()
 
   const local = isLocalOrigin(baseUrl)
   const selectedPreset = presetById(presetId)
@@ -122,8 +163,31 @@ export function ProviderForm({
   const originKeyState = connectionKeyState(baseUrl, connection)
   const savedKeyAvailable = originKeyState === 'saved' && connection?.hasKey === true
   const originChanged = originKeyState === 'changed'
-  const busy = saving || status === 'probing'
-  const remoteUpdated = connection !== initialConnection
+  const remoteUpdated =
+    connection !== initialConnection &&
+    connectionRecordKey(connection) !== connectionRecordKey(initialConnection)
+
+  // A lazy catalog may arrive through `connection:changed` before the probe's
+  // own promise resolves. Derive it for this still-unedited draft rather than
+  // copying it into state from an effect; an edited endpoint, key, or advanced
+  // draft never adopts it.
+  const savedCatalog = savedModelCatalog(connection)
+  const catalogMatchesDraft =
+    connection !== null &&
+    baseUrl.trim() === connection.baseUrl &&
+    apiKey.trim() === '' &&
+    (!advanced || advancedDraftMatchesConnection(advancedDraft, connection))
+  const hydratedCatalog =
+    catalogMatchesDraft &&
+    savedCatalog !== null &&
+    (status === 'idle' || status === 'probing' || status === 'cached')
+      ? savedCatalog
+      : null
+  const effectiveModels = models.length > 0 ? models : (hydratedCatalog ?? models)
+  const effectiveStatus =
+    hydratedCatalog !== null && (status === 'idle' || status === 'probing') ? 'cached' : status
+  const effectiveManualModel = manualModel && !(hydratedCatalog !== null && !manualTouched)
+  const busy = saving || effectiveStatus === 'probing'
 
   useEffect(() => {
     if (focusManualRef.current && manualModel) {
@@ -151,6 +215,42 @@ export function ProviderForm({
     }
   }, [focusField, onFocusHandled])
 
+  // A record saved before the non-secret catalog existed still has its key.
+  // Opening Settings is enough to backfill the picker; `获取模型列表` remains
+  // the manual refresh, and a failure changes nothing so reopening retries.
+  useEffect(() => {
+    if (mode !== 'settings') return
+    if (!connection || savedModelCatalog(connection) !== null) return
+    if (connection.requiresKey && !connection.hasKey) return
+    if (autoCatalogRef.current) return
+    autoCatalogRef.current = true
+
+    let cancelled = false
+    const token = ++probeTokenRef.current
+    void (async () => {
+      try {
+        const result = await window.sema.connection.ensureCatalog()
+        if (cancelled || token !== probeTokenRef.current) return
+        const models = result?.connection.modelCatalog?.models ?? []
+        if (result !== null && models.length > 0) {
+          setModels(models)
+          setResolvedBaseUrl(result.connection.resolvedBaseUrl)
+          setProbe(null)
+          setStatus('cached')
+          if (!manualTouchedRef.current) setManualModel(false)
+        } else {
+          setStatus('idle')
+        }
+      } catch {
+        if (!cancelled && token === probeTokenRef.current) setStatus('idle')
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [connection, focusField, mode])
+
   const advancedDirty = advanced && !advancedDraftMatchesConnection(advancedDraft, connection)
   const dirty = connection
     ? name.trim() !== connection.name ||
@@ -169,6 +269,7 @@ export function ProviderForm({
   }, [dirty, onDirtyChange])
 
   function resetProbe(): void {
+    probeTokenRef.current += 1
     setProbe(null)
     setModels([])
     setStatus('idle')
@@ -210,6 +311,8 @@ export function ProviderForm({
   }
 
   function requestManualFocus(): void {
+    manualTouchedRef.current = true
+    setManualTouched(true)
     setManualModel(true)
     focusManualRef.current = true
   }
@@ -260,6 +363,7 @@ export function ProviderForm({
     setSaveError(false)
     setStatus('probing')
     setProbe(null)
+    const token = ++probeTokenRef.current
 
     try {
       const result = await window.sema.connection.probe({
@@ -268,6 +372,8 @@ export function ProviderForm({
         ...(!apiKey.trim() && savedKeyAvailable ? { useStoredKey: true } : {}),
         ...(advancedPayload.headers !== undefined ? { headers: advancedPayload.headers } : {})
       })
+      // An edit or a newer probe happened while this request was in flight.
+      if (token !== probeTokenRef.current) return null
       setProbe(result)
 
       switch (result.kind) {
@@ -300,6 +406,7 @@ export function ProviderForm({
       }
       return result
     } catch {
+      if (token !== probeTokenRef.current) return null
       setStatus('error')
       setProbe({ kind: 'unreachable' })
       requestManualFocus()
@@ -321,7 +428,18 @@ export function ProviderForm({
     setKeyError(invalidKey)
     setSaveError(false)
     setKeyUnavailable(false)
-    if (invalidName || invalidUrl || invalidKey) return
+    if (invalidName) {
+      nameInputRef.current?.focus()
+      return
+    }
+    if (invalidUrl) {
+      baseUrlInputRef.current?.focus()
+      return
+    }
+    if (invalidKey) {
+      keyInputRef.current?.focus()
+      return
+    }
 
     const advancedPayload = validateAdvanced()
     if (!advancedPayload) return
@@ -359,6 +477,8 @@ export function ProviderForm({
       baseUrl: normalized.ok ? normalized.baseUrl : baseUrl,
       modelId: modelToSave,
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+      // Only a fresh probe for this exact draft may replace the saved catalog.
+      ...(status === 'ok' && models.length > 0 ? { models } : {}),
       ...advancedPayload
     }
 
@@ -370,13 +490,27 @@ export function ProviderForm({
       onSaved(saved)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      if (message.includes('missing-key')) setKeyError(true)
-      else if (message.includes('key-unavailable')) setKeyUnavailable(true)
-      else if (message.includes('invalid-url')) setUrlError('scheme')
-      else if (message.includes('name')) setNameError(true)
-      else if (message.includes('advanced')) setSaveError(true)
-      else if (message.includes('model')) setModelError(true)
-      else setSaveError(true)
+      if (message.includes('missing-key')) {
+        setKeyError(true)
+        keyInputRef.current?.focus()
+      } else if (message.includes('key-unavailable')) {
+        setKeyUnavailable(true)
+        keyInputRef.current?.focus()
+      } else if (message.includes('invalid-url')) {
+        setUrlError('scheme')
+        baseUrlInputRef.current?.focus()
+      } else if (message.includes('name')) {
+        setNameError(true)
+        nameInputRef.current?.focus()
+      } else if (message.includes('advanced')) {
+        setSaveError(true)
+        setAdvancedOpen(true)
+      } else if (message.includes('model')) {
+        setModelError(true)
+        requestManualFocus()
+      } else {
+        setSaveError(true)
+      }
     } finally {
       setSaving(false)
     }
@@ -387,20 +521,29 @@ export function ProviderForm({
     label: preset.id === 'custom' ? t('connection.presetCustom') : preset.name
   }))
 
-  const pickerModels = modelId && !models.includes(modelId) ? [modelId, ...models] : models
+  const pickerModels =
+    modelId && !effectiveModels.includes(modelId) ? [modelId, ...effectiveModels] : effectiveModels
   const modelOptions: PickerOption[] = pickerModels.map((model) => ({
     value: model,
     label: model
   }))
 
-  const showModelPicker = status === 'ok' && modelOptions.length > 0 && !manualModel
-  const showManualModel = manualModel || status === 'empty' || status === 'error' || modelError
+  const showModelPicker =
+    (effectiveStatus === 'ok' || effectiveStatus === 'cached') &&
+    modelOptions.length > 0 &&
+    !effectiveManualModel
+  const showManualModel =
+    effectiveManualModel || effectiveStatus === 'empty' || effectiveStatus === 'error' || modelError
 
   const probeMessage = probe ? probeCopy(probe, t) : null
   // The ok line is the existing modelsVerified span; invalid URL and missing
   // key render inline under their own field, so neither adds a second line.
   const failureText =
     probeMessage && probeMessage.field === null && probe?.kind !== 'ok' ? probeMessage.text : null
+  const keyDescribedBy =
+    [keyHintId, keyError ? keyErrorId : null, keyUnavailable ? keyUnavailableId : null]
+      .filter((id): id is string => id !== null)
+      .join(' ') || undefined
 
   return (
     <form
@@ -435,19 +578,24 @@ export function ProviderForm({
           </label>
           <input
             id={nameId}
+            ref={nameInputRef}
+            name="connection-name"
             className={fieldClasses(nameError)}
             value={name}
             placeholder={t('connection.namePlaceholder')}
             maxLength={24}
             autoComplete="off"
             aria-invalid={nameError}
+            aria-describedby={nameError ? nameErrorId : undefined}
             onChange={(event) => {
               setName(event.target.value)
               setNameError(false)
             }}
           />
           {nameError && (
-            <p className="mt-1 text-[11px] text-feedback">{t('connection.errorName')}</p>
+            <p id={nameErrorId} role="alert" className="mt-1 text-[11px] text-feedback">
+              {t('connection.errorName')}
+            </p>
           )}
         </div>
       </div>
@@ -462,17 +610,20 @@ export function ProviderForm({
           </label>
           <input
             id={baseUrlId}
+            ref={baseUrlInputRef}
+            name="connection-base-url"
             className={fieldClasses(Boolean(urlError))}
             value={baseUrl}
-            placeholder="https://…"
+            placeholder="https://"
             spellCheck={false}
             autoCapitalize="off"
             autoComplete="off"
             aria-invalid={Boolean(urlError)}
+            aria-describedby={urlError ? urlErrorId : undefined}
             onChange={(event) => updateBaseUrl(event.target.value)}
           />
           {urlError && (
-            <p className="mt-1 text-[11px] text-feedback">
+            <p id={urlErrorId} role="alert" className="mt-1 text-[11px] text-feedback">
               {urlError === 'path' ? t('connection.errorUrlPath') : t('connection.errorUrlScheme')}
             </p>
           )}
@@ -489,6 +640,7 @@ export function ProviderForm({
         <input
           id={keyId}
           ref={keyInputRef}
+          name="connection-api-key"
           className={fieldClasses(keyError || keyUnavailable)}
           value={apiKey}
           type="password"
@@ -502,6 +654,7 @@ export function ProviderForm({
           autoComplete="new-password"
           spellCheck={false}
           aria-invalid={keyError || keyUnavailable}
+          aria-describedby={keyDescribedBy}
           onChange={(event) => {
             const nextKey = event.target.value
             setApiKey(nextKey)
@@ -511,16 +664,22 @@ export function ProviderForm({
             resetProbe()
           }}
         />
-        <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+        <p id={keyHintId} className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
           {originChanged
             ? t('connection.keyOriginHint')
             : local
               ? t('connection.keyLocalHint')
               : t('connection.apiKeyHint')}
         </p>
-        {keyError && <p className="mt-1 text-[11px] text-feedback">{t('connection.errorKey')}</p>}
+        {keyError && (
+          <p id={keyErrorId} role="alert" className="mt-1 text-[11px] text-feedback">
+            {t('connection.errorKey')}
+          </p>
+        )}
         {keyUnavailable && (
-          <p className="mt-1 text-[11px] text-feedback">{t('connection.errorKeyUnavailable')}</p>
+          <p id={keyUnavailableId} role="alert" className="mt-1 text-[11px] text-feedback">
+            {t('connection.errorKeyUnavailable')}
+          </p>
         )}
       </div>
 
@@ -532,7 +691,7 @@ export function ProviderForm({
           disabled={busy}
           onClick={() => void runProbe()}
         >
-          {status === 'probing' ? (
+          {effectiveStatus === 'probing' ? (
             <>
               <span
                 className="inline-block h-[11px] w-[11px] animate-spin rounded-full border-[1.5px] border-line-strong border-t-ink-2 motion-reduce:animate-none"
@@ -540,15 +699,20 @@ export function ProviderForm({
               />
               {t('connection.fetching')}
             </>
-          ) : status === 'error' || status === 'empty' ? (
+          ) : effectiveStatus === 'error' || effectiveStatus === 'empty' ? (
             t('connection.retry')
           ) : (
             t('connection.fetchModels')
           )}
         </Button>
-        {status === 'ok' && models.length > 0 && (
+        {effectiveStatus === 'ok' && effectiveModels.length > 0 && (
           <span className="text-[11px] text-ink-3">
-            {t('connection.modelsVerified', { count: models.length })}
+            {t('connection.modelsVerified', { count: effectiveModels.length })}
+          </span>
+        )}
+        {effectiveStatus === 'cached' && effectiveModels.length > 0 && (
+          <span className="text-[11px] text-ink-3">
+            {t('connection.modelsCached', { count: effectiveModels.length })}
           </span>
         )}
       </div>
@@ -561,6 +725,7 @@ export function ProviderForm({
 
       {failureText && (
         <p
+          role={probeMessage?.tone === 'error' ? 'alert' : 'status'}
           className={
             probeMessage?.tone === 'info'
               ? 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
@@ -599,40 +764,52 @@ export function ProviderForm({
           <input
             id={modelIdField}
             ref={modelInputRef}
+            name="connection-model-id"
             className={fieldClasses(modelError)}
             value={modelId}
             placeholder={t('connection.manualModelPlaceholder')}
             spellCheck={false}
             autoComplete="off"
             aria-invalid={modelError}
+            aria-describedby={modelError ? modelErrorId : undefined}
             onChange={(event) => {
+              manualTouchedRef.current = true
+              setManualTouched(true)
               setModelId(event.target.value)
               setModelError(false)
             }}
           />
           {modelError && (
-            <p className="mt-1 text-[11px] text-feedback">{t('connection.errorModel')}</p>
+            <p id={modelErrorId} role="alert" className="mt-1 text-[11px] text-feedback">
+              {t('connection.errorModel')}
+            </p>
           )}
         </div>
       )}
 
-      {models.length > 0 ? (
+      {effectiveModels.length > 0 ? (
         <button
           type="button"
-          className="mt-2 text-[11.5px] text-accent underline underline-offset-2 hover:opacity-75"
+          className={`mt-2 ${LINK_CLASS}`}
           onClick={() => {
+            manualTouchedRef.current = true
+            setManualTouched(true)
             setManualModel((current) => !current)
             setModelError(false)
           }}
         >
-          {manualModel ? t('connection.pickFromList') : t('connection.manualModel')}
+          {effectiveManualModel ? t('connection.pickFromList') : t('connection.manualModel')}
         </button>
       ) : (
-        !manualModel && (
+        !effectiveManualModel && (
           <button
             type="button"
-            className="mt-2 text-[11.5px] text-accent underline underline-offset-2 hover:opacity-75"
-            onClick={() => setManualModel(true)}
+            className={`mt-2 ${LINK_CLASS}`}
+            onClick={() => {
+              manualTouchedRef.current = true
+              setManualTouched(true)
+              setManualModel(true)
+            }}
           >
             {t('connection.manualModel')}
           </button>
@@ -677,18 +854,22 @@ export function ProviderForm({
         <p className="mt-3 text-[10.5px] leading-[1.65] text-ink-3">{t('settings.saveEffect')}</p>
       )}
 
-      {saveError && <p className="mt-2 text-[11px] text-feedback">{t('connection.errorSave')}</p>}
+      {saveError && (
+        <p id={saveErrorId} role="alert" className="mt-2 text-[11px] text-feedback">
+          {t('connection.errorSave')}
+        </p>
+      )}
 
       <div className="mt-3.5 flex flex-wrap items-center gap-3 pb-1">
-        <Button type="submit" disabled={busy}>
+        <Button
+          type="submit"
+          disabled={busy}
+          aria-describedby={saveError ? saveErrorId : undefined}
+        >
           {saving ? t('connection.saving') : t('connection.save')}
         </Button>
         {onCancel && (
-          <button
-            type="button"
-            className="ml-auto text-[11.5px] text-accent underline underline-offset-2 hover:opacity-75"
-            onClick={onCancel}
-          >
+          <button type="button" className={`ms-auto ${LINK_CLASS}`} onClick={onCancel}>
             {t('connection.cancel')}
           </button>
         )}

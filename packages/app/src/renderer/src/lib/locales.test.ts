@@ -16,7 +16,7 @@ describe('profile language swap copy (#35)', () => {
     expect(en.profile.swap).toBe('Swap languages')
     expect(zh.profile.swapUnavailable).toBe('{{language}}暂不支持作为练习语言。')
     expect(en.profile.swapUnavailable).toBe(
-      "{{language}} isn't available as a practice language yet."
+      '{{language}} isn’t available as a practice language yet.'
     )
   })
 })
@@ -25,6 +25,13 @@ describe('writing unit copy', () => {
   it('labels Korean character counts 자 in both bundles', () => {
     expect(zh.doc.unit.characterKo).toBe('자')
     expect(en.doc.unit.characterKo).toBe('자')
+  })
+})
+
+describe('feedback highlight copy', () => {
+  it('names the layer toggle without implying journal state', () => {
+    expect(en.feedback.allMarks).toBe('Show all highlights')
+    expect(zh.feedback.allMarks).toBe('显示全部标记')
   })
 })
 
@@ -106,7 +113,7 @@ describe('topics copy', () => {
     expect(zh.topics.starterShow).toBe('看一个开头示例')
     expect(zh.topics.useThis).toBe('用这篇')
     expect(zh.topics.continueWriting).toBe('继续写')
-    expect(zh.topics.started).toBe('已开始 · {{count}} {{unit}}')
+    expect(zh.topics.started).toBe('已开始 · {{count}}\u00a0{{unit}}')
     expect(zh.documents.topicBlock).toBe('题目')
     expect(zh.topics.scenarioNone).toBe('未选题材')
     expect(zh.topics.basisNotReadValue).toBe('不读取你正在写的正文')
@@ -132,7 +139,7 @@ describe('writing history copy', () => {
     expect(zh.shell.navHistory).toBe('写作记录')
     expect(zh.history.empty).toBe('还没有写过文章。去写作页开始第一篇。')
     expect(zh.history.startWriting).toBe('开始写作')
-    expect(zh.history.words).toBe('{{count}} {{unit}}')
+    expect(zh.history.words).toBe('{{count}}\u00a0{{unit}}')
   })
 
   it('authors the English surface instead of falling back', () => {

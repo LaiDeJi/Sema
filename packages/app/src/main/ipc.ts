@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
   ConnectionDraftSchema,
+  ConnectionModelsCacheRequestSchema,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
   DocumentRunSettingsSchema,
@@ -11,11 +12,14 @@ import {
   ProfileDraftSchema,
   ProfileUpdatePayloadSchema,
   TipTapDocumentSchema,
+  connectionRecordCatalogEvidence,
   isLocalOrigin,
   normalizeBaseUrl,
+  normalizeConnectionModels,
   originOf,
   toConnectionView,
   type AppInfo,
+  type ConnectionCatalogResult,
   type ConnectionView,
   type ConnectionVerifyResult,
   type Document,
@@ -27,6 +31,7 @@ import {
   type ProfileSettings
 } from '@sema/shared'
 import { createConnectionStore } from './connection/connections-store'
+import { ensureConnectionCatalog } from './connection/catalog'
 import { probeModels, type FetchLike } from './connection/probe'
 import {
   ConnectionSaveError,
@@ -36,6 +41,7 @@ import {
   type ProbeEvidence
 } from './connection/save'
 import { createSafeStorageSecretStore, type SafeStorageAdapter } from './connection/secret-store'
+import { upgradeConnectionRecord } from './connection/upgrade'
 import { applyVerification } from './connection/verify'
 import { createDocumentStore } from './documents/document-store'
 import { createDrillService } from './drills/drill-service'
@@ -49,7 +55,9 @@ import { objectBody, requiredId } from './ipc-args'
 import { createJournalDecisions } from './journal/journal-decisions'
 import { createJournalReader } from './journal/journal-reader'
 import { createJournalStore } from './journal/journal-store'
+import { createJournalReconciler } from './journal/reconcile'
 import { registerJournalIpc } from './journal/register-journal'
+import { createKeyedQueue } from './keyed-queue'
 import { createLogWriter } from './logging/log-writer'
 import { probeLogRecord } from './logging/probe-log'
 import { registerLogsIpc } from './logging/register-logs'
@@ -110,12 +118,22 @@ export function registerIpc(): void {
     join(userData, 'connection-secrets.json'),
     createAdapter()
   )
+  /** The one renderer-safe projection; the secret itself stays in safeStorage. */
+  async function viewOf(record: Parameters<typeof toConnectionView>[0]): Promise<ConnectionView> {
+    const key = await secretStore.read(record.credentialId)
+    return toConnectionView(record, key !== null)
+  }
   const profileStore = createProfileStore(
     join(userData, 'profiles'),
     join(userData, 'profiles.json')
   )
   const documentStore = createDocumentStore(join(userData, 'profiles'))
   const journalStore = createJournalStore(join(userData, 'profiles'))
+  const journalReconciler = createJournalReconciler({
+    journal: journalStore,
+    documents: documentStore,
+    newEventId: () => randomUUID()
+  })
   const drillStore = createDrillStore(join(userData, 'profiles'))
   const topicBatchStore = createTopicBatchStore(join(userData, 'profiles'))
   /** Assigned once the topics IPC is registered below. */
@@ -124,6 +142,7 @@ export function registerIpc(): void {
     journal: journalStore,
     documents: documentStore,
     profiles: profileStore,
+    reconcile: (profileId) => journalReconciler.reconcile(profileId),
     // `练过 n 次` counts rounds, not attempts (#28 reads the same records).
     practiceCounts: async ({ profileId }) => drillStore.practiceCounts(profileId)
   })
@@ -137,6 +156,31 @@ export function registerIpc(): void {
 
   /** Evidence from the last successful probe, never a stamp on its own. */
   let lastProbe: ProbeEvidence | null = null
+
+  /**
+   * Settings save, verify, and a background catalog write all read-modify-write
+   * the one record. One queue keeps the last write from resurrecting an older
+   * snapshot (and its secret lifecycle decision).
+   */
+  const connectionQueue = createKeyedQueue()
+  function serializeConnectionWrite<T>(task: () => Promise<T>): Promise<T> {
+    return connectionQueue('connection', task)
+  }
+
+  /** One idempotent upgrade on every read/write path that needs the record. */
+  function loadUpgradedConnection() {
+    return upgradeConnectionRecord({
+      loadRecord: async () => (await connectionStore.load()).connection,
+      writeRecord: (record) => connectionStore.save(record),
+      newCredentialVersion: () => randomUUID()
+    })
+  }
+
+  // The installed app may carry a record saved before the generation token
+  // existed; upgrade it once at startup as well as on every later read.
+  void serializeConnectionWrite(loadUpgradedConnection).catch((error: unknown) => {
+    console.warn('[sema] connection upgrade failed', error)
+  })
 
   /** A failed probe writes one `surface: 'settings'` line; success writes none. */
   async function logProbeFailure(input: {
@@ -158,10 +202,11 @@ export function registerIpc(): void {
   }))
 
   ipcMain.handle(IPC.connectionGet, async (): Promise<ConnectionView | null> => {
-    const { connection } = await connectionStore.load()
-    if (!connection) return null
-    const hasKey = (await secretStore.read(connection.credentialId)) !== null
-    return toConnectionView(connection, hasKey)
+    return serializeConnectionWrite(async () => {
+      const { record } = await loadUpgradedConnection()
+      if (!record) return null
+      return viewOf(record)
+    })
   })
 
   ipcMain.handle(IPC.connectionProbe, async (_event, raw: unknown): Promise<ProbeResult> => {
@@ -227,66 +272,145 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.connectionSave, async (_event, raw: unknown): Promise<ConnectionView> => {
     const draft = ConnectionDraftSchema.parse(raw)
 
-    try {
-      const record = await saveConnection(draft, {
-        loadRecord: async () => (await connectionStore.load()).connection,
-        writeRecord: (next) => connectionStore.save(next),
-        secrets: secretStore,
-        newCredentialId: () => randomUUID(),
-        now: () => new Date().toISOString(),
-        probeEvidence: (baseUrl) => (lastProbe?.baseUrl === baseUrl ? lastProbe : null)
-      })
+    return serializeConnectionWrite(async () => {
+      try {
+        const record = await saveConnection(draft, {
+          loadRecord: async () => (await connectionStore.load()).connection,
+          writeRecord: (next) => connectionStore.save(next),
+          secrets: secretStore,
+          newCredentialId: () => randomUUID(),
+          now: () => new Date().toISOString(),
+          probeEvidence: (baseUrl) => (lastProbe?.baseUrl === baseUrl ? lastProbe : null)
+        })
 
-      lastProbe = null
-      const hasKey = (await secretStore.read(record.credentialId)) !== null
-      const view = toConnectionView(record, hasKey)
-      broadcastConnection(view)
-      return view
-    } catch (error) {
-      if (error instanceof ConnectionSaveError) {
-        // The renderer maps this stable code back to its field and copy.
-        throw new Error(error.code, { cause: error })
+        lastProbe = null
+        const view = await viewOf(record)
+        broadcastConnection(view)
+        return view
+      } catch (error) {
+        if (error instanceof ConnectionSaveError) {
+          // The renderer maps this stable code back to its field and copy.
+          throw new Error(error.code, { cause: error })
+        }
+        throw error
       }
-      throw error
-    }
+    })
   })
 
-  ipcMain.handle(IPC.connectionVerify, async (): Promise<ConnectionVerifyResult> => {
-    const { connection } = await connectionStore.load()
-    if (!connection) throw new Error('connection-missing')
+  ipcMain.handle(IPC.connectionEnsureCatalog, async (): Promise<ConnectionCatalogResult | null> => {
+    return serializeConnectionWrite(async () => {
+      const upgraded = await loadUpgradedConnection()
+      if (!upgraded.record) return null
 
-    const storedKey = await secretStore.read(connection.credentialId)
-    // A remote origin cannot be verified without its key; report it without a
-    // network call and leave the stored evidence untouched.
-    const started = Date.now()
-    let providerMessage: string | null = null
-    const probe: ProbeResult =
-      storedKey === null && !isLocalOrigin(connection.baseUrl)
-        ? { kind: 'missing-key' }
-        : await probeModels(
+      const result = await ensureConnectionCatalog(upgraded.record, {
+        writeRecord: (record) => connectionStore.save(record),
+        secrets: secretStore,
+        probe: async (record, apiKey) => {
+          const baseUrl = record.resolvedBaseUrl ?? record.baseUrl
+          const started = Date.now()
+          let providerMessage: string | null = null
+          const probe = await probeModels(
             {
-              baseUrl: connection.baseUrl,
-              ...(storedKey !== null ? { apiKey: storedKey } : {}),
-              ...(connection.headers !== undefined ? { headers: connection.headers } : {})
+              baseUrl,
+              ...(apiKey !== null ? { apiKey } : {}),
+              ...(record.headers !== undefined ? { headers: record.headers } : {})
             },
             { fetch: fetchImpl, onProviderMessage: (message) => (providerMessage = message) }
           )
-    await logProbeFailure({
-      result: probe,
-      baseUrl: connection.baseUrl,
-      model: connection.modelId,
-      elapsedMs: Date.now() - started,
-      providerMessage,
-      ...(storedKey !== null ? { secrets: [storedKey] } : {})
+          await logProbeFailure({
+            result: probe,
+            baseUrl,
+            model: record.modelId,
+            elapsedMs: Date.now() - started,
+            providerMessage,
+            ...(apiKey !== null ? { secrets: [apiKey] } : {})
+          })
+          return probe
+        }
+      })
+
+      const view = await viewOf(result.record)
+      if (upgraded.upgraded || result.changed) broadcastConnection(view)
+      return { connection: view, probe: result.probe }
     })
+  })
 
-    const update = applyVerification(connection, probe, new Date().toISOString())
-    if (update.changed) await connectionStore.save(update.record)
+  ipcMain.handle(
+    IPC.connectionCacheModels,
+    async (_event, raw: unknown): Promise<ConnectionView | null> => {
+      const request = ConnectionModelsCacheRequestSchema.parse(raw)
+      return serializeConnectionWrite(async () => {
+        const { record: connection } = await loadUpgradedConnection()
+        if (!connection) return null
 
-    const hasKey = (await secretStore.read(update.record.credentialId)) !== null
-    const view = toConnectionView(update.record, hasKey)
-    broadcastConnection(view)
-    return { connection: view, probe }
+        const normalized = normalizeBaseUrl(request.baseUrl)
+        if (!normalized.ok) return null
+        // A probe for an endpoint or credential generation the connection no
+        // longer targets is stale.
+        if (
+          normalized.baseUrl !== (connection.resolvedBaseUrl ?? connection.baseUrl) ||
+          request.credentialVersion !== connection.credentialVersion
+        ) {
+          return null
+        }
+
+        const models = normalizeConnectionModels(request.models)
+        if (models.length === 0) return null
+        const key = await secretStore.read(connection.credentialId)
+        const updated = {
+          ...connection,
+          modelCatalog: {
+            models,
+            evidence: connectionRecordCatalogEvidence(connection)
+          }
+        }
+        await connectionStore.save(updated)
+        // Settings may be opened after a footer fetch; the App-level view must
+        // carry the new catalog. A form already mounted keeps its draft.
+        const view = toConnectionView(updated, key !== null)
+        broadcastConnection(view)
+        return view
+      })
+    }
+  )
+
+  ipcMain.handle(IPC.connectionVerify, (): Promise<ConnectionVerifyResult> => {
+    return serializeConnectionWrite(async () => {
+      const { record: connection } = await loadUpgradedConnection()
+      if (!connection) throw new Error('connection-missing')
+
+      const storedKey = await secretStore.read(connection.credentialId)
+      // A remote origin cannot be verified without its key; report it without a
+      // network call and leave the stored evidence untouched.
+      const started = Date.now()
+      let providerMessage: string | null = null
+      const probe: ProbeResult =
+        storedKey === null && !isLocalOrigin(connection.baseUrl)
+          ? { kind: 'missing-key' }
+          : await probeModels(
+              {
+                baseUrl: connection.baseUrl,
+                ...(storedKey !== null ? { apiKey: storedKey } : {}),
+                ...(connection.headers !== undefined ? { headers: connection.headers } : {})
+              },
+              { fetch: fetchImpl, onProviderMessage: (message) => (providerMessage = message) }
+            )
+      await logProbeFailure({
+        result: probe,
+        baseUrl: connection.baseUrl,
+        model: connection.modelId,
+        elapsedMs: Date.now() - started,
+        providerMessage,
+        ...(storedKey !== null ? { secrets: [storedKey] } : {})
+      })
+
+      const update = applyVerification(connection, probe, new Date().toISOString())
+      if (update.changed) await connectionStore.save(update.record)
+
+      const view = await viewOf(update.record)
+      broadcastConnection(view)
+      return { connection: view, probe }
+    })
   })
 
   ipcMain.handle(IPC.profileList, async (): Promise<ProfileList> => {
@@ -400,6 +524,7 @@ export function registerIpc(): void {
   })
   const drillService = createDrillService({
     journal: journalStore,
+    reconcile: (profileId) => journalReconciler.reconcile(profileId),
     drills: drillStore,
     loadContext: async (profileId) => {
       const { profiles } = await profileStore.list()
@@ -464,6 +589,7 @@ export function registerIpc(): void {
     profileStore,
     documentStore,
     journalStore,
+    reconcile: (profileId) => journalReconciler.reconcile(profileId),
     logWriter,
     broadcastConnection
   })

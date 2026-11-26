@@ -15,6 +15,7 @@ import {
   type TopicCandidate
 } from '@sema/shared'
 import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { unitLabel as writingUnitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
@@ -78,7 +79,10 @@ export function NewDocumentPanel({
   const titleId = useId()
   const headingId = useId()
   const titleRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const creatingRef = useRef(false)
+  const onCloseRef = useRef(onClose)
 
   const suggested = suggestedPracticeMinimum(profile.level.framework, profile.level.level)
   const level = levelFor(profile.level.framework, profile.level.level)
@@ -104,18 +108,57 @@ export function NewDocumentPanel({
   const unitText = writingUnitLabel(t, profile.targetLanguage, unit, targetWords)
 
   useEffect(() => {
-    titleRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || creatingRef.current) return
-      event.preventDefault()
-      onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    onCloseRef.current = onClose
   }, [onClose])
+
+  // Modal isolation matching the Settings window: focus enters the panel,
+  // Tab stays inside it, the app behind is inert, and closing restores the
+  // element that opened it.
+  useEffect(() => {
+    returnFocusRef.current = document.activeElement as HTMLElement | null
+    const appRoot = document.getElementById('root')
+    appRoot?.setAttribute('inert', '')
+    const frame = window.requestAnimationFrame(() => titleRef.current?.focus())
+
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        if (creatingRef.current) return
+        event.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const root = dialogRef.current
+      if (!root) return
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.getClientRects().length > 0)
+      if (focusable.length === 0) {
+        event.preventDefault()
+        root.focus()
+        return
+      }
+      const first = focusable[0]!
+      const last = focusable[focusable.length - 1]!
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      document.removeEventListener('keydown', onKeyDown)
+      appRoot?.removeAttribute('inert')
+      returnFocusRef.current?.focus()
+    }
+  }, [])
 
   function step(delta: number): void {
     setCustom(true)
@@ -148,7 +191,7 @@ export function NewDocumentPanel({
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(16,22,18,0.34)] p-4"
       onMouseDown={(event) => {
@@ -156,10 +199,12 @@ export function NewDocumentPanel({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        className="w-full max-w-[480px] rounded-[6px] border border-line-strong bg-card p-5 shadow-[var(--shadow-dialog)]"
+        tabIndex={-1}
+        className="w-full max-w-[480px] rounded-[6px] border border-line-strong bg-card p-5 shadow-[var(--shadow-dialog)] focus:outline-none"
       >
         <h2 id={headingId} className="mb-4 text-[20px] font-medium tracking-[-0.01em]">
           {t('documents.title')}
@@ -177,6 +222,7 @@ export function NewDocumentPanel({
             <input
               ref={titleRef}
               id={titleId}
+              name="document-title"
               className={FIELD_CLASS}
               value={title}
               maxLength={DOCUMENT_TITLE_MAX}
@@ -300,9 +346,11 @@ export function NewDocumentPanel({
                   </button>
                   <input
                     className="w-[74px] rounded-token border border-line-strong bg-card px-2 py-1.5 text-center text-[13px] text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    name="document-target-words"
                     inputMode="numeric"
                     value={customText}
                     aria-label={t('documents.customTarget')}
+                    autoComplete="off"
                     onChange={(event) => setCustomText(event.target.value.replace(/[^\d]/g, ''))}
                     onBlur={() => setCustomText(String(customTarget))}
                   />
@@ -349,6 +397,7 @@ export function NewDocumentPanel({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

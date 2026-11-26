@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
+  connectionRecordCatalogEvidence,
   isLocalOrigin,
   normalizeBaseUrl,
+  normalizeConnectionModels,
   originOf,
   stableJson,
   validateConnectionAdvanced,
@@ -31,6 +33,8 @@ export interface ConnectionSaveDeps {
   writeRecord(record: ConnectionRecord): Promise<void>
   secrets: SecretStore
   newCredentialId(): string
+  /** A fresh non-secret generation token; defaults to the id generator. */
+  newCredentialVersion?(): string
   now(): string
   probeEvidence(baseUrl: string): ProbeEvidence | null
 }
@@ -121,6 +125,13 @@ export async function saveConnection(
   const baseUnchanged = existing?.baseUrl === baseUrl
   const modelUnchanged = existing?.modelId === modelId
   const keyChanged = typedKey !== null && typedKey !== pooledSecret
+  // The version is the cache's credential identity: it changes exactly when a
+  // new secret is written, and never stores key-derived data in the plaintext
+  // record. A legacy record without one gets a fresh generation on next save.
+  const credentialVersion =
+    existing !== null && sameOrigin && !keyChanged && existing.credentialVersion !== undefined
+      ? existing.credentialVersion
+      : (deps.newCredentialVersion ?? deps.newCredentialId)()
   const onlyNameChanged =
     existing !== null &&
     baseUnchanged &&
@@ -150,17 +161,32 @@ export async function saveConnection(
   let resolvedBaseUrl = baseUnchanged ? existing.resolvedBaseUrl : null
   if (!onlyNameChanged && evidenceMatches) resolvedBaseUrl = evidence.resolvedBaseUrl
 
-  const record: ConnectionRecord = {
+  const recordWithoutCatalog: Omit<ConnectionRecord, 'modelCatalog'> = {
     name,
     baseUrl,
     resolvedBaseUrl,
     modelId,
     credentialId,
+    credentialVersion,
     verifiedAt,
     ...(draft.headers !== undefined ? { headers: draft.headers } : {}),
     ...(draft.requestBody !== undefined ? { requestBody: draft.requestBody } : {}),
     ...(draft.providerOptions !== undefined ? { providerOptions: draft.providerOptions } : {}),
     ...(draft.quirks !== undefined ? { quirks: draft.quirks } : {})
+  }
+  const catalogEvidence = connectionRecordCatalogEvidence(recordWithoutCatalog)
+  const fetchedModels = draft.models ? normalizeConnectionModels(draft.models) : []
+  // A fresh probe for this save wins; otherwise an already-cached list survives
+  // only while every cache-identity field is unchanged.
+  const modelCatalog =
+    fetchedModels.length > 0
+      ? { models: fetchedModels, evidence: catalogEvidence }
+      : existing?.modelCatalog?.evidence === catalogEvidence
+        ? existing.modelCatalog
+        : undefined
+  const record: ConnectionRecord = {
+    ...recordWithoutCatalog,
+    ...(modelCatalog !== undefined ? { modelCatalog } : {})
   }
 
   if (sameOrigin && existing) {

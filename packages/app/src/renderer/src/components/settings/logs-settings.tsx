@@ -9,12 +9,12 @@ const ACTION_CLASS =
 
 /** One decimal below 10, whole numbers above; bytes stay bare. */
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024) return `${bytes}\u00a0B`
   const amount = (value: number): string =>
     Number.isInteger(value) ? String(value) : value.toFixed(1)
   const kb = bytes / 1024
-  if (kb < 1024) return `${amount(kb)} KB`
-  return `${amount(kb / 1024)} MB`
+  if (kb < 1024) return `${amount(kb)}\u00a0KB`
+  return `${amount(kb / 1024)}\u00a0MB`
 }
 
 /**

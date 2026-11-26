@@ -14,7 +14,6 @@ import {
   type JournalTotals,
   type JournalEvent,
   type Document,
-  type Issue,
   type LevelImpressionsRead,
   type ProfileSettings
 } from '@sema/shared'
@@ -34,6 +33,11 @@ export interface JournalReaderDeps {
   documents: Pick<DocumentStore, 'get'>
   /** The level band reads the profile's current framework, level and dismissal. */
   profiles: { list(): Promise<{ profiles: ProfileSettings[] }> }
+  /**
+   * Upgrade reconciliation before every list/count/stats/detail read. Main
+   * supplies the append-only reconciler; a pure test may omit it.
+   */
+  reconcile?: (profileId: string) => Promise<{ events: JournalEvent[] }>
   now?: () => Date
   practiceCounts?: (input: {
     profileId: string
@@ -59,6 +63,7 @@ export function createJournalReader(deps: JournalReaderDeps): JournalReader {
   const now = deps.now ?? (() => new Date())
 
   async function read(profileId: string): Promise<JournalEvent[]> {
+    if (deps.reconcile) return (await deps.reconcile(profileId)).events
     const { events } = await deps.journal.read(profileId)
     return events
   }
@@ -140,6 +145,9 @@ export function createJournalReader(deps: JournalReaderDeps): JournalReader {
     },
 
     async resolveSource(request) {
+      // A detail read follows the same upgrade rule: reconcile the ledger
+      // before the exact id is resolved, so an old row's address is current.
+      await read(request.profileId)
       let document: Document | null
       try {
         document = await deps.documents.get(request.profileId, request.documentId)
@@ -148,27 +156,9 @@ export function createJournalReader(deps: JournalReaderDeps): JournalReader {
         // its snapshot and the page says 原文已不可用 · 记录仍保留.
         document = null
       }
-      const exact = resolveJournalSource(document, request.documentVersionId, request.issueId)
-      // An unchanged re-review replaces the report in place and may drop an
-      // issue that was already filed. The journal's issue events for this exact
-      // version are then the only remaining copy of that report. Rebuild the
-      // view from those snapshots by id; never re-anchor a quote or span.
-      if (exact.available || exact.reason !== 'issue-missing') return exact
-      const { events } = await deps.journal.read(request.profileId)
-      const filed = new Map<string, Issue>()
-      for (const event of events) {
-        if (
-          event.kind === 'issue' &&
-          event.documentId === request.documentId &&
-          event.documentVersionId === request.documentVersionId &&
-          !filed.has(event.issue.id)
-        ) {
-          filed.set(event.issue.id, event.issue)
-        }
-      }
-      return resolveJournalSource(document, request.documentVersionId, request.issueId, [
-        ...filed.values()
-      ])
+      // The stored version is the canonical report; a same-text re-review
+      // already holds the latest correction and removes retracted issues.
+      return resolveJournalSource(document, request.documentVersionId, request.issueId)
     },
 
     async topCategories(request) {

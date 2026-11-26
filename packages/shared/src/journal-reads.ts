@@ -142,9 +142,8 @@ export type JournalSourceResolution =
       available: true
       document: Document
       /**
-       * The stored version. When an unchanged re-review replaced its report and
-       * dropped a filed issue, this is the journal-backed view rebuilt from the
-       * version's `issue` events instead.
+       * The stored version. A same-text re-review replaces its report in place,
+       * so this is the canonical current report for the addressed version.
        */
       version: DocumentVersion
       issue: Issue
@@ -153,6 +152,48 @@ export type JournalSourceResolution =
       available: false
       reason: 'document-missing' | 'version-missing' | 'issue-missing'
     }
+
+/** The journal state after replaying correction and retraction events. */
+export interface CurrentJournalIssue {
+  /** The original `issue` event; its id is the stable address. */
+  event: JournalIssueEvent
+  /** The latest correction for this filing. */
+  issue: Issue
+}
+
+/**
+ * Replays the append-only ledger into its current issue set. Revisions replace
+ * the correction text for their target event, retractions remove it from the
+ * live projection, and nothing is mutated or deleted. Order stays file order
+ * (the original filing order), so a correction does not move a row in time.
+ */
+export function currentJournalIssueEvents(events: readonly JournalEvent[]): CurrentJournalIssue[] {
+  const states = new Map<string, { event: JournalIssueEvent; issue: Issue; removed: boolean }>()
+
+  for (const event of events) {
+    if (event.kind === 'issue') {
+      states.set(event.id, { event, issue: event.issue, removed: false })
+      continue
+    }
+    if (event.kind !== 'issue_revision' && event.kind !== 'issue_retraction') continue
+
+    const state = states.get(event.targetEventId)
+    if (!state) continue
+    if (
+      state.event.profileId !== event.profileId ||
+      state.event.documentId !== event.documentId ||
+      state.event.documentVersionId !== event.documentVersionId
+    ) {
+      continue
+    }
+    if (event.kind === 'issue_retraction') state.removed = true
+    else state.issue = event.issue
+  }
+
+  return [...states.values()]
+    .filter((state) => !state.removed)
+    .map(({ event, issue }) => ({ event, issue }))
+}
 
 interface TimeBucket {
   key: string
@@ -293,11 +334,15 @@ export function journalStats(
     const index = bucketIndex(buckets, filed)
     if (index < 0) continue
 
-    if (event.kind === 'level') {
-      reviews += 1
-      continue
-    }
-    if (event.kind !== 'issue') continue
+    if (event.kind === 'level') reviews += 1
+  }
+
+  for (const current of currentJournalIssueEvents(events)) {
+    const event = current.event
+    const filed = new Date(event.filedAt)
+    if (Number.isNaN(filed.getTime())) continue
+    const index = bucketIndex(buckets, filed)
+    if (index < 0) continue
 
     if (exclusions.has(event.id)) {
       rangeExcluded += 1
@@ -306,7 +351,7 @@ export function journalStats(
 
     rangeTotal += 1
     bucketCounts[index] = (bucketCounts[index] ?? 0) + 1
-    const category = event.issue.category.trim()
+    const category = current.issue.category.trim()
     const entry = categories.get(category) ?? {
       count: 0,
       bucketCounts: buckets.map(() => 0),
@@ -473,35 +518,21 @@ export function groupJournalRows(
  * Missing anything means unavailable — there is no fuzzy re-anchoring, and the
  * row keeps its own snapshot.
  *
- * An unchanged re-review replaces the latest report in place, so an issue that
- * was filed earlier may no longer be in the stored version's list. The caller
- * may pass the exact issue snapshots filed for that version; the stored version
- * then becomes a journal-backed view with that issue set, so the detail shows
- * the report the journal recorded instead of mixing in the newer report. The
- * snapshot is only ever consulted by id — never by quote or span.
+ * The stored version is the canonical current report: a same-text re-review
+ * replaces it in place and keeps surviving issue ids, so its issue carries the
+ * latest correction. A retracted issue is not in the report and its row is not
+ * in the live ledger.
  */
 export function resolveJournalSource(
   document: Document | null,
   documentVersionId: string,
-  issueId: string,
-  filedIssues: readonly Issue[] | null = null
+  issueId: string
 ): JournalSourceResolution {
   if (!document) return { available: false, reason: 'document-missing' }
   const version = document.versions.find((entry) => entry.id === documentVersionId)
   if (!version) return { available: false, reason: 'version-missing' }
   const issue = version.issues.find((entry) => entry.id === issueId)
   if (issue) return { available: true, document, version, issue }
-  if (filedIssues !== null) {
-    const snapshotIssue = filedIssues.find((entry) => entry.id === issueId)
-    if (snapshotIssue !== undefined) {
-      return {
-        available: true,
-        document,
-        version: { ...version, issues: [...filedIssues] },
-        issue: snapshotIssue
-      }
-    }
-  }
   return { available: false, reason: 'issue-missing' }
 }
 
@@ -536,6 +567,7 @@ export function journalExclusions(
 
 function rowFor(
   event: JournalIssueEvent,
+  issue: Issue,
   exclusions: ReadonlyMap<string, JournalExclusionSnapshot>,
   practiceCounts: Readonly<Record<string, number>>
 ): JournalIssueRow {
@@ -544,11 +576,11 @@ function rowFor(
   return {
     eventId: event.id,
     filedAt: event.filedAt,
-    issueId: event.issue.id,
-    category: event.issue.category.trim(),
-    quote: event.issue.quote,
-    suggestedFix: event.issue.suggestedFix,
-    explanationL1: event.issue.explanationL1,
+    issueId: issue.id,
+    category: issue.category.trim(),
+    quote: issue.quote,
+    suggestedFix: issue.suggestedFix,
+    explanationL1: issue.explanationL1,
     sentence: event.sentence,
     sentenceStart: event.sentenceStart,
     sentenceEnd: event.sentenceEnd,
@@ -578,22 +610,21 @@ export function journalCount(events: readonly JournalEvent[]): JournalTotals {
   let reviews = 0
   for (const event of events) {
     if (event.kind === 'level') reviews += 1
-    else if (event.kind === 'issue') {
-      if (excluded.has(event.id)) removed += 1
-      else issues += 1
-    }
+  }
+  for (const current of currentJournalIssueEvents(events)) {
+    if (excluded.has(current.event.id)) removed += 1
+    else issues += 1
   }
   return { issues, excluded: removed, reviews }
 }
 
-/** All issue rows, newest first. Level and exclusion events never become rows. */
+/** All current issue rows, newest first. Level and decision events never become rows. */
 export function journalRows(
   events: readonly JournalEvent[],
   practiceCounts: Readonly<Record<string, number>> = {}
 ): JournalIssueRow[] {
   const exclusions = journalExclusions(events)
-  return events
-    .filter((event): event is JournalIssueEvent => event.kind === 'issue')
-    .map((event) => rowFor(event, exclusions, practiceCounts))
+  return currentJournalIssueEvents(events)
+    .map(({ event, issue }) => rowFor(event, issue, exclusions, practiceCounts))
     .sort((left, right) => right.filedAt.localeCompare(left.filedAt))
 }

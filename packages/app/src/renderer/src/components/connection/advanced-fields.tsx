@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, type JSX } from 'react'
+import { forwardRef, useId, useImperativeHandle, useRef, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Picker, type PickerOption } from '../ui/picker'
@@ -51,6 +51,9 @@ export const AdvancedFields = forwardRef<AdvancedFieldsHandle, AdvancedFieldsPro
     const containerRef = useRef<HTMLDivElement>(null)
     const requestBodyRef = useRef<HTMLTextAreaElement>(null)
     const providerOptionsRef = useRef<HTMLTextAreaElement>(null)
+    const requestBodyErrorId = useId()
+    const providerOptionsErrorId = useId()
+    const headerErrorPrefix = useId()
 
     useImperativeHandle(ref, () => ({
       focus(next: AdvancedDraftError) {
@@ -101,17 +104,20 @@ export const AdvancedFields = forwardRef<AdvancedFieldsHandle, AdvancedFieldsPro
           <ul className="space-y-2">
             {draft.headers.map((row, index) => {
               const rowError = error?.field === 'headers' && error.index === index ? error : null
+              const rowErrorId = `${headerErrorPrefix}-${index}`
               return (
                 <li key={row.id}>
                   <div className="flex items-start gap-2">
                     <input
                       data-header-index={index}
                       data-header-name
+                      name={`connection-header-name-${index}`}
                       className={INPUT_CLASS}
                       value={row.name}
                       placeholder={t('connection.headerName')}
                       aria-label={t('connection.headerName')}
                       aria-invalid={rowError !== null}
+                      aria-describedby={rowError ? rowErrorId : undefined}
                       spellCheck={false}
                       autoComplete="off"
                       onChange={(event) => updateRow(row.id, { name: event.target.value })}
@@ -119,11 +125,13 @@ export const AdvancedFields = forwardRef<AdvancedFieldsHandle, AdvancedFieldsPro
                     <input
                       data-header-index={index}
                       data-header-value
+                      name={`connection-header-value-${index}`}
                       className={INPUT_CLASS}
                       value={row.value}
                       placeholder={t('connection.headerValue')}
                       aria-label={t('connection.headerValue')}
                       aria-invalid={rowError !== null}
+                      aria-describedby={rowError ? rowErrorId : undefined}
                       spellCheck={false}
                       autoComplete="off"
                       onChange={(event) => updateRow(row.id, { value: event.target.value })}
@@ -142,7 +150,11 @@ export const AdvancedFields = forwardRef<AdvancedFieldsHandle, AdvancedFieldsPro
                       {t('connection.removeHeaderAction')}
                     </button>
                   </div>
-                  {rowError && <p className={ERROR_CLASS}>{headerErrorText(t, rowError)}</p>}
+                  {rowError && (
+                    <p id={rowErrorId} role="alert" className={ERROR_CLASS}>
+                      {headerErrorText(t, rowError)}
+                    </p>
+                  )}
                 </li>
               )
             })}
@@ -157,18 +169,25 @@ export const AdvancedFields = forwardRef<AdvancedFieldsHandle, AdvancedFieldsPro
           <textarea
             id="connection-request-body"
             ref={requestBodyRef}
+            name="connection-request-body"
             className={`${INPUT_CLASS} min-h-[64px] font-mono`}
             value={draft.requestBody}
             placeholder={t('connection.requestBodyPlaceholder')}
             spellCheck={false}
+            autoComplete="off"
             aria-invalid={error?.field === 'requestBody'}
+            aria-describedby={error?.field === 'requestBody' ? requestBodyErrorId : undefined}
             onChange={(event) => onChange({ ...draft, requestBody: event.target.value })}
           />
           {error?.field === 'requestBody' && error.kind === 'json' && (
-            <p className={ERROR_CLASS}>{t('connection.errorJson')}</p>
+            <p id={requestBodyErrorId} role="alert" className={ERROR_CLASS}>
+              {t('connection.errorJson')}
+            </p>
           )}
           {error?.field === 'requestBody' && error.kind === 'reserved' && (
-            <p className={ERROR_CLASS}>{t('connection.errorReserved', { key: error.key })}</p>
+            <p id={requestBodyErrorId} role="alert" className={ERROR_CLASS}>
+              {t('connection.errorReserved', { key: error.key })}
+            </p>
           )}
           <p className={HINT_CLASS}>{t('connection.requestBodyHint')}</p>
         </div>
@@ -180,15 +199,22 @@ export const AdvancedFields = forwardRef<AdvancedFieldsHandle, AdvancedFieldsPro
           <textarea
             id="connection-provider-options"
             ref={providerOptionsRef}
+            name="connection-provider-options"
             className={`${INPUT_CLASS} min-h-[64px] font-mono`}
             value={draft.providerOptions}
             placeholder={t('connection.providerOptionsPlaceholder')}
             spellCheck={false}
+            autoComplete="off"
             aria-invalid={error?.field === 'providerOptions'}
+            aria-describedby={
+              error?.field === 'providerOptions' ? providerOptionsErrorId : undefined
+            }
             onChange={(event) => onChange({ ...draft, providerOptions: event.target.value })}
           />
           {error?.field === 'providerOptions' && (
-            <p className={ERROR_CLASS}>{t('connection.errorJson')}</p>
+            <p id={providerOptionsErrorId} role="alert" className={ERROR_CLASS}>
+              {t('connection.errorJson')}
+            </p>
           )}
           <p className={HINT_CLASS}>{t('connection.providerOptionsHint')}</p>
         </div>

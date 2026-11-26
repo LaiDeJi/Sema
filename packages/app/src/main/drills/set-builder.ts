@@ -1,4 +1,5 @@
 import {
+  currentJournalIssueEvents,
   journalExclusions,
   journalTopCategories,
   type DrillCategoryCount,
@@ -68,9 +69,9 @@ function mistakeKey(event: JournalIssueEvent): string {
 export function drillCategoryCounts(events: readonly JournalEvent[]): DrillCategoryCount[] {
   const excluded = journalExclusions(events)
   const counts = new Map<string, number>()
-  for (const event of events) {
-    if (event.kind !== 'issue' || excluded.has(event.id)) continue
-    const category = event.issue.category.trim()
+  for (const { event, issue } of currentJournalIssueEvents(events)) {
+    if (excluded.has(event.id)) continue
+    const category = issue.category.trim()
     counts.set(category, (counts.get(category) ?? 0) + 1)
   }
   return [...counts.entries()]
@@ -85,7 +86,9 @@ function inScope(event: JournalIssueEvent, scope: DrillScope): boolean {
 
 export function buildDrillSet(input: DrillSetInput): DrillSet {
   const excluded = journalExclusions(input.events)
-  const issues = input.events.filter((event): event is JournalIssueEvent => event.kind === 'issue')
+  const issues = currentJournalIssueEvents(input.events).map(
+    ({ event, issue }): JournalIssueEvent => ({ ...event, issue })
+  )
   const journalTotal = issues.filter((event) => !excluded.has(event.id)).length
   const categories = drillCategoryCounts(input.events)
 

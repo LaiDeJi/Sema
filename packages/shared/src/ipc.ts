@@ -1,4 +1,10 @@
-import type { ConnectionDraft, ConnectionView, ProbeRequest, ProbeResult } from './connection'
+import type {
+  ConnectionDraft,
+  ConnectionModelsCacheRequest,
+  ConnectionView,
+  ProbeRequest,
+  ProbeResult
+} from './connection'
 import type {
   Document,
   DocumentCreateDraft,
@@ -48,6 +54,10 @@ export const IPC = {
   connectionProbe: 'connection:probe',
   connectionSave: 'connection:save',
   connectionVerify: 'connection:verify',
+  /** Lazily probes a saved connection that has no current catalog. */
+  connectionEnsureCatalog: 'connection:ensureCatalog',
+  /** Saves a fresh `/models` result for the current saved connection. */
+  connectionCacheModels: 'connection:cacheModels',
   /** main → renderer; carries the renderer-safe view, never a key. */
   connectionChanged: 'connection:changed',
   profileList: 'profile:list',
@@ -133,6 +143,12 @@ export interface ConnectionVerifyResult {
   probe: ProbeResult
 }
 
+/** `connection:ensureCatalog`: the view plus the lazy probe, if one ran. */
+export interface ConnectionCatalogResult {
+  connection: ConnectionView
+  probe: ProbeResult | null
+}
+
 export interface ConnectionApi {
   /** The one app-level connection, or null on first run. Never includes a key. */
   get(): Promise<ConnectionView | null>
@@ -140,6 +156,17 @@ export interface ConnectionApi {
   probe(request: ProbeRequest): Promise<ProbeResult>
   /** Commits the record; the key crosses the bridge only here and on probe. */
   save(draft: ConnectionDraft): Promise<ConnectionView>
+  /**
+   * Caches a fresh `/models` result for the saved connection. Main verifies the
+   * endpoint and key itself; a result for another endpoint is ignored.
+   */
+  cacheModels(request: ConnectionModelsCacheRequest): Promise<ConnectionView | null>
+  /**
+   * Lazy backfill when the saved record has no current catalog: main probes
+   * with the stored key and saves the non-secret list. A failure changes
+   * nothing, so the next form or picker open retries.
+   */
+  ensureCatalog(): Promise<ConnectionCatalogResult | null>
   /** `测试连接` / `重试`: re-probes the saved record and stamps the result. */
   verify(): Promise<ConnectionVerifyResult>
   /** Subscribes to main's `connection:changed`; returns the unsubscribe. */

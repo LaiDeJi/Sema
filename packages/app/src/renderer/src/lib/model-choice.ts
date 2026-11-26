@@ -1,3 +1,5 @@
+import type { ConnectionView } from '@sema/shared'
+
 /**
  * Model lists often include embeddings, speech, image, and moderation models
  * before a text model. Saving a new provider connection should not preselect a
@@ -8,6 +10,14 @@ const NON_CHAT_SEGMENT =
 
 export function looksNonChatModel(modelId: string): boolean {
   return NON_CHAT_SEGMENT.test(modelId)
+}
+
+/// The saved non-secret catalog a picker hydrates from, or null to probe.
+export function savedModelCatalog(
+  connection: Pick<ConnectionView, 'modelCatalog'> | null
+): string[] | null {
+  const models = connection?.modelCatalog?.models
+  return models !== undefined && models.length > 0 ? models : null
 }
 
 /** The first plausible text model, falling back to the endpoint's first entry. */

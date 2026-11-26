@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView } from '@sema/shared'
 import { usesFallbackCopy } from '../../lib/languages'
+import { preferredScrollBehavior } from '../../lib/motion'
 import { ConnectionSummary } from '../connection/connection-summary'
 import { ProviderForm } from '../connection/provider-form'
 import { LanguagePicker } from './language-picker'
@@ -36,7 +37,7 @@ export function OnboardingScreen({
   useEffect(() => {
     if (!editing && connection && scrollOnSummaryRef.current) {
       scrollOnSummaryRef.current = false
-      summaryRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      summaryRef.current?.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() })
     }
   }, [editing, connection])
 

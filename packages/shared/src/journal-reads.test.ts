@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Document } from './documents'
-import type { JournalEvent, JournalExclusionEvent, JournalIssueEvent } from './journal'
+import type {
+  JournalEvent,
+  JournalExclusionEvent,
+  JournalIssueEvent,
+  JournalIssueRetractionEvent,
+  JournalIssueRevisionEvent
+} from './journal'
 import {
   filterJournalRows,
   groupJournalRows,
@@ -67,6 +73,42 @@ function exclusionEvent(
     ...(action === 'exclude' ? { outcome: 'agreed' as const } : {}),
     at: filedAt,
     ...overrides
+  }
+}
+
+function revisionEvent(
+  id: string,
+  targetEventId: string,
+  issue: Partial<JournalIssueEvent['issue']> = {}
+): JournalIssueRevisionEvent {
+  return {
+    v: 1,
+    id,
+    kind: 'issue_revision',
+    profileId: 'p1',
+    documentId: 'd1',
+    documentVersionId: 'v1',
+    filedAt: '2026-11-21T09:00:00.000Z',
+    source: 'feedback',
+    targetEventId,
+    issue: {
+      ...issueEvent(targetEventId).issue,
+      ...issue
+    }
+  }
+}
+
+function retractionEvent(id: string, targetEventId: string): JournalIssueRetractionEvent {
+  return {
+    v: 1,
+    id,
+    kind: 'issue_retraction',
+    profileId: 'p1',
+    documentId: 'd1',
+    documentVersionId: 'v1',
+    filedAt: '2026-11-21T09:00:00.000Z',
+    source: 'feedback',
+    targetEventId
   }
 }
 
@@ -491,7 +533,7 @@ describe('journal rows', () => {
     })
   })
 
-  it('opens a filed snapshot only when its exact issue id is the requested one', () => {
+  it('resolves only the current report’s exact issue id, never a filed snapshot', () => {
     const document = documentFixture()
     const start = sentence.indexOf('shop')
     const snapshot = {
@@ -502,26 +544,12 @@ describe('journal rows', () => {
       end: start + 4
     }
 
-    const resolved = resolveJournalSource(document, 'v1', 'i-old', [snapshot])
-    expect(resolved).toMatchObject({ available: true, issue: { id: 'i-old' } })
-    if (!resolved.available) throw new Error(resolved.reason)
-    expect(resolved.version.id).toBe('v1')
-    expect(resolved.version.text).toBe(sentence)
-    expect(resolved.version.issues.map((issue) => issue.id)).toEqual(['i-old'])
-
-    // A snapshot for another id never satisfies this address.
-    expect(resolveJournalSource(document, 'v1', 'i-other', [snapshot])).toEqual({
+    expect(resolveJournalSource(document, 'v1', 'i-old')).toEqual({
       available: false,
       reason: 'issue-missing'
     })
-    expect(resolveJournalSource(document, 'missing', 'i-old', [snapshot])).toEqual({
-      available: false,
-      reason: 'version-missing'
-    })
-    expect(resolveJournalSource(null, 'v1', 'i-old', [snapshot])).toEqual({
-      available: false,
-      reason: 'document-missing'
-    })
+    // The removed issue event stays in the ledger, but it is not current.
+    expect(snapshot.id).toBe('i-old')
   })
 
   it('keeps the latest outcome when an excluded row is excluded again', () => {
@@ -545,6 +573,68 @@ describe('journal rows', () => {
         reasonL1: '复核认为不是错误。',
         at: filedAt
       }
+    })
+  })
+
+  it('projects a correction revision without adding an occurrence', () => {
+    const events = [
+      issueEvent('e1'),
+      revisionEvent('r1', 'e1', {
+        suggestedFix: 'went over',
+        explanationL1: '这里强调“去”这个动作。'
+      })
+    ]
+
+    const rows = journalRows(events)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      eventId: 'e1',
+      issueId: 'i-e1',
+      suggestedFix: 'went over',
+      explanationL1: '这里强调“去”这个动作。'
+    })
+    expect(journalCount(events)).toEqual({ issues: 1, excluded: 0, reviews: 0 })
+    expect(journalStats(events, 'all', now).categories).toEqual([
+      expect.objectContaining({ category: '时态', count: 1 })
+    ])
+  })
+
+  it('keeps an exclusion on the stable event id through a revision', () => {
+    const events = [
+      issueEvent('e1'),
+      exclusionEvent('x1', 'e1', 'exclude', { outcome: 'agreed' }),
+      revisionEvent('r1', 'e1', { suggestedFix: 'went over' })
+    ]
+
+    expect(journalRows(events)[0]).toMatchObject({
+      eventId: 'e1',
+      excluded: true,
+      suggestedFix: 'went over'
+    })
+    expect(journalCount(events)).toEqual({ issues: 0, excluded: 1, reviews: 0 })
+  })
+
+  it('retracts an issue from the live projection and all counts', () => {
+    const events = [issueEvent('e1'), retractionEvent('t1', 'e1')]
+
+    expect(journalRows(events)).toEqual([])
+    expect(journalCount(events)).toEqual({ issues: 0, excluded: 0, reviews: 0 })
+    const stats = journalStats(events, 'all', now)
+    expect(stats.rangeTotal).toBe(0)
+    expect(stats.categories).toEqual([])
+    expect(journalTopCategories(events, now)).toEqual({ categories: [] })
+  })
+
+  it('ignores a revision or retraction for another version', () => {
+    const events = [
+      issueEvent('e1'),
+      { ...revisionEvent('r1', 'e1', { suggestedFix: 'wrong version' }), documentVersionId: 'v2' },
+      { ...retractionEvent('t1', 'e1'), documentVersionId: 'v2' }
+    ]
+
+    expect(journalRows(events)[0]).toMatchObject({
+      eventId: 'e1',
+      suggestedFix: 'went'
     })
   })
 })

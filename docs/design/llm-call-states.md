@@ -92,14 +92,24 @@ profiles/<id>/documents/<essayId>.json
 Every version is self-contained — its text, word count, its own issues, summary,
 and level impression — so version history always renders fully, and a report
 never floats over text it was not computed on. Re-running on an unchanged text
-replaces that version's report and files one `level` event with no `issue`
-events; changed text creates a new version, files its issues once, and files one
-`level` event. Reports and journal events address the version by
-`documentVersionId` (#4, #7, #9). The flat version carries `model` (the
-modelId at review time) and `elapsedMs`, satisfying #12's provenance rule. An
-unchanged re-review keeps follow-up threads for issue ids that survive; a
-changed draft starts a new version without them and leaves the old threads on
-their original version.
+replaces that version's report in place. The latest report is canonical:
+
+- an identical report files exactly one `level` event and no issue events;
+- a surviving issue id keeps its original `issue` event address; when only its
+  `suggestedFix` or `explanationL1` changes, main appends one
+  `issue_revision` event targeting that filing;
+- a new issue id appends one `issue` event;
+- an issue missing from the new report appends one `issue_retraction` event.
+
+No event is ever mutated or deleted. Journal reads replay these corrections, so
+the report, 错题本 list/detail, and drill candidates show the same current
+correction while the old events remain append-only history. Changed text
+creates a new version, files its issues once, and files one `level` event.
+Reports and journal events address the version by `documentVersionId` (#4, #7,
+#9). The flat version carries `model` (the modelId at review time) and
+`elapsedMs`, satisfying #12's provenance rule. An unchanged re-review keeps
+follow-up threads for issue ids that survive; a changed draft starts a new
+version without them and leaves the old threads on their original version.
 Review-mode presentation, the version list, and compare affordances are #7's
 ([feedback-studio.md](feedback-studio.md)).
 
@@ -135,8 +145,9 @@ never call: guard with `去写作`. Blocked is not a failure (#4).
 - Feedback with 0 issues is a success: neutral `没有发现问题`, a `0 个问题`
   slot, summary and level impression still shown, no marks, no green, no
   `issue` events. The settled review still files one `level` event (#4, #7, #9).
-  An unchanged re-run behaves the same way: the report is replaced, no `issue`
-  events are filed, and one `level` event is recorded.
+  An identical re-run behaves the same way: the report is replaced, no issue
+  events are filed, and one `level` event is recorded. A replacement whose
+  corrections changed files only the append-only revision/retraction delta.
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not

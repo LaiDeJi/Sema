@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { JournalEventSchema, type JournalEvent } from '@sema/shared'
 import { safeId } from '../ids'
+import { createKeyedQueue } from '../keyed-queue'
 
 /**
  * The append-only journal (docs/design/journal-stats.md:242-245).
@@ -14,6 +15,12 @@ import { safeId } from '../ids'
 export interface JournalStore {
   append(profileId: string, events: readonly JournalEvent[]): Promise<void>
   read(profileId: string): Promise<{ events: JournalEvent[]; warnings: string[] }>
+  /**
+   * Serializes one profile's read-plan-append work with every settle and other
+   * reconciliation. Appends themselves are also queued, but a planner must not
+   * read a ledger that another writer is about to extend.
+   */
+  runExclusive<T>(profileId: string, task: () => Promise<T>): Promise<T>
 }
 
 export interface JournalStoreOptions {
@@ -27,6 +34,8 @@ export function createJournalStore(
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
   // One in-process append writer: two settles must never interleave lines.
   let queue: Promise<void> = Promise.resolve()
+  /** Per-profile read-modify-append queue; reconciliation and settle share it. */
+  const exclusiveQueues = createKeyedQueue()
 
   function journalFile(profileId: string): string {
     return join(profilesDir, safeId(profileId, 'profile-id'), 'journal', 'events.jsonl')
@@ -83,6 +92,11 @@ export function createJournalStore(
       })
 
       return { events, warnings }
+    },
+
+    runExclusive(profileId, task) {
+      const key = safeId(profileId, 'profile-id')
+      return exclusiveQueues(key, task)
     }
   }
 }

@@ -72,7 +72,7 @@ export interface RunSettleResult {
   documentVersionId: string
   /** The report's issue count, including issues already filed by an earlier run. */
   issueCount: number
-  /** How many `issue` events this run appended; 0 for an unchanged re-run. */
+  /** How many new `issue` events this run appended; corrections add none. */
   filedIssueCount: number
   replaced: boolean
 }
