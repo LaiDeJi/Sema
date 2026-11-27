@@ -51,10 +51,11 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
   )
 
   useEffect(() => {
-    // A journal entry opens at that issue: mark scrolled, card focused. The
-    // nudge lands after paint so the child effects see a changed token.
+    // A journal entry opens at that issue: both panes center it and its card
+    // takes focus. The nudge lands after paint so child effects see new tokens.
     const timer = window.setTimeout(() => {
       setScrollMarkToken((token) => token + 1)
+      setScrollCardToken((token) => token + 1)
       setFocusCardToken((token) => token + 1)
     }, 0)
     return () => window.clearTimeout(timer)
@@ -70,7 +71,10 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
     setActiveIssueId(issueId)
     setCategoryFilter((current) => categoryFilterAfterSelection(current, selected))
     setScrollMarkToken((token) => token + 1)
-    if (sourceKind === 'queue') setScrollCardToken((token) => token + 1)
+    setScrollCardToken((token) => token + 1)
+    if (sourceKind === 'mark' || sourceKind === 'queue') {
+      setFocusCardToken((token) => token + 1)
+    }
   }
 
   return (

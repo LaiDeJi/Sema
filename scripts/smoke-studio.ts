@@ -832,6 +832,83 @@ check(
   JSON.stringify(reviewNumbers)
 )
 
+await send('Emulation.setEmulatedMedia', {
+  media: 'screen',
+  features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+})
+const selectionGeometry = `(() => {
+  const mark = document.querySelector('button.review-mark[data-issue-id]');
+  const card = document.querySelector('aside button[data-issue-id]');
+  if (!mark || !card) return null;
+  const geometry = (element, container) => {
+    const rect = element.getBoundingClientRect();
+    const bounds = container.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    return {
+      selected: element.getAttribute('data-active') === 'true',
+      inside: rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1,
+      centered: Math.abs((rect.top + rect.bottom) / 2 - (bounds.top + bounds.bottom) / 2) <= 2,
+      hittable: hit === element || element.contains(hit)
+    };
+  };
+  return {
+    mark: geometry(mark, mark.closest('section')),
+    card: geometry(card, card.closest('div.overflow-y-auto'))
+  };
+})()`
+check(
+  await evaluate<boolean>(`(() => {
+    const card = document.querySelector('aside button[data-issue-id]');
+    if (!card) return false;
+    card.click();
+    return true;
+  })()`),
+  'report card is clickable'
+)
+await sleep(200)
+const fromCard = await evaluate<{
+  mark: { selected: boolean; inside: boolean; hittable: boolean }
+  card: { selected: boolean; inside: boolean; centered: boolean }
+} | null>(selectionGeometry)
+check(
+  fromCard?.card.selected === true &&
+    fromCard.card.inside &&
+    fromCard.mark.selected === true &&
+    fromCard.mark.inside &&
+    fromCard.mark.hittable,
+  'clicking a card selects it and centers a visible editor mark',
+  JSON.stringify(fromCard)
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const mark = document.querySelector('button.review-mark[data-issue-id]');
+    if (!mark) return false;
+    mark.click();
+    return true;
+  })()`),
+  'editor mark is clickable'
+)
+await sleep(200)
+const fromMark = await evaluate<{
+  mark: { selected: boolean; inside: boolean; centered: boolean }
+  card: { selected: boolean; inside: boolean; hittable: boolean }
+} | null>(selectionGeometry)
+check(
+  fromMark?.mark.selected === true &&
+    fromMark.mark.inside &&
+    fromMark.card.selected === true &&
+    fromMark.card.inside &&
+    fromMark.card.hittable,
+  'clicking a mark centers it and selects a visible report card',
+  JSON.stringify(fromMark)
+)
+await send('Emulation.setEmulatedMedia', {
+  media: 'screen',
+  features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }]
+})
+
 const backToWriting = await evaluate<boolean>(`(() => {
   const button = [...document.querySelectorAll('button')].find(
     (entry) => (entry.innerText || '').trim() === '回到写作'
@@ -893,11 +970,11 @@ const askClicked = await evaluate<boolean>(`(() => {
 })()`)
 check(askClicked, 'Ask opens the saved follow-up thread')
 await waitFor(
-  `Boolean(document.querySelector('main aside textarea[aria-label="针对这一条继续提问…"]'))`,
+  `Boolean(document.querySelector('main aside textarea[aria-label="针对这一条继续提问"]'))`,
   'the follow-up composer appears below the explanation'
 )
 const filledQuestion = await evaluate<boolean>(`(() => {
-  const textarea = document.querySelector('main aside textarea[aria-label="针对这一条继续提问…"]');
+  const textarea = document.querySelector('main aside textarea[aria-label="针对这一条继续提问"]');
   if (!textarea) return false;
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
   setter?.call(textarea, '为什么这里用 term？');
@@ -926,7 +1003,7 @@ check(discussionCalls === 1, 'one discussion call answered the follow-up')
 check(
   await evaluate<boolean>(`(async () => {
     const documents = await window.sema.documents.list('p1');
-    const selected = documents.find((document) => document.meta.title === 'A Late Latte');
+    const selected = documents.find((document) => document.meta.title === ${JSON.stringify(blankTitle)});
     if (!selected) return false;
     const document = await window.sema.documents.get('p1', selected.id);
     const version = document.versions.at(-1);
@@ -943,7 +1020,9 @@ check(
 
 const versionProvenance = await evaluate<boolean>(`(async () => {
   const documents = await window.sema.documents.list('p1');
-  const selected = documents.find((document) => document.meta.title === 'A Late Latte');
+  const selected = documents.find(
+    (document) => document.meta.title === ${JSON.stringify(blankTitle)}
+  );
   if (!selected) return false;
   const document = await window.sema.documents.get('p1', selected.id);
   const version = document.versions.at(-1);

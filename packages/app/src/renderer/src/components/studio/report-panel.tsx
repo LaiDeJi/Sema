@@ -10,6 +10,7 @@ import {
 import { copyLanguageFor } from '../../lib/languages'
 import { preferredScrollBehavior } from '../../lib/motion'
 import { categoryCounts, filteredIssues, orderIssues, seenCountForIssue } from '../../lib/review'
+import { scrollIntoCenterWithin } from '../../lib/scroll-center'
 import { IssueDiscussion } from './issue-discussion'
 
 export type ActivationSource = 'card' | 'queue'
@@ -95,6 +96,7 @@ export function ReportPanel({
     documentId !== undefined &&
     onRefreshDocument !== undefined
   const cardRefs = useRef(new Map<string, HTMLButtonElement>())
+  const cardListRef = useRef<HTMLDivElement>(null)
   const summaryTriggerRef = useRef<HTMLButtonElement>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
   const [summaryOpen, setSummaryOpen] = useState(false)
@@ -110,16 +112,17 @@ export function ReportPanel({
     if (!activeIssueId) return
     const card = cardRefs.current.get(activeIssueId)
     card?.focus({ preventScroll: true })
-    card?.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() })
+    if (card && cardListRef.current) {
+      scrollIntoCenterWithin(cardListRef.current, card, preferredScrollBehavior())
+    }
   }, [activeIssueId, focusCardToken])
 
   useEffect(() => {
     if (scrollCardToken === lastScrollCardToken.current) return
     lastScrollCardToken.current = scrollCardToken
-    if (!activeIssueId) return
-    cardRefs.current
-      .get(activeIssueId)
-      ?.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() })
+    if (!activeIssueId || !cardListRef.current) return
+    const card = cardRefs.current.get(activeIssueId)
+    if (card) scrollIntoCenterWithin(cardListRef.current, card, preferredScrollBehavior())
   }, [activeIssueId, scrollCardToken])
 
   useEffect(() => {
@@ -222,7 +225,7 @@ export function ReportPanel({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4">
+      <div ref={cardListRef} className="flex-1 overflow-y-auto px-4">
         {version.issues.length === 0 ? (
           <div className="mt-4 rounded-token border border-dashed border-line-strong px-5 py-8 text-center">
             <h3 className="mb-1.5 text-[15px] font-medium text-ink-2">{t('feedback.noIssues')}</h3>
@@ -237,7 +240,7 @@ export function ReportPanel({
                   key={issue.id}
                   className={
                     active
-                      ? 'rounded-token border border-line-strong bg-card'
+                      ? 'rounded-token border border-accent bg-card/60'
                       : 'rounded-token border border-line bg-card/60'
                   }
                 >
@@ -248,7 +251,12 @@ export function ReportPanel({
                         else cardRefs.current.delete(issue.id)
                       }}
                       type="button"
-                      className="flex min-w-0 flex-1 items-baseline gap-2 rounded-token text-start transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      data-issue-id={issue.id}
+                      data-active={active}
+                      aria-pressed={active}
+                      className={`flex min-w-0 flex-1 items-baseline gap-2 rounded-token text-start transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        active ? 'text-ink' : ''
+                      }`}
                       onClick={() => onActivate(issue.id, 'card')}
                     >
                       <span className="shrink-0 text-[10.5px] tabular-nums text-ink-3">

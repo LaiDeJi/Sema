@@ -12,6 +12,7 @@ import { unitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
 import { preferredScrollBehavior } from '../../lib/motion'
 import { orderIssues, reviewParagraphs } from '../../lib/review'
+import { scrollIntoCenterWithin } from '../../lib/scroll-center'
 
 export interface ReviewPaneProps {
   document: Document
@@ -81,9 +82,11 @@ export function ReviewPane({
     if (scrollMarkToken === lastScrollToken.current) return
     lastScrollToken.current = scrollMarkToken
     if (!activeIssueId) return
-    const marks = sectionRef.current?.querySelectorAll<HTMLElement>('[data-issue-id]') ?? []
+    const section = sectionRef.current
+    if (!section) return
+    const marks = section.querySelectorAll<HTMLElement>('[data-issue-id]')
     const mark = [...marks].find((element) => element.dataset.issueId === activeIssueId)
-    mark?.scrollIntoView({ block: 'center', behavior: preferredScrollBehavior() })
+    if (mark) scrollIntoCenterWithin(section, mark, preferredScrollBehavior())
   }, [activeIssueId, scrollMarkToken])
 
   // The bubble is a visual hint for the element under the pointer or focus.

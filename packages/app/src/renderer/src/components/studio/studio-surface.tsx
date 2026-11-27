@@ -304,12 +304,12 @@ export function StudioSurface({
         activeIssueId: issueId,
         categoryFilter: categoryFilterAfterSelection(categoryFilter, issue)
       })
-      if (source === 'mark') setFocusCardToken((token) => token + 1)
-      else if (source === 'queue') {
-        // Prev/next move the inspector and the mark together.
-        setScrollCardToken((token) => token + 1)
-        setScrollMarkToken((token) => token + 1)
-      } else setScrollMarkToken((token) => token + 1)
+      // Every selection centers both sides: the card list and the marked text.
+      setScrollCardToken((token) => token + 1)
+      setScrollMarkToken((token) => token + 1)
+      if (source === 'mark' || source === 'queue') {
+        setFocusCardToken((token) => token + 1)
+      }
 
       const ordered = orderIssues(reviewVersion.issues)
       announce(

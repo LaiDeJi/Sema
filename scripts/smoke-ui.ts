@@ -711,8 +711,8 @@ await waitFor(
   'journal detail opens'
 )
 const detail = await evaluate<JournalDetailSnapshot>(`(() => {
-  const activeMark = document.querySelector('[data-issue-id][data-active="true"]');
-  const activeCard = [...document.querySelectorAll('main button[aria-expanded="true"]')];
+  const activeMark = document.querySelector('button.review-mark[data-issue-id][data-active="true"]');
+  const activeCard = [...document.querySelectorAll('main button[data-issue-id][data-active="true"]')];
   return {
     text: document.querySelector('main')?.innerText ?? '',
     activeMark: activeMark?.getAttribute('data-issue-id') ?? '',
@@ -721,14 +721,14 @@ const detail = await evaluate<JournalDetailSnapshot>(`(() => {
         activeMark.getBoundingClientRect().bottom <= window.innerHeight
       : false,
     activeCards: activeCard.length,
-    marks: document.querySelectorAll('[data-issue-id]').length,
+    marks: document.querySelectorAll('button.review-mark[data-issue-id]').length,
     rail: document.querySelector('aside nav button[aria-current="page"]')?.getAttribute('aria-label') ?? ''
   };
 })()`)
 check(detail.text.includes('原文快照'), 'detail shows the review snapshot')
 check(detail.activeMark === 'i2-buyed', 'the linked issue is the active mark', detail.activeMark)
 check(detail.markInView, 'the active mark is scrolled into view')
-check(detail.activeCards >= 1, 'matching card is expanded')
+check(detail.activeCards >= 1, 'matching card is selected')
 check(detail.marks >= 2, 'other marks stay visible')
 check(detail.rail.includes('错题本'), 'rail stays on 错题本', detail.rail)
 await screenshot('journal-detail')

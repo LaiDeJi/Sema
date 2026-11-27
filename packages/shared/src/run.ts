@@ -137,8 +137,8 @@ const COPY_ZH: Record<RunFailureKind, FailureCopy> = {
     sentence: '45 秒内没有收到任何内容。服务或网络可能卡住了。'
   },
   invalid: {
-    headline: '返回内容不完整',
-    sentence: '模型这次没有按格式答完。重试通常能解决。'
+    headline: '反馈内容不可用',
+    sentence: '模型这次没有给出可用的点评。重试；如果反复出现，换一个模型。'
   },
   rejected: {
     headline: '请求被拒绝',
@@ -172,8 +172,9 @@ const COPY_EN: Record<RunFailureKind, FailureCopy> = {
     sentence: 'Nothing arrived within 45 seconds. The service or network may be stuck.'
   },
   invalid: {
-    headline: 'Incomplete response',
-    sentence: 'The model returned an invalid or truncated answer. Retrying usually fixes it.'
+    headline: 'Unusable feedback',
+    sentence:
+      'The model did not return usable feedback. Retry; switch models if it keeps happening.'
   },
   rejected: {
     headline: 'Request rejected',

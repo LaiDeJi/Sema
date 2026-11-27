@@ -40,6 +40,20 @@ const version: DocumentVersion = {
   elapsedMs: 1200
 }
 
+/** Class attributes of the outer card rows, in document order. */
+function listItemClasses(html: string): string[] {
+  return [...html.matchAll(/<li[^>]*class="([^"]*)"/g)].map((match) => match[1] ?? '')
+}
+
+/** Class attributes of the card buttons, keyed by their issue id. */
+function cardButtonClasses(html: string): Record<string, string> {
+  const classes: Record<string, string> = {}
+  for (const match of html.matchAll(/<button[^>]*data-issue-id="([^"]+)"[^>]*>/g)) {
+    classes[match[1] ?? ''] = match[0].match(/class="([^"]*)"/)?.[1] ?? ''
+  }
+  return classes
+}
+
 function render(filedIssueCount: number | null, activeIssueId: string | null = null): string {
   return renderToStaticMarkup(
     <ReportPanel
@@ -111,5 +125,33 @@ describe('review explanations', () => {
     const cardButtons = html.match(/<li[^>]*><div[^>]*><button[^>]*>/g) ?? []
     expect(cardButtons).toHaveLength(2)
     expect(cardButtons.every((tag) => !tag.includes('aria-expanded'))).toBe(true)
+  })
+
+  it('marks the selected card as pressed and addressable', () => {
+    const html = render(1, 'i1')
+    expect(html).toMatch(/data-issue-id="i1" data-active="true" aria-pressed="true"/)
+    expect(html).toContain('data-issue-id="i2" data-active="false"')
+  })
+})
+
+describe('selected card styling', () => {
+  it('highlights the selected row with an accent border on the same background', () => {
+    const [active, inactive] = listItemClasses(render(1, 'i1'))
+    expect(active).toContain('border-accent')
+    expect(active).not.toContain('border-line-strong')
+    expect(active).toContain('bg-card/60')
+    expect(inactive).toContain('bg-card/60')
+    expect(inactive).not.toContain('border-accent')
+  })
+
+  it('gives the selected button no unconditional background fill', () => {
+    const buttons = cardButtonClasses(render(1, 'i1'))
+    const selected = buttons['i1'] ?? ''
+    const other = buttons['i2'] ?? ''
+    // hover:bg-hover is a hover variant; a bare bg-hover token would always fill.
+    expect(selected).not.toMatch(/(?:^|\s)bg-hover(?:\s|$)/)
+    expect(other).not.toMatch(/(?:^|\s)bg-hover(?:\s|$)/)
+    expect(selected).toContain('hover:bg-hover')
+    expect(selected).toContain('focus-visible:outline-accent')
   })
 })

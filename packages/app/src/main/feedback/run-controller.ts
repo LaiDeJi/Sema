@@ -3,6 +3,7 @@ import {
   anchorFeedbackIssues,
   attachFramework,
   assignIssueIds,
+  invalidFeedbackFields,
   sentenceForSpan,
   validateIssueSpans,
   type DocumentKind,
@@ -293,6 +294,10 @@ export function createFeedbackRunController(
 
     let feedback: Feedback
     try {
+      const placeholders = invalidFeedbackFields(output)
+      if (placeholders.length > 0) {
+        throw new Error(`invalid-feedback-content:${placeholders.join(',')}`)
+      }
       // The model names an exact quote and its occurrence; main owns offsets.
       const anchored = anchorFeedbackIssues(output.issues, snapshot.text)
       if (!anchored.ok) throw new Error(`invalid-issue-spans:${anchored.reason}`)

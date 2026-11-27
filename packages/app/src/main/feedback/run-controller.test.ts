@@ -604,6 +604,23 @@ describe('failure mapping', () => {
     }
   })
 
+  it('fails when the model echoes a language label instead of prose', async () => {
+    const h = harness()
+    await h.controller.start({ profileId: 'p1', documentId: 'd1' })
+    h.control.resolve({
+      ...output,
+      summaryL1: '简体中文',
+      issues: [{ ...output.issues[0]!, explanationL1: '简体中文' }]
+    })
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+
+    expect(state?.status).toBe('failed')
+    expect(state?.failure?.kind).toBe('invalid')
+    expect(state?.documentVersionId).toBeNull()
+    expect(h.settled).toEqual([])
+    expect(h.logs[0]?.providerMessage).toContain('invalid-feedback-content')
+  })
+
   it('fails an issue that crosses a sentence boundary as invalid', async () => {
     const h = harness({
       snapshot: { text: 'I go. Then I stay.', wordCount: 5 }

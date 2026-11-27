@@ -15,10 +15,20 @@ const FeedbackIssueContentFields = {
   /** The exact text the issue covers; used for display and revision drills. */
   quote: z.string().min(1),
   /** Category name written in the user's L1 (e.g. 时态, article usage in Chinese). */
-  category: z.string().trim().min(1),
+  category: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('A short category name in the learner’s first language, never the language name.'),
   suggestedFix: z.string(),
   /** Explanation in the user's L1. */
-  explanationL1: z.string()
+  explanationL1: z
+    .string()
+    .trim()
+    .min(1)
+    .describe(
+      'One real explanatory sentence in the learner’s first language, never a language label.'
+    )
 }
 
 const FeedbackIssueFields = {
@@ -107,7 +117,12 @@ export function anchorFeedbackIssues(
 export const FeedbackOutputSchema = z.object({
   issues: z.array(FeedbackModelIssueSchema),
   /** Overall note shown in the inspector popover; capped so it stays scannable. */
-  summaryL1: z.string().trim().min(1).max(200),
+  summaryL1: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .describe('A real overall note in the learner’s first language, never a language label.'),
   /** Informative only — never overrides the profile's self-selected level. */
   estimatedLevel: z.string().trim().min(1)
 })

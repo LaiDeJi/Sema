@@ -94,6 +94,7 @@ export function buildFeedbackMessages(input: FeedbackPromptInput): {
         ]
       : []),
     `Write every category name, explanation, and summary in ${languageName(input.l1)}.`,
+    'That language name is metadata, never content: never output a language name by itself. Write a real, useful sentence that explains the correction.',
     'Return structured feedback only: each issue quotes the exact words to change, names their 1-based occurrence in the text, gives a short suggested fix, and one explanation.',
     'For every issue, quote must be an exact substring of the text. occurrence is 1 for the first identical quote, 2 for the second, and so on. Main locates the quote; do not count positions.',
     'Keep each quote inside one sentence. Do not rewrite or replace the text wholesale; each issue covers only the words that need changing.',

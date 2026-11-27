@@ -95,7 +95,7 @@ describe('failure copy', () => {
       server: ['服务出错（5xx）', '提供商暂时出错。稍等一下再重试。'],
       model: ['模型不可用（404）', '当前模型 ID 不在这个服务上。去设置里换一个模型。'],
       timeout: ['模型没有回应', '45 秒内没有收到任何内容。服务或网络可能卡住了。'],
-      invalid: ['返回内容不完整', '模型这次没有按格式答完。重试通常能解决。'],
+      invalid: ['反馈内容不可用', '模型这次没有给出可用的点评。重试；如果反复出现，换一个模型。'],
       rejected: [
         '请求被拒绝',
         '端点拒绝了这个请求，问题不在模型的回答。检查连接，确认服务地址和请求设置。'
@@ -119,8 +119,8 @@ describe('failure copy', () => {
         'Nothing arrived within 45 seconds. The service or network may be stuck.'
       ],
       invalid: [
-        'Incomplete response',
-        'The model returned an invalid or truncated answer. Retrying usually fixes it.'
+        'Unusable feedback',
+        'The model did not return usable feedback. Retry; switch models if it keeps happening.'
       ],
       rejected: [
         'Request rejected',

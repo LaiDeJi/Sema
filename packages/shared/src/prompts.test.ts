@@ -49,6 +49,12 @@ describe('feedback prompt', () => {
     expect(system).not.toContain('variety')
   })
 
+  it('forbids echoing the language name as feedback content', () => {
+    const { system } = buildFeedbackMessages(input)
+    expect(system).toContain('never output a language name by itself')
+    expect(system).toContain('Write a real, useful sentence')
+  })
+
   it('asks for exact quotes and occurrences, never model-computed offsets', () => {
     const { system } = buildFeedbackMessages(input)
     expect(system).toMatch(/exact substring/i)
