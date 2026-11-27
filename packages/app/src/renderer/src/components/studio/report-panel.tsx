@@ -50,12 +50,13 @@ export interface ReportPanelProps {
 
 /**
  * The settled report, rendered once and complete
- * (docs/design/feedback-studio.md:54-101). Cards are in document order and
- * exactly the active one expands. Category chips are the run's exact strings
- * with counts and only narrow this list. Copy and Ask are the card actions —
- * there is no Accept and no bulk apply; Ask reveals the saved thread and
- * composer only when opened. The `见过 N 次` chip is read from main and only
- * rendered here.
+ * (docs/design/feedback-studio.md). Cards are in document order and every card
+ * shows its own explanation inline; selecting a card only changes which issue
+ * is active, never which explanations are visible. Category chips are the run's
+ * exact strings with counts and only narrow this list. Copy and Ask are the
+ * card actions — there is no Accept and no bulk apply; Ask reveals the saved
+ * thread and composer only when opened. The `见过 N 次` chip is read from main
+ * and only rendered here.
  */
 export function ReportPanel({
   version,
@@ -230,7 +231,6 @@ export function ReportPanel({
           <ol className="flex flex-col gap-2 py-3">
             {visible.map((issue) => {
               const active = issue.id === activeIssueId
-              const explanationId = `issue-explanation-${version.id}-${issue.id}`
               const seen = seenCountForIssue(seenCounts, issue.id)
               return (
                 <li
@@ -248,8 +248,6 @@ export function ReportPanel({
                         else cardRefs.current.delete(issue.id)
                       }}
                       type="button"
-                      aria-expanded={active}
-                      aria-controls={explanationId}
                       className="flex min-w-0 flex-1 items-baseline gap-2 rounded-token text-start transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       onClick={() => onActivate(issue.id, 'card')}
                     >
@@ -310,35 +308,30 @@ export function ReportPanel({
                     </div>
                   </div>
 
-                  {active && (
-                    <div
-                      id={explanationId}
-                      className="border-t border-dashed border-line-strong px-3 py-2.5"
+                  <div className="border-t border-dashed border-line-strong px-3 py-2.5">
+                    <p
+                      {...proseAttributes(l1)}
+                      className="prose-script text-[12px] leading-[1.8] text-ink-2"
                     >
-                      <p
-                        {...proseAttributes(l1)}
-                        className="prose-script text-[12px] leading-[1.8] text-ink-2"
-                      >
-                        {issue.explanationL1}
-                      </p>
-                      {openDiscussionId === issue.id &&
-                        canDiscuss &&
-                        profileId &&
-                        documentId &&
-                        onRefreshDocument && (
-                          <IssueDiscussion
-                            profileId={profileId}
-                            documentId={documentId}
-                            version={version}
-                            issue={issue}
-                            l1={l1}
-                            onHide={() => setOpenDiscussionId(null)}
-                            onRefreshDocument={onRefreshDocument}
-                            onCheckConnection={(kind) => onCheckConnection?.(kind)}
-                          />
-                        )}
-                    </div>
-                  )}
+                      {issue.explanationL1}
+                    </p>
+                    {openDiscussionId === issue.id &&
+                      canDiscuss &&
+                      profileId &&
+                      documentId &&
+                      onRefreshDocument && (
+                        <IssueDiscussion
+                          profileId={profileId}
+                          documentId={documentId}
+                          version={version}
+                          issue={issue}
+                          l1={l1}
+                          onHide={() => setOpenDiscussionId(null)}
+                          onRefreshDocument={onRefreshDocument}
+                          onCheckConnection={(kind) => onCheckConnection?.(kind)}
+                        />
+                      )}
+                  </div>
                 </li>
               )
             })}

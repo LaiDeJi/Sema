@@ -406,21 +406,37 @@ const skippedToMain = await waitFor(
 )
 check(skippedToMain, 'skip-link activation focuses the main surface')
 
-const footerVisible = await evaluate<boolean>(`(() => {
+const footerProbe = await evaluate<{
+  count: string
+  height: number
+  bottom: number
+  viewport: number
+  token: string
+} | null>(`(() => {
   const footer = document.querySelector('main footer');
   const scroller = document.querySelector('.doc-editor')?.closest('section');
-  if (!footer || !scroller) return false;
-  const before = (footer.innerText || '').trim();
+  if (!footer || !scroller) return null;
+  const count = (footer.innerText || '').trim();
   scroller.scrollTop = scroller.scrollHeight;
   const rect = footer.getBoundingClientRect();
-  return (
-    before.length > 0 &&
-    rect.height >= 40 &&
-    rect.bottom <= window.innerHeight + 1 &&
-    rect.bottom > 0
-  );
+  return {
+    count,
+    height: Math.round(rect.height),
+    bottom: Math.round(rect.bottom),
+    viewport: window.innerHeight,
+    token: getComputedStyle(document.documentElement).getPropertyValue('--chrome-footer').trim()
+  };
 })()`)
-check(footerVisible, 'the writing count stays in the fixed footer while the prose scrolls')
+check(
+  footerProbe !== null &&
+    footerProbe.count.length > 0 &&
+    footerProbe.height === 44 &&
+    footerProbe.token === '44px' &&
+    footerProbe.bottom <= footerProbe.viewport + 1 &&
+    footerProbe.bottom > 0,
+  'the writing count stays in a 44px fixed footer while the prose scrolls',
+  JSON.stringify(footerProbe)
+)
 check(
   await evaluate<boolean>(`(() => {
     const footer = document.querySelector('main [data-footer="writing"]');
@@ -545,7 +561,7 @@ check(
     if (!writing || !rail) return false;
     const a = writing.getBoundingClientRect();
     const b = rail.getBoundingClientRect();
-    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1 && Math.round(a.height) === 66;
+    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1 && Math.round(a.height) === 44;
   })()`),
   'the rail and writing footers share one continuous bottom rule while collapsed'
 )
@@ -567,7 +583,7 @@ check(
     if (!writing || !rail) return false;
     const a = writing.getBoundingClientRect();
     const b = rail.getBoundingClientRect();
-    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1 && Math.round(a.height) === 66;
+    return Math.abs(a.bottom - b.bottom) <= 1 && Math.abs(a.height - b.height) <= 1 && Math.round(a.height) === 44;
   })()`),
   'the rail and writing footers share one continuous bottom rule while expanded'
 )
@@ -778,7 +794,7 @@ await waitFor(
 check(feedbackCalls === 1, 'one paid feedback call made the report')
 check(
   await evaluate<boolean>(`!document.querySelector('main [data-footer="writing"]')`),
-  'review mode hides the writing/model footer'
+  'review mode hides the writing count footer'
 )
 
 const reviewNumbers = await evaluate<{

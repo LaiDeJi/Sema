@@ -71,9 +71,9 @@
 
   --radius: 4px;
 
-  /* Shared chrome metric: the rail profile card and writing/model footer are
-     one continuous bottom rule, so both use this exact height. */
-  --chrome-footer: 66px;
+  /* Shared chrome metric: the rail profile card and the count-only writing
+     footer are one continuous bottom rule, so both use this exact height. */
+  --chrome-footer: 44px;
   --rail-motion: 220ms;
 
   /*

@@ -22,6 +22,15 @@ const version: DocumentVersion = {
       category: '时态',
       suggestedFix: 'went',
       explanationL1: '上周末的事用过去时。'
+    },
+    {
+      id: 'i2',
+      quote: 'a',
+      start: 21,
+      end: 22,
+      category: '冠词',
+      suggestedFix: 'the',
+      explanationL1: '这里指具体的一家店，用定冠词。'
     }
   ],
   summaryL1: '整体清楚。',
@@ -79,5 +88,28 @@ describe('report filing line', () => {
     expect(html).toContain('追问')
     expect(html).not.toContain('针对这一条继续提问')
     expect(html).not.toContain('>发送<')
+  })
+})
+
+describe('review explanations', () => {
+  it('shows every explanation with no active issue, in L1 prose', () => {
+    const html = render(1)
+    expect(html).toMatch(/<p lang="zh-Hans" dir="ltr"[^>]*>上周末的事用过去时。<\/p>/)
+    expect(html).toMatch(/<p lang="zh-Hans" dir="ltr"[^>]*>这里指具体的一家店，用定冠词。<\/p>/)
+  })
+
+  it('keeps every explanation visible when one issue is active', () => {
+    const html = render(1, 'i1')
+    expect(html).toContain('上周末的事用过去时。')
+    expect(html).toContain('这里指具体的一家店，用定冠词。')
+  })
+
+  it('cards carry no explanation disclosure ARIA', () => {
+    const html = render(1, 'i1')
+    expect(html).not.toContain('aria-controls')
+    expect(html).not.toContain('issue-explanation-')
+    const cardButtons = html.match(/<li[^>]*><div[^>]*><button[^>]*>/g) ?? []
+    expect(cardButtons).toHaveLength(2)
+    expect(cardButtons.every((tag) => !tag.includes('aria-expanded'))).toBe(true)
   })
 })

@@ -54,10 +54,10 @@ non-excluded `issue` count (#2, #9).
 The rail's pinned foot card holds all three; none is repeated in the studio
 document bar (#2).
 
-- The foot card is exactly `--chrome-footer` (66px) tall and ends at the window
-  bottom. The studio's writing/model footer uses the same token and bottom
+- The foot card is exactly `--chrome-footer` (44px) tall and ends at the window
+  bottom. The studio's count-only writing footer uses the same token and bottom
   position, so their 1px top borders form one continuous horizontal rule
-  expanded or collapsed.
+  expanded or collapsed. Review mode hides the writing footer.
 - Avatar disc: 26px, ink ground, initials in `--accent-ink` (#2).
 - Profile name: 13px (#2).
 - `L1 → L2 · level`: 10.5px in `--text-3` (#2). The level is the

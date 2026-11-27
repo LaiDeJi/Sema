@@ -41,7 +41,7 @@ never render on live text, and nothing red appears while a run streams (#7).
 
 The count-only writing footer is a sibling of the whole writing/report work
 area, so it spans under both the editor and the inspector. It shares the rail
-profile footer's `--chrome-footer` height (66px) and bottom position, making
+profile footer's `--chrome-footer` height (44px) and bottom position, making
 their top borders one continuous rule. The rail foot carries only the profile;
 the provider name/status line and its inline verify action are gone — the
 connection is managed in Settings. Review mode hides the writing footer.
@@ -63,8 +63,9 @@ connection is managed in Settings. Review mode hides the writing footer.
 - Hover shows a small dark bubble with category + quote only. `explanationL1`
   never appears on hover — it is too long, and keyboard/touch users would lose
   it (#7).
-- Click commits: the card focuses and expands, and the mark scrolls into view;
-  the caret never moves (#7).
+- Click commits: the card takes selection focus and the mark scrolls into
+  view; the caret never moves. Explanations are already inline in every card,
+  so selection never hides another card's explanation (#7).
 - The inspector foot's **`显示全部标记`** (`Show all highlights`) toggle
   controls the hairline layer: on by default (the scope of the report is
   visible), off hides every mark except the active one for focused reading. It
@@ -73,12 +74,13 @@ connection is managed in Settings. Review mode hides the writing footer.
 
 ## The card
 
-Cards are ordered by span start. Collapsed, a card is: index (`01`…), category
+Cards are ordered by span start. A card shows index (`01`…), category
 as a small text label in `--text-3` (typography, never a hue), the journal chip
 when present, then `~~quote~~ → suggestedFix` — the struck quote in
 `--text-3`/`--feedback-line`, the fix in ink at weight 600, never italic
-— with **Copy** and **Ask** as the card actions. Selecting a card expands
-exactly one explanation (the active card's), below a dashed rule (#7, #9).
+— with **Copy** and **Ask** as the card actions. Every card then shows its own
+`explanationL1` inline below a dashed rule; there is no collapsed/expanded
+state, and selecting a card only changes which issue is active (#7, #9).
 
 ## Saved follow-up Q&A
 
@@ -103,7 +105,7 @@ is read-only, and typing the fix belongs to an edit-mode affordance that would
 need issue rebasing (#7).
 
 The #5 pattern report supplies the same card shape: category + quote + fix
-collapsed, `explanationL1` expanded, the diff inside the card, and Copy as the
+with `explanationL1` inline, the diff inside the card, and Copy as the
 only action. It explicitly does not transfer accept/bulk-accept, whole-text
 improved panes, multi-hue underlines, hover-only cards, parallel correction
 passes, or naturalness scores (#5).
@@ -141,9 +143,10 @@ clustering and per-category frequency readouts belong to journal & stats (#7,
 
 Streaming is status only: the count slot, a 2px hairline, a locked editor, and
 `取消` as the only exit (#4). At settle the report appears **once, complete**:
-marks and cards in one step, the first issue made active (loud mark + expanded
-card) so the queue has an entry point — but no focus is stolen and the page does
-not jump. The counter starts at `1 / 12` (#7).
+marks and cards in one step, the first issue made active (loud mark + selected
+card; every explanation already visible) so the queue has an entry point — but
+no focus is stolen and the page does not jump. The counter starts at `1 / 12`
+(#7).
 
 Filing happens at the same settle: the inspector foot states
 `已自动记入错题本 · N 条`; there is no `存入错题本` action any more — #4 commits
@@ -196,12 +199,14 @@ the practice minimum. It is specified in
 ## Accessibility
 
 Marks are focusable buttons whose accessible name carries index, category, and
-quote; cards are focusable; filter chips and `显示全部标记` expose `aria-pressed`;
-one polite live-region announcement per settle, selection, version switch, and
-copy; `j` / `k` act only when focus is outside fields; Esc closes the summary
-popover, the version menu, and the new-document panel. Hover is never the only
-route to anything, and every state is text, never colour alone. Review mode
-reads and copies; it never edits (#7).
+quote; cards are focusable; every explanation stays in the reading order, so
+the card carries no disclosure ARIA (`aria-expanded` / `aria-controls`) for it
+— only the on-demand Ask thread keeps its own expanded state. Filter chips and
+`显示全部标记` expose `aria-pressed`; one polite live-region announcement per
+settle, selection, version switch, and copy; `j` / `k` act only when focus is
+outside fields; Esc closes the summary popover, the version menu, and the
+new-document panel. Hover is never the only route to anything, and every state
+is text, never colour alone. Review mode reads and copies; it never edits (#7).
 
 ## Tokens
 
