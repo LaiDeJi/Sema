@@ -6,8 +6,11 @@ import {
   advancedDraftFromConnection,
   advancedDraftHasData,
   advancedDraftMatchesConnection,
+  draftReasoningEffort,
+  normalizeDraftEffortForModel,
   parseAdvancedDraft,
-  probeCopy
+  probeCopy,
+  withReasoningEffort
 } from './connection-form'
 
 const connection: ConnectionView = {
@@ -162,6 +165,64 @@ describe('advanced connection draft', () => {
   it('clears all four fields', () => {
     const cleared = emptyAdvancedDraft()
     expect(cleared).toEqual({ ...emptyAdvancedDraft(), headers: [] })
+  })
+})
+
+describe('app-wide effort in the connection draft', () => {
+  it('reads the picker value from providerOptions', () => {
+    expect(draftReasoningEffort(advancedDraftFromConnection(connection))).toBe('low')
+    expect(draftReasoningEffort(emptyAdvancedDraft())).toBeUndefined()
+  })
+
+  it('writes and clears reasoningEffort without losing other options', () => {
+    const draft = {
+      ...emptyAdvancedDraft(),
+      providerOptions: '{\n  "temperature": 0.2,\n  "reasoningEffort": "low"\n}'
+    }
+
+    expect(parseAdvancedDraft(withReasoningEffort(draft, 'xhigh'))).toMatchObject({
+      ok: true,
+      value: { providerOptions: { temperature: 0.2, reasoningEffort: 'xhigh' } }
+    })
+    expect(parseAdvancedDraft(withReasoningEffort(draft, undefined))).toMatchObject({
+      ok: true,
+      value: { providerOptions: { temperature: 0.2 } }
+    })
+  })
+
+  it('leaves invalid provider-options JSON to the advanced field', () => {
+    const draft = { ...emptyAdvancedDraft(), providerOptions: '{oops}' }
+    expect(withReasoningEffort(draft, 'high')).toBe(draft)
+    expect(draftReasoningEffort(draft)).toBeUndefined()
+  })
+
+  it('drops an effort the newly chosen model does not declare', () => {
+    const draft = withReasoningEffort(emptyAdvancedDraft(), 'high')
+
+    expect(draftReasoningEffort(normalizeDraftEffortForModel(draft, 'gpt-5'))).toBe('high')
+    expect(draftReasoningEffort(normalizeDraftEffortForModel(draft, 'gpt-4o'))).toBeUndefined()
+    expect(draftReasoningEffort(normalizeDraftEffortForModel(draft, 'custom-model'))).toBe('high')
+  })
+
+  it('saves no stale reasoningEffort when a probe auto-selects a model', () => {
+    // Regression: a saved gpt-5 connection with an effort the model does not
+    // declare. Save probes, auto-selects gpt-5, and must persist the normalized
+    // draft — not the pre-probe providerOptions captured at render time.
+    const savedDraft = advancedDraftFromConnection({
+      ...connection,
+      providerOptions: { temperature: 0.2, reasoningEffort: 'xhigh' }
+    })
+    expect(draftReasoningEffort(savedDraft)).toBe('xhigh')
+
+    const afterAutoSelect = normalizeDraftEffortForModel(savedDraft, 'gpt-5')
+    const payload = parseAdvancedDraft(afterAutoSelect)
+
+    expect(payload.ok).toBe(true)
+    if (payload.ok) {
+      // This is the providerOptions the save payload spreads into the record.
+      expect(payload.value.providerOptions).not.toHaveProperty('reasoningEffort')
+      expect(payload.value.providerOptions).toEqual({ temperature: 0.2 })
+    }
   })
 })
 

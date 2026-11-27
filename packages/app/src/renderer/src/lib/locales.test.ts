@@ -99,6 +99,37 @@ describe('settings connection copy (#30)', () => {
   })
 })
 
+describe('app-wide model and effort copy', () => {
+  it('keeps the same effort labels in both shipped bundles', () => {
+    expect(Object.keys(zh.connection.effort).sort()).toEqual(
+      Object.keys(en.connection.effort).sort()
+    )
+  })
+
+  it('keeps the provider default and translated provider-defined labels', () => {
+    expect(zh.connection.providerDefault).toBe('服务商默认')
+    expect(en.connection.providerDefault).toBe('Provider default')
+    expect(zh.connection.reasoningEffort).toBe('推理强度')
+    expect(en.connection.reasoningEffort).toBe('Reasoning effort')
+    expect(zh.connection.effort.minimal).toBe('最低')
+    expect(en.connection.effort.xhigh).not.toBe('')
+    expect(en.connection.effort.max).not.toBe('')
+  })
+
+  it('keeps the writing footer count-only', () => {
+    for (const bundle of [zh, en]) {
+      expect(Object.keys(bundle.writingStatus).sort()).toEqual(['count', 'label', 'progress'])
+    }
+  })
+
+  it('drops the rail’s inline connection status and verify copy', () => {
+    for (const key of ['connectionSaved', 'notConnected', 'verifying', 'verifyConnection']) {
+      expect(zh.shell).not.toHaveProperty(key)
+      expect(en.shell).not.toHaveProperty(key)
+    }
+  })
+})
+
 describe('topics copy', () => {
   it('has the same chrome keys in both shipped bundles', () => {
     expect(Object.keys(zh.topics).sort()).toEqual(Object.keys(en.topics).sort())

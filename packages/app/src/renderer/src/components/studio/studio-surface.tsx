@@ -1,4 +1,4 @@
-import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
+import type { ProfileSettings, RunFailureKind } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
@@ -34,8 +34,6 @@ import { WritingStatusBar } from './writing-status-bar'
 
 export interface StudioSurfaceProps {
   profile: ProfileSettings
-  /** The app-level connection supplies the footer's default model label. */
-  connection: ConnectionView | null
   /** `用这篇`: #26 reads this to open the prefilled new-document panel. */
   pendingTopic?: TopicHandoff | null
   /** #26 calls this once the prefilled panel is open. */
@@ -61,7 +59,6 @@ export interface StudioSurfaceProps {
  */
 export function StudioSurface({
   profile,
-  connection,
   pendingTopic = null,
   onTopicHandoffHandled,
   pendingDocumentId = null,
@@ -480,12 +477,11 @@ export function StudioSurface({
 
         {!reviewing && session.status === 'ready' && session.document && (
           <WritingStatusBar
-            document={session.document}
             wordCount={session.wordCount}
-            connection={connection}
+            targetWords={session.document.meta.targetWords}
+            unit={session.document.meta.unit}
             targetLanguage={profile.targetLanguage}
-            disabled={running}
-            onChange={session.updateRunSettings}
+            kind={session.document.meta.kind}
           />
         )}
       </div>

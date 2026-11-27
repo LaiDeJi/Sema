@@ -611,7 +611,8 @@ await writeFile(
         resolvedBaseUrl: null,
         modelId: 'test-model',
         credentialId: 'cred-1',
-        verifiedAt: '2026-11-01T00:00:00.000Z'
+        verifiedAt: '2026-11-01T00:00:00.000Z',
+        providerOptions: { reasoningEffort: 'high' }
       }
     } satisfies ConnectionFile,
     null,

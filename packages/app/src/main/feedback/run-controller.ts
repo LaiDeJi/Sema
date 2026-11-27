@@ -48,7 +48,7 @@ export interface FeedbackRunSnapshot {
   framework: FrameworkId
   level: LevelRef
   modelId: string
-  /** Per-writing reasoning effort; absent means the provider's default. */
+  /** The app-wide reasoning effort at run start; absent means provider default. */
   effort?: ReasoningEffort
   /** The key read at run start; redacted from any logged provider text. */
   apiKey: string | null

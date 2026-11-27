@@ -25,6 +25,12 @@ function render(connection: ConnectionView | null): string {
   return renderToStaticMarkup(<ProviderForm connection={connection} onSaved={noop} />)
 }
 
+function renderSettings(connection: ConnectionView): string {
+  return renderToStaticMarkup(
+    <ProviderForm connection={connection} advanced mode="settings" onSaved={noop} />
+  )
+}
+
 describe('ProviderForm base URL visibility (#33)', () => {
   it('hides the base URL for a cloud preset', () => {
     const html = render(saved)
@@ -76,5 +82,44 @@ describe('ProviderForm base URL visibility (#33)', () => {
     const html = render(saved)
 
     expect(html).toContain('name="connection-model-id"')
+  })
+})
+
+describe('ProviderForm app-wide effort picker', () => {
+  it('sits beside the model field in Settings, defaulting to the provider', () => {
+    const html = renderSettings(saved)
+
+    expect(html).toContain('推理强度')
+    expect(html).toContain('服务商默认')
+    expect(html).toContain('name="connection-model-id"')
+  })
+
+  it('stays out of onboarding', () => {
+    expect(render(saved)).not.toContain('推理强度')
+  })
+
+  it('shows the saved provider-defined effort verbatim when it is not translated', () => {
+    const html = renderSettings({
+      ...saved,
+      modelId: 'custom-model',
+      providerOptions: { reasoningEffort: 'turbo' }
+    })
+
+    expect(html).toContain('turbo')
+  })
+
+  it('hides the picker for a known non-reasoning model', () => {
+    expect(renderSettings({ ...saved, modelId: 'gpt-4o' })).not.toContain('推理强度')
+  })
+
+  it('shows a known reasoning model’s declared labels', () => {
+    const html = renderSettings({
+      ...saved,
+      modelId: 'gpt-5',
+      providerOptions: { reasoningEffort: 'minimal' }
+    })
+
+    expect(html).toContain('推理强度')
+    expect(html).toContain('最低')
   })
 })

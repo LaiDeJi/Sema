@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { ProfileSettings } from '@sema/shared'
 import {
   closeSettings,
   INITIAL_NAVIGATION,
@@ -16,7 +16,6 @@ import {
   formatJournalBadge,
   profileInitials,
   profileSubline,
-  providerSummary,
   selectActiveProfile,
   upsertProfile
 } from './shell-display'
@@ -41,17 +40,6 @@ const sato: ProfileSettings = {
   uiLanguage: 'ja',
   level: { framework: 'hsk', level: '4' },
   scenarios: []
-}
-
-const connection: ConnectionView = {
-  name: 'DeepSeek',
-  baseUrl: 'https://api.deepseek.com',
-  resolvedBaseUrl: null,
-  modelId: 'deepseek-chat',
-  verifiedAt: '2026-11-21T08:00:00.000Z',
-  verified: true,
-  requiresKey: true,
-  hasKey: true
 }
 
 describe('surface registry', () => {
@@ -246,22 +234,5 @@ describe('profile display', () => {
       '佐藤'
     ])
     expect(upsertProfile([lin], sato).map((profile) => profile.id)).toEqual(['p-lin', 'p-sato'])
-  })
-})
-
-describe('provider state', () => {
-  it('reports a stored verification stamp as verified', () => {
-    expect(providerSummary(connection)).toEqual({ name: 'DeepSeek', verified: true })
-  })
-
-  it('reports a missing stamp as unverified', () => {
-    expect(providerSummary({ ...connection, verifiedAt: null })).toEqual({
-      name: 'DeepSeek',
-      verified: false
-    })
-  })
-
-  it('has no provider line before a connection exists', () => {
-    expect(providerSummary(null)).toBeNull()
   })
 })

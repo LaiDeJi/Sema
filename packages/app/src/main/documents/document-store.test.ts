@@ -365,26 +365,59 @@ describe('document store', () => {
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
   })
 
-  it('persists and clears per-writing model and effort overrides', async () => {
+  it('ignores legacy per-writing run keys and drops them on the next save', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')
     const created = await store.create('p1', freeDraft)
+    const file = join(profilesDir, 'p1', 'documents', `${created.id}.json`)
+    await writeFile(
+      file,
+      `${JSON.stringify(
+        {
+          ...created,
+          meta: { ...created.meta, modelId: 'legacy-model', effort: 'high' }
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    )
 
-    const configured = await store.updateRunSettings('p1', created.id, {
-      modelId: 'qwen3-max',
-      effort: 'high'
-    })
-    expect(configured.meta.modelId).toBe('qwen3-max')
-    expect(configured.meta.effort).toBe('high')
-    expect(configured.meta.updatedAt).toBe(created.meta.updatedAt)
-    expect((await store.get('p1', created.id)).meta.modelId).toBe('qwen3-max')
+    // A legacy draft uses the app-wide defaults; the prose is untouched.
+    const loaded = await store.get('p1', created.id)
+    expect(loaded.meta).not.toHaveProperty('modelId')
+    expect(loaded.meta).not.toHaveProperty('effort')
 
-    const cleared = await store.updateRunSettings('p1', created.id, {
-      modelId: null,
-      effort: null
+    await store.saveWorking('p1', created.id, {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Fresh prose.' }] }]
     })
-    expect(cleared.meta.modelId).toBeUndefined()
-    expect(cleared.meta.effort).toBeUndefined()
+    const onDisk = JSON.parse(await readFile(file, 'utf8')) as {
+      meta: Record<string, unknown>
+    }
+    expect(onDisk.meta).not.toHaveProperty('modelId')
+    expect(onDisk.meta).not.toHaveProperty('effort')
+    expect(onDisk.meta.title).toBe(created.meta.title)
+  })
+
+  it('keeps provider-defined effort as version provenance', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const { version } = await store.applyReview('p1', created.id, {
+      text: 'I wrote a short line.',
+      issues: [],
+      summaryL1: '清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 5,
+      model: 'custom-model',
+      effort: 'xhigh',
+      elapsedMs: 1000
+    })
+
+    expect(version.model).toBe('custom-model')
+    expect(version.effort).toBe('xhigh')
+    expect((await store.get('p1', created.id)).versions[0]?.effort).toBe('xhigh')
   })
 
   it('flags reviewed documents for History even when their draft is blank', async () => {

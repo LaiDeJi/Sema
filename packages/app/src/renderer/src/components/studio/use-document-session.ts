@@ -5,7 +5,6 @@ import {
   type Document,
   type DocumentCreateDraft,
   type DocumentFromTopicDraft,
-  type DocumentRunSettings,
   type TipTapDocument
 } from '@sema/shared'
 
@@ -41,8 +40,6 @@ export interface DocumentSession extends DocumentSessionState {
   open: (documentId: string) => Promise<Document | null>
   /** Called from the editor's onUpdate; schedules an autosave. */
   updateWorking: (working: TipTapDocument) => void
-  /** Saves the footer's model/effort override for this writing. */
-  updateRunSettings: (settings: DocumentRunSettings) => Promise<void>
   reload: () => void
   /** Writes the pending draft now; a feedback run must review the saved text. */
   flush: () => Promise<void>
@@ -158,34 +155,6 @@ export function useDocumentSession(profileId: string): DocumentSession {
     },
     [schedule]
   )
-
-  const updateRunSettings = useCallback(async (settings: DocumentRunSettings): Promise<void> => {
-    const session = sessionRef.current
-    const documentId = session.documentId
-    if (documentId === null) return
-
-    const run = queueRef.current.then(async () => {
-      const saved = await window.sema.documents.updateRunSettings(
-        session.profileId,
-        documentId,
-        settings
-      )
-      if (!mountedRef.current) return
-      if (
-        sessionRef.current.profileId === session.profileId &&
-        sessionRef.current.documentId === documentId
-      ) {
-        setInternal((current) =>
-          current.document?.id === saved.id ? { ...current, document: saved } : current
-        )
-      }
-    })
-    queueRef.current = run.then(
-      () => undefined,
-      () => undefined
-    )
-    await run
-  }, [])
 
   /** Switches the session to one document main just returned. */
   const adopt = useCallback(
@@ -337,7 +306,6 @@ export function useDocumentSession(profileId: string): DocumentSession {
     openOrCreateFromTopic,
     open,
     updateWorking,
-    updateRunSettings,
     reload,
     flush,
     refresh

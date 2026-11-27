@@ -19,10 +19,10 @@ creation is specified in [new-document-panel.md](new-document-panel.md).
 
 The live working draft is the only thing regular editing touches (#4). The
 docbar carries document identity and studio actions. A fixed footer below the
-scrolling prose carries the live count (and the practice minimum on practice
-documents), so both stay visible while writing (#2, #4, #7). The same footer
-carries this writing's model and reasoning-effort controls; they are disabled
-while a run streams and persist with the document. `获取反馈` is enabled only
+scrolling prose carries only the live count (and the practice minimum on
+practice documents), so both stay visible while writing (#2, #4, #7). Model and
+reasoning-effort configuration are one app-wide default owned by Settings ›
+模型与连接, never by a document or the footer. `获取反馈` is enabled only
 when the draft meets that minimum; below it the inspector shows
 `先写满 N 个词再获取反馈。还差 M 个。` and the action is disabled — blocked, not
 failed (#4, #7). No marks render on live text (#7).
@@ -39,10 +39,12 @@ saved versions therefore reopens its latest report after navigation or restart
 without re-reviewing. The next settle appends a new version (#4, #7). Marks
 never render on live text, and nothing red appears while a run streams (#7).
 
-The writing/model footer is a sibling of the whole writing/report work area, so
-it spans under both the editor and the inspector. It shares the rail profile
-footer's `--chrome-footer` height (66px) and bottom position, making their top
-borders one continuous rule. Review mode hides the writing/model footer.
+The count-only writing footer is a sibling of the whole writing/report work
+area, so it spans under both the editor and the inspector. It shares the rail
+profile footer's `--chrome-footer` height (66px) and bottom position, making
+their top borders one continuous rule. The rail foot carries only the profile;
+the provider name/status line and its inline verify action are gone — the
+connection is managed in Settings. Review mode hides the writing footer.
 
 ## Marks — two tiers, one red
 
@@ -213,8 +215,9 @@ The suggested fix never uses italics in any script; weight 600 and ink alone
 
 - A version is self-contained. `versions[]` stores id, documentId,
   reviewedAt, text, issues, summaryL1, estimatedLevel, wordCount, `model` (the
-  modelId at review time), optional `effort` (the per-writing reasoning effort
-  at review time), `elapsedMs`, and an optional `discussions` map
+  app-wide modelId at review time), optional `effort` (the app-wide reasoning
+  effort at review time, carried verbatim when the provider defines an id),
+  `elapsedMs`, and an optional `discussions` map
   (issueId → `{ messages: [{ id, role, text, createdAt }] }`), addressed by
   `documentVersionId` (#4, #9, #12).
 - Follow-up Q&A uses typed IPC. The renderer sends profile/document/version/issue
@@ -235,8 +238,11 @@ The suggested fix never uses italics in any script; weight 600 and ink alone
   together; no renderer file I/O (#4, #7).
 - Document metadata includes `kind: free | practice`, `scenarioId`,
   `targetWords`, timestamps; practice documents add `unit` and topic metadata.
-  Optional `modelId` and `effort` are this writing's run overrides; absent means
-  the app-level connection and provider default (#4, #7, #11).
+  Model and effort are not document state. Every run reads the current app-wide
+  connection model and its `providerOptions.reasoningEffort` at start, so a draft
+  saved before a Settings change still uses the new values. Legacy `meta.modelId`
+  and `meta.effort` keys are ignored on read and removed by the next atomic save;
+  prose and historical versions are never rewritten (#4, #7, #11).
 
 ## Copy
 
@@ -269,7 +275,8 @@ Still unspecified or deferred on this surface:
 - **Resolved at assembly:** an empty or unchanged settled review files one
   `level` event and no `issue` events (#4, #7, #9).
 - **Settled after assembly:** the fix is weight 600 + ink, no italics; versions
-  are never individually deleted and carry `model` + `elapsedMs`; confidence
+  are never individually deleted and carry `model`, optional `effort`, and
+  `elapsedMs` from the run's app-wide configuration; confidence
   and severity remain UI-level only (#7, #8, #9).
 - **Resolved at assembly:** versions use the flat `documentVersionId` model;
   there is no `vid`/`ranAt`/nested `report` (#4, #9).

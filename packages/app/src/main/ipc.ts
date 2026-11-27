@@ -6,7 +6,6 @@ import {
   ConnectionModelsCacheRequestSchema,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
-  DocumentRunSettingsSchema,
   IPC,
   ProbeRequestSchema,
   ProfileDraftSchema,
@@ -488,19 +487,6 @@ export function registerIpc(): void {
       TipTapDocumentSchema.parse(working)
     )
   })
-
-  ipcMain.handle(
-    IPC.documentsUpdateRunSettings,
-    async (_event, raw: unknown): Promise<Document> => {
-      const body = objectBody(raw, 'document-request-invalid')
-      const { profileId, documentId, settings } = body
-      return documentStore.updateRunSettings(
-        requiredId(profileId, 'profile-id-invalid'),
-        requiredId(documentId, 'document-id-invalid'),
-        DocumentRunSettingsSchema.parse(settings)
-      )
-    }
-  )
 
   registerJournalIpc({
     reader: journalReader,

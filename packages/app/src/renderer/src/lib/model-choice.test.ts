@@ -1,5 +1,11 @@
+import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
-import { chooseDefaultModel, looksNonChatModel, savedModelCatalog } from './model-choice'
+import {
+  chooseDefaultModel,
+  effortLabel,
+  looksNonChatModel,
+  savedModelCatalog
+} from './model-choice'
 
 describe('default model choice', () => {
   it('skips embedding, audio, and image models', () => {
@@ -34,5 +40,14 @@ describe('saved model catalog hydration', () => {
     expect(savedModelCatalog({ modelCatalog: { models: ['deepseek-chat'] } })).toEqual([
       'deepseek-chat'
     ])
+  })
+})
+
+describe('effort labels', () => {
+  const t = ((key: string) => key) as unknown as TFunction
+
+  it('translates known ids and shows unknown provider ids verbatim', () => {
+    expect(effortLabel(t, 'high')).toBe('connection.effort.high')
+    expect(effortLabel(t, 'turbo')).toBe('turbo')
   })
 })

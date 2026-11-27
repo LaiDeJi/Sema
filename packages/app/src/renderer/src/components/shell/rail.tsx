@@ -1,21 +1,14 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { ProfileSettings } from '@sema/shared'
 import { SURFACE_DEFINITIONS, type SurfaceId } from '../../lib/shell'
-import {
-  formatJournalBadge,
-  profileInitials,
-  profileSubline,
-  providerSummary
-} from '../../lib/shell-display'
+import { formatJournalBadge, profileInitials, profileSubline } from '../../lib/shell-display'
 import { cn } from '../../lib/utils'
 import { ProfilePopover } from './profile-popover'
 
 export interface RailProps {
   profile: ProfileSettings
   profiles: readonly ProfileSettings[]
-  /** Boot/runtime connection view; `connection:changed` keeps it fresh. */
-  connection: ConnectionView | null
   activeSurface: SurfaceId
   /** All-time non-excluded `issue` count; shared with the journal header. */
   journalCount: number
@@ -24,7 +17,6 @@ export interface RailProps {
   onNavigate: (surface: SurfaceId) => void
   onProfileSwitched: (profile: ProfileSettings) => void
   onOpenSettings: () => void
-  onConnectionChanged: (connection: ConnectionView) => void
 }
 
 /**
@@ -97,25 +89,22 @@ function RailIcon({ surface }: { surface: SurfaceId }): JSX.Element {
 /**
  * The one persistent chrome: a manually collapsible 208px/64px rail and five
  * surfaces. The collapse control lives in the shell's title bar; the pinned
- * profile/connection foot card keeps its popover.
+ * profile foot card keeps its popover.
  */
 export function Rail({
   profile,
   profiles,
-  connection,
   activeSurface,
   journalCount,
   collapsed,
   onNavigate,
   onProfileSwitched,
-  onOpenSettings,
-  onConnectionChanged
+  onOpenSettings
 }: RailProps): JSX.Element {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [switchError, setSwitchError] = useState(false)
-  const [verifying, setVerifying] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
@@ -137,13 +126,7 @@ export function Rail({
     }
   }, [menuOpen])
 
-  const provider = providerSummary(connection)
-  const providerState = provider
-    ? provider.verified
-      ? t('shell.connectionSaved')
-      : t('connection.unverified')
-    : t('shell.notConnected')
-  const triggerLabel = `${profile.name} · ${profileSubline(profile)} · ${provider ? `${provider.name} · ${providerState}` : providerState}`
+  const triggerLabel = `${profile.name} · ${profileSubline(profile)}`
 
   function closeMenu(restoreFocus: boolean): void {
     setMenuOpen(false)
@@ -167,19 +150,6 @@ export function Rail({
       setSwitchError(true)
     } finally {
       setSwitchingId(null)
-    }
-  }
-
-  async function verifyConnection(): Promise<void> {
-    if (verifying) return
-    setVerifying(true)
-    try {
-      const result = await window.sema.connection.verify()
-      onConnectionChanged(result.connection)
-    } catch {
-      // A failed re-probe leaves the stored stamp and the dot as they were.
-    } finally {
-      setVerifying(false)
     }
   }
 
@@ -288,43 +258,6 @@ export function Rail({
             </span>
           </span>
         </button>
-
-        <div className={cn('mx-2 ps-[35px]', collapsed && 'hidden')} aria-live="polite">
-          {provider && connection ? (
-            provider.verified ? (
-              <p className="flex items-center gap-1.5 text-[10.5px] whitespace-nowrap text-ink-3">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                <span className="min-w-0 truncate">
-                  {provider.name} · {providerState}
-                </span>
-              </p>
-            ) : (
-              <button
-                type="button"
-                title={t('shell.verifyConnection')}
-                disabled={verifying}
-                className="-my-1 flex max-w-full items-center gap-1.5 rounded py-1 text-[10.5px] whitespace-nowrap text-ink-3 transition-colors hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-70"
-                onClick={() => void verifyConnection()}
-              >
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full border border-ink-3"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 truncate">
-                  {provider.name} · {verifying ? t('shell.verifying') : providerState}
-                </span>
-              </button>
-            )
-          ) : (
-            <p className="flex items-center gap-1.5 text-[10.5px] text-ink-3">
-              <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full border border-ink-3"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 truncate">{providerState}</span>
-            </p>
-          )}
-        </div>
 
         {menuOpen && (
           <ProfilePopover

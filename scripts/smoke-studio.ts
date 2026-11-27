@@ -422,11 +422,25 @@ const footerVisible = await evaluate<boolean>(`(() => {
 })()`)
 check(footerVisible, 'the writing count stays in the fixed footer while the prose scrolls')
 check(
-  await evaluate<boolean>(`Boolean(
-    document.querySelector('main footer button[aria-label="写作模型"]') &&
-    document.querySelector('main footer button[aria-label="推理强度"]')
-  )`),
-  'the writing footer exposes per-writing model and effort controls'
+  await evaluate<boolean>(`(() => {
+    const footer = document.querySelector('main [data-footer="writing"]');
+    if (!footer) return false;
+    const text = footer.innerText || '';
+    return (
+      footer.querySelectorAll('button, input, [role="listbox"]').length === 0 &&
+      /\\d/.test(text)
+    );
+  })()`),
+  'the writing footer shows only the count, with no model or effort controls'
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const rail = document.querySelector('aside [data-footer="rail"]');
+    if (!rail) return false;
+    const text = rail.innerText || '';
+    return !text.includes('测试连接') && !text.includes('已保存') && !text.includes('未连接');
+  })()`),
+  'the rail foot carries no provider status or inline verify action'
 )
 
 const titleBar = await evaluate<{ left: number; top: number } | null>(`(() => {
@@ -735,61 +749,15 @@ await waitFor(
   )`,
   'the feedback action becomes ready after reload'
 )
-await evaluate<boolean>(`(() => {
-  const button = document.querySelector('main footer button[aria-label="写作模型"]');
-  if (!button) return false;
-  button.click();
-  return true;
-})()`)
-await waitFor(
-  `[...document.querySelectorAll('[role="option"]')].some(
-    (option) => (option.innerText || '').trim() === 'mock-model'
-  )`,
-  'the writing model list loads from the connection'
+// The connection is the single source of model/effort; no document carries an override.
+const documentHasNoRunSettings = await evaluate<boolean>(
+  `window.sema.documents.list('p1').then((documents) =>
+    documents.every((entry) =>
+      !Object.hasOwn(entry.meta, 'modelId') && !Object.hasOwn(entry.meta, 'effort')
+    )
+  )`
 )
-const modelSelected = await evaluate<boolean>(`(() => {
-  const option = [...document.querySelectorAll('[role="option"]')].find(
-    (entry) => (entry.innerText || '').trim() === 'mock-model'
-  );
-  if (!option) return false;
-  option.click();
-  return true;
-})()`)
-check(modelSelected, 'a per-writing model can be selected')
-const modelPersisted = await waitFor(
-  `window.sema.documents.list('p1').then((documents) => documents[0]?.meta.modelId === 'mock-model')`,
-  'the writing model persists on the document',
-  5000
-)
-check(modelPersisted, 'the writing model persists on the document')
-
-await evaluate<boolean>(`(() => {
-  const button = document.querySelector('main footer button[aria-label="推理强度"]');
-  if (!button) return false;
-  button.click();
-  return true;
-})()`)
-await waitFor(
-  `[...document.querySelectorAll('[role="option"]')].some(
-    (option) => (option.innerText || '').trim() === '高'
-  )`,
-  'the effort menu opens'
-)
-const effortSelected = await evaluate<boolean>(`(() => {
-  const option = [...document.querySelectorAll('[role="option"]')].find(
-    (entry) => (entry.innerText || '').trim() === '高'
-  );
-  if (!option) return false;
-  option.click();
-  return true;
-})()`)
-check(effortSelected, 'a per-writing reasoning effort can be selected')
-const effortPersisted = await waitFor(
-  `window.sema.documents.list('p1').then((documents) => documents[0]?.meta.effort === 'high')`,
-  'the reasoning effort persists on the document',
-  5000
-)
-check(effortPersisted, 'the reasoning effort persists on the document')
+check(documentHasNoRunSettings, 'no document carries per-writing model or effort state')
 
 const startedFeedback = await evaluate<boolean>(`(() => {
   const button = [...document.querySelectorAll('main header button')].find(
@@ -942,7 +910,7 @@ check(discussionCalls === 1, 'one discussion call answered the follow-up')
 check(
   await evaluate<boolean>(`(async () => {
     const documents = await window.sema.documents.list('p1');
-    const selected = documents.find((document) => document.meta.modelId === 'mock-model');
+    const selected = documents.find((document) => document.meta.title === 'A Late Latte');
     if (!selected) return false;
     const document = await window.sema.documents.get('p1', selected.id);
     const version = document.versions.at(-1);
@@ -959,13 +927,13 @@ check(
 
 const versionProvenance = await evaluate<boolean>(`(async () => {
   const documents = await window.sema.documents.list('p1');
-  const selected = documents.find((document) => document.meta.modelId === 'mock-model');
+  const selected = documents.find((document) => document.meta.title === 'A Late Latte');
   if (!selected) return false;
   const document = await window.sema.documents.get('p1', selected.id);
   const version = document.versions.at(-1);
-  return version?.model === 'mock-model' && version?.effort === 'high';
+  return version?.model === 'test-model' && version?.effort === 'high';
 })()`)
-check(versionProvenance, 'the settled version records the writing model and effort')
+check(versionProvenance, 'the settled version records the app-wide model and effort')
 
 await screenshot('studio')
 ws.close()

@@ -1,12 +1,15 @@
 import type { TFunction } from 'i18next'
 import {
+  effortFitsModel,
   findReservedRequestBodyKey,
   headerIssue,
   parseConnectionJsonObject,
+  reasoningEffortOf,
   stableJson,
   type ConnectionQuirks,
   type ConnectionView,
-  type ProbeResult
+  type ProbeResult,
+  type ReasoningEffort
 } from '@sema/shared'
 
 /**
@@ -80,6 +83,41 @@ export function advancedDraftHasData(draft: AdvancedDraft): boolean {
     draft.providerOptions.trim() !== '' ||
     draft.quirks !== 'default'
   )
+}
+
+/**
+ * The effort selected by the first-class picker: the `reasoningEffort` entry of
+ * the advanced provider-options JSON. Invalid JSON is owned by the advanced
+ * field, which renders its own error; the picker is disabled in that state.
+ */
+export function draftReasoningEffort(draft: AdvancedDraft): ReasoningEffort | undefined {
+  const parsed = parseConnectionJsonObject(draft.providerOptions)
+  if (!parsed.ok || !parsed.value) return undefined
+  return reasoningEffortOf(parsed.value)
+}
+
+/** Writes (or clears) the effort entry without disturbing other options. */
+export function withReasoningEffort(
+  draft: AdvancedDraft,
+  effort: ReasoningEffort | undefined
+): AdvancedDraft {
+  const parsed = parseConnectionJsonObject(draft.providerOptions)
+  if (!parsed.ok) return draft
+  const options = { ...(parsed.value ?? {}) }
+  if (effort === undefined) delete options.reasoningEffort
+  else options.reasoningEffort = effort
+  const text = Object.keys(options).length > 0 ? JSON.stringify(options, null, 2) : ''
+  return text === draft.providerOptions ? draft : { ...draft, providerOptions: text }
+}
+
+/**
+ * A model switch drops an effort the new model does not declare. Unknown models
+ * keep any provider-defined id, since their capabilities are not bundled.
+ */
+export function normalizeDraftEffortForModel(draft: AdvancedDraft, modelId: string): AdvancedDraft {
+  const effort = draftReasoningEffort(draft)
+  if (effort === undefined || effortFitsModel(effort, modelId)) return draft
+  return withReasoningEffort(draft, undefined)
 }
 
 /** Header rows become a record; a fully empty row is absent. */

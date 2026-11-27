@@ -1,10 +1,4 @@
-import {
-  languageById,
-  levelFor,
-  type ConnectionView,
-  type ProfileList,
-  type ProfileSettings
-} from '@sema/shared'
+import { languageById, levelFor, type ProfileList, type ProfileSettings } from '@sema/shared'
 
 /** All-time non-excluded count; zero is the settled pre-journal state (#2/#22). */
 export function formatJournalBadge(count: number): string {
@@ -53,15 +47,4 @@ export function upsertProfile(
   const index = profiles.findIndex((entry) => entry.id === profile.id)
   if (index === -1) return [...profiles, profile]
   return profiles.map((entry) => (entry.id === profile.id ? profile : entry))
-}
-
-export interface ProviderSummary {
-  name: string
-  verified: boolean
-}
-
-/** The rail foot card's provider line: stored name + `verifiedAt` stamp only. */
-export function providerSummary(connection: ConnectionView | null): ProviderSummary | null {
-  if (!connection) return null
-  return { name: connection.name, verified: connection.verifiedAt !== null }
 }

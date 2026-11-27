@@ -145,10 +145,10 @@ cloud rows and exposed only for local, Custom, or an explicit proxy draft (#3).
 - Success: `✓ N 个模型 · 已验证` and a searchable model picker with the first
   plausible chat model preselected; embedding, speech, image, and moderation
   entries are skipped when a text model is available. The non-secret list is
-  saved with the connection when the form saves, so neither this picker nor the
-  writing footer's picker needs `获取模型列表` again. A connection saved before
-  the catalog existed is backfilled on the first Settings-form or writing-picker
-  open, using its stored key, and that failure stays retryable. 401/403:
+  saved with the connection when the form saves, so this picker needs
+  `获取模型列表` only as a refresh. A connection saved before the catalog
+  existed is backfilled on the first Settings-form open, using its stored key,
+  and that failure stays retryable. 401/403:
   `密钥被拒绝（401）。…`. Network: `连不上这个端点。…`. Empty list:
   `端点没有返回模型。手动填写模型 ID。` The button becomes `重试` (#3).
 - The model list is a suggestion only: `modelId` is free text, and the manual

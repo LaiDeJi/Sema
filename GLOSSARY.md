@@ -42,14 +42,19 @@ be confused with the setting.
 
 ## Run configuration
 
-The model and reasoning effort a writing's next feedback run uses. The app has
-one connection-level default model; a document may override that model and may
-set an effort of low, medium, or high. Absent overrides fall back to the
-connection and the provider's own default. These choices belong to the writing,
-not to the profile or the learner's level.
+The model and reasoning effort a feedback run uses. Both are one app-wide
+default shared by every profile: the connection's `modelId` and its
+`providerOptions.reasoningEffort`. Main reads them at run start, so any saved
+draft uses the current Settings values on its next review. A settled version
+keeps the values it actually ran with as `model` / `effort` provenance; provider
+effort ids are carried verbatim. A draft does not own either choice. Legacy
+document `meta.modelId` / `meta.effort` keys are ignored on read and dropped by
+the next atomic save.
 
-Code: `DocumentMeta.modelId`, `DocumentMeta.effort`, `DocumentRunSettings`.
-UI: "App default" / 应用默认 and "Reasoning effort" / 推理强度.
+Code: `ConnectionRecord.modelId`, `ConnectionRecord.providerOptions.reasoningEffort`,
+`connectionRunConfiguration`, `modelEffortCapability`, `DocumentVersion.effort`.
+UI: "Model" / 模型 and "Reasoning effort" / 推理强度 in Settings, with
+"Provider default" / 服务商默认 as the empty choice.
 
 ## Mixed-variety issue
 

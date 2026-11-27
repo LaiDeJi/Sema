@@ -1,4 +1,3 @@
-import type { ConnectionView, Document } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
@@ -8,57 +7,30 @@ beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
 })
 
-const document: Document = {
-  schemaVersion: 1,
-  id: 'd1',
-  meta: {
-    title: 'A Late Latte',
-    kind: 'free',
-    targetWords: 20,
-    unit: 'word',
-    createdAt: '2026-11-21T07:00:00.000Z',
-    updatedAt: '2026-11-21T08:00:00.000Z'
-  },
-  working: { type: 'doc', content: [{ type: 'paragraph' }] },
-  versions: []
-}
-
-const connection: ConnectionView = {
-  name: 'DeepSeek',
-  baseUrl: 'https://api.deepseek.com/v1',
-  resolvedBaseUrl: null,
-  modelId: 'deepseek-chat',
-  verifiedAt: null,
-  verified: false,
-  requiresKey: true,
-  hasKey: true
-}
-
-function render(value: ConnectionView | null): string {
+function render(kind: 'free' | 'practice'): string {
   return renderToStaticMarkup(
-    <WritingStatusBar
-      document={document}
-      wordCount={3}
-      connection={value}
-      targetLanguage="en"
-      disabled={false}
-      onChange={() => Promise.resolve()}
-    />
+    <WritingStatusBar wordCount={3} targetWords={20} unit="word" targetLanguage="en" kind={kind} />
   )
 }
 
-describe('writing model picker hydration', () => {
-  it('takes the saved catalog without probing', () => {
-    const html = render({
-      ...connection,
-      modelCatalog: { models: ['deepseek-chat', 'deepseek-reasoner'] }
-    })
+describe('writing footer', () => {
+  it('shows a plain count for free writing', () => {
+    const html = render('free')
 
-    expect(html).toContain('2 个可选模型')
-    expect(html).toContain('deepseek-chat')
+    expect(html).toMatch(/3\s*词/)
+    expect(html).not.toContain('/ 20')
   })
 
-  it('shows no saved-list hint without a catalog', () => {
-    expect(render(connection)).not.toContain('个可选模型')
+  it('shows progress against the minimum for practice documents', () => {
+    expect(render('practice')).toMatch(/3\s*\/\s*20\s*词/)
+  })
+
+  it('carries no model, effort, or manual model-id control', () => {
+    for (const html of [render('free'), render('practice')]) {
+      expect(html).not.toContain('写作模型')
+      expect(html).not.toContain('推理强度')
+      expect(html).not.toContain('name="writing-model-id"')
+      expect(html).not.toContain('role="listbox"')
+    }
   })
 })

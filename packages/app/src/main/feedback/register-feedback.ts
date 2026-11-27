@@ -10,6 +10,7 @@ import {
   type JournalSeenCounts,
   type RunState
 } from '@sema/shared'
+import { connectionRunConfiguration } from '../connection/run-config'
 import type { ConnectionStore } from '../connection/connections-store'
 import type { SecretStore } from '../connection/save'
 import type { DocumentStore } from '../documents/document-store'
@@ -20,7 +21,6 @@ import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
 import { createFeedbackProvider } from './provider'
 import { createFeedbackRunController, type FeedbackRunSnapshot } from './run-controller'
-import { resolveFeedbackRunConfiguration } from './run-settings'
 import { settleFeedbackRun } from './settle'
 import { seenCountsForVersion } from '../journal/seen-counts'
 
@@ -88,13 +88,10 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         )
       })
 
-      // The writing's footer can override the app-level model and effort. Main
-      // reads the persisted document, so a renderer payload never decides what
-      // reaches the provider or what a settled version records.
-      const { modelId, effort, providerOptions } = resolveFeedbackRunConfiguration(
-        document.meta,
-        connection
-      )
+      // Model and effort are one app-wide default from Settings. Reading the
+      // saved connection at run start means every draft uses the current values;
+      // the settled version records them as its own provenance.
+      const { modelId, effort, providerOptions } = connectionRunConfiguration(connection)
 
       return {
         profileId,

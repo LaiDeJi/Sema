@@ -79,15 +79,22 @@ The probe, presets, origin-scoped key rules, and 已验证/未验证 behaviour a
 specified in [onboarding-profiles.md](onboarding-profiles.md); Settings reuses
 that form. Settings adds (#12):
 
+- Beside the model, Settings adds a `推理强度 / Reasoning effort` picker. It
+  writes the app-wide default into the connection's
+  `providerOptions.reasoningEffort`, so every surface inherits it. A bundled
+  capability table supplies the ids for known models, hides the picker for known
+  non-reasoning models, and falls back to Low / Medium / High for unknown ids;
+  provider-defined ids are carried verbatim and `服务商默认 / Provider default`
+  is the empty choice. Switching models drops an effort the new model does not
+  declare.
 - Save stores the non-secret `/models` result with the connection. Reopening
   Settings or the app hydrates the form's picker from it, so `获取模型列表`
-  is a refresh, not a requirement; manual model-ID entry stays available. The
-  writing footer's model menu hydrates from the same saved list.
+  is a refresh, not a requirement; manual model-ID entry stays available.
 - A connection saved before either field existed is upgraded on read: main
   writes one non-secret `credentialVersion` through the ordinary atomic record
   path, drops any catalog that predates the token, and then lazily probes with
-  the stored key when Settings' provider form or the writing model picker is
-  opened. That probe persists only the catalog, never the key; a failure writes
+  the stored key when Settings' provider form is opened. That probe persists
+  only the catalog, never the key; a failure writes
   nothing, so the next open retries and `获取模型列表` stays the manual refresh.
 - The cache is valid only for the exact endpoint (`baseUrl` and
   `resolvedBaseUrl`), credential generation, headers, requestBody,
@@ -145,8 +152,9 @@ that form. Settings adds (#12):
 - `测试连接` / `重试` re-probes the saved record, updates `resolvedBaseUrl` when
   the `/v1` alternate answered, stamps on a non-empty success, and clears on
   auth/not-found. An empty 200 is not a stamp and shows
-  `端点没有返回模型。手动填写模型 ID。` There are no background probes. The rail
-  dot and the summary reflect the stored stamp (#12).
+  `端点没有返回模型。手动填写模型 ID。` There are no background probes. The Settings
+  summary reflects the stored stamp; the rail foot carries only the profile
+  (#12).
 
 ## Every profile, at once
 

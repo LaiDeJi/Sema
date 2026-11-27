@@ -3,13 +3,15 @@ import { useTranslation } from 'react-i18next'
 import {
   PROVIDER_PRESETS,
   connectionKeyState,
+  connectionEndpointFields,
+  effortIdsForModel,
   findPresetForConnection,
   isLocalOrigin,
   normalizeBaseUrl,
   originOf,
+  parseConnectionJsonObject,
   presetById,
   presetExposesBaseUrl,
-  connectionEndpointFields,
   stableJson,
   type ConnectionDraft,
   type ConnectionView,
@@ -19,14 +21,18 @@ import {
   advancedDraftFromConnection,
   advancedDraftHasData,
   advancedDraftMatchesConnection,
+  draftReasoningEffort,
   emptyAdvancedDraft,
+  normalizeDraftEffortForModel,
   parseAdvancedDraft,
   probeCopy,
+  withReasoningEffort,
   type AdvancedDraft,
   type AdvancedDraftError,
   type AdvancedPayload
 } from '../../lib/connection-form'
-import { chooseDefaultModel, savedModelCatalog } from '../../lib/model-choice'
+import { chooseDefaultModel, effortLabel, savedModelCatalog } from '../../lib/model-choice'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
 import { AdvancedFields, type AdvancedFieldsHandle } from './advanced-fields'
@@ -130,6 +136,8 @@ export function ProviderForm({
     advancedDraftFromConnection(connection)
   )
   const [advancedError, setAdvancedError] = useState<AdvancedDraftError | null>(null)
+  /** The newest advanced draft, even across an awaited probe or save. */
+  const advancedDraftRef = useRef(advancedDraft)
   const modelInputRef = useRef<HTMLInputElement>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -305,7 +313,7 @@ export function ProviderForm({
       return
     }
     setName(preset.name)
-    setModelId('')
+    applyModel('')
     setManualModel(false)
     updateBaseUrl(preset.baseUrl)
   }
@@ -317,8 +325,39 @@ export function ProviderForm({
     focusManualRef.current = true
   }
 
-  function updateAdvanced(next: AdvancedDraft): void {
+  /** The single write path for the advanced draft, so save sees the same bytes. */
+  function commitAdvanced(next: AdvancedDraft): void {
+    advancedDraftRef.current = next
     setAdvancedDraft(next)
+  }
+
+  /**
+   * Every model change goes through here: the effort ids come from the bundled
+   * capability table, and an effort the new model does not declare falls back
+   * to the provider default. The normalized draft is returned so a save whose
+   * probe auto-selected a model validates and persists exactly that draft.
+   */
+  function applyModel(next: string): AdvancedDraft {
+    setModelId(next)
+    setModelError(false)
+    const current = advancedDraftRef.current
+    const normalized = normalizeDraftEffortForModel(current, next)
+    if (normalized !== current) {
+      commitAdvanced(normalized)
+      setAdvancedError(null)
+    }
+    return normalized
+  }
+
+  function chooseEffort(next: string): void {
+    // Unlike a URL/header edit, an effort change does not invalidate the model
+    // list: keep the picker hydrated while writing the persisted option.
+    commitAdvanced(withReasoningEffort(advancedDraftRef.current, next === '' ? undefined : next))
+    setAdvancedError(null)
+  }
+
+  function updateAdvanced(next: AdvancedDraft): void {
+    commitAdvanced(next)
     setAdvancedError(null)
     resetProbe()
   }
@@ -328,14 +367,14 @@ export function ProviderForm({
     setAdvancedError(error)
   }
 
-  function validateAdvanced(): AdvancedPayload | null {
+  function validateAdvanced(draft: AdvancedDraft): AdvancedPayload | null {
     if (!advanced) {
       // Onboarding never edits the fields, but it preserves a saved record's
       // advanced data on a 更换 round-trip.
-      const parsed = parseAdvancedDraft(advancedDraft)
+      const parsed = parseAdvancedDraft(draft)
       return parsed.ok ? parsed.value : null
     }
-    const parsed = parseAdvancedDraft(advancedDraft)
+    const parsed = parseAdvancedDraft(draft)
     if (!parsed.ok) {
       showAdvancedError(parsed.error)
       return null
@@ -353,7 +392,7 @@ export function ProviderForm({
       setKeyError(true)
       return null
     }
-    const advancedPayload = validateAdvanced()
+    const advancedPayload = validateAdvanced(advancedDraftRef.current)
     if (!advancedPayload) return null
 
     setUrlError(null)
@@ -382,7 +421,7 @@ export function ProviderForm({
           setResolvedBaseUrl(result.resolvedBaseUrl)
           setStatus('ok')
           setManualModel(false)
-          setModelId((current) => current || chooseDefaultModel(result.models) || '')
+          if (!modelId) applyModel(chooseDefaultModel(result.models) ?? '')
           break
         case 'empty':
           setModels([])
@@ -441,7 +480,10 @@ export function ProviderForm({
       return
     }
 
-    const advancedPayload = validateAdvanced()
+    // Keep the exact draft that is validated and saved in one local variable:
+    // an awaited probe can auto-select a model and normalize its effort.
+    let payloadDraft = advancedDraftRef.current
+    const advancedPayload = validateAdvanced(payloadDraft)
     if (!advancedPayload) return
 
     let modelToSave = modelId.trim()
@@ -451,6 +493,9 @@ export function ProviderForm({
       // and fills the first model in the same click. After a mid-edit
       // connection:changed, save always re-probes even with a chosen model.
       const probeResult = await runProbe()
+      // The probe itself may auto-select a model, normalizing and committing a
+      // new draft while this save was awaiting it.
+      payloadDraft = advancedDraftRef.current
       if (!probeResult) {
         if (!modelToSave) {
           setModelError(true)
@@ -461,8 +506,7 @@ export function ProviderForm({
         const preferred = chooseDefaultModel(probeResult.models)
         if (preferred) {
           modelToSave = preferred
-          setModelId(modelToSave)
-          setModelError(false)
+          payloadDraft = applyModel(modelToSave)
         }
       }
       if (!modelToSave) {
@@ -472,6 +516,10 @@ export function ProviderForm({
       }
     }
 
+    // Validate the post-probe draft, including any effort reset by auto-select.
+    const finalPayload = validateAdvanced(payloadDraft)
+    if (!finalPayload) return
+
     const draft: ConnectionDraft = {
       name: trimmedName,
       baseUrl: normalized.ok ? normalized.baseUrl : baseUrl,
@@ -479,7 +527,7 @@ export function ProviderForm({
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       // Only a fresh probe for this exact draft may replace the saved catalog.
       ...(status === 'ok' && models.length > 0 ? { models } : {}),
-      ...advancedPayload
+      ...finalPayload
     }
 
     setSaving(true)
@@ -534,6 +582,21 @@ export function ProviderForm({
     !effectiveManualModel
   const showManualModel =
     effectiveManualModel || effectiveStatus === 'empty' || effectiveStatus === 'error' || modelError
+
+  // Settings owns the app-wide effort; onboarding keeps the simpler form. A
+  // known non-reasoning model has no ids and therefore no picker at all.
+  const effortIds = effortIdsForModel(modelId)
+  const showEffortPicker = advanced && effortIds.length > 0
+  const selectedEffort = draftReasoningEffort(advancedDraft)
+  const providerOptionsInvalid = !parseConnectionJsonObject(advancedDraft.providerOptions).ok
+  const effortOptions: PickerOption[] = [
+    { value: '', label: t('connection.providerDefault') },
+    ...effortIds.map((id) => ({ value: id, label: effortLabel(t, id) })),
+    // A provider-defined id the bundle does not know stays visible and selected.
+    ...(selectedEffort !== undefined && !effortIds.includes(selectedEffort)
+      ? [{ value: selectedEffort, label: effortLabel(t, selectedEffort) }]
+      : [])
+  ]
 
   const probeMessage = probe ? probeCopy(probe, t) : null
   // The ok line is the existing modelsVerified span; invalid URL and missing
@@ -736,53 +799,73 @@ export function ProviderForm({
         </p>
       )}
 
-      {showModelPicker && (
-        <div className="mt-3">
-          <Picker
-            label={t('connection.model')}
-            value={modelId}
-            options={modelOptions}
-            placeholder={t('connection.modelPlaceholder')}
-            search
-            searchPlaceholder={t('connection.searchModels')}
-            onChange={(value) => {
-              setModelId(value)
-              setModelError(false)
-            }}
-          />
-        </div>
-      )}
+      {(showModelPicker || showManualModel || showEffortPicker) && (
+        <div
+          className={cn(
+            'mt-3 grid gap-3',
+            showEffortPicker ? 'grid-cols-2 max-[640px]:grid-cols-1' : 'grid-cols-1'
+          )}
+        >
+          {showModelPicker && (
+            <Picker
+              label={t('connection.model')}
+              value={modelId}
+              options={modelOptions}
+              placeholder={t('connection.modelPlaceholder')}
+              search
+              searchPlaceholder={t('connection.searchModels')}
+              onChange={applyModel}
+            />
+          )}
 
-      {showManualModel && (
-        <div className="mt-[13px]">
-          <label
-            htmlFor={modelIdField}
-            className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
-          >
-            {t('connection.manualModel')}
-          </label>
-          <input
-            id={modelIdField}
-            ref={modelInputRef}
-            name="connection-model-id"
-            className={fieldClasses(modelError)}
-            value={modelId}
-            placeholder={t('connection.manualModelPlaceholder')}
-            spellCheck={false}
-            autoComplete="off"
-            aria-invalid={modelError}
-            aria-describedby={modelError ? modelErrorId : undefined}
-            onChange={(event) => {
-              manualTouchedRef.current = true
-              setManualTouched(true)
-              setModelId(event.target.value)
-              setModelError(false)
-            }}
-          />
-          {modelError && (
-            <p id={modelErrorId} role="alert" className="mt-1 text-[11px] text-feedback">
-              {t('connection.errorModel')}
-            </p>
+          {showManualModel && (
+            <div>
+              <label
+                htmlFor={modelIdField}
+                className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+              >
+                {t('connection.manualModel')}
+              </label>
+              <input
+                id={modelIdField}
+                ref={modelInputRef}
+                name="connection-model-id"
+                className={fieldClasses(modelError)}
+                value={modelId}
+                placeholder={t('connection.manualModelPlaceholder')}
+                spellCheck={false}
+                autoComplete="off"
+                aria-invalid={modelError}
+                aria-describedby={modelError ? modelErrorId : undefined}
+                onChange={(event) => {
+                  manualTouchedRef.current = true
+                  setManualTouched(true)
+                  applyModel(event.target.value)
+                }}
+              />
+              {modelError && (
+                <p id={modelErrorId} role="alert" className="mt-1 text-[11px] text-feedback">
+                  {t('connection.errorModel')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {showEffortPicker && (
+            <div>
+              <Picker
+                label={t('connection.reasoningEffort')}
+                value={selectedEffort ?? ''}
+                options={effortOptions}
+                onChange={chooseEffort}
+                invalid={providerOptionsInvalid}
+              />
+              {providerOptionsInvalid && (
+                <p className="mt-1 text-[11px] leading-[1.6] text-feedback">
+                  {t('connection.effortJsonHint')}
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -841,7 +924,7 @@ export function ProviderForm({
               error={advancedError}
               onChange={updateAdvanced}
               onClear={() => {
-                setAdvancedDraft(emptyAdvancedDraft())
+                commitAdvanced(emptyAdvancedDraft())
                 setAdvancedError(null)
                 resetProbe()
               }}

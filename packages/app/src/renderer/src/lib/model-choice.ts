@@ -1,4 +1,5 @@
-import type { ConnectionView } from '@sema/shared'
+import type { TFunction } from 'i18next'
+import { effortLabelKey, type ConnectionView, type ReasoningEffort } from '@sema/shared'
 
 /**
  * Model lists often include embeddings, speech, image, and moderation models
@@ -23,4 +24,10 @@ export function savedModelCatalog(
 /** The first plausible text model, falling back to the endpoint's first entry. */
 export function chooseDefaultModel(models: readonly string[]): string | undefined {
   return models.find((model) => !looksNonChatModel(model)) ?? models[0]
+}
+
+/** Translated label for a known effort id; a provider id shows as written. */
+export function effortLabel(t: TFunction, id: ReasoningEffort): string {
+  const key = effortLabelKey(id)
+  return key === null ? id : t(key)
 }

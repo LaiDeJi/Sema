@@ -23,32 +23,9 @@
     "count": "{{amount}} {{unit}}"
   },
   "writingStatus": {
-    "label": "Writing status and model settings",
+    "label": "Writing status",
     "count": "{{count}} {{unit}}",
-    "progress": "{{count}} / {{target}} {{unit}}",
-    "noModel": "No model",
-    "modelLabel": "Writing model",
-    "modelMenu": "Model for this writing",
-    "appDefault": "App default",
-    "appDefaultModel": "App default · {{model}}",
-    "effortLabel": "Reasoning effort",
-    "effortMenu": "Reasoning effort for this writing",
-    "effortShort": "Effort · {{effort}}",
-    "providerDefault": "Provider default",
-    "effort": {
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High"
-    },
-    "loadingModels": "Loading models…",
-    "modelsFailed": "Couldn’t load the model list. Enter a model ID below.",
-    "currentCustom": "Current: {{model}}",
-    "manualModel": "Model ID",
-    "manualPlaceholder": "Enter a model ID",
-    "useModel": "Use",
-    "saveFailed": "Couldn’t save that choice.",
-    "availableModels_one": "1 model available",
-    "availableModels_other": "{{count}} models available"
+    "progress": "{{count}} / {{target}} {{unit}}"
   },
   "inspector": {
     "label": "Review report",
@@ -411,6 +388,17 @@
     "model": "Model",
     "modelPlaceholder": "Choose a model",
     "searchModels": "Search models",
+    "reasoningEffort": "Reasoning effort",
+    "providerDefault": "Provider default",
+    "effort": {
+      "minimal": "Minimal",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "Extra high",
+      "max": "Maximum"
+    },
+    "effortJsonHint": "Fix the providerOptions JSON to choose an effort.",
     "manualModel": "Enter the model ID manually",
     "manualModelPlaceholder": "Model ID",
     "pickFromList": "Pick from the list",
@@ -519,10 +507,6 @@
     "expandRail": "Expand sidebar",
     "profilesAria": "Profiles",
     "settings": "Settings…",
-    "connectionSaved": "Saved",
-    "notConnected": "Not connected",
-    "verifying": "Checking…",
-    "verifyConnection": "Test connection",
     "switchFailed": "Could not switch profiles. Try again.",
     "toastSaved": "Profile saved · all local"
   },

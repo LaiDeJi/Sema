@@ -144,14 +144,12 @@ export function AppShell({
         <Rail
           profile={profile}
           profiles={profiles}
-          connection={connection}
           activeSurface={navigation.surface}
           journalCount={journalCount}
           collapsed={railCollapsed}
           onNavigate={onNavigate}
           onProfileSwitched={onProfileSwitched}
           onOpenSettings={onOpenSettings}
-          onConnectionChanged={onConnectionChanged}
         />
 
         <main
@@ -161,7 +159,6 @@ export function AppShell({
         >
           <SurfaceView
             profile={profile}
-            connection={connection}
             surface={navigation.surface}
             drillIntent={navigation.drillIntent}
             drillRequest={navigation.drillRequest}

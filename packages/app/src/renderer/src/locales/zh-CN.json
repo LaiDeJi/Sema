@@ -23,32 +23,9 @@
     "count": "{{amount}} {{unit}}"
   },
   "writingStatus": {
-    "label": "写作状态和模型设置",
+    "label": "写作状态",
     "count": "{{count}} {{unit}}",
-    "progress": "{{count}} / {{target}} {{unit}}",
-    "noModel": "未设置模型",
-    "modelLabel": "写作模型",
-    "modelMenu": "这篇写作使用的模型",
-    "appDefault": "应用默认",
-    "appDefaultModel": "应用默认 · {{model}}",
-    "effortLabel": "推理强度",
-    "effortMenu": "这篇写作的推理强度",
-    "effortShort": "强度 · {{effort}}",
-    "providerDefault": "服务商默认",
-    "effort": {
-      "low": "低",
-      "medium": "中",
-      "high": "高"
-    },
-    "loadingModels": "正在读取模型…",
-    "modelsFailed": "没能读取模型列表，可以在下面手动填写模型 ID。",
-    "currentCustom": "当前：{{model}}",
-    "manualModel": "模型 ID",
-    "manualPlaceholder": "填写模型 ID",
-    "useModel": "使用",
-    "saveFailed": "没有保存成功。",
-    "availableModels_one": "{{count}} 个可选模型",
-    "availableModels_other": "{{count}} 个可选模型"
+    "progress": "{{count}} / {{target}} {{unit}}"
   },
   "inspector": {
     "label": "批改报告",
@@ -411,6 +388,17 @@
     "model": "模型",
     "modelPlaceholder": "选择一个模型",
     "searchModels": "搜索模型",
+    "reasoningEffort": "推理强度",
+    "providerDefault": "服务商默认",
+    "effort": {
+      "minimal": "最低",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "xhigh": "极高",
+      "max": "最大"
+    },
+    "effortJsonHint": "请先修正 providerOptions 里的 JSON，再选择推理强度。",
     "manualModel": "手动填写模型 ID",
     "manualModelPlaceholder": "模型 ID",
     "pickFromList": "从列表选择",
@@ -519,10 +507,6 @@
     "expandRail": "展开侧栏",
     "profilesAria": "档案",
     "settings": "设置…",
-    "connectionSaved": "已保存",
-    "notConnected": "未连接",
-    "verifying": "验证中…",
-    "verifyConnection": "测试连接",
     "switchFailed": "切换档案失败，请重试。",
     "toastSaved": "档案已保存 · 全部保存在本机"
   },

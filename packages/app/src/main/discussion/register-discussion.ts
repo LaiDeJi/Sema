@@ -10,6 +10,7 @@ import {
   type DiscussionMessage,
   type DiscussionState
 } from '@sema/shared'
+import { connectionRunConfiguration } from '../connection/run-config'
 import type { ConnectionStore } from '../connection/connections-store'
 import type { SecretStore } from '../connection/save'
 import type { DocumentStore } from '../documents/document-store'
@@ -19,7 +20,6 @@ import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
 import { createDiscussionProvider } from './provider'
 import { createDiscussionController, type DiscussionSnapshot } from './run-controller'
-import { resolveFeedbackRunConfiguration } from '../feedback/run-settings'
 
 /**
  * Follow-up Q&A's main-process wiring (docs/design/feedback-studio.md).
@@ -88,10 +88,7 @@ export function registerDiscussionIpc(deps: DiscussionIpcDeps): void {
       const { connection } = await deps.connectionStore.load()
       if (!connection) throw new Error('connection-missing')
       const apiKey = await deps.secretStore.read(connection.credentialId)
-      const { modelId, effort, providerOptions } = resolveFeedbackRunConfiguration(
-        document.meta,
-        connection
-      )
+      const { modelId, effort, providerOptions } = connectionRunConfiguration(connection)
       const prompt = buildIssueDiscussionMessages({
         text: version.text,
         category: issue.category,

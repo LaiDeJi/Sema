@@ -6,11 +6,10 @@ import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
 import type { DrillIntent, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
-import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
+import type { ProfileSettings, RunFailureKind } from '@sema/shared'
 
 export interface SurfaceViewProps {
   profile: ProfileSettings
-  connection: ConnectionView | null
   surface: SurfaceId
   /** Pending drill scope for #24; the journal's one handoff. */
   drillIntent: DrillIntent | null
@@ -40,7 +39,6 @@ export interface SurfaceViewProps {
  */
 export function SurfaceView({
   profile,
-  connection,
   surface,
   drillIntent,
   drillRequest,
@@ -62,7 +60,6 @@ export function SurfaceView({
       return (
         <StudioSurface
           profile={profile}
-          connection={connection}
           pendingTopic={pendingTopic}
           pendingDocumentId={pendingDocumentId}
           onTopicHandoffHandled={onTopicHandoffHandled}

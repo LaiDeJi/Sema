@@ -9,7 +9,6 @@ import type {
   Document,
   DocumentCreateDraft,
   DocumentFromTopicDraft,
-  DocumentRunSettings,
   DocumentSummary,
   TipTapDocument
 } from './documents'
@@ -74,7 +73,6 @@ export const IPC = {
   documentsOpenOrCreateFromTopic: 'documents:openOrCreateFromTopic',
   documentsGet: 'documents:get',
   documentsSaveWorking: 'documents:save-working',
-  documentsUpdateRunSettings: 'documents:update-run-settings',
   feedbackStart: 'feedback:start',
   feedbackCancel: 'feedback:cancel',
   feedbackState: 'feedback:state',
@@ -232,12 +230,6 @@ export interface DocumentsApi {
   get(profileId: string, documentId: string): Promise<Document>
   /** Autosave: replaces only `working` and bumps `updatedAt`. */
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
-  /** Per-writing model/effort override; null restores the app default. */
-  updateRunSettings(
-    profileId: string,
-    documentId: string,
-    settings: DocumentRunSettings
-  ): Promise<Document>
 }
 
 /**

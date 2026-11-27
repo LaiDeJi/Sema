@@ -7,7 +7,6 @@ import {
   DiscussionMessageSchema,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
-  DocumentRunSettingsSchema,
   DocumentSchema,
   DocumentVersionSchema,
   ProfileSettingsSchema,
@@ -23,7 +22,6 @@ import {
   type DocumentCreateDraft,
   type DocumentFromTopicDraft,
   type DocumentMeta,
-  type DocumentRunSettings,
   type DocumentVersion,
   type Issue,
   type LevelRef,
@@ -54,12 +52,6 @@ export interface DocumentStore {
   /** Every readable document with its versions, for journal reconciliation. */
   all(profileId: string): Promise<Document[]>
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
-  /** Persists the footer's per-writing model/effort override. */
-  updateRunSettings(
-    profileId: string,
-    documentId: string,
-    settings: DocumentRunSettings
-  ): Promise<Document>
   /** Settle: append the version, or replace the latest report for unchanged text. */
   applyReview(profileId: string, documentId: string, review: ReviewInput): Promise<ReviewResult>
   /** Appends one follow-up message to a version's issue thread, atomically. */
@@ -218,10 +210,27 @@ export function createDocumentStore(
     } catch (error) {
       throw new Error('document-invalid', { cause: error })
     }
-    const parsed = DocumentSchema.safeParse(raw)
+    const parsed = DocumentSchema.safeParse(stripLegacyRunSettings(raw))
     if (!parsed.success) throw new Error('document-invalid')
     if (parsed.data.id !== documentId) throw new Error('document-invalid')
     return parsed.data
+  }
+
+  /**
+   * Drafts written before model/effort moved to Settings can still carry those
+   * keys. Ignore them on read so the next run uses the app-wide connection;
+   * the next atomic save writes a document without them. Historical versions
+   * keep their own model/effort provenance and are never rewritten.
+   */
+  function stripLegacyRunSettings(raw: unknown): unknown {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+    const source = raw as Record<string, unknown>
+    if (!source.meta || typeof source.meta !== 'object' || Array.isArray(source.meta)) return raw
+    const meta = { ...(source.meta as Record<string, unknown>) }
+    if (!('modelId' in meta) && !('effort' in meta)) return raw
+    delete meta.modelId
+    delete meta.effort
+    return { ...source, meta }
   }
 
   function summary(document: Document): DocumentSummary {
@@ -379,23 +388,6 @@ export function createDocumentStore(
           working: parsed,
           versions: existing.versions
         }
-        await write(updated, profileId)
-        return updated
-      })
-    },
-
-    async updateRunSettings(profileId, documentId, settings) {
-      await readProfile(profileId)
-      const parsed = DocumentRunSettingsSchema.parse(settings)
-      return serialize(profileId, documentId, async () => {
-        const existing = await read(profileId, documentId)
-        const meta: DocumentMeta = { ...existing.meta }
-        if (parsed.modelId === null) delete meta.modelId
-        else meta.modelId = parsed.modelId
-        if (parsed.effort === null) delete meta.effort
-        else meta.effort = parsed.effort
-
-        const updated: Document = { ...existing, meta }
         await write(updated, profileId)
         return updated
       })
