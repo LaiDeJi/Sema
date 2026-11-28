@@ -15,7 +15,8 @@
   },
   "actions": {
     "getFeedback": "获取反馈",
-    "backToWriting": "回到写作"
+    "backToWriting": "回到写作",
+    "more": "更多操作"
   },
   "editor": {
     "label": "写作正文",
@@ -519,7 +520,7 @@
     "words": "{{count}} {{unit}}"
   },
   "documents": {
-    "new": "＋新文档",
+    "new": "新文档",
     "newDocument": "新建文档",
     "title": "新文档",
     "titleLabel": "标题",

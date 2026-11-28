@@ -15,7 +15,8 @@
   },
   "actions": {
     "getFeedback": "Get feedback",
-    "backToWriting": "Back to writing"
+    "backToWriting": "Back to writing",
+    "more": "More actions"
   },
   "editor": {
     "label": "Writing",
@@ -519,7 +520,7 @@
     "words": "{{count}} {{unit}}"
   },
   "documents": {
-    "new": "＋ New document",
+    "new": "New document",
     "newDocument": "New document",
     "title": "New document",
     "titleLabel": "Title",

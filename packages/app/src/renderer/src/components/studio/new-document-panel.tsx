@@ -19,8 +19,8 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { unitLabel as writingUnitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
-import { Button } from '../ui/button'
 import { cn } from '../../lib/utils'
+import { Button } from '../ui/button'
 
 /**
  * What a topic handoff (#26) may prefill. The candidate and batch time travel
@@ -62,6 +62,10 @@ const CHIP_CLASS =
 
 const STEP_BUTTON_CLASS =
   'grid h-9 w-9 shrink-0 place-items-center rounded-token border border-line-strong text-control leading-none text-ink transition-colors hover:bg-hover focus-ring disabled:pointer-events-none disabled:opacity-45'
+
+/** A selected chip still reacts to hover; the accent hover stays in the family. */
+const SELECTED_CLASS = 'border-accent bg-accent text-accent-ink hover:bg-accent-hover'
+const UNSELECTED_CLASS = 'border-line-strong bg-card text-ink-2 hover:bg-hover'
 
 /**
  * The only creation path (#19, docs/design/new-document-panel.md). A topic
@@ -193,7 +197,7 @@ export function NewDocumentPanel({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(16,22,18,0.34)] p-4"
+      className="scrim fixed inset-0 z-50 flex items-center justify-center p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !creatingRef.current) onClose()
       }}
@@ -204,59 +208,57 @@ export function NewDocumentPanel({
         aria-modal="true"
         aria-labelledby={headingId}
         tabIndex={-1}
-        className="w-full max-w-[480px] rounded-[6px] border border-line-strong bg-card p-5 shadow-[var(--shadow-dialog)] focus:outline-none"
+        className="flex max-h-[calc(100vh-2rem)] w-full max-w-[480px] flex-col overflow-hidden rounded-token border border-line-strong bg-card shadow-[var(--shadow-dialog)] focus:outline-none"
       >
-        <h2 id={headingId} className="mb-4 text-[20px] font-medium tracking-[-0.01em]">
+        <h2
+          id={headingId}
+          className="shrink-0 px-5 pb-3 pt-5 text-section font-medium tracking-[-0.01em]"
+        >
           {t('documents.title')}
         </h2>
 
-        <form noValidate onSubmit={(event) => void handleSubmit(event)}>
-          <div className="mb-[13px]">
-            <label
-              htmlFor={titleId}
-              className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
-            >
-              {t('documents.titleLabel')}{' '}
-              <span className="opacity-75">{t('documents.optional')}</span>
-            </label>
-            <input
-              ref={titleRef}
-              id={titleId}
-              name="document-title"
-              className={FIELD_CLASS}
-              value={title}
-              maxLength={DOCUMENT_TITLE_MAX}
-              placeholder={t('documents.untitled')}
-              autoComplete="off"
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </div>
-
-          <div className="mb-[15px]">
-            <p className="mb-[5px] text-[10.5px] tracking-[0.02em] text-ink-3">
-              {t('documents.type')}
-            </p>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('documents.type')}>
-              {(['free', 'practice'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={kind === option}
-                  className={cn(
-                    CHIP_CLASS,
-                    kind === option
-                      ? 'border-accent bg-accent text-accent-ink'
-                      : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
-                  )}
-                  onClick={() => setKind(option)}
-                >
-                  {option === 'free' ? t('documents.free') : t('documents.practice')}
-                </button>
-              ))}
+        <form
+          autoComplete="off"
+          noValidate
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto px-5">
+            <div className="mb-[13px]">
+              <label htmlFor={titleId} className="small-label mb-[5px] block">
+                {t('documents.titleLabel')}{' '}
+                <span className="opacity-75">{t('documents.optional')}</span>
+              </label>
+              <input
+                ref={titleRef}
+                id={titleId}
+                name="document-title"
+                className={FIELD_CLASS}
+                value={title}
+                maxLength={DOCUMENT_TITLE_MAX}
+                placeholder={t('documents.untitled')}
+                autoComplete="off"
+                onChange={(event) => setTitle(event.target.value)}
+              />
             </div>
-            {practiceBlocked && (
-              <div className="mt-2 rounded-token border border-line-strong bg-desk px-3 py-2">
-                <p className="text-[11px] leading-[1.7] text-ink-2">
+
+            <div className="mb-[15px]">
+              <p className="small-label mb-[5px]">{t('documents.type')}</p>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('documents.type')}>
+                {(['free', 'practice'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={kind === option}
+                    className={cn(CHIP_CLASS, kind === option ? SELECTED_CLASS : UNSELECTED_CLASS)}
+                    onClick={() => setKind(option)}
+                  >
+                    {option === 'free' ? t('documents.free') : t('documents.practice')}
+                  </button>
+                ))}
+              </div>
+              {practiceBlocked && (
+                <p className="mt-2 text-label leading-[1.7] text-ink-3">
                   {t('documents.practiceNeedsTopic')}{' '}
                   <button
                     type="button"
@@ -266,110 +268,101 @@ export function NewDocumentPanel({
                     {t('documents.goToTopics')}
                   </button>
                 </p>
-              </div>
-            )}
-          </div>
-
-          {kind === 'practice' && topic && (
-            <section
-              aria-label={t('documents.topicBlock')}
-              className="mb-[18px] rounded-token border border-line bg-panel px-3.5 py-3"
-            >
-              <p className="mb-1.5 text-[10.5px] tracking-[0.02em] text-ink-3">
-                {t('documents.topicBlock')}
-              </p>
-              <p
-                {...proseAttributes(profile.targetLanguage)}
-                className="prose-script text-[13px] leading-[1.8] text-ink"
-              >
-                {topic.candidate.prompt}
-              </p>
-              <p
-                {...proseAttributes(profile.l1)}
-                className="prose-script mt-2 border-s-2 border-line-strong ps-2.5 text-[11.5px] leading-[1.75] text-ink-3"
-              >
-                {topic.candidate.whyL1}
-              </p>
-            </section>
-          )}
-
-          <div className="mb-[18px]">
-            <div className="mb-[5px] flex items-center gap-2">
-              <p className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('documents.target')}</p>
-              <span className="ms-auto text-[10.5px] text-ink-3 tabular-nums">{unitText}</span>
+              )}
             </div>
 
-            <button
-              type="button"
-              aria-pressed={!custom}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-token border px-3 py-2 text-start text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
-                !custom
-                  ? 'border-accent bg-accent text-accent-ink'
-                  : 'border-line-strong bg-card text-ink hover:bg-hover'
-              )}
-              onClick={() => setCustom(false)}
-            >
-              <span>
-                {t('documents.suggested', {
-                  target: suggested,
-                  band: level.label[labelLanguage]
-                })}
-              </span>
-            </button>
+            {kind === 'practice' && topic && (
+              <section
+                aria-label={t('documents.topicBlock')}
+                className="mb-[18px] rounded-token border border-line bg-panel px-3.5 py-3"
+              >
+                <p className="small-label mb-1.5">{t('documents.topicBlock')}</p>
+                <p
+                  {...proseAttributes(profile.targetLanguage)}
+                  className="prose-script text-control leading-[1.8] text-ink"
+                >
+                  {topic.candidate.prompt}
+                </p>
+                <p
+                  {...proseAttributes(profile.l1)}
+                  className="prose-script mt-2 border-s-2 border-line-strong ps-2.5 text-label leading-[1.75] text-ink-3"
+                >
+                  {topic.candidate.whyL1}
+                </p>
+              </section>
+            )}
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <div className="mb-[18px]">
+              <div className="mb-[5px] flex items-center gap-2">
+                <p className="small-label">{t('documents.target')}</p>
+                <span className="ms-auto text-micro tabular-nums text-ink-3">{unitText}</span>
+              </div>
+
               <button
                 type="button"
-                aria-pressed={custom}
+                aria-pressed={!custom}
                 className={cn(
-                  CHIP_CLASS,
-                  custom
-                    ? 'border-accent bg-accent text-accent-ink'
-                    : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                  'flex w-full items-center gap-2 rounded-token border px-3 py-2 text-start text-control transition-colors focus-ring',
+                  !custom ? SELECTED_CLASS : 'border-line-strong bg-card text-ink hover:bg-hover'
                 )}
-                onClick={() => setCustom(true)}
+                onClick={() => setCustom(false)}
               >
-                {t('documents.custom')}
+                <span>
+                  {t('documents.suggested', {
+                    target: suggested,
+                    band: level.label[labelLanguage]
+                  })}
+                </span>
               </button>
 
-              {custom && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    className={STEP_BUTTON_CLASS}
-                    aria-label={t('documents.decrease')}
-                    disabled={customTarget <= DOCUMENT_TARGET_MIN}
-                    onClick={() => step(-DOCUMENT_TARGET_STEP)}
-                  >
-                    −
-                  </button>
-                  <input
-                    className="w-[74px] rounded-token border border-line-strong bg-card px-2 py-1.5 text-center text-[13px] text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                    name="document-target-words"
-                    inputMode="numeric"
-                    value={customText}
-                    aria-label={t('documents.customTarget')}
-                    autoComplete="off"
-                    onChange={(event) => setCustomText(event.target.value.replace(/[^\d]/g, ''))}
-                    onBlur={() => setCustomText(String(customTarget))}
-                  />
-                  <button
-                    type="button"
-                    className={STEP_BUTTON_CLASS}
-                    aria-label={t('documents.increase')}
-                    disabled={customTarget >= DOCUMENT_TARGET_MAX}
-                    onClick={() => step(DOCUMENT_TARGET_STEP)}
-                  >
-                    ＋
-                  </button>
-                  <span className="text-[10.5px] text-ink-3">{t('documents.range')}</span>
-                </div>
-              )}
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={custom}
+                  className={cn(CHIP_CLASS, custom ? SELECTED_CLASS : UNSELECTED_CLASS)}
+                  onClick={() => setCustom(true)}
+                >
+                  {t('documents.custom')}
+                </button>
+
+                {custom && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      className={STEP_BUTTON_CLASS}
+                      aria-label={t('documents.decrease')}
+                      disabled={customTarget <= DOCUMENT_TARGET_MIN}
+                      onClick={() => step(-DOCUMENT_TARGET_STEP)}
+                    >
+                      −
+                    </button>
+                    <input
+                      className="w-[74px] rounded-token border border-line-strong bg-card px-2 py-1.5 text-center text-control text-ink tabular-nums focus-ring"
+                      name="document-target-words"
+                      inputMode="numeric"
+                      value={customText}
+                      aria-label={t('documents.customTarget')}
+                      autoComplete="off"
+                      onChange={(event) => setCustomText(event.target.value.replace(/[^\d]/g, ''))}
+                      onBlur={() => setCustomText(String(customTarget))}
+                    />
+                    <button
+                      type="button"
+                      className={STEP_BUTTON_CLASS}
+                      aria-label={t('documents.increase')}
+                      disabled={customTarget >= DOCUMENT_TARGET_MAX}
+                      onClick={() => step(DOCUMENT_TARGET_STEP)}
+                    >
+                      ＋
+                    </button>
+                    <span className="text-micro text-ink-3">{t('documents.range')}</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="sticky bottom-0 z-10 flex shrink-0 items-center gap-2 border-t border-line bg-card px-5 py-3">
             {createError && (
               <p
                 className="me-auto border-s-2 border-feedback ps-2 text-label leading-[1.6] text-feedback"

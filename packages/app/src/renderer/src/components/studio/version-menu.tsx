@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { unitLabel } from '../../lib/documents'
 import { copyLanguageFor } from '../../lib/languages'
 import { formatReviewedAt, versionLabels } from '../../lib/review'
+import { StudioIcon } from './studio-icons'
 
 export interface VersionMenuProps {
   /** Document order, oldest first; the menu reads newest first. */
@@ -18,6 +19,8 @@ export interface VersionMenuProps {
   targetLanguage: LanguageId
   unit: TargetUnit
   onSelect: (versionId: string) => void
+  /** The narrow-width instance is one row of the More actions menu. */
+  menuItem?: boolean
 }
 
 /**
@@ -33,7 +36,8 @@ export function VersionMenu({
   currentVersionId,
   targetLanguage,
   unit,
-  onSelect
+  onSelect,
+  menuItem = false
 }: VersionMenuProps): JSX.Element | null {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -132,14 +136,23 @@ export function VersionMenu({
       <button
         ref={triggerRef}
         type="button"
+        role={menuItem ? 'menuitem' : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t('feedback.versionTrigger', { version: currentLabel })}
-        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] tabular-nums text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+        className={
+          menuItem
+            ? 'flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-start text-control tabular-nums text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-ring'
+            : 'flex items-center gap-1 rounded px-1.5 py-0.5 text-caption tabular-nums text-ink-2 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+        }
         onClick={() => setOpen((value) => !value)}
       >
+        {menuItem && <StudioIcon name="versions" className="shrink-0" />}
         <span>{currentLabel}</span>
-        <span aria-hidden="true" className="text-[9px] text-ink-3">
+        <span
+          aria-hidden="true"
+          className={menuItem ? 'ms-auto text-[9px] text-ink-3' : 'text-[9px] text-ink-3'}
+        >
           ▾
         </span>
       </button>
@@ -169,12 +182,13 @@ export function VersionMenu({
                 aria-current={current ? 'true' : undefined}
                 className={
                   current
-                    ? 'flex w-full items-baseline gap-2 bg-hover px-3 py-1.5 text-start focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent'
-                    : 'flex w-full items-baseline gap-2 px-3 py-1.5 text-start hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent'
+                    ? 'flex w-full items-center gap-2 bg-hover px-3 py-1.5 text-start focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent'
+                    : 'flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent'
                 }
                 onClick={() => select(row.id)}
               >
-                <span className="shrink-0 text-[12px] font-medium tabular-nums text-ink-2">
+                <StudioIcon name="version" className="shrink-0 text-ink-3" />
+                <span className="shrink-0 text-caption font-medium tabular-nums text-ink-2">
                   {row.label}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[11px] tabular-nums text-ink-3">
