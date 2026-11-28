@@ -10,8 +10,8 @@ import type { DrillSession } from '../packages/shared/src/drills.ts'
  * Expects a seeded profile (scripts/smoke-seed.ts), a local mock endpoint
  * (scripts/mock-llm.ts), and the app running with CDP. It drives the range,
  * every verdict, the unchanged guard, a failed judging call with skip, an
- * early end, the summary, the session record, navigation flush, and the
- * no-document/no-journal invariants.
+ * early end, the summary, the session record, navigation restoration of live
+ * generation and judges, and the no-document/no-journal invariants.
  *
  * Usage:
  *   USER_DATA=<dir> CDP=http://127.0.0.1:9334 MOCK=http://127.0.0.1:9477 \
@@ -203,6 +203,20 @@ async function screenshot(name: string): Promise<void> {
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data ?? '', 'base64'))
 }
 
+/** A viewport-only shot at a narrow width, using the same capture helper. */
+async function narrowShot(name: string, width = 600, height = 820): Promise<void> {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false
+  })
+  await sleep(200)
+  await screenshot(name)
+  await send('Emulation.clearDeviceMetricsOverride')
+  await sleep(120)
+}
+
 function mainText(): Promise<string> {
   return evaluate(`document.querySelector('main')?.innerText ?? ''`)
 }
@@ -250,15 +264,6 @@ function explanationIsOpen(): Promise<boolean> {
   )
 }
 
-async function waitForRecordCount(count: number, timeout = 8000): Promise<boolean> {
-  const started = Date.now()
-  while (Date.now() - started < timeout) {
-    if ((await drillRecords()).length === count) return true
-    await sleep(100)
-  }
-  return false
-}
-
 function pipStatuses(): Promise<(string | null)[]> {
   return evaluate(
     `[...document.querySelectorAll('main [data-drill-status]')].map((entry) => entry.getAttribute('data-drill-status'))`
@@ -280,6 +285,31 @@ function progressState(): Promise<ProgressView | null> {
 
 async function mockStats(): Promise<MockStats> {
   return (await (await fetch(`${mock}/__stats`)).json()) as MockStats
+}
+
+interface RoundStateView {
+  sessionId: string
+  judgeRunId: string | null
+  exercises: { sourceEventId: string; sentence: string }[]
+  attempts: { sourceEventId: string; status: string; verdict?: string | null }[]
+}
+
+function roundState(): Promise<RoundStateView | null> {
+  return evaluate<RoundStateView | null>(
+    `window.sema.drills.roundState({ profileId: 'p1' }).catch(() => null)`
+  )
+}
+
+function generationStatus(): Promise<string | null> {
+  return evaluate<string | null>(
+    `window.sema.drills.generationState('p1').then((state) => state?.status ?? null).catch(() => null)`
+  )
+}
+
+function judgeStatus(runId: string): Promise<string | null> {
+  return evaluate<string | null>(
+    `window.sema.drills.judgeState(${JSON.stringify(runId)}).then((state) => state?.status ?? null).catch(() => null)`
+  )
 }
 
 async function chooseCategory(category: string): Promise<boolean> {
@@ -671,6 +701,7 @@ check(
   'the summary offers both exits'
 )
 await screenshot('summary')
+await narrowShot('drill-summary-results-narrow', 600, 820)
 
 await evaluate(`document.querySelector('main details summary').click()`)
 const detail = await waitFor(
@@ -764,22 +795,203 @@ await waitText('可练的句子', 'an empty round returns to the range', 10_000)
 check((await drillRecords()).length === 2, 'an empty round writes no record')
 check((await mainText()).includes('练习记录 · 2'), 'the history count stays at two')
 
-// 14. Navigating away flushes a recorded round (结束本轮 on unmount).
-await clickText('开始练习')
-await waitText('第 1 题 / 共 6 题', 'a third round starts', 20_000)
-const thirdOriginal = await answerValue()
-await setAnswer(`${String(thirdOriginal)} again`)
-await clickText('提交')
-await waitText('改对了', 'third round judgement', 15_000)
-await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
+// 14. Navigation is not a finish action. A generation keeps running in main,
+// a judge keeps its verdict or live state, and only 结束本轮 writes a record.
+const recordsBeforeAway = (await drillRecords()).length
+check(
+  await evaluate<boolean>(`(() => {
+    const start = [...document.querySelectorAll('main button')].find(
+      (entry) => (entry.innerText || '').trim() === '开始练习'
+    );
+    const away = document.querySelectorAll('aside nav button')[1];
+    if (!start || !away) return false;
+    start.click();
+    away.click();
+    return true;
+  })()`),
+  'a round can be started and left in one turn'
+)
+const generationWhileAway = await generationStatus()
+check(
+  generationWhileAway === 'running',
+  'navigation leaves the generation running in main',
+  String(generationWhileAway)
+)
 await waitFor(
   `Boolean(document.querySelector('main input[type="search"]'))`,
-  'navigate away mid-round'
+  'the journal opens mid-generation'
 )
-await sleep(500)
-check(await waitForRecordCount(3), 'navigation flushes the judged exercise into a record')
+check(
+  (await drillRecords()).length === recordsBeforeAway,
+  'navigation writes no premature session record'
+)
+await waitFor(
+  `window.sema.drills.roundState({ profileId: 'p1' }).then((round) => Boolean(round && round.exercises.length > 0)).catch(() => false)`,
+  'the generation settles off-surface',
+  20_000
+)
 await evaluate(`document.querySelectorAll('aside nav button')[2].click()`)
-await waitText('练习记录 · 3', 'the range counts the flushed round', 10_000)
+await waitText('第 1 题 / 共 6 题', 'the generated round is restored on return', 12_000)
+const restoredBar = await evaluate<RoundBarView>(`({
+  text: document.querySelector('main')?.innerText ?? '',
+  pips: document.querySelectorAll('main [data-drill-status]').length,
+  textarea: document.querySelector('main textarea')?.value ?? null,
+  sentence: document.querySelector('main [data-testid="drill-sentence"]')?.innerText ?? null
+})`)
+check(restoredBar.pips === 6, 'the restored round keeps all six pips', String(restoredBar.pips))
+check(
+  restoredBar.textarea !== null && restoredBar.textarea === restoredBar.sentence,
+  'the restored round keeps the prefilled answer'
+)
+check((await drillRecords()).length === recordsBeforeAway, 'the restored round is still unsaved')
+await clickText('结束本轮')
+await waitText('可练的句子', 'an unsaved restored round ends explicitly', 10_000)
+check(
+  (await drillRecords()).length === recordsBeforeAway,
+  'ending an unsaved round writes no record'
+)
+
+// A judge that settles off-surface restores its verdict on return.
+await clickText('开始练习')
+await waitText('第 1 题 / 共 6 题', 'a round for the off-surface judge starts', 20_000)
+const judgeOriginal = await answerValue()
+await setAnswer(`${String(judgeOriginal)} PARTIAL`)
+check(
+  await evaluate<boolean>(`(() => {
+    const submit = [...document.querySelectorAll('main button')].find(
+      (entry) => (entry.innerText || '').trim() === '提交'
+    );
+    const away = document.querySelectorAll('aside nav button')[1];
+    if (!submit || !away) return false;
+    submit.click();
+    away.click();
+    return true;
+  })()`),
+  'a judge can be submitted and left in one turn'
+)
+await waitFor(
+  `Boolean(document.querySelector('main input[type="search"]'))`,
+  'the journal opens mid-judge'
+)
+await waitFor(
+  `window.sema.drills.roundState({ profileId: 'p1' }).then((round) => Boolean(round && round.attempts.some((attempt) => attempt.status === 'judged'))).catch(() => false)`,
+  'the judge settles off-surface',
+  15_000
+)
+await evaluate(`document.querySelectorAll('aside nav button')[2].click()`)
+await waitText('还差一点', 'the off-surface verdict is restored on return', 12_000)
+check((await pipStatuses())[0] === 'partial', 'the restored verdict keeps its pip')
+check(
+  (await drillRecords()).length === recordsBeforeAway,
+  'the judged but unfinished round is still unsaved'
+)
+
+// A judge still live in main comes back with its Cancel action.
+await clickText('下一题')
+await waitText('第 2 题 / 共 6 题', 'the next exercise for the cancel check', 12_000)
+const cancelOriginal = await answerValue()
+await setAnswer(`${String(cancelOriginal)} again`)
+await evaluate<boolean>(`(() => {
+  const submit = [...document.querySelectorAll('main button')].find(
+    (entry) => (entry.innerText || '').trim() === '提交'
+  );
+  const away = document.querySelectorAll('aside nav button')[1];
+  if (!submit || !away) return false;
+  submit.click();
+  away.click();
+  return true;
+})()`)
+await sleep(30)
+await evaluate(`document.querySelectorAll('aside nav button')[2].click()`)
+const liveJudgeId = (await roundState())?.judgeRunId ?? null
+interface JudgeRestoreView {
+  live: boolean
+  verdict: boolean
+  clicked: boolean
+  text: string
+}
+let restored: JudgeRestoreView = { live: false, verdict: false, clicked: false, text: '' }
+for (let attempt = 0; attempt < 24; attempt += 1) {
+  restored = await evaluate<JudgeRestoreView>(`(() => {
+    const text = document.querySelector('main')?.innerText ?? '';
+    const live = text.includes('正在判断…');
+    const button = [...document.querySelectorAll('main button')].find(
+      (entry) => (entry.innerText || '').trim() === '取消'
+    );
+    const clicked = Boolean(live && button && !button.disabled);
+    if (clicked) button!.click();
+    return {
+      live,
+      verdict: text.includes('改对了') || text.includes('还差一点') || text.includes('意思变了'),
+      clicked,
+      text
+    };
+  })()`)
+  if (restored.live || restored.verdict) break
+}
+check(
+  restored.live || restored.verdict,
+  'a judge interrupted by navigation is restored live or settled',
+  JSON.stringify(restored)
+)
+if (restored.clicked) {
+  check(Boolean(liveJudgeId), 'the restored judge keeps its run id', String(liveJudgeId))
+  if (liveJudgeId) {
+    await waitFor(
+      `window.sema.drills.judgeState(${JSON.stringify(liveJudgeId)}).then((state) => state?.status === 'cancelled').catch(() => false)`,
+      'the restored judge cancels',
+      5_000
+    )
+    check((await answerValue()) !== null, 'cancelling the restored judge keeps the answer')
+    const quiet = await evaluate<{ text: string; dashed: boolean }>(`(() => ({
+      text: document.querySelector('main')?.innerText ?? '',
+      dashed: [...document.querySelectorAll('main *')].some((element) =>
+        getComputedStyle(element).borderStyle.split(' ').includes('dashed')
+      )
+    }))()`)
+    check(!quiet.text.includes('改对了'), 'a cancelled judge leaves no verdict')
+    check(!quiet.dashed, 'a cancelled judge leaves no dashed box')
+  }
+} else {
+  // If the mock settled before the surface remounted, cancelling by run id
+  // still proves an off-surface judge can be stopped without writing a record.
+  const round = await roundState()
+  const exercise = round?.exercises[1]
+  if (round && exercise) {
+    const runId = `smoke-judge-cancel-${Date.now()}`
+    const answer = `${exercise.sentence} again`
+    await evaluate<boolean>(`(() => {
+      void window.sema.drills.judge({
+        profileId: 'p1', sessionId: ${JSON.stringify(round.sessionId)},
+        sourceEventId: ${JSON.stringify(exercise.sourceEventId)},
+        answer: ${JSON.stringify(answer)}, hintUsed: false, runId: ${JSON.stringify(runId)}
+      }).catch(() => {});
+      return true;
+    })()`)
+    await evaluate(`document.querySelectorAll('aside nav button')[1].click()`)
+    await evaluate(
+      `window.sema.drills.cancelJudge({ profileId: 'p1', runId: ${JSON.stringify(runId)} })`
+    )
+    await waitFor(
+      `window.sema.drills.judgeState(${JSON.stringify(runId)}).then((state) => state?.status === 'cancelled').catch(() => false)`,
+      'an off-surface judge can be cancelled by run id',
+      5_000
+    )
+    check(
+      (await judgeStatus(runId)) === 'cancelled',
+      'a judge cancelled off-surface settles quietly',
+      String(await judgeStatus(runId))
+    )
+    await evaluate(`document.querySelectorAll('aside nav button')[2].click()`)
+    await waitText('第 1 题 / 共 6 题', 'the round returns after the off-surface cancel', 12_000)
+  }
+}
+await clickText('结束本轮')
+await waitText('可练的句子', 'the round ends only through 结束本轮', 10_000)
+check(
+  (await drillRecords()).length === recordsBeforeAway,
+  'none of the navigation checks wrote a session record'
+)
 
 const journalFinal = await snapshotTree(join(userData, 'profiles', 'p1', 'journal'))
 const documentsFinal = await snapshotTree(join(userData, 'profiles', 'p1', 'documents'))

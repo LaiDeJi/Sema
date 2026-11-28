@@ -172,6 +172,20 @@ async function screenshot(name: string): Promise<void> {
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data!, 'base64'))
 }
 
+/** A viewport-only shot at a narrow width, using the same capture helper. */
+async function narrowShot(name: string, width = 680, height = 820): Promise<void> {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false
+  })
+  await sleep(200)
+  await screenshot(name)
+  await send('Emulation.clearDeviceMetricsOverride')
+  await sleep(120)
+}
+
 interface RowSnapshot {
   index: number
   text: string
@@ -275,32 +289,30 @@ function setAdjustInput(value: string): Promise<boolean> {
 
 function readRows(): Promise<RowSnapshot[]> {
   return evaluate<RowSnapshot[]>(`(() => {
+    const norm = (value) => (value || '').replace(/\u00a0/g, ' ').trim();
     return [...document.querySelectorAll('main ol > li')].map((row, index) => {
       const title = row.querySelector('h2');
       const why = row.querySelector('p.border-s-2');
-      const chips = [...row.querySelectorAll('span.rounded-full')].map((chip) =>
-        (chip.innerText || '').trim()
-      );
+      const chips = [...row.querySelectorAll('span.rounded-full')].map((chip) => norm(chip.innerText));
       const target = [...row.querySelectorAll('span')].find((span) =>
-        (span.innerText || '').includes('建议') || (span.innerText || '').includes('minimum')
+        norm(span.innerText).includes('推荐') || norm(span.innerText).includes('recommendation')
       );
       const buttons = [...row.querySelectorAll('button')];
       return {
         index,
-        text: row.innerText,
-        title: (title?.innerText || '').trim(),
+        text: norm(row.innerText),
+        title: norm(title?.innerText),
         titleLang: title?.getAttribute('lang') || '',
-        prompt: (title?.nextElementSibling?.innerText || '').trim(),
+        prompt: norm(title?.nextElementSibling?.innerText),
         promptLang: title?.nextElementSibling?.getAttribute('lang') || '',
-        why: (why?.innerText || '').trim(),
+        why: norm(why?.innerText),
         whyLang: why?.getAttribute('lang') || '',
         chips,
-        target: (target?.innerText || '').trim(),
-        buttons: buttons.map((button) => (button.innerText || '').trim()),
+        target: norm(target?.innerText),
+        buttons: buttons.map((button) => norm(button.innerText)),
         useDisabled: buttons.some(
           (button) =>
-            ((button.innerText || '').trim() === '用这篇' ||
-              (button.innerText || '').trim() === 'Use this one') &&
+            (norm(button.innerText) === '用这篇' || norm(button.innerText) === 'Use this one') &&
             button.disabled
         )
       };
@@ -377,6 +389,40 @@ function nav(label: string): Promise<boolean> {
   })()`)
 }
 
+interface RunNoticeSnapshot {
+  text: string
+  buttons: string[]
+}
+
+function readRunNotice(title: string): Promise<RunNoticeSnapshot | null> {
+  return evaluate<RunNoticeSnapshot | null>(`(() => {
+    const notice = [...document.querySelectorAll('[role="status"]')].find((entry) =>
+      (entry.innerText || '').includes(${JSON.stringify(title)})
+    );
+    if (!notice) return null;
+    return {
+      text: notice.innerText,
+      buttons: [...notice.querySelectorAll('button')].map((button) => (button.innerText || '').trim())
+    };
+  })()`)
+}
+
+function clickNoticeAction(label: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const notice = [...document.querySelectorAll('[role="status"]')].find((entry) =>
+      [...entry.querySelectorAll('button')].some(
+        (button) => (button.innerText || '').trim() === ${JSON.stringify(label)}
+      )
+    );
+    const button = [...(notice?.querySelectorAll('button') ?? [])].find(
+      (entry) => (entry.innerText || '').trim() === ${JSON.stringify(label)}
+    );
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`)
+}
+
 function settledRows(count: number): string {
   return `(() => {
     const main = document.querySelector('main');
@@ -409,10 +455,55 @@ await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
   'Generate starts one batch'
 )
+const topicsOverlay = await evaluate<{
+  position: string
+  covers: boolean
+  text: string
+} | null>(`(() => {
+  const overlay = document.querySelector('main .surface-overlay');
+  const parent = overlay?.parentElement ?? null;
+  if (!overlay || !parent) return null;
+  const rect = overlay.getBoundingClientRect();
+  const bounds = parent.getBoundingClientRect();
+  return {
+    position: getComputedStyle(overlay).position,
+    covers:
+      Math.abs(rect.left - bounds.left) <= 1 &&
+      Math.abs(rect.top - bounds.top) <= 1 &&
+      Math.abs(rect.right - bounds.right) <= 1 &&
+      Math.abs(rect.bottom - bounds.bottom) <= 1,
+    text: overlay.innerText
+  };
+})()`)
+check(
+  topicsOverlay?.position === 'absolute' &&
+    topicsOverlay.covers &&
+    topicsOverlay.text.includes('正在生成题目…'),
+  'the generating dialog covers the topics surface instead of sitting at the bottom',
+  JSON.stringify(topicsOverlay)
+)
 check((await readRows()).length === 0, 'no partial candidate cards while running')
+await narrowShot('topics-generating-full-surface-narrow')
 await waitFor(settledRows(3), 'first batch settles with three rows')
 const first = await readRows()
 check(first.length === 3, 'a batch is three full-width rows', String(first.length))
+const compactPrimary = await evaluate<{
+  fontSize: string
+  color: string
+  background: string
+} | null>(`(() => {
+  const button = [...document.querySelectorAll('main ol > li button')].find(
+    (entry) => (entry.innerText || '').trim() === '用这篇'
+  );
+  if (!button) return null;
+  const style = getComputedStyle(button);
+  return { fontSize: style.fontSize, color: style.color, background: style.backgroundColor };
+})()`)
+check(
+  compactPrimary?.fontSize === '12.5px' && compactPrimary.color !== compactPrimary.background,
+  'the compact topic action keeps its 12.5px label and accent ink',
+  JSON.stringify(compactPrimary)
+)
 check(
   first.map((row) => row.title.match(/Batch \d+ topic (\d)/u)?.[1]).join(',') === '1,2,3',
   'rows keep the returned order',
@@ -468,7 +559,9 @@ await waitFor(
 )
 await clickText('生成依据')
 await waitFor(`Boolean(document.querySelector('main dl'))`, 'the basis expands')
-const basisText = await evaluate<string>(`document.querySelector('main dl')?.innerText ?? ''`)
+const basisText = (
+  await evaluate<string>(`document.querySelector('main dl')?.innerText ?? ''`)
+).replace(/\u00a0/g, ' ')
 check(basisText.includes('不读取你正在写的正文'), 'the basis names the unread draft')
 check(basisText.includes('近 8 周'), 'the basis names the canonical 8-week window')
 check(basisText.includes('避开 2 个已写过的题目'), 'the basis names the used-topic count')
@@ -779,6 +872,21 @@ check(
   afterCancel.map((row) => row.title).join('|') === afterOne.map((row) => row.title).join('|'),
   'cancel leaves the batch unchanged'
 )
+const cancelSurface = await evaluate<{ text: string; dashed: boolean }>(`(() => {
+  const main = document.querySelector('main');
+  return {
+    text: main?.innerText ?? '',
+    dashed: [...document.querySelectorAll('main *')].some((element) =>
+      getComputedStyle(element).borderStyle.split(' ').includes('dashed')
+    )
+  };
+})()`)
+check(cancelSurface.text.includes('已取消'), 'explicit cancel leaves a quiet 已取消 line')
+check(
+  !cancelSurface.dashed,
+  'explicit cancel leaves no dashed dead-end box',
+  JSON.stringify(cancelSurface)
+)
 await sleep(250)
 const cancelledState = await mockJson<MockState>('/state')
 check(
@@ -848,8 +956,10 @@ await waitFor(settledRows(2), 'a two-candidate batch renders as returned')
 const shortRows = await readRows()
 check(shortRows.length === 2, 'a two-candidate batch is not padded', String(shortRows.length))
 check(
-  shortRows.map((row) => row.text.match(/^(01|02)/u)?.[1]).join(',') === '01,02',
-  'a short batch keeps the returned indexes'
+  shortRows[0]?.title !== shortRows[1]?.title &&
+    shortRows.every((row) => !/^\s*0\d/u.test(row.text)),
+  'a short batch keeps returned row identity without decorative ordinals',
+  JSON.stringify(shortRows.map((row) => row.title))
 )
 await setMode('normal')
 
@@ -924,6 +1034,7 @@ check(
   'the example opening is absent from the handoff panel'
 )
 await screenshot('topics-handoff-panel')
+await narrowShot('topics-new-document-panel-narrow', 620, 820)
 await clickDialogButton('自定义')
 await waitFor(
   `Boolean([...document.querySelectorAll('[role="dialog"] input')].find(
@@ -993,12 +1104,14 @@ check(
     !JSON.stringify(created.document.working).includes(created.document.meta.topic?.prompt ?? ''),
   'the prompt and example opening are metadata, never body content'
 )
-const studioText = await evaluate<string>(
-  `document.querySelector('main section[aria-label="写作正文"]')?.innerText ?? ''`
-)
+const studioText = (
+  await evaluate<string>(
+    `document.querySelector('main section[aria-label="写作正文"]')?.innerText ?? ''`
+  )
+).replace(/\u00a0/g, ' ')
 check(
-  studioText.includes('练习 · 日常记叙 · 最低 150 词 · 0 词'),
-  'the kicker is 练习 · scenario · 最低 N 词 · 0 词',
+  studioText.includes('练习 · 日常记叙 · 最低 150 词'),
+  'the kicker is 练习 · scenario · 最低 N 词',
   studioText.split('\n').slice(0, 3).join(' | ')
 )
 check(
@@ -1160,8 +1273,9 @@ check(
 )
 await screenshot('topics-started-row')
 
-// 14. Returning to 选题 shows the retained batch; leaving still cancels an
-// in-flight reroll, and the cancelled batch is not replaced.
+// 14. Navigation no longer cancels a generation. The run settles under its
+// original profile, the batch is persisted, and a polite off-surface notice
+// offers a View action back to 选题.
 await setMode('normal')
 await nav('选题')
 await waitFor(settledRows(3), 'returning shows the retained batch without a new run')
@@ -1172,39 +1286,84 @@ check(
   'returning to 选题 does not auto-start another batch',
   String(retainedRequests)
 )
-await setMode('slow')
-const abandonRequests = (await mockJson<MockState>('/state')).requests
+const previousTitle = (await readRows())[0]?.title
+const offSurfaceRequests = (await mockJson<MockState>('/state')).requests
 await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
-  'the reroll to abandon starts'
+  'the reroll to leave behind starts'
 )
-await waitForMockRequests(abandonRequests + 1, 'the abandoned reroll reaches the provider')
+await waitForMockRequests(offSurfaceRequests + 1, 'the off-surface reroll reaches the provider')
 await nav('错题本')
+const liveStatus = await evaluate<TopicRunState['status'] | 'none'>(
+  `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.status ?? 'none')`
+)
+check(liveStatus === 'running', 'navigating away leaves the topic run running', liveStatus)
 await waitFor(
   `document.querySelector('main header')?.innerText.includes('错题本')`,
   'leaving opens the journal'
 )
-await sleep(350)
+await waitFor(
+  `(() => {
+    const notice = [...document.querySelectorAll('[role="status"]')].find((entry) =>
+      (entry.innerText || '').includes('选题已生成')
+    );
+    return Boolean(notice && [...(notice?.querySelectorAll('button') ?? [])].some(
+      (button) => (button.innerText || '').trim() === '查看选题'
+    ));
+  })()`,
+  'an off-surface completion notice appears with a View action',
+  10_000
+)
+const notice = await readRunNotice('选题已生成')
 check(
-  (await evaluate<TopicRunState['status'] | 'none'>(
-    `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.status ?? 'none')`
-  )) === 'cancelled',
-  'leaving 选题 cancels the live run'
+  notice?.text.includes('新一批题目已经保存'),
+  'the notice says the new batch was saved',
+  notice?.text
 )
 check(
-  (await mockJson<MockState>('/state')).aborted >= 2,
-  'leaving aborts the second provider request'
+  notice?.buttons.includes('查看选题'),
+  'the notice offers 查看选题',
+  JSON.stringify(notice?.buttons)
 )
-await setMode('normal')
-const afterCancelRequests = (await mockJson<MockState>('/state')).requests
-await nav('选题')
-await waitFor(settledRows(3), 'the retained batch is shown after a cancelled reroll')
+const persisted = await evaluate<{ count: number; first: string }>(
+  `window.sema.topics.surface({ profileId: 'p1' }).then((surface) => ({
+    count: surface?.batch?.candidates?.length ?? 0,
+    first: surface?.batch?.candidates?.[0]?.title ?? ''
+  }))`
+)
+check(persisted.count === 3, 'the off-surface batch was persisted', JSON.stringify(persisted))
+check(
+  persisted.first !== previousTitle,
+  'the persisted batch is the new generation, not the old one',
+  `${previousTitle} -> ${persisted.first}`
+)
+const settledStatus = await evaluate<TopicRunState['status'] | 'none'>(
+  `window.sema.topics.state({ profileId: 'p1' }).then((run) => run?.status ?? 'none')`
+)
+check(settledStatus === 'settled', 'the run settled instead of being cancelled', settledStatus)
+check(await clickNoticeAction('查看选题'), 'the notice View action is clickable')
+await waitFor(
+  `document.querySelector('main header')?.innerText.includes('选题')`,
+  'the View action returns to 选题'
+)
+await waitFor(settledRows(3), 'the settled batch is shown on return')
+check(
+  (await readRows())[0]?.title === persisted.first,
+  'the surface shows the persisted off-surface batch'
+)
+check(
+  !(await evaluate<string>(`document.querySelector('body')?.innerText ?? ''`)).includes(
+    '选题已生成'
+  ),
+  'the notice is cleared after View'
+)
+const afterNoticeRequests = (await mockJson<MockState>('/state')).requests
 await sleep(250)
 check(
-  (await mockJson<MockState>('/state')).requests === afterCancelRequests,
-  'the cancelled reroll did not start a replacement batch',
-  String(afterCancelRequests)
+  (await mockJson<MockState>('/state')).requests === afterNoticeRequests,
+  'viewing the notice starts no replacement batch',
+  String(afterNoticeRequests)
 )
 
 // 15. Empty journal + English chrome: still three, no focus chip, general topics.

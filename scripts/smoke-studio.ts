@@ -21,6 +21,8 @@ const feedbackOutput = JSON.stringify({
 const discussionOutput = JSON.stringify({ answerL1: '因为 last weekend 指过去的时间。' })
 let feedbackCalls = 0
 let discussionCalls = 0
+/** Set by the driver so the full-surface review loading state is observable. */
+let feedbackDelayMs = 0
 const feedbackServer = createServer((request, response) => {
   if (request.method === 'GET' && (request.url ?? '').endsWith('/models')) {
     response.writeHead(200, { 'content-type': 'application/json' })
@@ -36,35 +38,40 @@ const feedbackServer = createServer((request, response) => {
   const chunks: Buffer[] = []
   request.on('data', (chunk: Buffer) => chunks.push(chunk))
   request.on('end', () => {
-    const body = Buffer.concat(chunks).toString('utf8')
-    const discussion = body.includes("Learner's new question")
-    if (discussion) discussionCalls += 1
-    else feedbackCalls += 1
-    const output = discussion ? discussionOutput : feedbackOutput
+    void (async () => {
+      const body = Buffer.concat(chunks).toString('utf8')
+      const discussion = body.includes("Learner's new question")
+      if (discussion) discussionCalls += 1
+      else feedbackCalls += 1
+      const output = discussion ? discussionOutput : feedbackOutput
+      const delay = discussion ? 0 : feedbackDelayMs
+      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay))
+      if (response.writableEnded || response.destroyed) return
 
-    response.writeHead(200, {
-      'content-type': 'text/event-stream',
-      'cache-control': 'no-cache',
-      connection: 'keep-alive'
-    })
-    const send = (delta: Record<string, unknown>, finishReason: string | null = null): void => {
-      response.write(
-        `data: ${JSON.stringify({
-          id: discussion ? 'chatcmpl-discussion' : 'chatcmpl-feedback',
-          object: 'chat.completion.chunk',
-          created: 0,
-          model: 'mock-model',
-          choices: [{ index: 0, delta, finish_reason: finishReason }]
-        })}\n\n`
-      )
-    }
-    send({ role: 'assistant' })
-    for (let index = 0; index < output.length; index += 16) {
-      send({ content: output.slice(index, index + 16) })
-    }
-    send({}, 'stop')
-    response.write('data: [DONE]\n\n')
-    response.end()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive'
+      })
+      const send = (delta: Record<string, unknown>, finishReason: string | null = null): void => {
+        response.write(
+          `data: ${JSON.stringify({
+            id: discussion ? 'chatcmpl-discussion' : 'chatcmpl-feedback',
+            object: 'chat.completion.chunk',
+            created: 0,
+            model: 'mock-model',
+            choices: [{ index: 0, delta, finish_reason: finishReason }]
+          })}\n\n`
+        )
+      }
+      send({ role: 'assistant' })
+      for (let index = 0; index < output.length; index += 16) {
+        send({ content: output.slice(index, index + 16) })
+      }
+      send({}, 'stop')
+      response.write('data: [DONE]\n\n')
+      response.end()
+    })()
   })
 })
 await new Promise<void>((resolve, reject) => {
@@ -192,6 +199,20 @@ async function screenshot(name: string): Promise<void> {
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
 }
 
+/** A viewport-only shot at a narrow width, using the same capture helper. */
+async function narrowShot(name: string, width = 680, height = 820): Promise<void> {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false
+  })
+  await sleep(200)
+  await screenshot(name)
+  await send('Emulation.clearDeviceMetricsOverride')
+  await sleep(120)
+}
+
 async function focusEditorAtEnd(): Promise<boolean> {
   return evaluate<boolean>(`(() => {
     const editor = document.querySelector('.tiptap');
@@ -217,6 +238,71 @@ async function counts(): Promise<{ paragraphs: number; breaks: number }> {
   })()`)
 }
 
+/**
+ * Wide-window studio actions live in the one document-bar overflow menu; the
+ * menu is opened first so the same driver works at every viewport width.
+ */
+async function clickChromeAction(label: string): Promise<boolean> {
+  await openChromeMenu()
+  await waitFor(chromeActionVisible(label), `chrome action ${label}`, 4000)
+  return evaluate<boolean>(`(() => {
+    const item = [...document.querySelectorAll('main header [role="menuitem"]')].find(
+      (entry) => (entry.innerText || '').trim() === ${JSON.stringify(label)}
+    );
+    if (!item || item.getAttribute('aria-disabled') === 'true') return false;
+    item.click();
+    return true;
+  })()`)
+}
+
+function chromeActionVisible(label: string): string {
+  return `[...document.querySelectorAll('main header [role="menuitem"]')].some((entry) => (entry.innerText || '').trim() === ${JSON.stringify(label)})`
+}
+
+async function openChromeMenu(): Promise<void> {
+  // A saved report adds a version menu and the actions menu nests its own
+  // version selector, so target the labelled actions trigger explicitly.
+  await evaluate(
+    `(() => { const trigger = document.querySelector('main header button[aria-label="更多操作"]'); if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click(); return true; })()`
+  )
+}
+
+interface MenuRowReport {
+  items: number
+  labels: string[]
+  missing: string[]
+  hasVersionMenu: boolean
+}
+
+/** Every row in the open More actions menu must carry one decorative SVG. */
+async function menuRowReport(): Promise<MenuRowReport> {
+  return evaluate<MenuRowReport>(`(() => {
+    const menu = document.querySelector('main header [role="menu"][aria-label="更多操作"]');
+    const items = [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])];
+    return {
+      items: items.length,
+      labels: items.map((entry) =>
+        ((entry.innerText || '').trim() || entry.getAttribute('aria-label') || '').trim()
+      ),
+      missing: items
+        .filter((entry) => !entry.querySelector('svg[aria-hidden="true"]'))
+        .map((entry) => (entry.innerText || '').trim() || entry.tagName),
+      hasVersionMenu: items.some((entry) => entry.getAttribute('aria-haspopup') === 'menu')
+    };
+  })()`)
+}
+
+async function checkMenuRows(label: string, expected: string[]): Promise<void> {
+  const report = await menuRowReport()
+  check(
+    report.items > 0 &&
+      report.missing.length === 0 &&
+      expected.every((entry) => report.labels.some((row) => row.includes(entry))),
+    label,
+    JSON.stringify(report)
+  )
+}
+
 async function pressEnter(shift = false): Promise<void> {
   const modifiers = shift ? 8 : 0
   await send('Input.dispatchKeyEvent', {
@@ -234,6 +320,45 @@ async function pressEnter(shift = false): Promise<void> {
     windowsVirtualKeyCode: 13,
     nativeVirtualKeyCode: 13,
     modifiers
+  })
+}
+
+async function pressTab(shift = false): Promise<void> {
+  const modifiers = shift ? 8 : 0
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9,
+    modifiers
+  })
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9,
+    modifiers
+  })
+}
+
+async function mouseClick(x: number, y: number): Promise<void> {
+  await send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1
+  })
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    buttons: 0,
+    clickCount: 1
   })
 }
 
@@ -287,6 +412,95 @@ if (!(await focusEditorAtEnd())) {
   process.exit(1)
 }
 await sleep(120)
+
+// A real mouse click on the editor must not paint the keyboard focus ring,
+// while Tab-driven focus still does. Both are computed-style assertions.
+const clickPoints = await evaluate<{
+  editor: { x: number; y: number }
+  title: { x: number; y: number }
+} | null>(`(() => {
+  const editor = document.querySelector('.tiptap');
+  const title = document.querySelector('main h1');
+  if (!editor || !title) return null;
+  const editorRect = editor.getBoundingClientRect();
+  const titleRect = title.getBoundingClientRect();
+  return {
+    editor: {
+      x: editorRect.left + Math.min(120, Math.max(20, editorRect.width / 2)),
+      y: editorRect.top + Math.min(40, Math.max(8, editorRect.height / 2))
+    },
+    title: {
+      x: titleRect.left + Math.min(40, Math.max(8, titleRect.width / 2)),
+      y: titleRect.top + titleRect.height / 2
+    }
+  };
+})()`)
+check(clickPoints !== null, 'editor and title coordinates are measurable')
+if (clickPoints) {
+  await mouseClick(clickPoints.title.x, clickPoints.title.y)
+  await mouseClick(clickPoints.editor.x, clickPoints.editor.y)
+  await sleep(120)
+  const pointerRing = await evaluate<{
+    active: boolean
+    modality: string
+    outlineStyle: string
+    outlineWidth: string
+  }>(`(() => {
+    const editor = document.querySelector('.tiptap');
+    const style = editor ? getComputedStyle(editor) : null;
+    return {
+      active: Boolean(editor && document.activeElement === editor),
+      modality: document.documentElement.dataset.inputModality ?? '',
+      outlineStyle: style?.outlineStyle ?? '',
+      outlineWidth: style?.outlineWidth ?? ''
+    };
+  })()`)
+  check(
+    pointerRing.active && pointerRing.modality === 'pointer' && pointerRing.outlineStyle === 'none',
+    'a real mouse click focuses the editor with no black focus outline',
+    JSON.stringify(pointerRing)
+  )
+
+  await evaluate(
+    `document.querySelector('main header button[aria-haspopup="menu"]')?.focus(); true`
+  )
+  let keyboardRing: {
+    active: boolean
+    modality: string
+    outlineStyle: string
+    outlineWidth: string
+  } | null = null
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await pressTab()
+    await sleep(80)
+    keyboardRing = await evaluate<{
+      active: boolean
+      modality: string
+      outlineStyle: string
+      outlineWidth: string
+    }>(`(() => {
+      const editor = document.querySelector('.tiptap');
+      const style = editor ? getComputedStyle(editor) : null;
+      return {
+        active: Boolean(editor && document.activeElement === editor),
+        modality: document.documentElement.dataset.inputModality ?? '',
+        outlineStyle: style?.outlineStyle ?? '',
+        outlineWidth: style?.outlineWidth ?? ''
+      };
+    })()`)
+    if (keyboardRing.active) break
+  }
+  check(
+    keyboardRing?.active === true &&
+      keyboardRing.modality === 'keyboard' &&
+      keyboardRing.outlineStyle === 'solid' &&
+      keyboardRing.outlineWidth === '2px',
+    'Tab focus keeps the visible editor ring',
+    JSON.stringify(keyboardRing)
+  )
+  await focusEditorAtEnd()
+  await sleep(80)
+}
 
 const beforeCdpIme = await counts()
 await commitCdpComposition('ime')
@@ -737,6 +951,7 @@ const railWriting = await evaluate<boolean>(`(() => {
   return true;
 })()`)
 check(railWriting, 'writing rail item is available')
+await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'the writing editor remounts on return')
 await sleep(250)
 check(
   await evaluate<boolean>(`Boolean(document.activeElement?.closest('.doc-editor'))`),
@@ -765,6 +980,48 @@ await waitFor(
   )`,
   'the feedback action becomes ready after reload'
 )
+const primaryStyle = await evaluate<{
+  fontSize: string
+  color: string
+  background: string
+} | null>(`(() => {
+  const button = [...document.querySelectorAll('main header button')].find(
+    (entry) => (entry.innerText || '').trim() === '获取反馈'
+  );
+  if (!button) return null;
+  const style = getComputedStyle(button);
+  return { fontSize: style.fontSize, color: style.color, background: style.backgroundColor };
+})()`)
+check(
+  primaryStyle?.fontSize === '13px' && primaryStyle.color !== primaryStyle.background,
+  'the default primary button keeps its 13px size and accent ink',
+  JSON.stringify(primaryStyle)
+)
+const controlMetrics = await evaluate<{
+  primaryHeight: number
+  moreHeight: number
+  primaryFont: string
+  moreFont: string
+} | null>(`(() => {
+  const primary = [...document.querySelectorAll('main header button')].find(
+    (entry) => (entry.innerText || '').trim() === '获取反馈'
+  );
+  const more = document.querySelector('main header button[aria-label="更多操作"]');
+  if (!primary || !more) return null;
+  return {
+    primaryHeight: primary.getBoundingClientRect().height,
+    moreHeight: more.getBoundingClientRect().height,
+    primaryFont: getComputedStyle(primary).fontSize,
+    moreFont: getComputedStyle(more).fontSize
+  };
+})()`)
+check(
+  controlMetrics !== null &&
+    Math.abs(controlMetrics.primaryHeight - controlMetrics.moreHeight) <= 0.5 &&
+    controlMetrics.primaryFont === controlMetrics.moreFont,
+  'the primary action and More actions share one control height and type size',
+  JSON.stringify(controlMetrics)
+)
 // The connection is the single source of model/effort; no document carries an override.
 const documentHasNoRunSettings = await evaluate<boolean>(
   `window.sema.documents.list('p1').then((documents) =>
@@ -775,6 +1032,7 @@ const documentHasNoRunSettings = await evaluate<boolean>(
 )
 check(documentHasNoRunSettings, 'no document carries per-writing model or effort state')
 
+feedbackDelayMs = 3000
 const startedFeedback = await evaluate<boolean>(`(() => {
   const button = [...document.querySelectorAll('main header button')].find(
     (entry) => (entry.innerText || '').trim() === '获取反馈'
@@ -784,14 +1042,242 @@ const startedFeedback = await evaluate<boolean>(`(() => {
   return true;
 })()`)
 check(startedFeedback, 'feedback starts from the full draft')
+
+// Full-surface review loading: the whole writing surface dims, the document
+// goes read-only, Cancel takes focus, and only the rail remains usable.
 await waitFor(
-  `[...document.querySelectorAll('button')].some(
-    (button) => (button.innerText || '').trim() === '回到写作'
-  )`,
-  'review opens after the run settles',
-  20_000
+  `Boolean(document.querySelector('[data-readonly="true"][aria-busy="true"]'))`,
+  'the review loading overlay mounts',
+  4000
 )
+interface ReviewDialogGeometry {
+  overlay: boolean
+  overlayText: string
+  overlayPosition: string
+  overlayPointer: string
+  dialogPointer: string
+  overlayMatchesPane: boolean
+  horizontallyCentered: boolean
+  verticallyCentered: boolean
+  clearsInspector: boolean
+  inspectorStreaming: boolean
+  dimmed: boolean
+  busy: boolean
+  editorReadOnly: boolean
+  activeCancel: boolean
+  railUsable: boolean
+  dialog: { width: number; height: number } | null
+  pane: { width: number; height: number } | null
+}
+
+const reviewDialogGeometry = `(() => {
+  const overlay = document.querySelector('[data-readonly="true"][aria-busy="true"]');
+  const pane = document.querySelector('[data-editor-pane]');
+  const dialog = document.querySelector('[data-review-dialog]');
+  const inspector = document.querySelector('main aside');
+  const overlayRect = overlay?.getBoundingClientRect() ?? null;
+  const paneRect = pane?.getBoundingClientRect() ?? null;
+  const dialogRect = dialog?.getBoundingClientRect() ?? null;
+  const inspectorRect = inspector?.getBoundingClientRect() ?? null;
+  const dimmed = [...document.querySelectorAll('main div')].some((element) => {
+    const style = getComputedStyle(element);
+    // Text stays selectable during review; document actions are disabled.
+    return style.opacity === '0.45';
+  });
+  const editor = document.querySelector('.tiptap');
+  const active = document.activeElement;
+  const rail = document.querySelector('aside nav button[data-surface="journal"]');
+  const railStyle = rail ? getComputedStyle(rail) : null;
+  return {
+    overlay: Boolean(overlay),
+    overlayText: overlay?.innerText ?? '',
+    overlayPosition: overlay ? getComputedStyle(overlay).position : '',
+    overlayPointer: overlay ? getComputedStyle(overlay).pointerEvents : '',
+    dialogPointer: dialog ? getComputedStyle(dialog).pointerEvents : '',
+    overlayMatchesPane: Boolean(
+      overlayRect &&
+        paneRect &&
+        Math.abs(overlayRect.left - paneRect.left) <= 1 &&
+        Math.abs(overlayRect.top - paneRect.top) <= 1 &&
+        Math.abs(overlayRect.right - paneRect.right) <= 1 &&
+        Math.abs(overlayRect.bottom - paneRect.bottom) <= 1
+    ),
+    horizontallyCentered: Boolean(
+      dialogRect &&
+        paneRect &&
+        Math.abs(
+          (dialogRect.left + dialogRect.right) / 2 - (paneRect.left + paneRect.right) / 2
+        ) <= 1.5
+    ),
+    verticallyCentered: Boolean(
+      dialogRect &&
+        paneRect &&
+        Math.abs(
+          (dialogRect.top + dialogRect.bottom) / 2 - (paneRect.top + paneRect.bottom) / 2
+        ) <= 1.5
+    ),
+    clearsInspector:
+      !overlayRect ||
+      !inspectorRect ||
+      overlayRect.right <= inspectorRect.left + 1 ||
+      overlayRect.bottom <= inspectorRect.top + 1 ||
+      overlayRect.left >= inspectorRect.right - 1 ||
+      overlayRect.top >= inspectorRect.bottom - 1,
+    inspectorStreaming: (inspector?.innerText || '').includes('批改中'),
+    dimmed,
+    busy: Boolean(document.querySelector('[aria-busy="true"]')),
+    editorReadOnly:
+      editor?.getAttribute('contenteditable') === 'false' &&
+      editor?.getAttribute('aria-readonly') === 'true',
+    activeCancel: (active?.innerText || '').trim() === '取消',
+    railUsable: Boolean(rail) && railStyle?.pointerEvents !== 'none' && railStyle?.opacity !== '0.45',
+    dialog: dialogRect ? { width: dialogRect.width, height: dialogRect.height } : null,
+    pane: paneRect ? { width: paneRect.width, height: paneRect.height } : null
+  };
+})()`
+
+const loading = await evaluate<ReviewDialogGeometry>(reviewDialogGeometry)
+check(
+  loading.overlay && loading.overlayText.includes('批改中…'),
+  'the loading overlay reports 批改中…',
+  JSON.stringify(loading)
+)
+check(
+  loading.overlayPosition === 'absolute' && loading.overlayMatchesPane,
+  'the reviewing overlay covers only the editor pane',
+  JSON.stringify(loading)
+)
+check(
+  loading.horizontallyCentered && loading.verticallyCentered,
+  'the reviewing dialog is centered in the editor pane',
+  JSON.stringify(loading)
+)
+check(
+  loading.clearsInspector && loading.inspectorStreaming,
+  'the inspector stays outside the overlay and shows its streaming status',
+  JSON.stringify(loading)
+)
+check(
+  loading.overlayPointer === 'none' && loading.dialogPointer === 'auto',
+  'the dimmed draft stays selectable while the dialog keeps its own pointer target',
+  JSON.stringify(loading)
+)
+check(
+  loading.dimmed && loading.busy,
+  'the writing surface is dimmed during review',
+  JSON.stringify(loading)
+)
+check(loading.editorReadOnly, 'the document is read-only during review')
+check(loading.activeCancel, 'Cancel holds focus while the review streams')
+check(loading.railUsable, 'the rail stays usable while the review streams')
+
+// The stacked layout keeps the same editor-pane center and leaves the
+// inspector's streaming status below the dialog uncovered.
+await send('Emulation.setDeviceMetricsOverride', {
+  width: 680,
+  height: 820,
+  deviceScaleFactor: 1,
+  mobile: false
+})
+await sleep(250)
+const narrowLoading = await evaluate<ReviewDialogGeometry>(reviewDialogGeometry)
+check(
+  narrowLoading.overlayMatchesPane &&
+    narrowLoading.horizontallyCentered &&
+    narrowLoading.verticallyCentered &&
+    narrowLoading.clearsInspector &&
+    narrowLoading.inspectorStreaming,
+  'the stacked layout centers the dialog over the editor pane and keeps the inspector visible',
+  JSON.stringify(narrowLoading)
+)
+await send('Emulation.clearDeviceMetricsOverride')
+await sleep(150)
+
+await evaluate(`document.querySelector('main header button[aria-haspopup="menu"]')?.click()`)
+await waitFor(
+  `Boolean(document.querySelector('main header [role="menu"]'))`,
+  'the document menu opens during review',
+  2000
+)
+const blockedActions = await evaluate<{
+  readOnly: boolean
+  newDisabled: boolean
+  primary: string[]
+}>(`(() => {
+  const items = [...document.querySelectorAll('main header [role="menu"] [role="menuitem"]')];
+  const newItem = items.find((entry) => (entry.innerText || '').includes('新文档'));
+  return {
+    readOnly: items.some(
+      (entry) =>
+        entry.getAttribute('aria-disabled') === 'true' && (entry.innerText || '').includes('只读')
+    ),
+    newDisabled: Boolean(newItem && newItem.hasAttribute('disabled')),
+    primary: [...document.querySelectorAll('main header button')]
+      .map((entry) => (entry.innerText || '').trim())
+      .filter(Boolean)
+  };
+})()`)
+check(blockedActions.readOnly, 'the document menu marks the review as read-only')
+check(blockedActions.newDisabled, 'New document is disabled during review')
+check(
+  blockedActions.primary.includes('取消'),
+  'the top bar primary action is Cancel during review',
+  JSON.stringify(blockedActions.primary)
+)
+await checkMenuRows('every row in the More actions menu carries an icon', ['只读', '新文档'])
+await evaluate(
+  `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`
+)
+feedbackDelayMs = 0
+await openChromeMenu()
+await waitFor(chromeActionVisible('回到写作'), 'review opens after the run settles', 20_000)
+await checkMenuRows('every reviewed-document menu row carries an icon', [
+  'v1',
+  '回到写作',
+  '新文档'
+])
+check(
+  (await menuRowReport()).hasVersionMenu,
+  'the reviewed-document menu nests the version selector as an icon row'
+)
+const openedVersionMenu = await evaluate<boolean>(`(() => {
+  const trigger = [...document.querySelectorAll('main header button[aria-label^="版本 "]')].find(
+    (entry) => !entry.closest('[role="menu"]')
+  );
+  if (!trigger) return false;
+  trigger.click();
+  return true;
+})()`)
+check(openedVersionMenu, 'the version selector opens from the doc bar')
+await waitFor(
+  `Boolean(document.querySelector('main header [role="menu"][aria-label="版本"]'))`,
+  'the version menu opens',
+  2000
+)
+const versionRowIcons = await evaluate<{ rows: number; missing: string[] }>(`(() => {
+  const rows = [
+    ...document.querySelectorAll(
+      'main header [role="menu"][aria-label="版本"] [role="menuitemradio"]'
+    )
+  ];
+  return {
+    rows: rows.length,
+    missing: rows
+      .filter((entry) => !entry.querySelector('svg[aria-hidden="true"]'))
+      .map((entry) => (entry.innerText || '').trim())
+  };
+})()`)
+check(
+  versionRowIcons.rows > 0 && versionRowIcons.missing.length === 0,
+  'every nested version choice carries an icon',
+  JSON.stringify(versionRowIcons)
+)
+await evaluate(
+  `[...document.querySelectorAll('main header button[aria-label^="版本 "]')].find((entry) => !entry.closest('[role="menu"]'))?.click()`
+)
+await evaluate(`document.querySelector('main header')?.click()`)
 check(feedbackCalls === 1, 'one paid feedback call made the report')
+await narrowShot('studio-topbar-review-narrow')
 check(
   await evaluate<boolean>(`!document.querySelector('main [data-footer="writing"]')`),
   'review mode hides the writing count footer'
@@ -909,14 +1395,7 @@ await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }]
 })
 
-const backToWriting = await evaluate<boolean>(`(() => {
-  const button = [...document.querySelectorAll('button')].find(
-    (entry) => (entry.innerText || '').trim() === '回到写作'
-  );
-  if (!button) return false;
-  button.click();
-  return true;
-})()`)
+const backToWriting = await clickChromeAction('回到写作')
 check(backToWriting, 'back to writing is available')
 await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'writing editor returns')
 await sleep(200)
@@ -943,21 +1422,13 @@ check(
   'back to writing keeps the report in the inspector'
 )
 
-const viewFeedbackClicked = await evaluate<boolean>(`(() => {
-  const button = [...document.querySelectorAll('button')].find(
-    (entry) => (entry.innerText || '').trim() === '查看反馈'
-  );
-  if (!button) return false;
-  button.click();
-  return true;
-})()`)
+await openChromeMenu()
+await waitFor(chromeActionVisible('查看反馈'), 'View feedback is available after Back to writing')
+await checkMenuRows('the writing-mode menu rows all carry an icon', ['查看反馈', '新文档'])
+const viewFeedbackClicked = await clickChromeAction('查看反馈')
 check(viewFeedbackClicked, 'View feedback is available after Back to writing')
-await waitFor(
-  `[...document.querySelectorAll('button')].some(
-    (button) => (button.innerText || '').trim() === '回到写作'
-  )`,
-  'the saved snapshot reopens'
-)
+await openChromeMenu()
+await waitFor(chromeActionVisible('回到写作'), 'the saved snapshot reopens')
 check(feedbackCalls === 1, 'View feedback restores the report with zero feedback calls')
 
 const askClicked = await evaluate<boolean>(`(() => {
@@ -1029,6 +1500,68 @@ const versionProvenance = await evaluate<boolean>(`(async () => {
   return version?.model === 'test-model' && version?.effort === 'high';
 })()`)
 check(versionProvenance, 'the settled version records the app-wide model and effort')
+
+// A review started before navigating away settles under its own run id. The
+// report rehydrates when the writing surface returns, with no second call.
+check(await clickChromeAction('回到写作'), 'writing is available before the rehydration run')
+await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'the editor returns before rehydration')
+feedbackDelayMs = 1200
+check(
+  await evaluate<boolean>(`(() => {
+    const button = [...document.querySelectorAll('main header button')].find(
+      (entry) => (entry.innerText || '').trim() === '重新批改'
+    );
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`),
+  'a second review starts before leaving the surface'
+)
+await evaluate(`document.querySelector('aside nav button[data-surface="journal"]')?.click()`)
+await waitFor(
+  `Boolean(document.querySelector('main input[type="search"]'))`,
+  'the journal opens mid-review',
+  4000
+)
+feedbackDelayMs = 0
+await waitFor(
+  `(() => {
+    const notice = [...document.querySelectorAll('[role="status"]')].find((entry) =>
+      (entry.innerText || '').includes('批改已完成')
+    );
+    return Boolean(notice && [...(notice?.querySelectorAll('button') ?? [])].some(
+      (button) => (button.innerText || '').trim() === '查看写作'
+    ));
+  })()`,
+  'an off-surface review notice offers View Writing',
+  20_000
+)
+check(
+  feedbackCalls === 2,
+  'the second review made exactly one feedback call',
+  String(feedbackCalls)
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const notice = [...document.querySelectorAll('[role="status"]')].find((entry) =>
+      (entry.innerText || '').includes('批改已完成')
+    );
+    const button = [...(notice?.querySelectorAll('button') ?? [])].find(
+      (entry) => (entry.innerText || '').trim() === '查看写作'
+    );
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`),
+  'the View Writing action returns to the settled review'
+)
+await openChromeMenu()
+await waitFor(chromeActionVisible('回到写作'), 'the settled review rehydrates on return', 12_000)
+check(feedbackCalls === 2, 'rehydration makes no further feedback call', String(feedbackCalls))
+check(
+  await evaluate<boolean>(`Boolean(document.querySelector('.review-mark[data-issue-id]'))`),
+  'the rehydrated review shows its marked snapshot'
+)
 
 await screenshot('studio')
 ws.close()
