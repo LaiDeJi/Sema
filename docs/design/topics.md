@@ -39,7 +39,10 @@ the page says it is session-only. The previous-batch undo is still session-only.
 level, written variety, or scenarios clears the saved batch after a
 confirmation that names the loss; writing and practice documents are untouched.
 Selecting the already-effective default variety is not a change. UI language,
-profile name, and the model connection never clear it.
+profile name, and the model connection never clear it. A settings change during
+a live topic run does not abort the run: it finishes on its original snapshot,
+and the batch is invalidated/refreshed after the settle or on the next surface
+read (#11).
 
 Empty journal: still three candidates, but the why-line switches to level +
 scenario and no focus chip is shown. No scenarios selected: level-appropriate
@@ -57,13 +60,15 @@ thumbnail; three columns would compress the target-language text and make
 CJK/other scripts harder to scan. A stack also keeps positions stable when one
 row is replaced, so nothing reshuffles (#11).
 
-Each row carries: index, scenario, one focus category with its journal count,
+Each row carries: scenario, one focus category with its journal count,
 suggested practice minimum, the target-language title and prompt, one L1
 why-line, and a required read-only example opening with an L1 gloss behind
 `看一个开头示例` /
-`See an example opening`. The sentence shows how the learner could begin this
-specific topic, at their level and in the selected written variety. It never
-enters the document, is never auto-inserted, and is not shown in the studio. In
+`See an example opening`. Decorative 01/02/03 ordinals are gone: scenario,
+focus, and target remain the row identity. The sentence shows how the learner
+could begin this specific topic, at their level and in the selected written
+variety. It never enters the document, is never auto-inserted, and is not shown
+in the studio. In
 the default batch the three rows take three different scenarios and the top
 three journal categories in frequency order (one per row); a pinned scenario
 still spreads across categories where the scenario permits it. Candidates are
@@ -76,9 +81,10 @@ A 0-topic batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11)
 - `换掉` replaces one row in place, same scenario and focus, with the other two
   untouched (#11). Main applies the merge and saves the resulting visible
   batch.
-- `重新生成` / `Regenerate` replaces all three: the old batch stays visible and
-  dimmed under the status line until the new one settles; cancel restores it
-  unchanged (#11).
+- `重新生成` / `Regenerate` replaces all three: generation uses a full-surface
+  loading state, so the old batch stays visible but dimmed and non-interactive
+  under the status card until the new one settles; `取消` is the only surface
+  action and restores the batch unchanged (#11).
 - A successful whole-batch regeneration leaves `上一批` in the page header as a
   one-step undo; single-row replacements are not versioned. `上一批`
   disappears when the refinement changes, because the old batch answers a
@@ -87,11 +93,15 @@ A 0-topic batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11)
 - Failures keep the current batch usable, name the reason only (raw provider
   text stays in the local log), and offer `重试` / `检查连接`; no partial cards
   (#4, #11).
-- A live run is still surface-scoped: leaving 选题 cancels it. Cancelling the
-  first generation (no batch yet) leaves `已取消` with `重试` in place of the
-  batch, so the surface never dead-ends and never re-fires the cancelled
-  request on its own. Settled batches are durable; runs are not resumed (#11).
-  Feedback runs are the contrasting case: they persist across navigation (#4).
+- A live run is app-lifetime: leaving 选题, switching profiles, or changing
+  settings does not cancel it; only its explicit run-id gated `取消` or app quit
+  stops it, and the state is restored on return (#4, #11). Cancelling the first
+  generation (no batch yet) leaves `已取消` with `重试` in place of the batch, so
+  the surface never dead-ends and never re-fires the cancelled request on its
+  own. A run that settles off-surface produces one polite completion notice with
+  a `查看选题` / `View Topics` action back to the batch, never a global task
+  center; explicit cancellation is silent. Settled batches are durable; runs
+  are not resumed (#11).
 
 ## Freshness
 
@@ -240,9 +250,8 @@ Still unspecified or ambiguous:
 
 ## Coherence notes
 
-- **Resolved at assembly:** a live topic run is surface-scoped and cancels on
-  leaving 选题, while the latest settled batch is durable; feedback runs persist
-  across navigation (#4, #11).
+- **Resolved at assembly:** the latest settled batch is durable; the run frame
+  is shared with feedback and other model-generated actions (#4, #11).
 - **Amendment (2026-11-24):** entry is explicit, the latest visible batch
   survives restart, `上一批` stays session-only, and level/variety/scenario
   changes clear the saved batch after confirmation. The required example
@@ -260,3 +269,11 @@ Still unspecified or ambiguous:
 - **Dependency:** the 8-week top-category window is confirmed on #9 and reused
   here; the page's 6-month/all ranges are inspection-only and never feed
   generation (#9, #11).
+- **Amendment (2026-11-28):** generation and reroll now use a full-surface
+  loading state over the dimmed batch; a run survives navigation, profile
+  switches, and settings changes, stopping only at its run-id gated `取消` or
+  app quit. Settings changes invalidate the saved batch after settle or on the
+  next read; an off-surface settle gets one completion notice whose `View Topics`
+  action returns to the batch, and explicit cancellation stays silent.
+  Decorative 01/02/03 ordinals are removed; scenario, focus, and target identify
+  each row.

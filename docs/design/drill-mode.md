@@ -43,7 +43,9 @@ choice drives the start button, the prep copy, and the progress pips. A
 `练习记录` link with a count opens the history view (#10 follow-up).
 
 Starting runs one generation call. While it runs only `已准备 n / N` is
-reported, and the only exit is cancel, which returns to the range. A failed
+reported, and the only exit is its run-id gated cancel, which returns to the
+range. Generation is an app-lifetime run: leaving drills or switching profiles
+does not stop it, and the round is restored on return (#4, #10). A failed
 generation has no round and no record; retry keeps the range (#10).
 
 ## The exercise
@@ -67,7 +69,9 @@ The user's real sentence is the centre (#10):
 
 One model call per answer, and the UI says so (#10):
 
-- **Pending** locks the answer, shows a count/hairline and cancel.
+- **Pending** locks the answer, shows a count/hairline and cancel. A judge live
+  in main survives navigation: returning reattaches to the same run, restores
+  the verdict when it settles, and keeps its `取消` available (#4, #10).
 - **Assessed** has three verdicts — `改对了` / `还差一点` / `意思变了` — a note
   in L1, the journal's suggested fix as `当时的建议` (not a required string;
   `不必一字不差`), and no score.
@@ -86,24 +90,29 @@ One model call per answer, and the UI says so (#10):
 - A sticky session bar (`scope · 第 n 题 / 共 N 题 · 结束本轮`) and progress pips
   for the chosen length: black solved, red partial/off-target, hatched skipped,
   grey current, hairline future (#10).
-- `结束本轮` ends early, keeps only judged/skipped exercises, and opens the
-  summary with `已记录 X 题`; there is no confirmation because nothing already
-  recorded is lost (#10).
+- `结束本轮` is the only explicit finish. It keeps only judged/skipped
+  exercises and opens the summary with `已记录 X 题`; there is no confirmation
+  because nothing already recorded is lost (#10). Navigation is not a finish:
+  main keeps the exercises, attempts, and any in-flight judge until this action
+  or app quit (#4, #10).
 - No timer, no streak, no percentage (#10).
 
 ## Where results land
 
 One session record per round: `profiles/<id>/drills/<sessionId>.json`, atomic,
-written at the end — scope, `sourceEventIds`, the sentence at filing time,
-instruction, final answer, verdict, hint use, timestamps (#10; #9 names
-`sourceEventIds` for the practice-mark join). It never writes into a document
-(no auto-apply, no save-to-document) and never appends to
-`journal/events.jsonl`, which stays the append-only feedback record (#10).
+written only when `结束本轮` finishes — scope, `sourceEventIds`, the sentence at
+filing time, instruction, final answer, verdict, hint use, timestamps (#10; #9
+names `sourceEventIds` for the practice-mark join). Navigation writes no record
+and changes no attempt. It never writes into a document (no auto-apply, no
+save-to-document) and never appends to `journal/events.jsonl`, which stays the
+append-only feedback record (#10).
 
 The summary says the save in plain words
-(`已存入本机练习记录 · N 条。文档和错题本都没有被改动`), then gives counts, a
-locally derived takeaway, hint use, and expandable per-exercise details
-(original → answer → reference → judgment). `再练一轮` reuses the same scope
+(`已存入本机练习记录 · N 条。文档和错题本都没有被改动`), then gives one divided
+results band — `改对了` / `Fixed` is the sole primary figure; `还差一点`,
+`意思变了`, and `跳过` stay secondary — a locally derived takeaway, hint use,
+and expandable per-exercise details (original → answer → reference → judgment).
+`再练一轮` reuses the same scope
 and the chosen length; changing either goes through the range screen.
 `回到错题本` leaves practice (#10).
 
@@ -134,8 +143,11 @@ The journal's `练过 n 次` marker is fed by these records' `sourceEventIds`
 (rounds, not attempts) (#9, #10). The base exercise copy still says `已准备
 n / N`, not a fixed 6, after the 3/6/12 amendment.
 
-Leaving mid-round is `结束本轮`: judged and skipped exercises auto-save, with no
-confirmation, and the round appears in history as an early-ended record (#10).
+Leaving mid-round no longer ends or saves it: main keeps the exercises,
+attempts, and any in-flight judge; returning restores the verdict and lets the
+user cancel the judge. `结束本轮` is the only explicit finish: judged and
+skipped exercises are then saved with no confirmation, and the round appears in
+history as an early-ended record (#4, #10).
 
 ## Language
 
@@ -223,8 +235,13 @@ Still unspecified on this surface:
 - **Resolved at assembly:** the one red is the error-marking family — feedback
   marks, drill target spans, call failures, progress pips (#4, #9, #10).
 - **Settled after assembly:** history is newest-first with no pagination and a
-  fixed empty-state line; leaving mid-round is `结束本轮`; `再练一轮` keeps the
+  fixed empty-state line; `结束本轮` is the explicit finish; `再练一轮` keeps the
   scope and chosen length (#10).
 - **Dependency:** the journal's `练过 n 次` marker depends on this surface's
   session records; the two tickets agree on `sourceEventIds` and "rounds, not
   attempts" (#9, #10).
+- **Amendment (2026-11-28):** a live round and its in-flight judge survive
+  navigation instead of being flushed into a record; returning restores the
+  verdict and the judge's cancel action. Only `结束本轮` writes the round. The
+  summary is one divided results band with `改对了` / `Fixed` primary, and
+  generation/judging runs stop only at their run-id gated cancel or app quit.

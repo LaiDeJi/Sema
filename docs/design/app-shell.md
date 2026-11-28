@@ -79,10 +79,13 @@ shortcuts in this menu. The full popover behaviour is in
 ## Studio document bar
 
 The studio keeps a 54px document bar so document identity and feedback actions
-stay in the studio's layer (#2). The baseline contents are document identity
-(`练习 / title / kind tag`) and studio actions (`获取反馈 / 重新批改`,
-`回到写作`); level is not repeated there (#2). Later settled additions are part
-of the studio, not replacements for the bar's role:
+stay in the studio's layer (#2). The baseline contents are document identity —
+one kind label plus `title` — and studio actions (`获取反馈 / 重新批改`,
+`回到写作`); level is not repeated there (#2). At narrow widths the bar keeps
+the title, one overflow menu, and the primary action; `查看反馈` and New
+Document live in the overflow, and the read-only state is folded into that menu
+rather than shown as a separate pill. Later settled additions are part of the
+studio, not replacements for the bar's role:
 
 - the read-only pill `批改中 · 正文只读` while a feedback run streams (#4);
 - the version control `v3 ▾` in review, which swaps the whole snapshot (#7);
@@ -140,6 +143,37 @@ is not normative.
   labels; the English navigation labels are written during implementation, with
   `en` as the fallback. Onboarding keeps the brand string `Sema` in its own
   header; the rail does not repeat it.
+
+## Runs, notices, and quit
+
+The shared run policy is in [llm-call-states.md](llm-call-states.md). Shell
+behaviour follows from it:
+
+- Every model-generated action — feedback reviews, issue discussions, journal
+  second opinions, topic generation/rerolls, drill generation and judging — is
+  an app-lifetime run. Rail navigation and profile switches do not stop it; the
+  owning surface restores its running state on return. A run stops only at its
+  explicit, run-id gated Cancel on that surface, or at app quit.
+- There is no global task center and no global cancel UI. Run state lives on the
+  owning surface, and the left rail stays usable while a run streams.
+- Topics generation and Writing feedback use a full-surface loading state: the
+  surface underneath is dimmed and non-interactive, `取消` is the only surface
+  action, and the rail remains usable. In the studio the draft text stays
+  selectable/copyable while its controls are disabled.
+- One polite off-surface completion notice at a time reports success or failure
+  with one `View …` action — `查看写作` / `View Writing`, `查看错题本` /
+  `View Journal`, `查看选题` / `View Topics`, `查看专项练习` / `View Drills` —
+  back to the owning surface and its settled state. Rehydration emits no
+  notice; explicit cancellation is silent.
+- Quitting while runs are active shows a native Electron warning with
+  `Return to Sema` and `Quit anyway`. `Return to Sema` keeps the calls running;
+  `Quit anyway` drops them and is a one-way override for that process. Closing
+  the macOS window is not a quit and never stops a run.
+- Connection probes, model-list fetches, and catalog backfills are short-lived
+  Settings operations, not runs; they raise no notice and never block quit.
+- Destructive actions use neutral styling and labels, with confirmation or undo
+  where state is lost. Paper red stays reserved for error marking, failures,
+  pips, and drill target spans.
 
 ## Data and IPC
 
@@ -210,3 +244,11 @@ Still unspecified on this surface:
 - **Settled after assembly:** the 错题本 badge counts all-time non-excluded
   `issue` events, matching the page header; an unverified connection shows a
   hollow dot + `未验证` in `--text-3`, and tapping it re-probes (#2, #9, #12).
+- **Amendment (2026-11-28):** runs are app-lifetime and survive navigation and
+  profile switches; the shell offers no global task center or global cancel.
+  Topics and Writing feedback show a full-surface loading state with a usable
+  rail; one polite off-surface notice carries a `View …` action back to the
+  owning surface. Quitting with active runs shows the native `Return to Sema` /
+  `Quit anyway` warning, and closing the window is not quitting. The studio bar
+  keeps one kind label and folds secondary actions plus the read-only state into
+  one narrow-width overflow.

@@ -52,6 +52,31 @@ profile, never hard-coded (#8).
 Inter is bundled with full subsets (400/500/600/400-italic) so Cyrillic/Greek
 prose is actually Inter; SC and TC never share a stack (#8).
 
+## Named UI chrome scale
+
+UI chrome uses one named Inter scale instead of ad-hoc sizes; prose keeps the
+per-script metrics above. The tokens are exposed as text classes
+(`text-micro` … `text-section`).
+
+| Token                  | Value  | Chrome use                                                                  |
+| ---------------------- | ------ | --------------------------------------------------------------------------- |
+| `--type-micro`         | 10.5px | foot-card line, metadata, small labels, count captions                      |
+| `--type-label`         | 11.5px | secondary labels, hints, slow line, overflow-menu section labels            |
+| `--type-caption`       | 12px   | compact metadata and captions                                               |
+| `--type-small-control` | 12.5px | `Button size=sm` and other compact controls, preserving their prior density |
+| `--type-control`       | 13px   | rail items, document-bar title, controls, default buttons                   |
+| `--type-body`          | 14px   | panel and form body chrome                                                  |
+| `--type-section`       | 20px   | section headings and the summary's primary figure                           |
+
+Page headers keep the 22px title / 12px sub pair (#2). Shared recipes replace
+repeated one-off values: `.scrim` for dimming, `.focus-ring` (2px ink outline at
+2px offset, on `:focus-visible`) for keyboard focus, and `.small-label` for
+tertiary micro text. `.doc-editor .tiptap` carries a visible focus ring. The one
+global custom scrollbar treatment stays — slim thumb, quiet at rest, ink on
+hover, no thumb at a scroll edge — with no `scrollbar-width` rule.
+`prefers-reduced-motion` removes the chrome transitions and holds the run
+hairline static (#2, #4). No new colours are introduced.
+
 ## Han–Latin spacing
 
 Explicit `text-autospace: normal` on the prose root (Chromium's shipping initial
@@ -99,6 +124,11 @@ These are post-map changes; this task does not edit code (#1, #8):
 - dropping the hard-coded `<html lang="zh-CN">` and deriving `lang`/`dir` from
   the profile;
 - `text-autospace`, `line-break`, and `text-align` rules on the prose root;
+- the named chrome scale, scrim/focus-ring/small-label recipes, and the single
+  global scrollbar treatment in the same stylesheet;
+- page headings use `text-balance`; brand/identifier text (`Sema` in onboarding,
+  `Sema <version>` in Settings) carries `translate="no"` so chrome translation
+  leaves identifiers intact (#3, #12);
 - keeping the existing Paper tokens and using no new colours.
 
 The current `--prose-size: 19px` / `--prose-leading: 1.85` and the single
@@ -125,8 +155,6 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
   `「」` / `«»` / Simplified examples, but not every Latin target's pair.
 - The full RTL UI layout (only L1 display blocks are in v1; target RTL is out).
 - Font licensing/packaging details and the exact full-subset files.
-- The English/Chinese UI type scale beyond the prose metrics; #2/#3/#12 give
-  individual sizes (wordmark, titles, labels) but no global type scale.
 
 ## Coherence notes
 
@@ -139,3 +167,10 @@ UI chrome stays on Inter. This is an implementation task, not a new decision
   policy.
 - **Consistency:** the script table is the single source for prose stacks;
   surface files should reference it rather than restating stack names.
+- **Amendment (2026-11-28):** a named UI chrome scale
+  (`--type-micro/label/caption/small-control/control/body/section`) replaces
+  ad-hoc chrome sizes while preserving compact-button density, with
+  shared scrim/focus-ring/small-label recipes, a visible focus ring on
+  `.doc-editor .tiptap`, `text-balance` on page headings, and `translate="no"` on
+  brand/identifier text. The global custom scrollbars and all
+  reduced-motion behaviour remain; prose stacks and metrics are untouched.

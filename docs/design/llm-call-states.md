@@ -9,8 +9,13 @@ and judging), #11 (topics), #12 (Settings probe and logs).
 One state policy covers every user-facing LLM call: studio feedback (streaming
 structured output), saved per-issue follow-up Q&A, drill generation, drill
 judging, and topic generation. Drill judging reuses the frame; #9's journal
-false-positive second opinion is a lightweight run in the same frame. Chrome
-copy follows the profile's UI language (English fallback, #3); model content —
+false-positive second opinion is a lightweight run in the same frame. Every
+model-generated action is a run owned by the app process, not by the foreground
+surface or profile: it survives renderer navigation and profile switches and
+stops only at its explicit, run-id gated Cancel or at app quit. Connection
+probes, model-list fetches, and catalog backfills are not runs; they stay
+short-lived Settings operations. Chrome copy follows the profile's UI language
+(English fallback, #3); model content —
 categories, explanations, summaries, why-lines, instructions, follow-up
 answers, and judge notes — stays in the user's L1, never mixed (#4, #9, #10,
 #11).
@@ -28,21 +33,26 @@ answers, and judge notes — stays in the user's L1, never mixed (#4, #9, #10,
 
 ## The run model
 
-- One run per surface at a time; feedback and topics may run concurrently on
-  different surfaces (#4).
-- A feedback run belongs to its document, not to the foreground: leaving the
-  surface or switching profiles never cancels it, results land on the document
-  under the profile that started them, and the studio returns to its running
-  state (#4).
+- One run per owning surface at a time; runs on different surfaces may be
+  active at once, regardless of which surface is in the foreground (#4).
+- A run belongs to its owning document, issue thread, event, or surface, not to
+  the foreground: leaving the surface or switching profiles never cancels it,
+  results land under the profile that started them, and the owning surface
+  returns to its running state when reopened (#4, #11).
 - A follow-up run belongs to one `documentVersionId + issueId` and keeps
   going across navigation or a hidden thread. One issue has at most one live
   follow-up. A retry is a new run that reuses the latest unanswered question;
   it never appends that question again.
-- Topic generation is surface-scoped: a live run cancels on leaving 选题, while
-  its latest settled batch is saved and restored on the next visit (#11).
+- Topic generation is app-lifetime: a live run survives leaving 选题 and a
+  profile switch, and the latest settled batch is saved and restored on the
+  next visit (#11). Cancel is run-id gated, so a stale cancel never aborts a
+  newer run.
 - Nothing is persisted while running. Quit or crash drops the run; the next
   launch opens at the last settled state, with no resume. Topic entry never
-  starts a new run on its own (#4, #11).
+  starts a new run on its own (#4, #11). Quitting while runs are active first
+  shows a native warning with `Return to Sema` and `Quit anyway`; the first
+  keeps the calls running, the second drops them. Closing the macOS window is
+  not quitting and never stops a run.
 - The connection is not retargeted mid-run. #12 states that a run snapshots the
   record and key at start, an in-flight run is never retargeted, and a retry is
   a new run that reads the current record. This is the detailed form of #4's
@@ -64,7 +74,12 @@ Status only (#4):
 - 45 s with zero bytes, or the 120 s hard cap, is a timeout failure. The hard cap
   keeps the same kind but says the model had been responding and did not finish.
 - During feedback the editor is read-only. A docbar pill reads
-  `批改中 · 正文只读`; selection and copy still work; the only exit is `取消`.
+  `批改中 · 正文只读` (folded into the top-bar overflow at narrow widths);
+  selection and copy still work; the only exit is `取消`.
+- Topics generation and Writing feedback use a full-surface loading state: the
+  surface underneath is dimmed and non-interactive, `取消` is the only surface
+  action, and the left rail stays usable. The studio keeps draft text
+  selectable/copyable while its controls are disabled.
 - No stale state exists anywhere.
 
 ## Cancel
@@ -73,7 +88,20 @@ The surface's primary action becomes `取消` while running — no second link, 
 confirmation, and Esc never cancels. Cancel aborts the request, discards partial
 content, commits nothing, and restores the previous settled state. The slot
 reads `已取消` until the next run; the button immediately returns to
-`获取反馈 / 重新批改`. Cancel after the settle is a no-op (#4).
+`获取反馈 / 重新批改`. Cancel after the settle is a no-op (#4). Cancel names a
+run id: only that run aborts, and a cancel for a settled or unknown run id is a
+no-op. There is no global task center and no global cancel UI; a run is
+cancelled from its owning surface, and its state is restored there on return.
+
+## While away from the owning surface
+
+A run that settles while its owning surface is not in the foreground emits one
+polite off-surface notice: success or failure plus one `View …` action that
+returns to the owning surface and restores its settled state. The notice is
+keyed by profile id + run id; a rehydration read is not a settle and emits
+nothing. An explicit `取消` is silent. Chrome follows the profile's UI language
+(#3, #4). There is no global task center: the owning surface is the only place
+to cancel or inspect a run.
 
 ## Commit on settle — one atomic step
 
@@ -242,12 +270,17 @@ rule, never a filled red panel — red inside the text is reserved for the
 error-marking family (feedback marks and drill target spans); the same red marks
 failures and the progress pips. Empty and blocked = the existing neutral dashed
 block. No green anywhere. Every state is visible text in the slot, never
-colour-only (#4, #9, #10).
+colour-only (#4, #9, #10). Destructive actions are neutral in styling and
+labels, with confirmation or undo where they lose state; red is not a
+destructive action colour.
 
 ## Accessibility
 
-One polite live-region announcement per settle, failure, or empty; nothing
-during streaming; no focus stealing; Esc stays reserved for popovers (#4).
+One polite live-region announcement per settle, failure, or empty; the
+full-surface loading overlay is visual status only and announces nothing while
+streaming. The reviewing surface focuses its Cancel control, the only surface
+action during a run; no other focus is stolen. Esc stays reserved for popovers
+(#4, 2026-11-28).
 
 ## Per-surface application
 
@@ -259,21 +292,31 @@ during streaming; no focus stealing; Esc stays reserved for popovers (#4).
   status-only and cancellable, and retries reuse the unanswered question.
   Verification and redacted logging follow the shared rules. Presentation is in
   [feedback-studio.md](feedback-studio.md).
-- **Topics.** The same frame in the topic-card region. `换一个` is a new run
-  (new prompt; #11 owns candidate display); `重试` reuses the snapshot; empty is
-  the neutral dead end (#4). A live run cancels on leaving 选题, the old batch
-  stays usable during a reroll, and only the latest visible settled batch is
-  durable (#11). Once the provider finishes, the status becomes
-  `正在保存题目…` / `Saving topics…` and Cancel disappears while the local
-  cache write completes. A failed write settles the batch as session-only and
-  says so; it never claims the batch will survive restart.
+- **Topics.** The same frame in the topic-card region. `换掉` and `重新生成`
+  are new runs (new prompts; #11 owns candidate display); `重试` reuses the
+  snapshot; empty is the neutral dead end (#4). Generation and reroll use a
+  full-surface loading state over the dimmed batch: `取消` is the only surface
+  action and cancel restores the batch unchanged. The run survives leaving 选题
+  and a profile switch; only its own run-id gated Cancel or app quit stops it.
+  Profile settings changes during a run do not abort it: it finishes on its
+  original snapshot, and the saved batch is invalidated/refreshed after the
+  settle or on the next surface read (#11). An off-surface settle yields the
+  completion notice, not a global task. Once the provider finishes, the status
+  becomes `正在保存题目…` / `Saving topics…` and Cancel disappears while the
+  local cache write completes. A failed write settles the batch as session-only
+  and says so; it never claims the batch will survive restart. Only the latest
+  visible settled batch is durable (#11).
 - **Drills.** Batch generation and judging reuse the frame. Generation reports
   `已准备 n / N` (N is the chosen 3/6/12 round length, #10); judging locks the
   answer and offers cancel, and a failed call keeps the answer with retry/skip.
-  An empty journal is blocked, not an empty result (#4, #10).
-- **Settings probe.** The provider probe is not a run: it is the connection
-  test, has its own 8 s timeout, writes one error line on failure, and does not
-  write on success (#3, #12, [settings.md](settings.md)).
+  Main keeps the live round's exercises, attempts, and any in-flight judge
+  across navigation; returning restores the verdict and lets the user cancel
+  that judge. Only `结束本轮` ends and writes the round (#10). An empty journal
+  is blocked, not an empty result (#4, #10).
+- **Settings probe.** The provider probe, model-list fetch, and catalog
+  backfill are not runs: the probe is the connection test, has its own 8 s
+  timeout, writes one error line on failure, and does not write on success
+  (#3, #12, [settings.md](settings.md)).
 - **Journal second opinion.** #9's `标记为误判` call is a lightweight run in
   this frame. Its snapshot is the event's stored sentence + span; it is
   status-only, cancellable, settles once as `认同 / 坚持 / 不可用`, and retries
@@ -309,8 +352,8 @@ Still unspecified on this policy:
 
 ## Coherence notes
 
-- **Resolved at assembly:** feedback runs persist across navigation; topic
-  generation cancels on leaving 选题 (#4, #11).
+- **Resolved at assembly:** runs persist across navigation; the shared frame
+  applies to every model-generated action (#4, #11).
 - **Resolved at assembly:** every settled review files one `level` event,
   zero-issue and unchanged reviews included; versions use the flat
   `documentVersionId` model (#4, #7, #9).
@@ -320,3 +363,14 @@ Still unspecified on this policy:
   in the same frame; the flat version carries `model` + `elapsedMs` (#9).
 - **Refinement:** #12's run-start snapshot is more precise than #4's "connection
   always read live"; it preserves the retry-uses-new-key rule.
+- **Amendment (2026-11-28):** all model-generated actions are app-lifetime runs
+  that survive navigation and profile switches and stop only at a run-id gated
+  Cancel or app quit. Topics and Writing feedback show a full-surface loading
+  state with a usable rail; off-surface settles give one polite notice with a
+  `View …` action, explicit cancellation stays silent, and quitting with active
+  runs shows a native warning. A live topic run keeps its original snapshot
+  across settings changes and invalidates the batch after settle or next read;
+  a live drill round and its in-flight judge survive navigation until `结束本轮`.
+  Settings probes, model fetches, and catalog backfills remain outside the run
+  model. The eight failure kinds, manual retry, snapshots, settle-once, one-red
+  rule, and log policy are unchanged.
