@@ -1,5 +1,6 @@
 import {
   buildLevelJournalEvent,
+  invalidFeedbackFields,
   type DocumentKind,
   type Feedback,
   type JournalEvent,
@@ -65,6 +66,13 @@ async function settleUnlocked(
   snapshot: SettleSnapshot,
   deps: SettleDeps
 ): Promise<RunSettleResult> {
+  // Defense in depth: the run controller gates this before the settle too, but
+  // no caller may write a placeholder report to a document version.
+  const invalidFields = invalidFeedbackFields(snapshot.feedback)
+  if (invalidFields.length > 0) {
+    throw new Error(`invalid-feedback-content:${invalidFields.join(',')}`)
+  }
+
   const previous = await deps.documents.get(snapshot.profileId, snapshot.documentId)
   const review = await deps.documents.applyReview(snapshot.profileId, snapshot.documentId, {
     text: snapshot.text,

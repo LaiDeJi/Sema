@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { JournalEventSchema, buildExclusionJournalEvent, type JournalIssueEvent } from './journal'
+import {
+  JournalEventSchema,
+  buildExclusionJournalEvent,
+  buildReviewRetractionJournalEvent,
+  type JournalIssueEvent
+} from './journal'
 import { sentenceForSpan } from './journal'
 
 const issue = {
@@ -58,6 +63,25 @@ describe('journal event union', () => {
       level: 'B2'
     })
     expect(parsed).toMatchObject({ kind: 'level', framework: 'cefr', level: 'B2' })
+  })
+
+  it('requires a review retraction to name events and field paths', () => {
+    const retraction = buildReviewRetractionJournalEvent({
+      id: 'evt-retract',
+      profileId: 'p1',
+      documentId: 'd1',
+      documentVersionId: 'v1',
+      filedAt,
+      targetEventIds: ['evt-1', 'evt-2'],
+      invalidFields: ['summaryL1', 'issues.0.explanationL1']
+    })
+    expect(JournalEventSchema.parse(retraction)).toMatchObject({
+      kind: 'review_retraction',
+      targetEventIds: ['evt-1', 'evt-2'],
+      invalidFields: ['summaryL1', 'issues.0.explanationL1']
+    })
+    expect(JournalEventSchema.safeParse({ ...retraction, targetEventIds: [] }).success).toBe(false)
+    expect(JournalEventSchema.safeParse({ ...retraction, invalidFields: [] }).success).toBe(false)
   })
 
   it('rejects an issue event without its version, sentence, or issue id', () => {

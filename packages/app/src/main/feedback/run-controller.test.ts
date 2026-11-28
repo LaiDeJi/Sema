@@ -621,6 +621,36 @@ describe('failure mapping', () => {
     expect(h.logs[0]?.providerMessage).toContain('invalid-feedback-content')
   })
 
+  it('fails schema-valid placeholder prose before settle and names every field', async () => {
+    const h = harness()
+    await h.controller.start({ profileId: 'p1', documentId: 'd1' })
+    h.control.resolve({
+      ...output,
+      summaryL1: 'test',
+      issues: [
+        { ...output.issues[0]!, explanationL1: '请确认字段名' },
+        {
+          ...output.issues[0]!,
+          quote: 'weekend',
+          category: '用词',
+          explanationL1: 'x'
+        }
+      ]
+    })
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+
+    expect(state?.status).toBe('failed')
+    expect(state?.failure?.kind).toBe('invalid')
+    expect(state?.documentVersionId).toBeNull()
+    // The invalid gate runs before settle, so no version is persisted.
+    expect(h.settled).toEqual([])
+    expect(h.logs).toHaveLength(1)
+    expect(h.logs[0]?.failureKind).toBe('invalid')
+    expect(h.logs[0]?.providerMessage).toBe(
+      'invalid-feedback-content:summaryL1,issues.0.explanationL1,issues.1.explanationL1'
+    )
+  })
+
   it('fails an issue that crosses a sentence boundary as invalid', async () => {
     const h = harness({
       snapshot: { text: 'I go. Then I stay.', wordCount: 5 }

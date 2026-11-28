@@ -16,6 +16,7 @@ import {
   reviewSessionReducer,
   type ReviewSessionAction
 } from '../../lib/review-session'
+import { reviewPresentation } from '../../lib/review-availability'
 import { editorFocusAction } from '../../lib/studio-focus'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
@@ -146,8 +147,14 @@ export function StudioSurface({
   const versions = session.document?.versions ?? []
   const reviewVersionId = resolveReportVersionId(versions, reviewSession, settledVersionId)
   const reviewVersion = versions.find((version) => version.id === reviewVersionId) ?? null
-  const reviewing = reviewVersion !== null && reviewSession.snapshotOpen && !running
-  const reportAvailable = reviewVersion !== null && !running && run?.status !== 'failed'
+  const presentation = reviewPresentation(reviewVersion, {
+    snapshotOpen: reviewSession.snapshotOpen,
+    running,
+    runFailed: run?.status === 'failed'
+  })
+  const reviewing = presentation.reviewing
+  const reportAvailable = presentation.reportAvailable
+  const reviewUnavailable = presentation.unavailable
   const defaultIssueId = reviewVersion ? (orderIssues(reviewVersion.issues)[0]?.id ?? null) : null
   const effectiveActiveIssueId =
     activeIssueId && reviewVersion?.issues.some((issue) => issue.id === activeIssueId)
@@ -331,7 +338,7 @@ export function StudioSurface({
   )
 
   useEffect(() => {
-    if (!reviewVersion || !documentId || !seenKey) return
+    if (!reviewVersion || !documentId || !seenKey || reviewUnavailable) return
     let active = true
     void window.sema.journal
       .seenCounts({
@@ -349,7 +356,7 @@ export function StudioSurface({
       active = false
     }
     // seenKey changes when an unchanged re-run replaces the report with new ids.
-  }, [documentId, profile.id, reviewVersion, seenKey])
+  }, [documentId, profile.id, reviewVersion, reviewUnavailable, seenKey])
 
   useEffect(() => {
     if (!reviewing || running || !reviewVersion) return
@@ -379,7 +386,7 @@ export function StudioSurface({
         running={running}
         reviewing={reviewing}
         reportAvailable={reportAvailable}
-        currentVersionId={reviewVersion?.id ?? null}
+        currentVersionId={presentation.available ? (reviewVersion?.id ?? null) : null}
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
         phase={run?.status ?? 'idle'}
@@ -508,7 +515,8 @@ export function StudioSurface({
             document={session.document}
             wordCount={session.wordCount}
             run={run}
-            version={reviewVersion}
+            version={running || reviewUnavailable ? null : reviewVersion}
+            reviewUnavailable={reviewUnavailable}
             profileId={profile.id}
             documentId={documentId}
             l1={profile.l1}

@@ -1,4 +1,5 @@
 import type { Document, DocumentKind, DocumentVersion } from './documents'
+import { invalidFeedbackFields } from './feedback-language'
 import type { Issue } from './feedback'
 import type { JournalEvent, JournalExclusionOutcome, JournalIssueEvent } from './journal'
 
@@ -150,8 +151,59 @@ export type JournalSourceResolution =
     }
   | {
       available: false
-      reason: 'document-missing' | 'version-missing' | 'issue-missing'
+      reason: 'document-missing' | 'version-missing' | 'issue-missing' | 'invalid-report'
     }
+
+/**
+ * The exact issue and level event ids a `review_retraction` takes out of the
+ * live projections. A target is honoured only when it belongs to the same
+ * profile, document, and version, so a malformed record cannot hide an
+ * unrelated event; a later valid review keeps its own new ids and stays visible.
+ */
+export function retractedJournalEventIds(events: readonly JournalEvent[]): ReadonlySet<string> {
+  const targetable = new Map<
+    string,
+    { profileId: string; documentId: string; documentVersionId: string }
+  >()
+  for (const event of events) {
+    if (event.kind === 'issue' || event.kind === 'level') {
+      targetable.set(event.id, {
+        profileId: event.profileId,
+        documentId: event.documentId,
+        documentVersionId: event.documentVersionId
+      })
+    }
+  }
+
+  const retracted = new Set<string>()
+  for (const event of events) {
+    if (event.kind !== 'review_retraction') continue
+    for (const targetEventId of event.targetEventIds) {
+      const target = targetable.get(targetEventId)
+      if (!target) continue
+      if (
+        target.profileId !== event.profileId ||
+        target.documentId !== event.documentId ||
+        target.documentVersionId !== event.documentVersionId
+      ) {
+        continue
+      }
+      retracted.add(targetEventId)
+    }
+  }
+  return retracted
+}
+
+/**
+ * The ledger without review-retracted events. Every read model runs on this
+ * view so retracted issue and level events disappear together from rows,
+ * counts, stats, level impressions, topics, and drills.
+ */
+export function visibleJournalEvents(events: readonly JournalEvent[]): JournalEvent[] {
+  const retracted = retractedJournalEventIds(events)
+  if (retracted.size === 0) return [...events]
+  return events.filter((event) => !retracted.has(event.id))
+}
 
 /** The journal state after replaying correction and retraction events. */
 export interface CurrentJournalIssue {
@@ -164,13 +216,14 @@ export interface CurrentJournalIssue {
 /**
  * Replays the append-only ledger into its current issue set. Revisions replace
  * the correction text for their target event, retractions remove it from the
- * live projection, and nothing is mutated or deleted. Order stays file order
- * (the original filing order), so a correction does not move a row in time.
+ * live projection, review retractions remove both issue and level events, and
+ * nothing is mutated or deleted. Order stays file order (the original filing
+ * order), so a correction does not move a row in time.
  */
 export function currentJournalIssueEvents(events: readonly JournalEvent[]): CurrentJournalIssue[] {
   const states = new Map<string, { event: JournalIssueEvent; issue: Issue; removed: boolean }>()
 
-  for (const event of events) {
+  for (const event of visibleJournalEvents(events)) {
     if (event.kind === 'issue') {
       states.set(event.id, { event, issue: event.issue, removed: false })
       continue
@@ -319,16 +372,17 @@ export function journalStats(
   range: JournalRange,
   now: Date
 ): JournalStats {
-  const totals = journalCount(events)
-  const exclusions = journalExclusions(events)
-  const buckets = rangeBuckets(events, range, now)
+  const visible = visibleJournalEvents(events)
+  const totals = journalCount(visible)
+  const exclusions = journalExclusions(visible)
+  const buckets = rangeBuckets(visible, range, now)
   const bucketCounts = buckets.map(() => 0)
   const categories = new Map<string, { count: number; bucketCounts: number[]; latest: string }>()
   let rangeTotal = 0
   let rangeExcluded = 0
   let reviews = 0
 
-  for (const event of events) {
+  for (const event of visible) {
     const filed = new Date(event.filedAt)
     if (Number.isNaN(filed.getTime())) continue
     const index = bucketIndex(buckets, filed)
@@ -337,7 +391,7 @@ export function journalStats(
     if (event.kind === 'level') reviews += 1
   }
 
-  for (const current of currentJournalIssueEvents(events)) {
+  for (const current of currentJournalIssueEvents(visible)) {
     const event = current.event
     const filed = new Date(event.filedAt)
     if (Number.isNaN(filed.getTime())) continue
@@ -531,6 +585,11 @@ export function resolveJournalSource(
   if (!document) return { available: false, reason: 'document-missing' }
   const version = document.versions.find((entry) => entry.id === documentVersionId)
   if (!version) return { available: false, reason: 'version-missing' }
+  // An invalid stored version is never a report: no marks, cards, or detail
+  // surface may open it. The raw version stays on disk for the record.
+  if (invalidFeedbackFields(version).length > 0) {
+    return { available: false, reason: 'invalid-report' }
+  }
   const issue = version.issues.find((entry) => entry.id === issueId)
   if (issue) return { available: true, document, version, issue }
   return { available: false, reason: 'issue-missing' }
@@ -604,14 +663,15 @@ function rowFor(
  * review, including zero-issue and unchanged ones.
  */
 export function journalCount(events: readonly JournalEvent[]): JournalTotals {
-  const excluded = journalExclusions(events)
+  const visible = visibleJournalEvents(events)
+  const excluded = journalExclusions(visible)
   let issues = 0
   let removed = 0
   let reviews = 0
-  for (const event of events) {
+  for (const event of visible) {
     if (event.kind === 'level') reviews += 1
   }
-  for (const current of currentJournalIssueEvents(events)) {
+  for (const current of currentJournalIssueEvents(visible)) {
     if (excluded.has(current.event.id)) removed += 1
     else issues += 1
   }
@@ -623,8 +683,9 @@ export function journalRows(
   events: readonly JournalEvent[],
   practiceCounts: Readonly<Record<string, number>> = {}
 ): JournalIssueRow[] {
-  const exclusions = journalExclusions(events)
-  return currentJournalIssueEvents(events)
+  const visible = visibleJournalEvents(events)
+  const exclusions = journalExclusions(visible)
+  return currentJournalIssueEvents(visible)
     .map(({ event, issue }) => rowFor(event, issue, exclusions, practiceCounts))
     .sort((left, right) => right.filedAt.localeCompare(left.filedAt))
 }

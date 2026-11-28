@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { JournalEvent } from './journal'
+import { visibleJournalEvents } from './journal-reads'
 import { FRAMEWORK_IDS, LevelRefSchema, frameworkById, type FrameworkId } from './levels'
 
 /**
@@ -197,8 +198,9 @@ export function levelImpressions(
   dismissal: LevelSuggestionDismissal | null,
   now: Date
 ): LevelImpressionsRead {
+  const visible = visibleJournalEvents(events)
   const impressions = recentImpressions(
-    events
+    visible
       .filter((event): event is Extract<JournalEvent, { kind: 'level' }> => event.kind === 'level')
       .map(impressionFor),
     currentLevel.framework,
@@ -212,7 +214,7 @@ export function levelImpressions(
     const matches =
       dismissal.framework === candidate.framework && dismissal.level === candidate.suggestedLevel
     if (matches && dismissalTime !== null) {
-      const newer = events.filter(
+      const newer = visible.filter(
         (event) =>
           event.kind === 'level' &&
           event.framework === currentLevel.framework &&

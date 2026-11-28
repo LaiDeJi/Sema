@@ -8,7 +8,11 @@ import {
   suggestLevel,
   type LevelImpression
 } from './level-impressions'
-import { buildLevelJournalEvent, type JournalEvent } from './journal'
+import {
+  buildLevelJournalEvent,
+  buildReviewRetractionJournalEvent,
+  type JournalEvent
+} from './journal'
 
 const DAY = 24 * 60 * 60 * 1000
 const now = new Date('2026-11-21T12:00:00.000Z')
@@ -279,6 +283,49 @@ describe('journal level impressions read', () => {
         now
       ).dismissed
     ).toBe(false)
+  })
+
+  it('does not count review-retracted level events toward a dismissal', () => {
+    const dismissal = { at: daysAgo(20), framework: 'cefr' as const, level: 'B2' }
+    const before = Array.from({ length: 6 }, (_, index) =>
+      levelEvent(`old-${index}`, daysAgo(45 - index * 4), 'B2')
+    )
+    const fresh = Array.from({ length: 5 }, (_, index) =>
+      levelEvent(`new-${index}`, daysAgo(index + 1), 'B2')
+    )
+    const retraction = buildReviewRetractionJournalEvent({
+      id: 'retract-new',
+      profileId: 'p1',
+      documentId: 'd1',
+      documentVersionId: 'v1',
+      filedAt: daysAgo(0),
+      targetEventIds: fresh.map((event) => event.id),
+      invalidFields: ['summaryL1']
+    })
+    const revealed = levelImpressions(
+      [...before, ...fresh],
+      { framework: 'cefr', level: 'B1' },
+      dismissal,
+      now
+    )
+    expect(revealed.dismissed).toBe(false)
+
+    const retracted = levelImpressions(
+      [...before, ...fresh, retraction],
+      { framework: 'cefr', level: 'B1' },
+      dismissal,
+      now
+    )
+    expect(retracted.dismissed).toBe(true)
+    expect(retracted.suggestion).toBeNull()
+    expect(retracted.impressions.map((entry) => entry.eventId)).toEqual([
+      'old-5',
+      'old-4',
+      'old-3',
+      'old-2',
+      'old-1',
+      'old-0'
+    ])
   })
 
   it('ignores issue and exclusion events for the evidence', () => {

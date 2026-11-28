@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Document } from './documents'
-import type {
-  JournalEvent,
-  JournalExclusionEvent,
-  JournalIssueEvent,
-  JournalIssueRetractionEvent,
-  JournalIssueRevisionEvent
+import {
+  buildReviewRetractionJournalEvent,
+  type JournalEvent,
+  type JournalExclusionEvent,
+  type JournalIssueEvent,
+  type JournalIssueRetractionEvent,
+  type JournalIssueRevisionEvent
 } from './journal'
 import {
   filterJournalRows,
@@ -16,6 +17,7 @@ import {
   journalTopCategories,
   resolveJournalSource
 } from './journal-reads'
+import { levelImpressions } from './level-impressions'
 
 const filedAt = '2026-11-20T09:00:00.000Z'
 const sentence = 'Last weekend I go to a shop.'
@@ -124,6 +126,25 @@ function levelEvent(id: string, at = filedAt): JournalEvent {
     source: 'feedback',
     framework: 'cefr',
     level: 'B1'
+  }
+}
+
+function reviewRetractionEvent(
+  id: string,
+  targetEventIds: string[],
+  overrides: Partial<ReturnType<typeof buildReviewRetractionJournalEvent>> = {}
+) {
+  return {
+    ...buildReviewRetractionJournalEvent({
+      id,
+      profileId: 'p1',
+      documentId: 'd1',
+      documentVersionId: 'v1',
+      filedAt,
+      targetEventIds,
+      invalidFields: ['summaryL1']
+    }),
+    ...overrides
   }
 }
 
@@ -552,6 +573,19 @@ describe('journal rows', () => {
     expect(snapshot.id).toBe('i-old')
   })
 
+  it('never opens an invalid stored version as a journal detail', () => {
+    const document = documentFixture()
+    const invalid = {
+      ...document,
+      versions: [{ ...document.versions[0]!, summaryL1: 'test' }]
+    }
+
+    expect(resolveJournalSource(invalid, 'v1', 'i-e1')).toEqual({
+      available: false,
+      reason: 'invalid-report'
+    })
+  })
+
   it('keeps the latest outcome when an excluded row is excluded again', () => {
     const rows = journalRows(
       [
@@ -623,6 +657,48 @@ describe('journal rows', () => {
     expect(stats.rangeTotal).toBe(0)
     expect(stats.categories).toEqual([])
     expect(journalTopCategories(events, now)).toEqual({ categories: [] })
+  })
+
+  it('removes review-retracted issue and level events from every live read', () => {
+    const events = [issueEvent('e1'), levelEvent('l1'), reviewRetractionEvent('r1', ['e1', 'l1'])]
+
+    expect(journalRows(events)).toEqual([])
+    expect(journalCount(events)).toEqual({ issues: 0, excluded: 0, reviews: 0 })
+    const stats = journalStats(events, 'all', now)
+    expect(stats.rangeTotal).toBe(0)
+    expect(stats.reviews).toBe(0)
+    expect(stats.categories).toEqual([])
+    expect(journalTopCategories(events, now)).toEqual({ categories: [] })
+    expect(levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)).toMatchObject({
+      impressions: [],
+      remaining: 6,
+      suggestion: null
+    })
+  })
+
+  it('keeps a later valid event with a new id after a review retraction', () => {
+    const events = [
+      issueEvent('e1'),
+      levelEvent('l1'),
+      reviewRetractionEvent('r1', ['e1', 'l1']),
+      issueEvent('e2', {
+        filedAt: '2026-11-22T09:00:00.000Z',
+        issue: { ...issueEvent('e2').issue, suggestedFix: 'went over' }
+      }),
+      levelEvent('l2', '2026-11-22T09:00:00.000Z')
+    ]
+
+    expect(journalRows(events).map((row) => row.eventId)).toEqual(['e2'])
+    expect(journalCount(events)).toEqual({ issues: 1, excluded: 0, reviews: 1 })
+  })
+
+  it('ignores a review retraction aimed at another version', () => {
+    const events = [
+      issueEvent('e1'),
+      reviewRetractionEvent('r1', ['e1'], { documentVersionId: 'v2' })
+    ]
+
+    expect(journalRows(events).map((row) => row.eventId)).toEqual(['e1'])
   })
 
   it('ignores a revision or retraction for another version', () => {

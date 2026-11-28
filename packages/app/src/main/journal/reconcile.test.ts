@@ -4,17 +4,23 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildIssueJournalEvent,
+  buildLevelJournalEvent,
   currentJournalIssueEvents,
   journalCount,
   journalRows,
   journalStats,
+  journalTopCategories,
+  levelImpressions,
+  seenIssueCount,
   type Document,
+  type Feedback,
   type Issue,
   type JournalEvent,
   type ProfileSettings
 } from '@sema/shared'
 import { buildDrillSet } from '../drills/set-builder'
 import { createDocumentStore } from '../documents/document-store'
+import { settleFeedbackRun } from '../feedback/settle'
 import { createJournalReader } from './journal-reader'
 import { createJournalStore } from './journal-store'
 import { createJournalReconciler } from './reconcile'
@@ -156,6 +162,111 @@ async function fixture(input: {
     text,
     tokens,
     issues,
+    documents,
+    journal,
+    reader,
+    nextEventIdCalls: () => eventCounter
+  }
+}
+
+/** The observed pre-fix shape: an invalid stored version with two issues and one level event already filed. */
+async function invalidVersionFixture() {
+  const dir = await mkdtemp(join(tmpdir(), 'sema-journal-invalid-'))
+  tempDirs.push(dir)
+  const profilesDir = join(dir, 'profiles')
+  await mkdir(join(profilesDir, 'p1'), { recursive: true })
+  await writeFile(
+    join(profilesDir, 'p1', 'settings.json'),
+    `${JSON.stringify(profile, null, 2)}\n`,
+    'utf8'
+  )
+
+  let versionCounter = 0
+  let eventCounter = 0
+  const documents = createDocumentStore(profilesDir, {
+    newVersionId: () => `v${++versionCounter}`,
+    now: () => reviewedAt
+  })
+  const journal = createJournalStore(profilesDir)
+  const document = await documents.create('p1', {
+    title: 'What a Library Owes Its Neighbors',
+    kind: 'free',
+    targetWords: 100
+  })
+  const working = {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Untouched working draft.' }] }]
+  }
+  await documents.saveWorking('p1', document.id, working)
+
+  const { text, tokens } = tokenText(2)
+  const issues: Issue[] = [
+    {
+      ...issueAt(tokens[0]!, 'i1', '时态', 'went'),
+      explanationL1: '请确认字段名'
+    },
+    {
+      ...issueAt(tokens[1]!, 'i2', '用词', 'stayed'),
+      explanationL1: 'x'
+    }
+  ]
+  const review = await documents.applyReview('p1', document.id, {
+    text,
+    issues,
+    summaryL1: 'test',
+    estimatedLevel: { framework: 'cefr', level: 'B1' },
+    wordCount: 20,
+    model: 'hy4-flash-free',
+    elapsedMs: 4200
+  })
+
+  await journal.append('p1', [
+    ...issues.map((issue, index) =>
+      buildIssueJournalEvent({
+        id: `orig-issue-${index + 1}`,
+        profileId: 'p1',
+        documentId: document.id,
+        documentVersionId: review.version.id,
+        documentTitle: document.meta.title,
+        documentKind: document.meta.kind,
+        filedAt: reviewedAt,
+        text,
+        issue
+      })
+    ),
+    buildLevelJournalEvent({
+      id: 'orig-level',
+      profileId: 'p1',
+      documentId: document.id,
+      documentVersionId: review.version.id,
+      filedAt: reviewedAt,
+      framework: 'cefr',
+      level: 'B1'
+    })
+  ])
+
+  const reconciler = createJournalReconciler({
+    journal,
+    documents,
+    newEventId: () => `repair-${++eventCounter}`
+  })
+  const reader = createJournalReader({
+    journal,
+    documents,
+    profiles: {
+      list: () => Promise.resolve({ activeId: 'p1', profiles: [profile], warnings: [] })
+    },
+    reconcile: (profileId) => reconciler.reconcile(profileId),
+    now: () => now
+  })
+
+  return {
+    document,
+    review,
+    text,
+    tokens,
+    issues,
+    working,
     documents,
     journal,
     reader,
@@ -354,5 +465,131 @@ describe('journal reconciliation', () => {
     expect(
       events.some((event) => event.kind === 'issue_retraction' && event.targetEventId === 'gone-1')
     ).toBe(false)
+  })
+
+  it('retracts an invalid stored version exactly once and keeps the raw data intact', async () => {
+    const f = await invalidVersionFixture()
+    const before = await f.documents.get('p1', f.document.id)
+
+    await f.reader.count({ profileId: 'p1' })
+    const first = await f.journal.read('p1')
+    expect(first.events).toHaveLength(4)
+    const retractions = first.events.filter((event) => event.kind === 'review_retraction')
+    expect(retractions).toHaveLength(1)
+    expect(retractions[0]).toMatchObject({
+      documentVersionId: f.review.version.id,
+      invalidFields: ['summaryL1', 'issues.0.explanationL1', 'issues.1.explanationL1']
+    })
+    expect([...retractions[0]!.targetEventIds].sort()).toEqual(
+      ['orig-issue-1', 'orig-issue-2', 'orig-level'].sort()
+    )
+
+    // Raw history is append-only: every original event is still there.
+    for (const id of ['orig-issue-1', 'orig-issue-2', 'orig-level']) {
+      expect(first.events.some((event) => event.id === id)).toBe(true)
+    }
+    expect(journalRows(first.events)).toEqual([])
+    expect(journalCount(first.events)).toEqual({ issues: 0, excluded: 0, reviews: 0 })
+    const stats = journalStats(first.events, 'all', now)
+    expect(stats.rangeTotal).toBe(0)
+    expect(stats.reviews).toBe(0)
+    expect(stats.categories).toEqual([])
+    expect(journalTopCategories(first.events, now)).toEqual({ categories: [] })
+    expect(
+      levelImpressions(first.events, { framework: 'cefr', level: 'B1' }, null, now)
+    ).toMatchObject({ impressions: [], remaining: 6, suggestion: null })
+    expect(seenIssueCount(first.events, { category: '时态', quote: f.tokens[0]!.quote })).toBe(0)
+    expect(
+      buildDrillSet({
+        events: first.events,
+        scope: { mode: 'all' },
+        length: 6,
+        now,
+        attemptedSentences: new Set()
+      })
+    ).toMatchObject({ candidates: [], journalTotal: 0 })
+
+    // The version and the working draft are untouched by reconciliation.
+    const after = await f.documents.get('p1', f.document.id)
+    expect(after).toEqual(before)
+    expect(after.working).toEqual(f.working)
+    expect(after.versions[0]).toMatchObject({ summaryL1: 'test' })
+
+    // A second reconciliation appends nothing and allocates no new event id.
+    const length = first.events.length
+    const idCalls = f.nextEventIdCalls()
+    await f.reader.count({ profileId: 'p1' })
+    expect((await f.journal.read('p1')).events).toHaveLength(length)
+    expect(f.nextEventIdCalls()).toBe(idCalls)
+  })
+
+  it('keeps a later valid same-text replacement visible under its new event ids', async () => {
+    const f = await invalidVersionFixture()
+    await f.reader.count({ profileId: 'p1' })
+    const retracted = await f.journal.read('p1')
+    const originalRetraction = retracted.events.find((event) => event.kind === 'review_retraction')
+    if (!originalRetraction) throw new Error('missing retraction')
+
+    const replacement: Feedback = {
+      issues: [
+        {
+          id: 'i1',
+          quote: f.tokens[0]!.quote,
+          start: f.tokens[0]!.start,
+          end: f.tokens[0]!.end,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '这里需要用过去式，因为动作发生在昨天。'
+        }
+      ],
+      summaryL1: '整体清楚，论点明确。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' }
+    }
+    let validCounter = 0
+    const result = await settleFeedbackRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        documentTitle: f.document.meta.title,
+        documentKind: f.document.meta.kind,
+        text: f.text,
+        wordCount: 20,
+        framework: 'cefr',
+        modelId: 'hy4-flash-free',
+        feedback: replacement,
+        elapsedMs: 4300
+      },
+      {
+        documents: f.documents,
+        journal: f.journal,
+        newEventId: () => `valid-${++validCounter}`,
+        now: () => '2026-11-26T09:00:00.000Z'
+      }
+    )
+
+    // The unchanged text replaces the stored report at the same version address.
+    expect(result).toMatchObject({ documentVersionId: f.review.version.id, replaced: true })
+    await f.reader.list({ profileId: 'p1', range: 'all', category: null, query: null })
+    const events = (await f.journal.read('p1')).events
+    expect(events.filter((event) => event.kind === 'review_retraction')).toHaveLength(1)
+
+    const rows = journalRows(events)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.eventId).toMatch(/^valid-/u)
+    expect(rows[0]!.eventId).not.toBe('orig-issue-1')
+    expect(rows[0]).toMatchObject({ issueId: 'i1', category: '时态' })
+    expect(journalCount(events)).toEqual({ issues: 1, excluded: 0, reviews: 1 })
+    expect(journalStats(events, 'all', now).rangeTotal).toBe(1)
+    expect(journalTopCategories(events, now)).toEqual({
+      categories: [{ category: '时态', count: 1 }]
+    })
+    const impressions = levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)
+    expect(impressions.impressions).toHaveLength(1)
+    expect(impressions.impressions[0]!.eventId).toMatch(/^valid-/u)
+    expect(impressions.impressions[0]!.eventId).not.toBe('orig-level')
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions).toHaveLength(1)
+    expect(stored.versions[0]?.summaryL1).toBe('整体清楚，论点明确。')
   })
 })

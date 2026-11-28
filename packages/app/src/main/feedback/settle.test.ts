@@ -366,6 +366,32 @@ describe('settle a feedback run', () => {
     expect(drill.candidates.map((candidate) => candidate.sourceEventId)).toEqual(['e4'])
   })
 
+  it('rejects placeholder prose before writing any document version', async () => {
+    const f = await fixture()
+    await expect(
+      f.settle({
+        profileId: 'p1',
+        documentId: f.document.id,
+        documentTitle: f.document.meta.title,
+        documentKind: f.document.meta.kind,
+        text,
+        wordCount: 11,
+        framework: 'cefr',
+        modelId: 'm',
+        feedback: {
+          ...feedback,
+          summaryL1: 'test',
+          issues: [{ ...feedback.issues[0]!, explanationL1: '请确认字段名' }]
+        },
+        elapsedMs: 10
+      })
+    ).rejects.toThrow('invalid-feedback-content:summaryL1,issues.0.explanationL1')
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions).toEqual([])
+    expect((await f.journal.read('p1')).events).toEqual([])
+  })
+
   it('restores the previous document when the journal append fails', async () => {
     const f = await fixture()
     const before = await f.documents.get('p1', f.document.id)

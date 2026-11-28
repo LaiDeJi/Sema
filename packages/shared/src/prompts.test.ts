@@ -55,6 +55,17 @@ describe('feedback prompt', () => {
     expect(system).toContain('Write a real, useful sentence')
   })
 
+  it('forbids placeholders, bare test words, single letters, and field meta comments', () => {
+    const { system } = buildFeedbackMessages(input)
+    expect(system).toContain('Never output a bare test word, a single letter, a placeholder')
+    expect(system).toContain('a field name, a JSON key, or a note about the schema')
+    expect(system).toContain('`summaryL1`')
+    expect(system).toContain('`explanationL1`')
+    expect(system).toContain('请确认字段名')
+    expect(system).toContain('Do not ask for confirmation')
+    expect(system).toContain('A real sentence may mention a test')
+  })
+
   it('asks for exact quotes and occurrences, never model-computed offsets', () => {
     const { system } = buildFeedbackMessages(input)
     expect(system).toMatch(/exact substring/i)

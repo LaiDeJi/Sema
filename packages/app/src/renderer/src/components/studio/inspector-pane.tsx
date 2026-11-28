@@ -13,6 +13,8 @@ export interface InspectorPaneProps {
   run: RunState | null
   /** The version under review, when the run settled or was restored. */
   version: DocumentVersion | null
+  /** A stored version exists but its report is placeholder/meta prose. */
+  reviewUnavailable?: boolean
   /** The owning profile/document, for saved follow-up Q&A. */
   profileId: string
   documentId: string | null
@@ -46,6 +48,7 @@ export function InspectorPane({
   wordCount,
   run,
   version,
+  reviewUnavailable = false,
   profileId,
   documentId,
   l1,
@@ -102,9 +105,11 @@ export function InspectorPane({
       ? t('feedback.cancelled')
       : failure
         ? t('feedback.failed')
-        : version
-          ? t('feedback.issueCount', { count: version.issues.length })
-          : t('feedback.statusWaiting')
+        : reviewUnavailable
+          ? t('feedback.unavailableSlot')
+          : version
+            ? t('feedback.issueCount', { count: version.issues.length })
+            : t('feedback.statusWaiting')
 
   return (
     <aside
@@ -172,6 +177,18 @@ export function InspectorPane({
                 )
               )}
             </div>
+          </div>
+        </div>
+      ) : reviewUnavailable ? (
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="border-s-2 border-line-strong py-0.5 ps-3" role="status">
+            <h3 className="text-control font-medium text-ink">{t('feedback.unavailableTitle')}</h3>
+            <p className="mt-1 text-caption leading-[1.8] text-ink-2">
+              {t('feedback.unavailableBody')}
+            </p>
+            <Button size="sm" className="mt-2.5" onClick={onStart}>
+              {t('feedback.reviewAgain')}
+            </Button>
           </div>
         </div>
       ) : version ? (

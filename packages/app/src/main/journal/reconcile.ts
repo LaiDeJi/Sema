@@ -2,8 +2,11 @@ import {
   buildIssueJournalEvent,
   buildIssueRetractionJournalEvent,
   buildIssueRevisionJournalEvent,
+  buildReviewRetractionJournalEvent,
   currentJournalIssueEvents,
+  invalidFeedbackFields,
   normalizeQuote,
+  retractedJournalEventIds,
   type Document,
   type DocumentVersion,
   type Issue,
@@ -170,14 +173,29 @@ function replannedEvents(
 /** The pure plan: the exact append-only events one reconciliation needs. */
 export function planJournalReconciliation(input: JournalReconciliationInput): JournalEvent[] {
   const issueEventsByVersion = new Map<string, JournalIssueEvent[]>()
+  const levelEventsByVersion = new Map<string, JournalEvent[]>()
+  const retractedVersions = new Set<string>()
   for (const event of input.events) {
-    if (event.kind !== 'issue') continue
-    const key = eventVersionKey(event)
-    const list = issueEventsByVersion.get(key)
-    if (list) list.push(event)
-    else issueEventsByVersion.set(key, [event])
+    if (event.kind === 'issue') {
+      const key = eventVersionKey(event)
+      const list = issueEventsByVersion.get(key)
+      if (list) list.push(event)
+      else issueEventsByVersion.set(key, [event])
+      continue
+    }
+    if (event.kind === 'level') {
+      const key = versionKey(event.documentId, event.documentVersionId)
+      const list = levelEventsByVersion.get(key)
+      if (list) list.push(event)
+      else levelEventsByVersion.set(key, [event])
+      continue
+    }
+    if (event.kind === 'review_retraction') {
+      retractedVersions.add(versionKey(event.documentId, event.documentVersionId))
+    }
   }
 
+  const retractedEventIds = retractedJournalEventIds(input.events)
   const liveIssueByEventId = new Map(
     currentJournalIssueEvents(input.events).map(({ event, issue }) => [event.id, issue] as const)
   )
@@ -186,7 +204,38 @@ export function planJournalReconciliation(input: JournalReconciliationInput): Jo
   const documents = [...input.documents].sort((left, right) => left.id.localeCompare(right.id))
   for (const document of documents) {
     for (const version of document.versions) {
-      const versionEvents = issueEventsByVersion.get(versionKey(document.id, version.id)) ?? []
+      const key = versionKey(document.id, version.id)
+      const versionEvents = issueEventsByVersion.get(key) ?? []
+      const invalidFields = invalidFeedbackFields(version)
+
+      // An invalid stored report is never replanned into new issue events. Its
+      // still-live issue and level events get exactly one retraction; the raw
+      // version and every original event stay in place.
+      if (invalidFields.length > 0) {
+        if (retractedVersions.has(key)) continue
+        const targetEventIds = [
+          ...versionEvents
+            .filter((event) => liveIssueByEventId.has(event.id))
+            .map((event) => event.id),
+          ...(levelEventsByVersion.get(key) ?? [])
+            .filter((event) => !retractedEventIds.has(event.id))
+            .map((event) => event.id)
+        ]
+        if (targetEventIds.length === 0) continue
+        events.push(
+          buildReviewRetractionJournalEvent({
+            id: input.newEventId(),
+            profileId: input.profileId,
+            documentId: document.id,
+            documentVersionId: version.id,
+            filedAt: version.reviewedAt,
+            targetEventIds,
+            invalidFields
+          })
+        )
+        continue
+      }
+
       if (versionEvents.length === 0 && version.issues.length === 0) continue
       events.push(...replannedEvents(input, version, document, versionEvents, liveIssueByEventId))
     }

@@ -104,6 +104,24 @@ export const JournalIssueRetractionEventSchema = z.object({
 })
 export type JournalIssueRetractionEvent = z.infer<typeof JournalIssueRetractionEventSchema>
 
+/**
+ * A stored version whose report is not learner-facing prose (a language label,
+ * a bare test word, a field name, or meta instructions). The raw version and its
+ * original events stay in place; this append-only record takes their exact issue
+ * and level event ids out of every live projection. `invalidFields` holds field
+ * paths only, never the invalid content.
+ */
+export const JournalReviewRetractionEventSchema = z.object({
+  ...JournalBaseFields,
+  kind: z.literal('review_retraction'),
+  documentVersionId: z.string().min(1),
+  /** The exact `issue` and `level` events this version still has live. */
+  targetEventIds: z.array(z.string().min(1)).min(1),
+  /** Detector field paths, e.g. `summaryL1`, `issues.0.explanationL1`. */
+  invalidFields: z.array(z.string().min(1)).min(1)
+})
+export type JournalReviewRetractionEvent = z.infer<typeof JournalReviewRetractionEventSchema>
+
 /** One level impression per settled review, including empty and unchanged. */
 export const JournalLevelEventSchema = z.object({
   ...JournalBaseFields,
@@ -205,7 +223,8 @@ export const JournalEventSchema = z.discriminatedUnion('kind', [
   JournalLevelEventSchema,
   JournalExclusionEventSchema,
   JournalIssueRevisionEventSchema,
-  JournalIssueRetractionEventSchema
+  JournalIssueRetractionEventSchema,
+  JournalReviewRetractionEventSchema
 ])
 export type JournalEvent = z.infer<typeof JournalEventSchema>
 
@@ -414,5 +433,33 @@ export function buildLevelJournalEvent(input: LevelEventInput): JournalLevelEven
     source: 'feedback',
     framework: input.framework,
     level: input.level
+  }
+}
+
+export interface ReviewRetractionEventInput {
+  id: string
+  profileId: string
+  documentId: string
+  documentVersionId: string
+  filedAt: DocumentTimestamp
+  targetEventIds: readonly string[]
+  invalidFields: readonly string[]
+}
+
+/** Builds one review retraction for an invalid stored version. */
+export function buildReviewRetractionJournalEvent(
+  input: ReviewRetractionEventInput
+): JournalReviewRetractionEvent {
+  return {
+    v: JOURNAL_SCHEMA_VERSION,
+    id: input.id,
+    kind: 'review_retraction',
+    profileId: input.profileId,
+    documentId: input.documentId,
+    documentVersionId: input.documentVersionId,
+    filedAt: input.filedAt,
+    source: 'feedback',
+    targetEventIds: [...input.targetEventIds],
+    invalidFields: [...input.invalidFields]
   }
 }
