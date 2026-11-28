@@ -418,10 +418,29 @@ export type DrillJudgeStatus = (typeof DRILL_JUDGE_STATUSES)[number]
 export interface DrillJudgeState {
   runId: string
   profileId: string
+  /** The exercise being judged, so a restored round can reattach the verdict. */
+  sourceEventId: string
   status: DrillJudgeStatus
   slow: boolean
   judgement: DrillJudgement | null
   failure: RunFailure | null
+}
+
+/**
+ * The live round's narrow read for a surface that was left and re-entered.
+ * Main keeps the round and any in-flight judge alive; `attempts` holds what has
+ * been recorded so far, in exercise order. `judgeRunId` is the run to reattach
+ * to while a judge is in flight, and null once that judge settles.
+ */
+export interface DrillRoundState {
+  sessionId: string
+  profileId: string
+  scope: DrillScope
+  chosenLength: DrillLength
+  startedAt: string
+  exercises: DrillExercise[]
+  attempts: DrillAttempt[]
+  judgeRunId: string | null
 }
 
 /** The model's whole generation output: one L1 instruction per selected event. */

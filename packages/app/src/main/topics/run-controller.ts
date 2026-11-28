@@ -350,11 +350,9 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
       if (!run) return
       if (!run.terminal) {
         run.abort.abort()
-        run.clock?.stop()
-        run.terminal = true
-        run.settling = false
-        run.resolveStarted()
-        for (const waiter of run.waiters.splice(0)) waiter(run.state)
+        // Publish the terminal cancel so every observer (activity registry,
+        // renderer notice tracker, waiters) sees the same single settle.
+        finish(run, { status: 'cancelled', failure: null, batch: null })
       }
       runs.delete(input.profileId)
     }

@@ -23,6 +23,7 @@ import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
 import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
+import { observeRun } from '../runs/activity'
 import { finalizeTopicBatch, prepareTopicBatch, type PreparedTopicBatch } from './batch'
 import type { TopicBatchStore } from './batch-store'
 import { createTopicsProvider, type TopicsProvider } from './provider'
@@ -286,7 +287,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
     },
 
     applyVerification,
-    onChanged: broadcastRun
+    onChanged: (state) => observeRun('topics', state, broadcastRun)
   })
 
   ipcMain.handle(IPC.topicsGenerate, async (_event, raw: unknown): Promise<TopicRunState> => {

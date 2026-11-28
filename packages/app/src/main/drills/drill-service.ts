@@ -13,6 +13,7 @@ import {
   type DrillJudgeState,
   type DrillLength,
   type DrillPreview,
+  type DrillRoundState,
   type DrillScope,
   type DrillSession,
   type DrillSessionSummary,
@@ -65,6 +66,8 @@ export interface DrillServiceDeps {
   log(record: LogRecord): Promise<void>
   applyVerification(outcome: VerificationOutcome, context: DrillCallContext): Promise<void>
   onGenerationChanged(state: DrillGenerationState): void
+  /** Broadcasts every judge transition, including terminal ones. */
+  onJudgeChanged?: (state: DrillJudgeState) => void
   now?: () => Date
   newId?: () => string
   timers?: RunTimers
@@ -126,6 +129,12 @@ export interface DrillService {
   abandon(options: DrillFinishOptions): Promise<void>
   get(options: DrillFinishOptions): Promise<DrillSession>
   history(profileId: string): Promise<DrillHistoryResult>
+  /** The profile's live generation state, including a settled one, or null. */
+  generationState(profileId: string): DrillGenerationState | null
+  /** The live round by session, or the profile's most recent one, or null. */
+  roundState(request: { profileId: string; sessionId?: string }): DrillRoundState | null
+  /** The retained judge state for one run id, running or terminal, or null. */
+  judgeState(runId: string): DrillJudgeState | null
 }
 
 interface ActiveRound {
@@ -134,6 +143,8 @@ interface ActiveRound {
   scope: DrillScope
   chosenLength: DrillLength
   startedAt: string
+  /** Creation order; breaks ties between rounds sharing a timestamp. */
+  sequence: number
   /** Snapshot fields for a failure before a fresh context loads. */
   baseUrl: string
   endpointHost: string
@@ -158,6 +169,7 @@ interface GenerationRun {
 
 interface JudgeRun {
   profileId: string
+  sessionId: string
   abort: AbortController
   clock: RunTimerSet | null
   slow: boolean
@@ -200,7 +212,11 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
 
   const rounds = new Map<string, ActiveRound>()
   const generationByProfile = new Map<string, GenerationRun>()
+  /** In-flight aborts only; removed as soon as a judge settles. */
   const judgingRuns = new Map<string, JudgeRun>()
+  /** Running and terminal states are retained for app-session rehydration. */
+  const judgeStates = new Map<string, DrillJudgeState>()
+  let roundSequence = 0
 
   function elapsedSince(startedAt: number): number {
     return Math.max(0, Math.round(timers.now() - startedAt))
@@ -210,6 +226,42 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     run.state = { ...run.state, ...patch }
     deps.onGenerationChanged(run.state)
     return run.state
+  }
+
+  function publishJudge(state: DrillJudgeState): DrillJudgeState {
+    judgeStates.set(state.runId, state)
+    deps.onJudgeChanged?.(state)
+    return state
+  }
+
+  /** The first terminal state wins; a late cancel must not republish a verdict. */
+  function settleJudge(state: DrillJudgeState): DrillJudgeState {
+    const current = judgeStates.get(state.runId)
+    if (current && current.status !== 'running') return current
+    return publishJudge(state)
+  }
+
+  function liveJudgeRunId(round: ActiveRound): string | null {
+    let current: string | null = null
+    for (const [runId, run] of judgingRuns) {
+      if (run.sessionId === round.sessionId && run.profileId === round.profileId) current = runId
+    }
+    return current
+  }
+
+  function toRoundState(round: ActiveRound): DrillRoundState {
+    return {
+      sessionId: round.sessionId,
+      profileId: round.profileId,
+      scope: round.scope,
+      chosenLength: round.chosenLength,
+      startedAt: round.startedAt,
+      exercises: round.exercises,
+      attempts: round.exercises
+        .map((exercise) => round.attempts.get(exercise.sourceEventId))
+        .filter((attempt): attempt is DrillAttempt => attempt !== undefined),
+      judgeRunId: liveJudgeRunId(round)
+    }
   }
 
   function generationClock(run: GenerationRun): RunTimerSet {
@@ -371,6 +423,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
       scope: run.scope,
       chosenLength: run.chosenLength,
       startedAt: isoNow(),
+      sequence: ++roundSequence,
       baseUrl: run.context.baseUrl,
       endpointHost: run.context.endpointHost,
       modelId: run.context.modelId,
@@ -430,11 +483,17 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     return exercise
   }
 
-  function judgeClock(run: JudgeRun, timeout: (reason: RunTimeoutReason) => void): RunTimerSet {
+  function judgeClock(
+    run: JudgeRun,
+    runId: string,
+    timeout: (reason: RunTimeoutReason) => void
+  ): RunTimerSet {
     if (!run.clock) {
       run.clock = createRunTimers(timers, {
         onSlow: () => {
           run.slow = true
+          const current = judgeStates.get(runId)
+          if (current && current.status === 'running') publishJudge({ ...current, slow: true })
         },
         onTimeout: timeout,
         inactive: () => run.timedOut || run.cancelled
@@ -548,22 +607,27 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     async judge(options) {
       const round = findRound(options.profileId, options.sessionId)
       const exercise = findExercise(round, options.sourceEventId)
+      const runningState: DrillJudgeState = {
+        runId: options.runId,
+        profileId: options.profileId,
+        sourceEventId: options.sourceEventId,
+        status: 'running',
+        slow: false,
+        judgement: null,
+        failure: null
+      }
 
       // There is nothing for the model to judge: no request leaves the app.
       if (isUnchangedAnswer(exercise.sentence, options.answer)) {
-        return {
-          runId: options.runId,
-          profileId: options.profileId,
-          status: 'unchanged',
-          slow: false,
-          judgement: null,
-          failure: null
-        }
+        publishJudge(runningState)
+        return settleJudge({ ...runningState, status: 'unchanged' })
       }
 
       if (judgingRuns.has(options.runId)) throw new Error('drill-judge-running')
+      publishJudge(runningState)
       const judgeRun: JudgeRun = {
         profileId: options.profileId,
+        sessionId: round.sessionId,
         abort: new AbortController(),
         clock: null,
         slow: false,
@@ -587,16 +651,9 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         context = await deps.loadContext(options.profileId)
         const callContext = context
         if (judgeRun.cancelled) {
-          return {
-            runId: options.runId,
-            profileId: options.profileId,
-            status: 'cancelled',
-            slow: judgeRun.slow,
-            judgement: null,
-            failure: null
-          }
+          return settleJudge({ ...runningState, slow: judgeRun.slow, status: 'cancelled' })
         }
-        clock = judgeClock(judgeRun, timeout)
+        clock = judgeClock(judgeRun, options.runId, timeout)
         clock.start()
 
         const messages = buildDrillJudgeMessages({
@@ -621,14 +678,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
 
         if (judgeRun.timedOut) throw new Error('judge-timeout')
         if (judgeRun.cancelled) {
-          return {
-            runId: options.runId,
-            profileId: options.profileId,
-            status: 'cancelled',
-            slow: judgeRun.slow,
-            judgement: null,
-            failure: null
-          }
+          return settleJudge({ ...runningState, slow: judgeRun.slow, status: 'cancelled' })
         }
 
         const previous = round.attempts.get(exercise.sourceEventId)
@@ -656,14 +706,12 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
           .catch(() => {})
         void deps.applyVerification('success', callContext).catch(() => {})
 
-        return {
-          runId: options.runId,
-          profileId: options.profileId,
-          status: 'judged',
+        return settleJudge({
+          ...runningState,
           slow: judgeRun.slow,
-          judgement,
-          failure: null
-        }
+          status: 'judged',
+          judgement
+        })
       } catch (error) {
         clock?.stop()
         const failureContext = context ?? {
@@ -672,14 +720,7 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
           apiKey: round.apiKey
         }
         if (judgeRun.cancelled) {
-          return {
-            runId: options.runId,
-            profileId: options.profileId,
-            status: 'cancelled',
-            slow: judgeRun.slow,
-            judgement: null,
-            failure: null
-          }
+          return settleJudge({ ...runningState, slow: judgeRun.slow, status: 'cancelled' })
         }
         const mapped = judgeRun.timedOut
           ? {
@@ -701,14 +742,12 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
         if (context && (mapped.failure.kind === 'auth' || mapped.failure.kind === 'model')) {
           void deps.applyVerification(mapped.failure.kind, context).catch(() => {})
         }
-        return {
-          runId: options.runId,
-          profileId: options.profileId,
-          status: 'failed',
+        return settleJudge({
+          ...runningState,
           slow: judgeRun.slow,
-          judgement: null,
+          status: 'failed',
           failure: mapped.failure
-        }
+        })
       } finally {
         clock?.stop()
         judgingRuns.delete(options.runId)
@@ -718,8 +757,13 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     cancelJudge(options) {
       const run = judgingRuns.get(options.runId)
       if (!run || run.profileId !== options.profileId) return Promise.resolve()
+      if (run.cancelled || run.timedOut) return Promise.resolve()
       run.cancelled = true
       run.abort.abort()
+      const current = judgeStates.get(options.runId)
+      if (current?.status === 'running') {
+        publishJudge({ ...current, status: 'cancelled', judgement: null, failure: null })
+      }
       return Promise.resolve()
     },
 
@@ -776,6 +820,27 @@ export function createDrillService(deps: DrillServiceDeps): DrillService {
     async history(profileId) {
       const sessions = await deps.drills.list(profileId)
       return { sessions, total: sessions.length }
+    },
+
+    generationState(profileId) {
+      return generationByProfile.get(profileId)?.state ?? null
+    },
+
+    roundState(request) {
+      if (request.sessionId !== undefined) {
+        const round = rounds.get(request.sessionId)
+        if (!round || round.profileId !== request.profileId) return null
+        return toRoundState(round)
+      }
+      const live = [...rounds.values()]
+        .filter((round) => round.profileId === request.profileId)
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.sequence - a.sequence)
+      const round = live[0]
+      return round ? toRoundState(round) : null
+    },
+
+    judgeState(runId) {
+      return judgeStates.get(runId) ?? null
     }
   }
 }

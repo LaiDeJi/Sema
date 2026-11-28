@@ -19,6 +19,7 @@ import type {
   DrillJudgeState,
   DrillLength,
   DrillPreview,
+  DrillRoundState,
   DrillScope,
   DrillSession,
   DrillSessionSummary
@@ -108,6 +109,14 @@ export const IPC = {
   drillsCancel: 'drills:cancel',
   /** main → renderer; `已准备 n / N`, then ready/empty/failed. */
   drillsChanged: 'drills:changed',
+  /** Null when this app session has no generation state for the profile. */
+  drillsGenerationState: 'drills:generationState',
+  /** The profile's live round (or one addressed by session id), with attempts. */
+  drillsRoundState: 'drills:roundState',
+  /** Null when this app session has no state for the judge run id. */
+  drillsJudgeState: 'drills:judgeState',
+  /** main → renderer; every judge state change, including terminal ones. */
+  drillsJudgeChanged: 'drills:judgeChanged',
   drillsJudge: 'drills:judge',
   drillsJudgeCancel: 'drills:judgeCancel',
   drillsSkip: 'drills:skip',
@@ -441,7 +450,9 @@ export interface JournalApi {
  * 专项练习: the range preview, one generation call, one judging call per
  * answer, and the round record. Main builds the set from the journal, owns both
  * LLM calls, and writes `profiles/<id>/drills/<sessionId>.json`; the renderer
- * sends ids, scope, length, and the answer only.
+ * sends ids, scope, length, and the answer only. Leaving the surface keeps the
+ * round and any in-flight judge alive in main: navigation never cancels, and
+ * the narrow reads restore the round and its verdict on return.
  */
 export interface DrillPreviewRequest {
   profileId: string
@@ -503,6 +514,15 @@ export interface DrillGetRequest {
   sessionId: string
 }
 
+/**
+ * Without a session id, main returns the profile's active (unfinished) round,
+ * most recent first. A named round is returned only if the profile owns it.
+ */
+export interface DrillRoundStateRequest {
+  profileId: string
+  sessionId?: string
+}
+
 export interface DrillHistoryRequest {
   profileId: string
 }
@@ -522,10 +542,18 @@ export interface DrillsApi {
   cancel(request: DrillCancelRequest): Promise<DrillGenerationState>
   /** Subscribes to every generation state; returns the unsubscribe. */
   onGenerationChanged(listener: (state: DrillGenerationState) => void): () => void
+  /** Null when this app session has no generation state for the profile. */
+  generationState(profileId: string): Promise<DrillGenerationState | null>
+  /** Rehydrates the live round, its attempts, and its in-flight judge run id. */
+  roundState(request: DrillRoundStateRequest): Promise<DrillRoundState | null>
   /** One model call per answer; the unchanged sentence never leaves the app. */
   judge(request: DrillJudgeRequest): Promise<DrillJudgeState>
   /** Aborts a pending judging call; the answer stays with the user. */
   cancelJudge(request: DrillJudgeCancelRequest): Promise<void>
+  /** Retains running and terminal states for app-session rehydration. */
+  judgeState(runId: string): Promise<DrillJudgeState | null>
+  /** Subscribes to every judge transition, including terminal ones. */
+  onJudgeChanged(listener: (state: DrillJudgeState) => void): () => void
   /** Records a skip and reveals the explanation + reference. */
   skip(request: DrillSkipRequest): Promise<DrillAttempt>
   /** Atomic session write; resolves with null when nothing was recorded. */

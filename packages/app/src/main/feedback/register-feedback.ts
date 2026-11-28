@@ -19,6 +19,7 @@ import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
 import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
+import { observeRun } from '../runs/activity'
 import { createFeedbackProvider } from './provider'
 import { createFeedbackRunController, type FeedbackRunSnapshot } from './run-controller'
 import { settleFeedbackRun } from './settle'
@@ -154,7 +155,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
 
     applyVerification,
 
-    onChanged: (state) => broadcastRun(state)
+    onChanged: (state) => observeRun('feedback', state, broadcastRun)
   })
 
   ipcMain.handle(IPC.feedbackStart, async (_event, raw: unknown) => {

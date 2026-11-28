@@ -14,6 +14,7 @@ import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
 import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
+import { observeRun } from '../runs/activity'
 import { createSecondOpinionProvider } from './provider'
 import { createSecondOpinionController, type SecondOpinionSnapshot } from './run-controller'
 
@@ -125,7 +126,7 @@ export function registerSecondOpinionIpc(deps: SecondOpinionIpcDeps): void {
       broadcastConnection: deps.broadcastConnection
     }),
 
-    onChanged: broadcastState
+    onChanged: (state) => observeRun('second-opinion', state, broadcastState)
   })
 
   ipcMain.handle(IPC.journalSecondOpinion, async (_event, raw: unknown) => {

@@ -183,6 +183,15 @@ describe('topic run controller', () => {
     expect(test.logs[0]).toMatchObject({ surface: 'topics', failureKind: null })
   })
 
+  it('publishes a cancelled settle when reset aborts a live run', async () => {
+    const test = harness()
+    await test.controller.start(request)
+    expect(test.states.map((state) => state.status)).toEqual(['running'])
+    test.controller.reset({ profileId: 'p1' })
+    expect(test.states.map((state) => state.status)).toEqual(['running', 'cancelled'])
+    expect(test.controller.state({ profileId: 'p1' })).toBeNull()
+  })
+
   it('marks a batch as session-only when the durable write reports failure', async () => {
     const test = harness({}, false)
     await test.controller.start(request)

@@ -1,7 +1,14 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
 import { registerIpc } from './ipc'
+import { decideQuit, quitChoice, runActivity } from './runs/activity'
 import { migrateLegacyUserData } from './user-data'
+
+// A quit warning is a one-way decision: only "Quit anyway" bypasses it for the
+// rest of this process. Closing the window is not quitting (see
+// window-all-closed below) and never touches this state or the run registry.
+let quitOverride = false
+let warningPending = false
 
 // Isolated userData for the Electron smoke run and manual debugging. Production
 // launches never set it, so the normal Electron path stays untouched.
@@ -48,6 +55,42 @@ void app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+app.on('before-quit', (event) => {
+  const decision = decideQuit({
+    activeCount: runActivity.count(),
+    override: quitOverride,
+    warningPending
+  })
+  if (decision === 'allow') return
+
+  event.preventDefault()
+  if (decision === 'prevent') return
+
+  warningPending = true
+  void dialog
+    .showMessageBox({
+      type: 'warning',
+      buttons: ['Return to Sema', 'Quit anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      message: 'Model calls are still running',
+      detail:
+        'Sema is still working on model requests. If you quit now, unfinished results will be lost. You can return to Sema and wait, or quit anyway.'
+    })
+    .then(({ response }) => {
+      warningPending = false
+      if (quitChoice(response) === 'quit') {
+        quitOverride = true
+        runActivity.clear()
+        app.quit()
+      }
+    })
+    .catch(() => {
+      // A dialog failure must not leave every later quit permanently blocked.
+      warningPending = false
+    })
 })
 
 app.on('window-all-closed', () => {

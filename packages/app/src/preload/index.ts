@@ -4,6 +4,7 @@ import {
   type ConnectionView,
   type DiscussionState,
   type DrillGenerationState,
+  type DrillJudgeState,
   type JournalChanged,
   type RunState,
   type SecondOpinionState,
@@ -113,6 +114,16 @@ const api: SemaApi = {
       ipcRenderer.on(IPC.drillsChanged, handler)
       return () => {
         ipcRenderer.removeListener(IPC.drillsChanged, handler)
+      }
+    },
+    generationState: (profileId) => ipcRenderer.invoke(IPC.drillsGenerationState, profileId),
+    roundState: (request) => ipcRenderer.invoke(IPC.drillsRoundState, request),
+    judgeState: (runId) => ipcRenderer.invoke(IPC.drillsJudgeState, runId),
+    onJudgeChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: DrillJudgeState): void => listener(state)
+      ipcRenderer.on(IPC.drillsJudgeChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.drillsJudgeChanged, handler)
       }
     },
     judge: (request) => ipcRenderer.invoke(IPC.drillsJudge, request),

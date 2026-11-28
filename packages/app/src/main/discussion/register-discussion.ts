@@ -18,6 +18,7 @@ import type { LogWriter } from '../logging/log-writer'
 import type { ProfileStore } from '../profile/profile-store'
 import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
+import { observeRun } from '../runs/activity'
 import { createDiscussionProvider } from './provider'
 import { createDiscussionController, type DiscussionSnapshot } from './run-controller'
 
@@ -157,7 +158,7 @@ export function registerDiscussionIpc(deps: DiscussionIpcDeps): void {
       broadcastConnection: deps.broadcastConnection
     }),
 
-    onChanged: broadcastDiscussion
+    onChanged: (state) => observeRun('discussion', state, broadcastDiscussion)
   })
 
   ipcMain.handle(IPC.discussionStart, async (_event, raw: unknown) => {

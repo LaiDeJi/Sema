@@ -38,8 +38,27 @@ export type RunTimeoutReason = (typeof RUN_TIMEOUT_REASONS)[number]
 /** True only for a live run; cancel is a no-op for every other status. */
 export const RUN_SETTLED_STATUSES = ['settled', 'settled-empty', 'cancelled', 'failed'] as const
 
+/**
+ * Every terminal status across the run frame and the drill variants. Main and
+ * renderer share this so an activity registry and an off-surface notice cannot
+ * disagree about what ended a run. Cancellation is terminal here, but the
+ * notice layer filters it out explicitly.
+ */
+export const RUN_TERMINAL_STATUSES = [
+  ...RUN_SETTLED_STATUSES,
+  'empty',
+  'ready',
+  'unchanged',
+  'judged',
+  'unavailable'
+] as const
+
 export function isRunLive(status: RunStatus): boolean {
   return status === 'running'
+}
+
+export function isRunTerminalStatus(status: string): boolean {
+  return (RUN_TERMINAL_STATUSES as readonly string[]).includes(status)
 }
 
 /** At 20 s the inspector adds the quiet "taking longer" line. */

@@ -13,8 +13,10 @@ import {
   instructionNamesFix,
   isUnchangedAnswer,
   type DrillAttempt,
+  type DrillRoundState,
   type DrillSession
 } from './drills'
+import { IPC } from './ipc'
 
 const sentence = 'Yesterday I go to a coffee shop.'
 const exercise = {
@@ -280,5 +282,30 @@ describe('DrillSession', () => {
       )
     )
     expect(capped).toMatchObject({ chosenLength: 12, actualLength: 7, endedEarly: false })
+  })
+})
+
+describe('drill read contract', () => {
+  it('exposes one channel per narrow read plus one judge broadcast', () => {
+    expect(IPC.drillsGenerationState).toBe('drills:generationState')
+    expect(IPC.drillsRoundState).toBe('drills:roundState')
+    expect(IPC.drillsJudgeState).toBe('drills:judgeState')
+    expect(IPC.drillsJudgeChanged).toBe('drills:judgeChanged')
+    expect(new Set(Object.values(IPC)).size).toBe(Object.values(IPC).length)
+  })
+
+  it('carries the live round with its attempts and optional judge run id', () => {
+    const state: DrillRoundState = {
+      sessionId: 's1',
+      profileId: 'p1',
+      scope: { mode: 'all' },
+      chosenLength: 6,
+      startedAt: '2026-11-18T04:00:00.000Z',
+      exercises: [exercise],
+      attempts: [attempt()],
+      judgeRunId: null
+    }
+    expect(state.attempts).toHaveLength(1)
+    expect(state.judgeRunId).toBeNull()
   })
 })

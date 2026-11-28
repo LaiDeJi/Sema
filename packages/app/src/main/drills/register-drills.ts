@@ -1,8 +1,9 @@
-import { ipcMain } from 'electron'
-import { DrillLengthSchema, DrillScopeSchema, IPC } from '@sema/shared'
+import { BrowserWindow, ipcMain } from 'electron'
+import { DrillLengthSchema, DrillScopeSchema, IPC, type DrillJudgeState } from '@sema/shared'
 import type { DrillService } from './drill-service'
 import type { DrillCancelOptions, DrillFinishOptions } from './drill-service'
 import { objectBody, requiredBoolean, requiredString } from '../ipc-args'
+import { observeRun } from '../runs/activity'
 
 /**
  * The drill surface's typed IPC. Every payload is validated before the service
@@ -10,10 +11,30 @@ import { objectBody, requiredBoolean, requiredString } from '../ipc-args'
  * receives a path and never builds a prompt.
  */
 
+/**
+ * main → renderer; every judge transition, including a terminal verdict, so a
+ * surface left mid-call can reattach. Wire as `onJudgeChanged` in main's
+ * `createDrillService` deps.
+ */
+export function broadcastDrillJudge(state: DrillJudgeState): void {
+  observeRun('drill-judge', state, (published) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(IPC.drillsJudgeChanged, published)
+    }
+  })
+}
+
 /** An answer may be empty: deleting everything is still an answer to judge. */
 function requiredAnswer(value: unknown): string {
   if (typeof value !== 'string') throw new Error('drill-answer-invalid')
   return value
+}
+
+/** The narrow reads take a bare id or the same body as the other drill calls. */
+function idFrom(raw: unknown, field: 'profileId' | 'runId', code: string): string {
+  if (typeof raw === 'string') return requiredString(raw, code)
+  const body = objectBody(raw, 'drills-request-invalid')
+  return requiredString(body[field], code)
 }
 
 function profileRequest(raw: unknown): { profileId: string } {
@@ -50,10 +71,27 @@ function sessionOptions(raw: unknown): DrillFinishOptions {
   }
 }
 
+function roundStateOptions(raw: unknown): { profileId: string; sessionId?: string } {
+  const body = objectBody(raw, 'drills-request-invalid')
+  const request: { profileId: string; sessionId?: string } = {
+    profileId: requiredString(body['profileId'], 'profile-id-invalid')
+  }
+  if (body['sessionId'] !== undefined && body['sessionId'] !== null) {
+    request.sessionId = requiredString(body['sessionId'], 'drill-session-id-invalid')
+  }
+  return request
+}
+
 export function registerDrillsIpc(service: DrillService): void {
   ipcMain.handle(IPC.drillsPreview, (_event, raw: unknown) => service.preview(scopeLengthBody(raw)))
   ipcMain.handle(IPC.drillsStart, (_event, raw: unknown) => service.start(scopeLengthBody(raw)))
   ipcMain.handle(IPC.drillsCancel, (_event, raw: unknown) => service.cancel(cancelOptions(raw)))
+  ipcMain.handle(IPC.drillsGenerationState, (_event, raw: unknown) =>
+    service.generationState(idFrom(raw, 'profileId', 'profile-id-invalid'))
+  )
+  ipcMain.handle(IPC.drillsRoundState, (_event, raw: unknown) =>
+    service.roundState(roundStateOptions(raw))
+  )
 
   ipcMain.handle(IPC.drillsJudge, (_event, raw: unknown) => {
     const body = objectBody(raw, 'drills-request-invalid')
@@ -68,6 +106,9 @@ export function registerDrillsIpc(service: DrillService): void {
   })
   ipcMain.handle(IPC.drillsJudgeCancel, (_event, raw: unknown) =>
     service.cancelJudge(cancelOptions(raw))
+  )
+  ipcMain.handle(IPC.drillsJudgeState, (_event, raw: unknown) =>
+    service.judgeState(idFrom(raw, 'runId', 'run-id-invalid'))
   )
 
   ipcMain.handle(IPC.drillsSkip, (_event, raw: unknown) => {

@@ -6,7 +6,8 @@ import {
   RunFailureSchema,
   RunStateSchema,
   failureActions,
-  failureCopy
+  failureCopy,
+  isRunTerminalStatus
 } from './run'
 
 const runningState = {
@@ -31,6 +32,23 @@ describe('run state envelope', () => {
   it('accepts every settled and failure status', () => {
     for (const status of ['idle', 'settled', 'settled-empty', 'cancelled', 'failed'] as const) {
       expect(RunStateSchema.safeParse({ ...runningState, status }).success).toBe(true)
+    }
+  })
+
+  it('shares one terminal vocabulary for main and renderer run tracking', () => {
+    for (const status of [
+      'settled',
+      'settled-empty',
+      'cancelled',
+      'failed',
+      'ready',
+      'empty',
+      'judged'
+    ]) {
+      expect(isRunTerminalStatus(status)).toBe(true)
+    }
+    for (const status of ['idle', 'running', 'settling', 'unknown']) {
+      expect(isRunTerminalStatus(status)).toBe(false)
     }
   })
 

@@ -47,7 +47,7 @@ import { createDrillService } from './drills/drill-service'
 import { createDrillStore } from './drills/drill-store'
 import { registerDiscussionIpc } from './discussion/register-discussion'
 import { createDrillProvider } from './drills/provider'
-import { registerDrillsIpc } from './drills/register-drills'
+import { broadcastDrillJudge, registerDrillsIpc } from './drills/register-drills'
 import { registerFeedbackIpc } from './feedback/register-feedback'
 import { createRunVerifier } from './llm/verification'
 import { objectBody, requiredId } from './ipc-args'
@@ -61,6 +61,7 @@ import { createLogWriter } from './logging/log-writer'
 import { probeLogRecord } from './logging/probe-log'
 import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
+import { runActivity } from './runs/activity'
 import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
 import { createTopicBatchStore } from './topics/batch-store'
 import { registerTopicsIpc } from './topics/register-topics'
@@ -74,6 +75,7 @@ function broadcastConnection(view: ConnectionView): void {
 
 /** `已准备 n / N`: the drill range follows one generation run's states. */
 function broadcastDrillGeneration(state: DrillGenerationState): void {
+  runActivity.observe({ runId: state.runId, surface: 'drill-generation', status: state.status })
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.drillsChanged, state)
   }
@@ -554,7 +556,8 @@ export function registerIpc(): void {
       if (record.failureKind !== null) await logWriter.writeError(record)
     },
     applyVerification: verifyDrillRun,
-    onGenerationChanged: broadcastDrillGeneration
+    onGenerationChanged: broadcastDrillGeneration,
+    onJudgeChanged: broadcastDrillJudge
   })
   registerDrillsIpc(drillService)
 
