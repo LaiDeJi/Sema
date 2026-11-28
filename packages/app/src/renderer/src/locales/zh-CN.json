@@ -602,5 +602,31 @@
     "announceIssue": "第 {{index}} 处，共 {{total}} 处，{{category}}。",
     "reviewingCount_one": "批改中… · 已收到 {{count}} 个问题",
     "reviewingCount_other": "批改中… · 已收到 {{count}} 个问题"
+  },
+  "runNotice": {
+    "feedbackTitle": "批改已完成",
+    "feedbackDone": "写作里有新的反馈可以查看。",
+    "feedbackFailed": "这次批改没能完成，回到写作可以重试。",
+    "discussionTitle": "追问已回复",
+    "discussionDone": "你的追问已经有回答了。",
+    "discussionFailed": "这次追问没能完成。",
+    "secondOpinionTitle": "复核已完成",
+    "secondOpinionDone": "错题复核已经结束。",
+    "secondOpinionFailed": "这次复核没能完成。",
+    "topicsTitle": "选题已生成",
+    "topicsDone": "新一批题目已经保存。",
+    "topicsFailed": "这次选题没能完成。",
+    "topicsSessionOnly": "新题目已经生成，但保存到下次失败了，本次会话可用。",
+    "drillGenerationTitle": "练习已备好",
+    "drillGenerationDone": "新一轮练习已经准备好。",
+    "drillGenerationFailed": "这次出题没能完成。",
+    "drillJudgeTitle": "批改已备好",
+    "drillJudgeDone": "这道题的判定已经出来了。",
+    "drillJudgeFailed": "这次判定没能完成。",
+    "viewWriting": "查看写作",
+    "viewJournal": "查看错题本",
+    "viewTopics": "查看选题",
+    "viewDrills": "查看专项练习",
+    "dismiss": "知道了"
   }
 }

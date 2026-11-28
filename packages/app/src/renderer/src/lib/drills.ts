@@ -1,4 +1,4 @@
-import type { DrillCounts, DrillScope, DrillVerdict } from '@sema/shared'
+import type { DrillAttempt, DrillCounts, DrillScope, DrillVerdict } from '@sema/shared'
 
 /**
  * Renderer-only derivations for 专项练习. The summary takeaway is computed here
@@ -21,6 +21,21 @@ export interface DrillResultEntry extends DrillResultLike {
   answer: string
   /** True once `当时的解释` was opened for this exercise. */
   hintUsed: boolean
+}
+
+/**
+ * Restores one recorded attempt to the round's live result shape. Main keeps
+ * attempts in memory until `结束本轮`, so returning to a round after navigation
+ * shows exactly the verdict that was already recorded.
+ */
+export function drillResultFromAttempt(attempt: DrillAttempt): DrillResultEntry {
+  return {
+    status: attempt.status,
+    verdict: attempt.verdict,
+    noteL1: attempt.noteL1,
+    answer: attempt.answer,
+    hintUsed: attempt.hintUsed
+  }
 }
 
 /**

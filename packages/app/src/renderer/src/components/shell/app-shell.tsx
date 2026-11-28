@@ -2,6 +2,12 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
 import { hasRailCollapsePreference, persistRailCollapsed, readRailCollapsed } from '../../lib/rail'
+import {
+  RUN_NOTICE_ACTION_KEYS,
+  RUN_NOTICE_BODY_KEYS,
+  RUN_NOTICE_TITLE_KEYS,
+  type RunNotice
+} from '../../lib/run-notices'
 import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
 import type { TopicHandoff } from '../../lib/topics'
 import { SettingsWindow } from '../settings/settings-page'
@@ -47,6 +53,9 @@ export interface AppShellProps {
   onConnectionFocusConsumed: () => void
   /** The studio consumed the one-shot writing focus request. */
   onSurfaceFocusConsumed: () => void
+  /** One polite notice for a run that settled while another surface was shown. */
+  runNotice?: RunNotice | null
+  onViewRunNotice?: (notice: RunNotice) => void
 }
 
 /**
@@ -77,7 +86,9 @@ export function AppShell({
   onCheckConnection,
   onConnectionDirtyChange,
   onConnectionFocusConsumed,
-  onSurfaceFocusConsumed
+  onSurfaceFocusConsumed,
+  runNotice = null,
+  onViewRunNotice
 }: AppShellProps): JSX.Element {
   const { t } = useTranslation()
   const [showToast, setShowToast] = useState(toast)
@@ -194,7 +205,37 @@ export function AppShell({
         />
       )}
 
-      {showToast && (
+      {runNotice && (
+        <div
+          className="fixed inset-x-0 bottom-6 z-[60] flex justify-center px-6"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="max-w-[520px] rounded-token border border-line-strong bg-card px-3.5 py-2.5 shadow-[var(--shadow-menu)]">
+            <p className="text-control font-medium text-ink">
+              {t(RUN_NOTICE_TITLE_KEYS[runNotice.kind])}
+            </p>
+            <p className="mt-0.5 text-label leading-[1.7] text-ink-2">
+              {runNotice.sessionOnly && runNotice.kind === 'topics'
+                ? t('runNotice.topicsSessionOnly')
+                : t(RUN_NOTICE_BODY_KEYS[runNotice.kind][runNotice.outcome])}
+            </p>
+            <div className="mt-1.5 flex items-center gap-3">
+              {onViewRunNotice && (
+                <button
+                  type="button"
+                  className="rounded px-1 text-label text-ink underline underline-offset-2 transition-colors hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  onClick={() => onViewRunNotice(runNotice)}
+                >
+                  {t(RUN_NOTICE_ACTION_KEYS[runNotice.kind])}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showToast && !runNotice && (
         <div
           className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-6"
           role="status"

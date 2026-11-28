@@ -105,22 +105,27 @@ export function DrillRange({
       />
 
       {preview === null && !previewError && (
-        <p className="text-[12px] text-ink-3">{t('drills.loading')}</p>
+        <p className="text-caption text-ink-3" role="status" aria-live="polite">
+          {t('drills.loading')}
+        </p>
       )}
 
       {previewError && preview === null && (
-        <div className="rounded-token border border-dashed border-line-strong px-6 py-10 text-center">
+        <div className="border-s-2 border-feedback py-0.5 ps-3" role="alert">
           <p className="text-[12.5px] leading-[1.8] text-ink-2">{t('drills.loadError')}</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={onRetryPreview}>
+          <Button variant="outline" size="sm" className="mt-2" onClick={onRetryPreview}>
             {t('feedback.retry')}
           </Button>
         </div>
       )}
 
       {blocked && (
-        <div className="rounded-token border border-dashed border-line-strong px-6 py-10 text-center">
-          <p className="text-[13px] font-medium text-ink">{t('drills.blockedTitle')}</p>
-          <p className="mt-1.5 text-[11.5px] leading-[1.8] text-ink-3">{t('drills.blockedBody')}</p>
+        <div
+          className="rounded-token border border-dashed border-line-strong px-6 py-10 text-center"
+          role="status"
+        >
+          <p className="text-control font-medium text-ink">{t('drills.blockedTitle')}</p>
+          <p className="mt-1.5 text-label leading-[1.8] text-ink-3">{t('drills.blockedBody')}</p>
           <Button className="mt-3" onClick={() => onNavigate('writing')}>
             {t('drills.goWrite')}
           </Button>

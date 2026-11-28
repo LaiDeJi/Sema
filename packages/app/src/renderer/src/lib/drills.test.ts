@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   drillLengthLine,
   drillPipStatuses,
+  drillResultFromAttempt,
   drillScopeLabel,
   drillTakeaway,
   type DrillResultLike
@@ -34,6 +35,49 @@ describe('drillPipStatuses', () => {
       0
     )
     expect(pip).toEqual(['solved', 'future'])
+  })
+})
+
+describe('round restoration', () => {
+  const attempt = {
+    sourceEventId: 'e1',
+    category: '时态',
+    sentence: 'I go yesterday.',
+    targetStart: 2,
+    targetEnd: 5,
+    instructionL1: '只改加下划线的这一处。',
+    filedAt: '2026-11-22T08:00:00.000Z',
+    documentTitle: 'A trip',
+    answer: 'I went yesterday.',
+    status: 'judged' as const,
+    verdict: 'solved' as const,
+    noteL1: '改对了。',
+    hintUsed: false,
+    suggestedFix: 'went',
+    explanationL1: '过去时。',
+    answeredAt: '2026-11-22T08:01:00.000Z'
+  }
+
+  it('restores a judged attempt with its verdict and answer', () => {
+    expect(drillResultFromAttempt(attempt)).toEqual({
+      status: 'judged',
+      verdict: 'solved',
+      noteL1: '改对了。',
+      answer: 'I went yesterday.',
+      hintUsed: false
+    })
+  })
+
+  it('restores a skipped attempt without a verdict', () => {
+    expect(
+      drillResultFromAttempt({ ...attempt, status: 'skipped', verdict: null, noteL1: null })
+    ).toEqual({
+      status: 'skipped',
+      verdict: null,
+      noteL1: null,
+      answer: 'I went yesterday.',
+      hintUsed: false
+    })
   })
 })
 

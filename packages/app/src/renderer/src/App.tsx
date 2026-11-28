@@ -11,9 +11,11 @@ import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
 import { AppShell } from './components/shell/app-shell'
 import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
+import { RunCoordinator } from './components/shell/run-coordinator'
 import { WindowFrame } from './components/shell/window-frame'
 import { Button } from './components/ui/button'
 import { applyUiLanguage } from './lib/languages'
+import type { RunNotice } from './lib/run-notices'
 import {
   draftSeededWithUiLanguage,
   draftForWizardStep,
@@ -76,6 +78,8 @@ export function App(): JSX.Element {
   const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
   /** A history row's pick; held until the studio opens that document. */
   const [pendingDocumentId, setPendingDocumentId] = useState<string | null>(null)
+  /** One off-surface completion notice at a time; owned by the coordinator. */
+  const [runNotice, setRunNotice] = useState<RunNotice | null>(null)
   /** Settings' inline connection form has edits that would be lost. */
   const [connectionDirty, setConnectionDirty] = useState(false)
   /** What to do after the user confirms discarding the connection draft. */
@@ -89,10 +93,6 @@ export function App(): JSX.Element {
   const shellProfileId = gate.status === 'shell' ? gate.profile.id : null
   const shellSurface = gate.status === 'shell' ? gate.navigation.surface : null
 
-  // The active profile's UI language drives the whole chrome. Settings applies
-  // it optimistically; this keeps every other update path on the same rule.
-  useEffect(() => {
-    if (shellUiLanguage) applyUiLanguage(shellUiLanguage)
   // Chromium reports a contenteditable as :focus-visible even for a mouse
   // click. Track the last input modality so the editor ring stays keyboard-only
   // (styles.css); typing in a pointer-focused editor must not bring it back.
@@ -111,6 +111,18 @@ export function App(): JSX.Element {
     }
   }, [])
 
+  // A completion notice is polite and transient: it stays long enough to act
+  // on, then clears itself. Only the View action is shown with it.
+  useEffect(() => {
+    if (!runNotice) return
+    const timer = window.setTimeout(() => setRunNotice(null), 8000)
+    return () => window.clearTimeout(timer)
+  }, [runNotice])
+
+  // The active profile's UI language drives the whole chrome. Settings applies
+  // it optimistically; this keeps every other update path on the same rule.
+  useEffect(() => {
+    if (shellUiLanguage) applyUiLanguage(shellUiLanguage)
   }, [shellUiLanguage])
 
   useEffect(() => {
@@ -195,15 +207,9 @@ export function App(): JSX.Element {
     }
   }, [shellProfileId, shellSurface, journalRefresh])
 
-  useEffect(
-    () =>
-      window.sema.feedback.onChanged((state) => {
-        if (state.status === 'settled' || state.status === 'settled-empty') {
-          setJournalRefresh((token) => token + 1)
-        }
-      }),
-    []
-  )
+  // Feedback settles are observed once by the app-level RunCoordinator, which
+  // replaces this former duplicate subscription. It also owns completion
+  // notices for runs that finish while another surface is in the foreground.
 
   // Exclusions and undos change the all-time non-excluded badge immediately;
   // main broadcasts the new totals once the append succeeds.
@@ -441,6 +447,33 @@ export function App(): JSX.Element {
     })
   }
 
+  /**
+   * A completion notice's `View …` action returns to the surface that started
+   * the run. A run settles under its original profile even after a switch, so
+   * restore that profile first, then navigate.
+   */
+  function viewRun(notice: RunNotice): void {
+    setRunNotice(null)
+    if (gate.status !== 'shell') return
+    if (notice.profileId !== gate.profile.id) {
+      const owner = gate.profiles.find((profile) => profile.id === notice.profileId)
+      if (owner) {
+        void window.sema.profiles.setActive(owner.id)
+        applyUiLanguage(owner.uiLanguage)
+        setGate((current) =>
+          current.status === 'shell'
+            ? {
+                ...current,
+                profile: owner,
+                profiles: upsertProfile(current.profiles, owner)
+              }
+            : current
+        )
+      }
+    }
+    navigateNow(notice.surface)
+  }
+
   function clearConnectionFocus(): void {
     setGate((current) =>
       current.status === 'shell'
@@ -589,6 +622,12 @@ export function App(): JSX.Element {
 
   return (
     <>
+      <RunCoordinator
+        profileId={shellProfileId}
+        surface={shellSurface ?? 'writing'}
+        onFeedbackSettled={() => setJournalRefresh((token) => token + 1)}
+        onNotice={setRunNotice}
+      />
       <AppShell
         profile={gate.profile}
         profiles={gate.profiles}
@@ -614,6 +653,8 @@ export function App(): JSX.Element {
         onConnectionDirtyChange={setConnectionDirty}
         onConnectionFocusConsumed={clearConnectionFocus}
         onSurfaceFocusConsumed={consumeSurfaceFocus}
+        runNotice={runNotice}
+        onViewRunNotice={viewRun}
       />
       {pendingLeave && (
         <DiscardConnectionDialog onStay={stayOnSettings} onDiscard={discardConnectionDraft} />

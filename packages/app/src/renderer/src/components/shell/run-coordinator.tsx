@@ -1,0 +1,101 @@
+import type {
+  DiscussionState,
+  DrillGenerationState,
+  DrillJudgeState,
+  RunState,
+  SecondOpinionState,
+  TopicRunState
+} from '@sema/shared'
+import { useEffect, useRef } from 'react'
+import {
+  createRunNoticeTracker,
+  type RunKind,
+  type RunNotice,
+  type RunObservation
+} from '../../lib/run-notices'
+import type { SurfaceId } from '../../lib/shell'
+
+export interface RunCoordinatorProps {
+  /** Null before the shell's profile has loaded; no notice is emitted then. */
+  profileId: string | null
+  surface: SurfaceId
+  /** Replaces App's old duplicate feedback subscription. */
+  onFeedbackSettled: () => void
+  onNotice: (notice: RunNotice) => void
+}
+
+interface PublishedRun {
+  runId: string
+  profileId: string
+  status: string
+  failure?: { kind: string } | null
+  /** Topic runs report a failed cache write here. */
+  cacheSaved?: boolean
+}
+
+/**
+ * The one app-level subscriber to every model-run channel. It lives above the
+ * surface tree, so navigating or switching profiles never unmounts a listener
+ * and can never cancel a run. The pure tracker keys runs by profile + run id
+ * and decides when a completion notice is due.
+ */
+export function RunCoordinator({
+  profileId,
+  surface,
+  onFeedbackSettled,
+  onNotice
+}: RunCoordinatorProps): null {
+  const foreground = useRef({ surface, profileId: profileId ?? '' })
+  const callbacks = useRef({ onFeedbackSettled, onNotice })
+  const trackerRef = useRef(createRunNoticeTracker())
+
+  useEffect(() => {
+    foreground.current = { surface, profileId: profileId ?? '' }
+    callbacks.current = { onFeedbackSettled, onNotice }
+  }, [surface, profileId, onFeedbackSettled, onNotice])
+
+  useEffect(() => {
+    const tracker = trackerRef.current
+
+    function published<State extends PublishedRun>(kind: RunKind, state: State): void {
+      const current = foreground.current
+      if (!current.profileId) return
+      const observation: RunObservation = {
+        kind,
+        runId: state.runId,
+        profileId: state.profileId,
+        status: state.status,
+        failure: state.failure,
+        ...(state.cacheSaved === false ? { sessionOnly: true } : {})
+      }
+      const notice = tracker.observe(observation, current)
+      if (notice) callbacks.current.onNotice(notice)
+      if (kind === 'feedback' && (state.status === 'settled' || state.status === 'settled-empty')) {
+        callbacks.current.onFeedbackSettled()
+      }
+    }
+
+    const observeFeedback = (state: RunState): void => published('feedback', state)
+    const observeDiscussion = (state: DiscussionState): void => published('discussion', state)
+    const observeSecondOpinion = (state: SecondOpinionState): void =>
+      published('second-opinion', state)
+    const observeTopics = (state: TopicRunState): void => published('topics', state)
+    const observeGeneration = (state: DrillGenerationState): void =>
+      published('drill-generation', state)
+    const observeJudge = (state: DrillJudgeState): void => published('drill-judge', state)
+
+    const unsubscribers = [
+      window.sema.feedback.onChanged(observeFeedback),
+      window.sema.discussion.onChanged(observeDiscussion),
+      window.sema.journal.secondOpinion.onChanged(observeSecondOpinion),
+      window.sema.topics.onChanged(observeTopics),
+      window.sema.drills.onGenerationChanged(observeGeneration),
+      window.sema.drills.onJudgeChanged(observeJudge)
+    ]
+    return () => {
+      for (const unsubscribe of unsubscribers) unsubscribe()
+    }
+  }, [])
+
+  return null
+}

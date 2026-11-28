@@ -11,7 +11,7 @@ import {
   type RunFailureKind
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
-import type { DrillResultEntry } from '../../lib/drills'
+import { drillResultFromAttempt, type DrillResultEntry } from '../../lib/drills'
 import type { DrillIntent, SurfaceId } from '../../lib/shell'
 import { DrillHistory, DrillHistoryDetail } from './drill-history'
 import { DrillRange } from './drill-range'
@@ -63,6 +63,7 @@ export function DrillsPage({
     'range' | 'session' | 'summary' | 'history' | 'history-detail'
   >('range')
   const [round, setRound] = useState<ActiveRound | null>(null)
+  const [restoredJudgeRunId, setRestoredJudgeRunId] = useState<string | null>(null)
   const [results, setResults] = useState<Map<string, DrillResultEntry>>(new Map())
   const [summary, setSummary] = useState<DrillSession | null>(null)
   const [historyCount, setHistoryCount] = useState(0)
@@ -119,20 +120,48 @@ export function DrillsPage({
     setRound(null)
     setSummary(null)
     setResults(new Map())
+    setRestoredJudgeRunId(null)
     setScreen('range')
   }, [intent, request])
 
   useEffect(() => window.sema.drills.onGenerationChanged(adoptGeneration), [adoptGeneration])
 
-  // Leaving 专项练习 during generation is a cancel: no round, no record.
+  // Returning to 专项练习 restores the live round and a running generation.
+  // Navigation never cancels: main owns both registries and settles them once.
   useEffect(() => {
-    return () => {
-      const active = generationRef.current
-      if (active?.status === 'running') {
-        void window.sema.drills
-          .cancel({ profileId: profile.id, runId: active.runId })
-          .catch(() => {})
+    let active = true
+    void Promise.all([
+      window.sema.drills.generationState(profile.id).catch(() => null),
+      window.sema.drills.roundState({ profileId: profile.id }).catch(() => null)
+    ]).then(([liveGeneration, liveRound]) => {
+      if (!active) return
+      if (liveRound) {
+        setRound({
+          sessionId: liveRound.sessionId,
+          scope: liveRound.scope,
+          chosenLength: liveRound.chosenLength,
+          exercises: liveRound.exercises
+        })
+        setResults(
+          new Map(
+            liveRound.attempts.map((attempt) => [
+              attempt.sourceEventId,
+              drillResultFromAttempt(attempt)
+            ])
+          )
+        )
+        setRestoredJudgeRunId(liveRound.judgeRunId)
+        setScreen('session')
+        return
       }
+      if (liveGeneration) {
+        generationRef.current = liveGeneration
+        setGeneration(liveGeneration)
+        setScreen('range')
+      }
+    })
+    return () => {
+      active = false
     }
   }, [profile.id])
 
@@ -230,6 +259,7 @@ export function DrillsPage({
     setResults(new Map())
     setStartError(false)
     setSaveFailed(false)
+    setRestoredJudgeRunId(null)
     setGeneration(null)
     generationRef.current = null
     void window.sema.drills
@@ -259,6 +289,7 @@ export function DrillsPage({
       })
       setRound(null)
       setResults(new Map())
+      setRestoredJudgeRunId(null)
       setGeneration(null)
       generationRef.current = null
       setReloadToken((token) => token + 1)
@@ -299,6 +330,7 @@ export function DrillsPage({
         exercises={round.exercises}
         results={results}
         saveFailed={saveFailed}
+        restoredJudgeRunId={restoredJudgeRunId}
         onResult={recordResult}
         onEnd={() => void endRound()}
         onCheckConnection={onCheckConnection}

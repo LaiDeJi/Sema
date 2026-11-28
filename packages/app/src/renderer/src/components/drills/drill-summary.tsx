@@ -7,6 +7,7 @@ import {
 import type { JSX, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { drillLengthLine, drillTakeaway, verdictKey } from '../../lib/drills'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { PageHeader, PageSurface } from '../shell/page-shell'
 
@@ -56,6 +57,14 @@ export function DrillSummary({
     { key: 'countOffTarget', value: counts.offTarget },
     { key: 'countSkipped', value: counts.skipped }
   ] as const
+  // One divided band: four columns wide, two rows narrow. Fixed is the only
+  // primary figure; the other three outcomes stay secondary.
+  const cellBorders = [
+    '',
+    'border-s',
+    'border-s max-[620px]:border-s-0 max-[620px]:border-t',
+    'border-s max-[620px]:border-t'
+  ] as const
 
   function resultLabel(attempt: DrillAttempt): string {
     if (attempt.status === 'skipped') return t('drills.skippedLabel')
@@ -81,13 +90,25 @@ export function DrillSummary({
         {t('drills.saved', { count: counts.recorded })}
       </p>
 
-      <dl className="mt-6 grid grid-cols-4 gap-2 max-[620px]:grid-cols-2">
-        {countRows.map((row) => (
-          <div key={row.key} className="rounded-token border border-line bg-card px-3 py-2.5">
-            <dt className="text-[10.5px] text-ink-3">{t(`drills.${row.key}`)}</dt>
-            <dd className="mt-0.5 text-[18px] tabular-nums text-ink">{row.value}</dd>
-          </div>
-        ))}
+      <dl className="mt-6 grid grid-cols-4 overflow-hidden rounded-token border border-line bg-card max-[620px]:grid-cols-2">
+        {countRows.map((row, index) => {
+          const primary = row.key === 'countSolved'
+          return (
+            <div key={row.key} className={cn('border-line px-3 py-2.5', cellBorders[index])}>
+              <dt className={cn('text-micro', primary ? 'text-ink-2' : 'text-ink-3')}>
+                {t(`drills.${row.key}`)}
+              </dt>
+              <dd
+                className={cn(
+                  'mt-0.5 tabular-nums',
+                  primary ? 'text-section text-ink' : 'text-control text-ink-3'
+                )}
+              >
+                {row.value}
+              </dd>
+            </div>
+          )
+        })}
       </dl>
 
       <p className="mt-4 text-[11px] text-ink-3">

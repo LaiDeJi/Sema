@@ -17,6 +17,7 @@ import {
   type ReviewSessionAction
 } from '../../lib/review-session'
 import { editorFocusAction } from '../../lib/studio-focus'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
 import { InspectorPane } from './inspector-pane'
@@ -103,6 +104,7 @@ export function StudioSurface({
   /** The history pick already opened; its effect must not run twice. */
   const handledDocumentRef = useRef<string | null>(null)
   const announceNonce = useRef(0)
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
 
   const openDocument = session.open
   const ui = useReviewUi(documentId)
@@ -110,6 +112,11 @@ export function StudioSurface({
   const gate = session.document
     ? documentGate(session.document.meta.targetWords, session.wordCount)
     : null
+
+  // Cancel is the only actionable surface control while a review streams.
+  useEffect(() => {
+    if (running) cancelButtonRef.current?.focus()
+  }, [running])
 
   // Review has two independent pieces: the report stays available in the
   // inspector, while the left pane swaps between the draft and the marked
@@ -383,73 +390,119 @@ export function StudioSurface({
         onViewFeedback={viewFeedback}
       />
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        aria-busy={running || undefined}
+      >
         <div className="flex min-h-0 flex-1 overflow-hidden max-[1100px]:flex-col">
-          {session.status === 'loading' && (
-            <div className="grid min-w-0 flex-1 place-items-center px-6">
-              <p className="text-[12.5px] text-ink-3">{t('documents.loading')}</p>
-            </div>
-          )}
-
-          {session.status === 'error' && (
-            <div className="grid min-w-0 flex-1 place-items-center px-6">
-              <div className="text-center">
-                <p className="mb-3 text-[12.5px] text-ink-3">{t('documents.loadError')}</p>
-                <Button variant="outline" size="sm" onClick={session.reload}>
-                  {t('connection.retry')}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {session.status === 'ready' && session.document && reviewing && reviewVersion && (
-            <ReviewPane
-              document={session.document}
-              version={reviewVersion}
-              profile={profile}
-              activeIssueId={effectiveActiveIssueId}
-              showAllMarks={showAllMarks}
-              scrollMarkToken={scrollMarkToken}
-              onActivate={(issueId) => activate(issueId, 'mark')}
-            />
-          )}
-
-          {session.status === 'ready' && session.document && !reviewing && (
-            <EditorPane
-              key={`${profile.id}:${session.document.id}`}
-              document={session.document}
-              profile={profile}
-              focusToken={editorFocusToken + focusRequest}
-              focusReady={focusAction === 'focus'}
-              onFocusConsumed={handleEditorFocus}
-              topicExpanded={createdDocumentId === session.document.id}
-              readOnly={running}
-              onChange={session.updateWorking}
-            />
-          )}
-
-          {session.status === 'ready' && !session.document && (
-            <section
-              aria-label={t('editor.label')}
-              className="grid min-w-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
+          <div
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            data-editor-pane=""
+          >
+            <div
+              className={cn(
+                'flex min-h-0 flex-1 flex-col overflow-hidden',
+                // The editor dims while it is read-only; text stays selectable
+                // and copyable because the overlay below ignores pointer input.
+                running && 'opacity-45'
+              )}
             >
-              <div className="w-full max-w-[520px] rounded-token border border-dashed border-line-strong px-6 py-9 text-center">
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button onClick={() => openNewDocument()}>{t('studio.startFirst')}</Button>
-                  <Button variant="outline" onClick={() => openNewDocument()}>
-                    {t('documents.newDocument')}
-                  </Button>
+              {session.status === 'loading' && (
+                <div className="grid min-w-0 flex-1 place-items-center px-6">
+                  <p className="text-[12.5px] text-ink-3">{t('documents.loading')}</p>
+                </div>
+              )}
+
+              {session.status === 'error' && (
+                <div className="grid min-w-0 flex-1 place-items-center px-6">
+                  <div className="text-center">
+                    <p className="mb-3 text-[12.5px] text-ink-3">{t('documents.loadError')}</p>
+                    <Button variant="outline" size="sm" onClick={session.reload}>
+                      {t('connection.retry')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {session.status === 'ready' && session.document && reviewing && reviewVersion && (
+                <ReviewPane
+                  document={session.document}
+                  version={reviewVersion}
+                  profile={profile}
+                  activeIssueId={effectiveActiveIssueId}
+                  showAllMarks={showAllMarks}
+                  scrollMarkToken={scrollMarkToken}
+                  onActivate={(issueId) => activate(issueId, 'mark')}
+                />
+              )}
+
+              {session.status === 'ready' && session.document && !reviewing && (
+                <EditorPane
+                  key={`${profile.id}:${session.document.id}`}
+                  document={session.document}
+                  profile={profile}
+                  focusToken={editorFocusToken + focusRequest}
+                  focusReady={focusAction === 'focus'}
+                  onFocusConsumed={handleEditorFocus}
+                  topicExpanded={createdDocumentId === session.document.id}
+                  readOnly={running}
+                  onChange={session.updateWorking}
+                />
+              )}
+
+              {session.status === 'ready' && !session.document && (
+                <section
+                  aria-label={t('editor.label')}
+                  className="grid min-w-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
+                >
+                  <div className="w-full max-w-[520px] rounded-token border border-dashed border-line-strong px-6 py-9 text-center">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button onClick={() => openNewDocument()}>{t('studio.startFirst')}</Button>
+                      <Button variant="outline" onClick={() => openNewDocument()}>
+                        {t('documents.newDocument')}
+                      </Button>
+                      <button
+                        type="button"
+                        className="px-1 text-[12.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                        onClick={() => onNavigate('topics')}
+                      >
+                        {t('documents.goToTopics')}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+            </div>
+
+            {running && (
+              <div
+                className="surface-overlay pointer-events-none absolute inset-0 z-50 flex items-center justify-center px-6 py-6"
+                data-readonly="true"
+                aria-busy="true"
+              >
+                <div
+                  data-review-dialog=""
+                  className="pointer-events-auto relative z-50 w-full max-w-[360px] rounded-token border border-line-strong bg-card px-5 py-4 text-center shadow-[var(--shadow-panel)]"
+                >
+                  <div className="run-hairline" aria-hidden="true" />
+                  <p className="mt-3 text-control font-medium text-ink">
+                    {t('feedback.reviewing')}
+                  </p>
+                  {run?.slow && (
+                    <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
+                  )}
                   <button
+                    ref={cancelButtonRef}
                     type="button"
-                    className="px-1 text-[12.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-                    onClick={() => onNavigate('topics')}
+                    className="mt-3 rounded-token border border-line-strong px-3 py-1.5 text-caption text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    onClick={() => void cancelRun()}
                   >
-                    {t('documents.goToTopics')}
+                    {t('feedback.cancel')}
                   </button>
                 </div>
               </div>
-            </section>
-          )}
+            )}
+          </div>
 
           <InspectorPane
             document={session.document}
@@ -476,13 +529,15 @@ export function StudioSurface({
         </div>
 
         {!reviewing && session.status === 'ready' && session.document && (
-          <WritingStatusBar
-            wordCount={session.wordCount}
-            targetWords={session.document.meta.targetWords}
-            unit={session.document.meta.unit}
-            targetLanguage={profile.targetLanguage}
-            kind={session.document.meta.kind}
-          />
+          <div className={cn('shrink-0', running && 'opacity-45')}>
+            <WritingStatusBar
+              wordCount={session.wordCount}
+              targetWords={session.document.meta.targetWords}
+              unit={session.document.meta.unit}
+              targetLanguage={profile.targetLanguage}
+              kind={session.document.meta.kind}
+            />
+          </div>
         )}
       </div>
 

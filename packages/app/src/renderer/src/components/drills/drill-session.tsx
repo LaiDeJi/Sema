@@ -4,12 +4,13 @@ import {
   isUnchangedAnswer,
   proseAttributes,
   type DrillExercise,
+  type DrillJudgeState,
   type DrillScope,
   type ProfileSettings,
   type RunFailure,
   type RunFailureKind
 } from '@sema/shared'
-import { useEffect, useId, useMemo, useRef, useState, type JSX } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { drillPipStatuses, verdictKey, type DrillResultEntry } from '../../lib/drills'
 import { journalDate } from '../../lib/journal'
@@ -26,6 +27,8 @@ export interface DrillSessionViewProps {
   results: ReadonlyMap<string, DrillResultEntry>
   /** True when the last finish attempt failed; the round is still in memory. */
   saveFailed: boolean
+  /** An in-flight judge owned by main, restored after leaving and returning. */
+  restoredJudgeRunId?: string | null
   onResult: (sourceEventId: string, entry: DrillResultEntry) => void
   onEnd: () => void
   /** A judging failure can hand off to Settings › connection with its kind. */
@@ -45,6 +48,7 @@ export function DrillSessionView({
   exercises,
   results,
   saveFailed,
+  restoredJudgeRunId = null,
   onResult,
   onEnd,
   onCheckConnection
@@ -57,17 +61,9 @@ export function DrillSessionView({
     resultsRef.current = results
   }, [results])
 
-  // Navigation or profile switch is `结束本轮`: flush what was recorded. An
-  // empty round writes nothing and main discards it on the next start; skipping
-  // `abandon` here also keeps React StrictMode's dev mount probe from deleting
-  // the fresh round between its setup and remount.
-  useEffect(() => {
-    return () => {
-      if (resultsRef.current.size > 0) {
-        void window.sema.drills.finish({ profileId: profile.id, sessionId })
-      }
-    }
-  }, [profile.id, sessionId])
+  // Leaving the round does not end or save it. Main keeps the exercises and
+  // recorded attempts alive, including an in-flight judge, and the page
+  // rehydrates them on return. Explicit `结束本轮` is the only finish action.
 
   const sourceEventIds = useMemo(
     () => exercises.map((exercise) => exercise.sourceEventId),
@@ -134,6 +130,7 @@ export function DrillSessionView({
           position={index + 1}
           total={total}
           initialResult={results.get(current.sourceEventId) ?? null}
+          restoredJudgeRunId={restoredJudgeRunId}
           isLast={index === total - 1}
           onResult={onResult}
           onNext={() => setIndex((value) => Math.min(value + 1, total - 1))}
@@ -187,6 +184,8 @@ interface DrillQuestionProps {
   total: number
   /** Set when this exercise already has a result; a retry replaces it. */
   initialResult: DrillResultEntry | null
+  /** Main-owned judge to reattach to after navigation, if one is live. */
+  restoredJudgeRunId: string | null
   isLast: boolean
   onResult: (sourceEventId: string, entry: DrillResultEntry) => void
   onNext: () => void
@@ -201,6 +200,7 @@ function DrillQuestion({
   position,
   total,
   initialResult,
+  restoredJudgeRunId,
   isLast,
   onResult,
   onNext,
@@ -248,10 +248,79 @@ function DrillQuestion({
     return () => window.clearTimeout(timer)
   }, [judging])
 
-  function announce(text: string): void {
+  const announce = useCallback((text: string): void => {
     announceNonce.current += 1
     setAnnouncement({ text, nonce: announceNonce.current })
-  }
+  }, [])
+
+  const applyJudgement = useCallback(
+    (state: DrillJudgeState): void => {
+      if (state.sourceEventId !== exercise.sourceEventId) return
+      if (state.status === 'running') {
+        setJudging(state.runId)
+        setJudgingSlow(state.slow)
+        return
+      }
+      setJudging(null)
+      setJudgingSlow(false)
+      if (state.status === 'judged' && state.judgement && !initialResult) {
+        const next: DrillResultEntry = {
+          status: 'judged',
+          verdict: state.judgement.verdict,
+          noteL1: state.judgement.noteL1,
+          answer,
+          hintUsed: hintOpen
+        }
+        setEntry(next)
+        setEditing(false)
+        onResult(exercise.sourceEventId, next)
+        announce(
+          t('drills.announceVerdict', {
+            verdict: t(verdictKey(state.judgement.verdict)),
+            note: state.judgement.noteL1
+          })
+        )
+      } else if (state.status === 'failed') {
+        setFailure(state.failure ?? { kind: 'invalid' })
+        announce(t('drills.announceJudgeFailed'))
+      } else if (state.status === 'cancelled') {
+        announce(t('drills.announceCancelled'))
+      }
+    },
+    [
+      answer,
+      announce,
+      exercise.sourceEventId,
+      hintOpen,
+      initialResult,
+      onResult,
+      t,
+      setEditing,
+      setEntry,
+      setFailure,
+      setJudging,
+      setJudgingSlow
+    ]
+  )
+
+  // A judge live in main keeps its verdict and cancel action after navigation.
+  useEffect(() => {
+    if (!restoredJudgeRunId) return
+    let active = true
+    void window.sema.drills
+      .judgeState(restoredJudgeRunId)
+      .then((state) => {
+        if (active && state) applyJudgement(state)
+      })
+      .catch(() => {})
+    const unsubscribe = window.sema.drills.onJudgeChanged((state) => {
+      if (state.runId === restoredJudgeRunId) applyJudgement(state)
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [applyJudgement, restoredJudgeRunId])
 
   async function submit(): Promise<void> {
     if (judging !== null) return
@@ -434,6 +503,7 @@ function DrillQuestion({
             {...target}
             rows={3}
             spellCheck={false}
+            autoComplete="off"
             disabled={judging !== null}
             aria-busy={judging !== null}
             aria-describedby={guard ? `${answerId}-guard` : undefined}

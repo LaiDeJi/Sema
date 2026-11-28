@@ -602,5 +602,31 @@
     "announceIssue": "Issue {{index}} of {{total}}, {{category}}.",
     "reviewingCount_one": "Reviewing… · {{count}} issue so far",
     "reviewingCount_other": "Reviewing… · {{count}} issues so far"
+  },
+  "runNotice": {
+    "feedbackTitle": "Review finished",
+    "feedbackDone": "Your writing has feedback ready.",
+    "feedbackFailed": "The review could not finish. Open Writing to retry.",
+    "discussionTitle": "Follow-up answered",
+    "discussionDone": "An answer to your question is ready.",
+    "discussionFailed": "The follow-up could not finish.",
+    "secondOpinionTitle": "Second opinion ready",
+    "secondOpinionDone": "The journal check has finished.",
+    "secondOpinionFailed": "The journal check could not finish.",
+    "topicsTitle": "Topics ready",
+    "topicsDone": "A fresh batch of topics is saved.",
+    "topicsFailed": "Topic generation could not finish.",
+    "topicsSessionOnly": "A fresh batch is ready, but saving it for next time failed.",
+    "drillGenerationTitle": "Exercises ready",
+    "drillGenerationDone": "Your next practice round is ready.",
+    "drillGenerationFailed": "The exercises could not be prepared.",
+    "drillJudgeTitle": "Judgement ready",
+    "drillJudgeDone": "Your answer has been judged.",
+    "drillJudgeFailed": "The answer could not be judged.",
+    "viewWriting": "View Writing",
+    "viewJournal": "View Journal",
+    "viewTopics": "View Topics",
+    "viewDrills": "View Drills",
+    "dismiss": "Dismiss"
   }
 }
