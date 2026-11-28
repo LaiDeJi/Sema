@@ -7,14 +7,14 @@ const HINT_CLASS = 'mt-1.5 text-micro leading-[1.65] text-ink-3'
 const ACTION_CLASS =
   'text-label text-ink-2 underline underline-offset-2 transition-colors hover:text-ink focus-ring disabled:cursor-default disabled:opacity-60'
 
-/** One decimal below 10, whole numbers above; bytes stay bare. */
+/** Locale-aware grouping/decimal, one fraction digit at most; NBSP unit. */
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}\u00a0B`
-  const amount = (value: number): string =>
-    Number.isInteger(value) ? String(value) : value.toFixed(1)
+  const whole = new Intl.NumberFormat()
+  const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
+  if (bytes < 1024) return `${whole.format(bytes)}\u00a0B`
   const kb = bytes / 1024
-  if (kb < 1024) return `${amount(kb)}\u00a0KB`
-  return `${amount(kb / 1024)}\u00a0MB`
+  if (kb < 1024) return `${oneDecimal.format(kb)}\u00a0KB`
+  return `${oneDecimal.format(kb / 1024)}\u00a0MB`
 }
 
 /**
