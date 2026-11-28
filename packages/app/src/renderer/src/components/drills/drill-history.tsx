@@ -46,7 +46,7 @@ export function DrillHistory({
     ] as const
 
     return (
-      <span className="col-start-2 col-span-2 row-start-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[10.5px] text-ink-3 max-[560px]:col-start-1 max-[560px]:col-span-1 max-[560px]:row-start-3">
+      <span className="col-start-2 col-span-2 row-start-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-micro text-ink-3 max-[560px]:col-start-1 max-[560px]:col-span-1 max-[560px]:row-start-3">
         {rows.map((row) => (
           <span key={row.key} className={row.value === 0 ? 'opacity-55' : undefined}>
             <span className="font-medium tabular-nums text-ink-2">{row.value}</span> {t(row.key)}
@@ -74,7 +74,7 @@ export function DrillHistory({
       />
 
       {sessions === null && !error && (
-        <p className="text-[12px] text-ink-3">{t('drills.historyLoading')}</p>
+        <p className="text-caption text-ink-3">{t('drills.historyLoading')}</p>
       )}
 
       {error && (
@@ -107,15 +107,15 @@ export function DrillHistory({
                 <span className="col-start-1 row-start-1 text-[11px] tabular-nums text-ink-3 max-[560px]:col-start-1 max-[560px]:row-start-1">
                   {journalDate(session.endedAt, locale)}
                 </span>
-                <span className="col-start-2 row-start-1 min-w-0 text-[13px] leading-[1.5] text-ink max-[560px]:col-start-1 max-[560px]:row-start-2">
+                <span className="col-start-2 row-start-1 min-w-0 text-control leading-[1.5] text-ink max-[560px]:col-start-1 max-[560px]:row-start-2">
                   {drillScopeLabel(session.scope, t)}
-                  <span className="ms-1.5 text-[10.5px] whitespace-nowrap text-ink-3">
+                  <span className="ms-1.5 text-micro whitespace-nowrap text-ink-3">
                     {lengthText(session)}
                   </span>
                 </span>
                 <span
                   aria-hidden="true"
-                  className="col-start-3 row-span-2 row-start-1 self-center text-end text-[13px] text-ink-3 max-[560px]:col-start-2 max-[560px]:row-span-3"
+                  className="col-start-3 row-span-2 row-start-1 self-center text-end text-control text-ink-3 max-[560px]:col-start-2 max-[560px]:row-span-3"
                 >
                   ›
                 </span>
@@ -173,7 +173,7 @@ export function DrillHistoryDetail({
             </Button>
           </div>
         ) : (
-          <p className="text-[12px] text-ink-3">{t('drills.historyLoading')}</p>
+          <p className="text-caption text-ink-3">{t('drills.historyLoading')}</p>
         )}
       </PageSurface>
     )

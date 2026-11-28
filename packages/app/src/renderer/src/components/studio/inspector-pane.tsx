@@ -114,7 +114,7 @@ export function InspectorPane({
       <div className="border-b border-line px-4 pb-3 pt-[18px] max-[760px]:px-3 max-[760px]:pb-2.5 max-[760px]:pt-3.5">
         <div className="flex items-center gap-2">
           <h2 className="text-[17px] font-medium">{t('inspector.title')}</h2>
-          <span className="ms-auto text-[10.5px] text-ink-3 tabular-nums" aria-live="off">
+          <span className="ms-auto text-micro text-ink-3 tabular-nums" aria-live="off">
             {slot}
           </span>
         </div>
@@ -136,15 +136,17 @@ export function InspectorPane({
 
       {running ? (
         <div className="flex-1 overflow-y-auto p-4">
-          {run.slow && <p className="text-[12px] leading-[1.8] text-ink-3">{t('feedback.slow')}</p>}
+          {run.slow && (
+            <p className="text-caption leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
+          )}
         </div>
       ) : failure ? (
         <div className="flex-1 overflow-y-auto p-4">
           <div className="border-s-2 border-feedback py-0.5 ps-3">
-            <h3 className="text-[13px] font-medium text-feedback">
+            <h3 className="text-control font-medium text-feedback">
               {failureCopy(failure, i18n.language).headline}
             </h3>
-            <p className="mt-1 text-[12px] leading-[1.8] text-ink-2">
+            <p className="mt-1 text-caption leading-[1.8] text-ink-2">
               {failureCopy(failure, i18n.language).sentence}
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2">
@@ -211,7 +213,7 @@ export function InspectorPane({
                 {cancelled ? t('feedback.cancelled') : t('inspector.emptyTitle')}
               </h3>
               {!cancelled && (
-                <p className="text-[11.5px] leading-[1.7] text-ink-3">{t('inspector.emptyBody')}</p>
+                <p className="text-label leading-[1.7] text-ink-3">{t('inspector.emptyBody')}</p>
               )}
             </div>
           )}

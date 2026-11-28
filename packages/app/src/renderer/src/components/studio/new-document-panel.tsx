@@ -55,13 +55,13 @@ export interface NewDocumentPanelProps {
 }
 
 const FIELD_CLASS =
-  'w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-body text-ink placeholder:text-ink-3/75 focus-ring'
 
 const CHIP_CLASS =
-  'inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1 text-label transition-colors focus-ring'
 
 const STEP_BUTTON_CLASS =
-  'grid h-9 w-9 shrink-0 place-items-center rounded-token border border-line-strong text-[16px] leading-none text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45'
+  'grid h-9 w-9 shrink-0 place-items-center rounded-token border border-line-strong text-control leading-none text-ink transition-colors hover:bg-hover focus-ring disabled:pointer-events-none disabled:opacity-45'
 
 /**
  * The only creation path (#19, docs/design/new-document-panel.md). A topic
@@ -260,7 +260,7 @@ export function NewDocumentPanel({
                   {t('documents.practiceNeedsTopic')}{' '}
                   <button
                     type="button"
-                    className="underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    className="underline underline-offset-2 transition-colors hover:text-ink focus-ring"
                     onClick={onGoToTopics}
                   >
                     {t('documents.goToTopics')}
@@ -371,7 +371,10 @@ export function NewDocumentPanel({
 
           <div className="flex items-center gap-2">
             {createError && (
-              <p className="me-auto text-[11px] leading-[1.6] text-feedback" role="alert">
+              <p
+                className="me-auto border-s-2 border-feedback ps-2 text-label leading-[1.6] text-feedback"
+                role="alert"
+              >
                 {t('documents.createError')}
               </p>
             )}

@@ -77,7 +77,7 @@ export function DrillSummary({
         }
       />
 
-      <p className="border-s-2 border-line-strong ps-3 text-[12px] leading-[1.8] text-ink-2">
+      <p className="border-s-2 border-line-strong ps-3 text-label leading-[1.8] text-ink-2">
         {t('drills.saved', { count: counts.recorded })}
       </p>
 
@@ -101,7 +101,7 @@ export function DrillSummary({
       </p>
 
       <section className="mt-8">
-        <h2 className="mb-2 text-[11.5px] font-medium text-ink-2">{t('drills.detailsTitle')}</h2>
+        <h2 className="mb-2 text-label font-medium text-ink-2">{t('drills.detailsTitle')}</h2>
         <div className="flex flex-col gap-2">
           {session.attempts.map((attempt) => {
             const before = attempt.sentence.slice(0, attempt.targetStart)
@@ -112,33 +112,33 @@ export function DrillSummary({
                 key={attempt.sourceEventId}
                 className="rounded-token border border-line bg-card px-4 py-2.5"
               >
-                <summary className="cursor-pointer text-[11.5px] text-ink-2 marker:text-ink-3">
+                <summary className="cursor-pointer rounded px-1.5 py-0.5 text-label text-ink-2 marker:text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-ring">
                   {t('drills.detailLabel', {
                     category: attempt.category,
                     result: resultLabel(attempt)
                   })}
                 </summary>
-                <div className="mt-3 border-t border-dashed border-line-strong pt-3">
-                  <p className="text-[10.5px] text-ink-3">{t('drills.detailOriginal')}</p>
-                  <p {...target} className="prose-script mt-1 text-[13px] leading-[1.8] text-ink">
+                <div className="mt-3 border-t border-line pt-3">
+                  <p className="text-micro text-ink-3">{t('drills.detailOriginal')}</p>
+                  <p {...target} className="prose-script mt-1 text-control leading-[1.8] text-ink">
                     {before}
-                    <mark className="rounded-[2px] bg-feedback-soft text-ink underline decoration-feedback decoration-[1.5px] underline-offset-2">
+                    <mark className="rounded-token bg-feedback-soft text-ink underline decoration-feedback decoration-[1.5px] underline-offset-2">
                       {marked}
                     </mark>
                     {after}
                   </p>
-                  <p className="mt-2.5 text-[10.5px] text-ink-3">{t('drills.detailAnswer')}</p>
-                  <p {...target} className="prose-script mt-1 text-[13px] leading-[1.8] text-ink">
+                  <p className="mt-2.5 text-micro text-ink-3">{t('drills.detailAnswer')}</p>
+                  <p {...target} className="prose-script mt-1 text-control leading-[1.8] text-ink">
                     {attempt.answer}
                   </p>
-                  <p className="mt-2.5 text-[10.5px] text-ink-3">{t('drills.detailReference')}</p>
-                  <p {...target} className="prose-script prose-fix mt-1 text-[13px] leading-[1.8]">
+                  <p className="mt-2.5 text-micro text-ink-3">{t('drills.detailReference')}</p>
+                  <p {...target} className="prose-script prose-fix mt-1 text-control leading-[1.8]">
                     {attempt.suggestedFix}
                   </p>
                   {attempt.noteL1 && (
                     <>
-                      <p className="mt-2.5 text-[10.5px] text-ink-3">{t('drills.detailNote')}</p>
-                      <p {...l1} className="prose-script mt-1 text-[12px] leading-[1.8] text-ink-2">
+                      <p className="mt-2.5 text-micro text-ink-3">{t('drills.detailNote')}</p>
+                      <p {...l1} className="prose-script mt-1 text-label leading-[1.8] text-ink-2">
                         {attempt.noteL1}
                       </p>
                     </>

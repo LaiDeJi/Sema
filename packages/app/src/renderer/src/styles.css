@@ -47,6 +47,16 @@
   --prose-size-he: 19px;
   --prose-leading-he: 1.85;
 
+  /* Named UI chrome scale (UI/a11y audit). Prose keeps its per-script metrics. */
+  --type-micro: 10.5px;
+  --type-label: 11.5px;
+  --type-caption: 12px;
+  /* Compact button label: Button size=sm kept its original density. */
+  --type-small-control: 12.5px;
+  --type-control: 13px;
+  --type-body: 14px;
+  --type-section: 20px;
+
   --surface-desk: #f7f9f4;
   --surface-bar: #edf0e8;
   --surface-panel: #f1f3ee;
@@ -90,6 +100,14 @@
 
 @theme inline {
   --font-sans: var(--font);
+
+  --text-micro: var(--type-micro);
+  --text-label: var(--type-label);
+  --text-caption: var(--type-caption);
+  --text-small-control: var(--type-small-control);
+  --text-control: var(--type-control);
+  --text-body: var(--type-body);
+  --text-section: var(--type-section);
 
   --color-desk: var(--surface-desk);
   --color-bar: var(--surface-bar);
@@ -161,11 +179,61 @@ body {
 }
 
 /*
+  Shared UI chrome recipes (UI/a11y audit). One dimming scrim, one keyboard
+  focus ring and one small-label tone replace ad-hoc values in components.
+  No new colours: the scrim is the existing ink token at reduced strength.
+*/
+.scrim {
+  background: color-mix(in srgb, var(--text-ink) 34%, transparent);
+}
+
+.focus-ring:focus {
+  outline: none;
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.small-label {
+  font-size: var(--type-micro);
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+}
+
+/*
+  Quiet full-surface loading (#4): dims the surface underneath and swallows
+  pointer input until a run settles. Neutral only — never red and never
+  animated, so prefers-reduced-motion is untouched. The element itself is
+  positioned by its caller (`absolute inset-0` covers the owning surface);
+  this recipe only supplies the dimming pseudo-element. Do not set
+  `position: relative` here: unlayered CSS outranks Tailwind's layered
+  `absolute` and would push the dialog to the bottom of the surface.
+*/
+.surface-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--surface-desk) 58%, transparent);
+  pointer-events: auto;
+}
+
+/* The studio keeps its text copyable while a review streams; its controls are
+   disabled by props and the only actionable surface control is the status card. */
+.surface-overlay[data-readonly='true']::after {
+  pointer-events: none;
+}
+
+/*
   Scrollbars — Paper's one global treatment: a slim solid thumb, quiet at rest
   and ink on hover. The renderer is Chromium-only, so the webkit pseudo-elements
-  are the mechanism; the standardized scrollbar-color cannot express hover.
-  The edge attribute comes from the delegated scroll listener: no thumb is
-  painted while the container sits at its top or bottom.
+  are the mechanism; the standardized scrollbar-color cannot express hover, and
+  no scrollbar-width rule is set (never scrollbar-width: auto) so this stays the
+  single treatment everywhere. The edge attribute comes from the delegated
+  scroll listener: no thumb is painted while the container sits at its top or
+  bottom.
 */
 ::-webkit-scrollbar {
   width: 6px;
@@ -311,6 +379,22 @@ body {
 */
 .doc-editor .tiptap {
   min-height: 48vh;
+}
+
+/* Keyboard-only ring, using the shared focus recipe (2px accent, offset).
+   Chromium marks a contenteditable `:focus-visible` even after a mouse click,
+   so pointer-originated focus is muted explicitly; Tab and other keyboard
+   focus keeps the ring. App records the last input modality on <html>. */
+.doc-editor .tiptap:focus {
+  outline: none;
+}
+
+.doc-editor .tiptap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html[data-input-modality='pointer'] .doc-editor .tiptap:focus-visible {
   outline: none;
 }
 
@@ -359,7 +443,7 @@ body {
 }
 
 .doc-editor .tiptap code {
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--surface-bar);
   padding: 0.1em 0.3em;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -446,7 +530,7 @@ body {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  border-radius: 2px;
+  border-radius: var(--radius);
   text-decoration-line: underline;
   text-decoration-style: dotted;
   text-decoration-thickness: 1px;

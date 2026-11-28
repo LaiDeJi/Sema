@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import type { LogsInfo } from '@sema/shared'
 import { settingsSectionId } from '../../lib/shell'
 
-const HINT_CLASS = 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
+const HINT_CLASS = 'mt-1.5 text-micro leading-[1.65] text-ink-3'
 const ACTION_CLASS =
-  'text-[11.5px] text-ink-2 underline underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60'
+  'text-label text-ink-2 underline underline-offset-2 transition-colors hover:text-ink focus-ring disabled:cursor-default disabled:opacity-60'
 
 /** One decimal below 10, whole numbers above; bytes stay bare. */
 function formatBytes(bytes: number): string {
@@ -69,7 +69,7 @@ export function LogsSettingsSection(): JSX.Element {
 
   return (
     <section id={sectionId} aria-labelledby={`${sectionId}-title`} className="scroll-mt-6">
-      <h2 id={`${sectionId}-title`} className="text-[13px] font-medium tracking-[0.01em]">
+      <h2 id={`${sectionId}-title`} className="text-control font-medium tracking-[0.01em]">
         {t('settings.sectionLogs')}
       </h2>
       <p className={HINT_CLASS}>{t('settings.logsHint')}</p>
@@ -77,9 +77,9 @@ export function LogsSettingsSection(): JSX.Element {
       <div className="mt-4 border-t border-line pt-4">
         <div className="rounded-token border border-line bg-card">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-line px-3 py-2">
-            <span className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('settings.logs')}</span>
+            <span className="small-label">{t('settings.logs')}</span>
             {info && (
-              <span className="text-[10.5px] tabular-nums text-ink-3">
+              <span className="text-micro tabular-nums text-ink-3">
                 {t('settings.logTotal', { size: formatBytes(info.totalBytes) })}
               </span>
             )}
@@ -90,10 +90,10 @@ export function LogsSettingsSection(): JSX.Element {
               {info.files.map((file) => (
                 <li
                   key={file.id}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[11.5px] last:border-b-0"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-label last:border-b-0"
                 >
                   <span className="min-w-0 break-all font-mono text-ink-2">{file.name}</span>
-                  <span className="text-[10.5px] tabular-nums text-ink-3">
+                  <span className="text-micro tabular-nums text-ink-3">
                     {t('settings.logSpec', {
                       size: formatBytes(file.maxBytes),
                       count: file.rotated
@@ -106,7 +106,7 @@ export function LogsSettingsSection(): JSX.Element {
               ))}
             </ul>
           ) : (
-            !failed && <p className="px-3 py-2 text-[11.5px] text-ink-3">…</p>
+            !failed && <p className="px-3 py-2 text-label text-ink-3">…</p>
           )}
         </div>
 
@@ -117,7 +117,7 @@ export function LogsSettingsSection(): JSX.Element {
 
           {confirming ? (
             <>
-              <span className="text-[11.5px] text-ink-2">{t('settings.clearLogsConfirm')}</span>
+              <span className="text-label text-ink-2">{t('settings.clearLogsConfirm')}</span>
               <button
                 type="button"
                 className={ACTION_CLASS}
@@ -143,7 +143,10 @@ export function LogsSettingsSection(): JSX.Element {
         </div>
 
         {failed && (
-          <p role="alert" className="mt-2 text-[11px] leading-[1.6] text-feedback">
+          <p
+            role="alert"
+            className="mt-2 border-s-2 border-feedback ps-2 text-label leading-[1.6] text-feedback"
+          >
             {t('settings.logActionFailed')}
           </p>
         )}

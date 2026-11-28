@@ -19,11 +19,11 @@ export interface AdvancedFieldsProps {
   onClear: () => void
 }
 
-const LABEL_CLASS = 'mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3'
+const LABEL_CLASS = 'mb-[5px] block text-micro tracking-[0.02em] text-ink-3'
 const INPUT_CLASS =
-  'w-full rounded-token border border-line-strong bg-card px-[9px] py-[7px] text-[13px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'w-full rounded-token border border-line-strong bg-card px-[9px] py-[7px] text-control text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 const ERROR_CLASS = 'mt-1 text-[11px] leading-[1.6] text-feedback'
-const HINT_CLASS = 'mt-1 text-[10.5px] leading-[1.65] text-ink-3'
+const HINT_CLASS = 'mt-1 text-micro leading-[1.65] text-ink-3'
 const LINK_CLASS =
   'rounded px-1 py-0.5 text-[11px] text-accent underline underline-offset-2 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 

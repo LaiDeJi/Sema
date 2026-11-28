@@ -44,27 +44,27 @@ export function ConnectionSummary({ connection, onChange }: ConnectionSummaryPro
         <span className="min-w-0 break-words">
           {connection.name} · {connection.modelId}
         </span>
-        <span className="rounded-full border border-line-strong px-2 py-px text-[10.5px] text-ink-3">
+        <span className="rounded-full border border-line-strong px-2 py-px text-micro text-ink-3">
           {verified ? t('connection.verified') : t('connection.unverified')}
         </span>
-        <span className="rounded-full border border-line-strong px-2 py-px text-[10.5px] text-ink-3">
+        <span className="rounded-full border border-line-strong px-2 py-px text-micro text-ink-3">
           {keyStatus}
         </span>
         {onChange && (
           <button
             type="button"
-            className="ml-auto rounded px-0.5 py-0.5 text-[11.5px] text-accent underline underline-offset-2 transition-colors hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="ml-auto rounded px-0.5 py-0.5 text-label text-accent underline underline-offset-2 transition-colors hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={onChange}
           >
             {t('connection.change')}
           </button>
         )}
       </div>
-      <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+      <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">
         {verified ? t('connection.savedNote') : t('connection.unverifiedNote')}
       </p>
       {resolved && (
-        <p className="mt-1 text-[10.5px] leading-[1.65] text-ink-3">
+        <p className="mt-1 text-micro leading-[1.65] text-ink-3">
           {t('connection.resolvedEndpoint', { url: resolved })}
         </p>
       )}

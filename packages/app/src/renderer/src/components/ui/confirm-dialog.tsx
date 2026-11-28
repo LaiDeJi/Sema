@@ -34,8 +34,8 @@ export function ConfirmDialog({
           onCancel()
         }}
       >
-        <AlertDialog.Title className="text-[14px] font-medium">{title}</AlertDialog.Title>
-        <AlertDialog.Description className="mt-2 text-[12px] leading-[1.75] text-ink-2">
+        <AlertDialog.Title className="text-body font-medium">{title}</AlertDialog.Title>
+        <AlertDialog.Description className="mt-2 text-caption leading-[1.75] text-ink-2">
           {body}
         </AlertDialog.Description>
         <div className="mt-4 flex items-center justify-end gap-2">

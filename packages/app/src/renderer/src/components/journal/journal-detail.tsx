@@ -82,7 +82,7 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
       <header className="shrink-0 border-b border-line px-9 pb-3 pt-4 max-[760px]:px-5">
         <button
           type="button"
-          className="rounded px-1 py-0.5 text-[11.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="rounded px-1 py-0.5 text-label text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={onBack}
         >
           ← {t('journal.backToLedger')}
@@ -91,7 +91,7 @@ export function JournalDetail({ row, source, profile, onBack }: JournalDetailPro
           <h1 {...target} className="prose-script min-w-0 truncate text-[18px] font-medium">
             {row.documentTitle}
           </h1>
-          <p className="text-[10.5px] text-ink-3 tabular-nums">
+          <p className="text-micro text-ink-3 tabular-nums">
             {t('journal.detailMeta', {
               kind: row.documentKind === 'practice' ? t('doc.practice') : t('doc.free'),
               version:

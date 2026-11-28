@@ -72,7 +72,7 @@ export function DrillRange({
   const segmented =
     'inline-flex items-center gap-0.5 rounded-token border border-line bg-panel/70 p-0.5'
   const segment = (active: boolean): string =>
-    `rounded-[3px] px-2.5 py-1 text-[11.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-55 ${
+    `rounded-[3px] px-2.5 py-1 text-label transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-55 ${
       active ? 'bg-card text-ink shadow-[var(--shadow-raise)]' : 'text-ink-3 hover:text-ink'
     }`
   const categoryOptions = (preview?.categories ?? []).map((row) => ({
@@ -143,7 +143,7 @@ export function DrillRange({
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[11.5px] leading-[1.8] text-ink-3">
+          <p className="mt-2 text-label leading-[1.8] text-ink-3">
             {t(SCOPE_KEYS[scope.mode].note)}
           </p>
 
@@ -160,14 +160,14 @@ export function DrillRange({
           )}
 
           <div className="mt-4 rounded-token border border-line bg-card px-4 py-4">
-            <p className="text-[13px] font-medium tabular-nums text-ink">
+            <p className="text-control font-medium tabular-nums text-ink">
               {noMatches
                 ? t('drills.countZero')
                 : t('drills.countLine', { count: preview.eligible })}
             </p>
-            <p className="mt-1 text-[11.5px] leading-[1.8] text-ink-3">{t('drills.dedupeRule')}</p>
+            <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('drills.dedupeRule')}</p>
             {preview.excluded > 0 && (
-              <p className="mt-1 text-[11.5px] tabular-nums leading-[1.8] text-ink-3">
+              <p className="mt-1 text-label tabular-nums leading-[1.8] text-ink-3">
                 {t('drills.excludedLine', {
                   count: preview.journalTotal,
                   excluded: preview.excluded
@@ -179,7 +179,7 @@ export function DrillRange({
             </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="text-[10.5px] text-ink-3">{t('drills.lengthLabel')}</span>
+              <span className="text-micro text-ink-3">{t('drills.lengthLabel')}</span>
               <div role="group" aria-label={t('drills.lengthLabel')} className={segmented}>
                 {([3, 6, 12] as const).map((value) => (
                   <button
@@ -195,7 +195,7 @@ export function DrillRange({
                 ))}
               </div>
               {preview.roundLength < length && preview.eligible > 0 && (
-                <span className="text-[10.5px] text-ink-3">
+                <span className="text-micro text-ink-3">
                   {t('drills.lengthCapped', { count: preview.roundLength })}
                 </span>
               )}
@@ -205,7 +205,7 @@ export function DrillRange({
               <Button disabled={running || preview.eligible === 0} onClick={onStart}>
                 {t('drills.start')}
               </Button>
-              <span className="text-[10.5px] tabular-nums text-ink-3">
+              <span className="text-micro tabular-nums text-ink-3">
                 {t('drills.roundLine', { count: preview.roundLength })}
               </span>
             </div>
@@ -215,7 +215,7 @@ export function DrillRange({
               </p>
             )}
             {generation?.status === 'cancelled' && (
-              <p className="mt-2 text-[11.5px] text-ink-3">{t('feedback.cancelled')}</p>
+              <p className="mt-2 text-label text-ink-3">{t('feedback.cancelled')}</p>
             )}
           </div>
         </section>
@@ -230,7 +230,7 @@ export function DrillRange({
           <div className="run-hairline" aria-hidden="true" />
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-[12.5px] text-ink-2">{t('drills.generating')}</span>
-            <span className="text-[11.5px] tabular-nums text-ink-3">
+            <span className="text-label tabular-nums text-ink-3">
               {t('drills.prepared', {
                 prepared: generation.prepared,
                 total: generation.total
@@ -241,17 +241,17 @@ export function DrillRange({
             </Button>
           </div>
           {generation.slow && (
-            <p className="mt-2 text-[11.5px] leading-[1.8] text-ink-3">{t('drills.slow')}</p>
+            <p className="mt-2 text-label leading-[1.8] text-ink-3">{t('drills.slow')}</p>
           )}
         </section>
       )}
 
       {generation?.status === 'failed' && generation.failure && (
         <div className="mt-5 border-s-2 border-feedback py-0.5 ps-3">
-          <h3 className="text-[13px] font-medium text-feedback">
+          <h3 className="text-control font-medium text-feedback">
             {failureCopy(generation.failure, i18n.language).headline}
           </h3>
-          <p className="mt-1 text-[12px] leading-[1.8] text-ink-2">
+          <p className="mt-1 text-caption leading-[1.8] text-ink-2">
             {failureCopy(generation.failure, i18n.language).sentence}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">

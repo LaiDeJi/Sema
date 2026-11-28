@@ -93,6 +93,24 @@ export function App(): JSX.Element {
   // it optimistically; this keeps every other update path on the same rule.
   useEffect(() => {
     if (shellUiLanguage) applyUiLanguage(shellUiLanguage)
+  // Chromium reports a contenteditable as :focus-visible even for a mouse
+  // click. Track the last input modality so the editor ring stays keyboard-only
+  // (styles.css); typing in a pointer-focused editor must not bring it back.
+  useEffect(() => {
+    const pointer = (): void => {
+      document.documentElement.dataset.inputModality = 'pointer'
+    }
+    const keyboard = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab') document.documentElement.dataset.inputModality = 'keyboard'
+    }
+    document.addEventListener('pointerdown', pointer, true)
+    document.addEventListener('keydown', keyboard, true)
+    return () => {
+      document.removeEventListener('pointerdown', pointer, true)
+      document.removeEventListener('keydown', keyboard, true)
+    }
+  }, [])
+
   }, [shellUiLanguage])
 
   useEffect(() => {

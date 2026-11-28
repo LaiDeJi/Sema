@@ -87,12 +87,12 @@ export function IssueDiscussion({
       className="mt-2.5 border-t border-dashed border-line-strong pt-2.5"
     >
       <div className="mb-2 flex items-center gap-2">
-        <h4 className="text-[10.5px] font-medium tracking-[0.02em] text-ink-3">
+        <h4 className="text-micro font-medium tracking-[0.02em] text-ink-3">
           {t('feedback.discussionTitle')}
         </h4>
         <button
           type="button"
-          className="ms-auto rounded px-1 py-0.5 text-[10.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="ms-auto rounded px-1 py-0.5 text-micro text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           onClick={onHide}
         >
           {t('feedback.hide')}
@@ -111,7 +111,7 @@ export function IssueDiscussion({
               <p
                 {...l1Attrs}
                 className={cn(
-                  'prose-script text-[12px] leading-[1.8] break-words',
+                  'prose-script text-caption leading-[1.8] break-words',
                   message.role === 'user' ? 'text-ink-2' : 'text-ink'
                 )}
               >
@@ -128,7 +128,7 @@ export function IssueDiscussion({
           <span>{t('feedback.discussionRunning')}</span>
           <button
             type="button"
-            className="ms-auto rounded px-1.5 py-0.5 text-[10.5px] text-ink-3 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="ms-auto rounded px-1.5 py-0.5 text-micro text-ink-3 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => void cancel()}
           >
             {t('feedback.cancel')}
@@ -138,7 +138,7 @@ export function IssueDiscussion({
 
       {failure && !running && (
         <div className="mb-2 border-s-2 border-feedback py-0.5 ps-2.5">
-          <p className="text-[11.5px] font-medium text-feedback">
+          <p className="text-label font-medium text-feedback">
             {failureCopy(failure, i18n.language).headline}
           </p>
           <p className="mt-0.5 text-[11px] leading-[1.7] text-ink-2">
@@ -151,7 +151,7 @@ export function IssueDiscussion({
                   key={action}
                   type="button"
                   disabled={!retryAvailable}
-                  className="rounded-token border border-line-strong bg-card px-2 py-1 text-[10.5px] text-ink-2 hover:text-ink disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  className="rounded-token border border-line-strong bg-card px-2 py-1 text-micro text-ink-2 hover:text-ink disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                   onClick={() => void retry()}
                 >
                   {t('feedback.retry')}
@@ -160,7 +160,7 @@ export function IssueDiscussion({
                 <button
                   key={action}
                   type="button"
-                  className="rounded-token border border-line px-2 py-1 text-[10.5px] text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  className="rounded-token border border-line px-2 py-1 text-micro text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                   onClick={() => onCheckConnection(failure.kind)}
                 >
                   {t('feedback.checkConnection')}
@@ -177,7 +177,7 @@ export function IssueDiscussion({
           {retryAvailable && (
             <button
               type="button"
-              className="rounded px-1.5 py-0.5 text-[10.5px] underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              className="rounded px-1.5 py-0.5 text-micro underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onClick={() => void retry()}
             >
               {t('feedback.retry')}
@@ -189,7 +189,7 @@ export function IssueDiscussion({
       {!running && !failure && !cancelled && retryAvailable && (
         <button
           type="button"
-          className="mb-2 rounded px-1.5 py-0.5 text-[10.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="mb-2 rounded px-1.5 py-0.5 text-micro text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           onClick={() => void retry()}
         >
           {t('feedback.retry')}
@@ -204,19 +204,20 @@ export function IssueDiscussion({
           placeholder={t('feedback.discussionPlaceholder')}
           aria-label={t('feedback.discussionPlaceholder')}
           rows={2}
+          autoComplete="off"
           disabled={running}
-          className="w-full resize-y rounded-token border border-line bg-panel px-2.5 py-2 text-[12px] leading-[1.7] text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
+          className="w-full resize-y rounded-token border border-line bg-panel px-2.5 py-2 text-caption leading-[1.7] text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-60"
         />
         <div className="flex items-center gap-2">
           {sendFailed && (
-            <p role="alert" className="min-w-0 flex-1 text-[10.5px] leading-[1.5] text-feedback">
+            <p role="alert" className="min-w-0 flex-1 text-micro leading-[1.5] text-feedback">
               {t('feedback.discussionSendFailed')}
             </p>
           )}
           <button
             type="submit"
             disabled={running || draft.trim().length === 0}
-            className="ms-auto rounded-token border border-line-strong bg-card px-2.5 py-1 text-[10.5px] text-ink-2 transition-colors hover:text-ink disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="ms-auto rounded-token border border-line-strong bg-card px-2.5 py-1 text-micro text-ink-2 transition-colors hover:text-ink disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           >
             {t('feedback.send')}
           </button>

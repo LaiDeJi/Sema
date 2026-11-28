@@ -37,13 +37,13 @@ export interface ProfileSettingsSectionProps {
 type PreferenceError = 'name' | 'save' | null
 
 const FIELD_CLASS =
-  'w-full rounded-token border bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'w-full rounded-token border bg-card px-[11px] py-[9px] text-body text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 const CHIP_CLASS =
-  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-caption transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
-const ROW_LABEL_CLASS = 'mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3'
-const HINT_CLASS = 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
+const ROW_LABEL_CLASS = 'mb-[5px] block text-micro tracking-[0.02em] text-ink-3'
+const HINT_CLASS = 'mt-1.5 text-micro leading-[1.65] text-ink-3'
 
 /**
  * One preference save queue for the whole section. The main store already
@@ -409,7 +409,7 @@ export function ProfileSettingsSection({
 
   return (
     <section id={sectionId} aria-labelledby={`${sectionId}-title`} className="mb-9 scroll-mt-6">
-      <h2 id={`${sectionId}-title`} className="text-[13px] font-medium tracking-[0.01em]">
+      <h2 id={`${sectionId}-title`} className="text-control font-medium tracking-[0.01em]">
         {t('settings.sectionProfile')}
       </h2>
       <p className={HINT_CLASS}>{t('settings.profileHint')}</p>
@@ -448,7 +448,7 @@ export function ProfileSettingsSection({
 
         <div>
           <p className={ROW_LABEL_CLASS}>{t('settings.languagePair')}</p>
-          <p className="text-[14px] text-ink">
+          <p className="text-body text-ink">
             <span title={l1.englishName}>{l1.endonym}</span>
             <span className="mx-1.5 text-ink-3" aria-hidden="true">
               →
@@ -458,7 +458,7 @@ export function ProfileSettingsSection({
           <p className={HINT_CLASS}>{t('settings.languagePairHint')}</p>
           <button
             type="button"
-            className="mt-1.5 text-[11.5px] text-ink-2 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="mt-1.5 text-label text-ink-2 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={onAddProfile}
           >
             {t('settings.newProfile')}

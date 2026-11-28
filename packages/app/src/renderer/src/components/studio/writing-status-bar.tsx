@@ -37,7 +37,7 @@ export function WritingStatusBar({
       data-footer="writing"
       className="flex h-[var(--chrome-footer)] shrink-0 items-center border-t border-line bg-card px-4 max-[760px]:px-2.5"
     >
-      <span className="text-[11.5px] tabular-nums text-ink-2">{countLabel}</span>
+      <span className="text-label tabular-nums text-ink-2">{countLabel}</span>
     </footer>
   )
 }

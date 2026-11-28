@@ -332,7 +332,7 @@ export function Picker({
                 disabled={option.disabled}
                 data-active={index === activeIndex ? 'true' : undefined}
                 className={cn(
-                  'flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-[13px] text-ink transition-colors hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent',
+                  'flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-control text-ink transition-colors hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent',
                   isSelected && 'font-medium'
                 )}
                 onFocus={() => setActiveIndex(index)}
@@ -340,7 +340,7 @@ export function Picker({
               >
                 <span className="whitespace-nowrap">{option.label}</span>
                 {option.sub && (
-                  <span className="whitespace-nowrap text-[10.5px] text-ink-3">{option.sub}</span>
+                  <span className="whitespace-nowrap text-micro text-ink-3">{option.sub}</span>
                 )}
                 {option.disabled && option.badge && (
                   <span className="ml-auto whitespace-nowrap rounded-full border border-line px-[7px] text-[9.5px] text-ink-3">
@@ -366,7 +366,7 @@ export function Picker({
         <label
           id={labelId}
           htmlFor={triggerId}
-          className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+          className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3"
         >
           {label}
         </label>
@@ -381,7 +381,7 @@ export function Picker({
         className={cn(
           'flex w-full items-center justify-between gap-2 rounded-token border bg-card text-left text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
           invalid ? 'border-feedback-line bg-feedback-soft' : 'border-line-strong',
-          compact ? 'px-[9px] py-[5px] text-[11.5px]' : 'px-[11px] py-[9px] text-[14px]'
+          compact ? 'px-[9px] py-[5px] text-label' : 'px-[11px] py-[9px] text-body'
         )}
         aria-haspopup="listbox"
         aria-expanded={open}

@@ -37,7 +37,7 @@ const SECTION_LABEL_KEYS: Record<SettingsSection, string> = {
 }
 
 const NAV_CLASS =
-  'w-full rounded-token px-2.5 py-2 text-start text-[12px] text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'w-full rounded-token px-2.5 py-2 text-start text-caption text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 /**
  * The in-app Settings window: a centered, modal two-pane surface. Paper keeps
@@ -172,7 +172,7 @@ export function SettingsWindow({
           </nav>
 
           <footer className="mt-auto px-2.5 pb-1 text-[10px] leading-[1.6] text-ink-3">
-            Sema{version ? ` ${version}` : ''}
+            <span translate="no">Sema{version ? ` ${version}` : ''}</span>
             <br />
             {t('settings.footer')}
           </footer>
@@ -181,10 +181,10 @@ export function SettingsWindow({
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-line px-5 max-[760px]:px-4">
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium text-ink">
+              <p className="truncate text-control font-medium text-ink">
                 {t(SECTION_LABEL_KEYS[active])}
               </p>
-              <p className="mt-0.5 truncate text-[10.5px] text-ink-3">{t('settings.sub')}</p>
+              <p className="mt-0.5 truncate text-micro text-ink-3">{t('settings.sub')}</p>
             </div>
             <button
               ref={closeRef}

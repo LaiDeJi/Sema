@@ -713,7 +713,7 @@ export function JournalPage({
   const segmented =
     'inline-flex items-center gap-0.5 rounded-token border border-line bg-panel/70 p-0.5'
   const segment = (active: boolean): string =>
-    `rounded-[3px] px-2.5 py-1 text-[11.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+    `rounded-[3px] px-2.5 py-1 text-label transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
       active ? 'bg-card text-ink shadow-[var(--shadow-raise)]' : 'text-ink-3 hover:text-ink'
     }`
 
@@ -725,7 +725,7 @@ export function JournalPage({
             <h1 className="mb-1.5 text-[22px] font-medium tracking-[-0.005em]">
               {t('shell.navJournal')}
             </h1>
-            <p className="text-[12px] leading-[1.7] text-ink-3 tabular-nums">{header}</p>
+            <p className="text-caption leading-[1.7] text-ink-3 tabular-nums">{header}</p>
           </div>
           {totals !== null && totals.issues > 0 && (
             <div className="shrink-0">
@@ -787,7 +787,7 @@ export function JournalPage({
             <select
               name="journal-category"
               value={category ?? ''}
-              className="max-w-[220px] rounded-token border border-line bg-card px-2 py-1 text-[11.5px] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              className="max-w-[220px] rounded-token border border-line bg-card px-2 py-1 text-label text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onChange={(event) => selectCategory(event.target.value || null)}
             >
               <option value="">{t('journal.allCategories')}</option>
@@ -811,13 +811,13 @@ export function JournalPage({
               placeholder={t('journal.searchPlaceholder')}
               autoComplete="off"
               spellCheck={false}
-              className="w-[260px] rounded-token border border-line bg-card px-2.5 py-1 text-[11.5px] text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent max-[760px]:w-[190px]"
+              className="w-[260px] rounded-token border border-line bg-card px-2.5 py-1 text-label text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent max-[760px]:w-[190px]"
               onChange={(event) => setQueryInput(event.target.value)}
             />
           </label>
         </div>
 
-        <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[10.5px] text-ink-3">
+        <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-micro text-ink-3">
           <span className="tabular-nums">
             {t('journal.filterLine', { count: list.filteredCount, range: rangeLabel })}
           </span>
@@ -828,7 +828,7 @@ export function JournalPage({
           {activeFilter && (
             <button
               type="button"
-              className="rounded px-1 py-0.5 text-[10.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              className="rounded px-1 py-0.5 text-micro text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onClick={clearFilters}
             >
               {t('journal.clearFilters')}
@@ -849,7 +849,7 @@ export function JournalPage({
               {!noIssueRecords && activeFilter && (
                 <button
                   type="button"
-                  className="mt-2 rounded px-1 py-0.5 text-[11.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  className="mt-2 rounded px-1 py-0.5 text-label text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                   onClick={clearFilters}
                 >
                   {t('journal.clearFilters')}
@@ -862,9 +862,9 @@ export function JournalPage({
                 if (group.kind === 'month') {
                   return (
                     <section key={group.key} className="mb-6">
-                      <h2 className="mb-2 flex items-baseline gap-2 text-[11.5px] font-medium text-ink-2">
+                      <h2 className="mb-2 flex items-baseline gap-2 text-label font-medium text-ink-2">
                         <span>{monthGroupLabel(group.year, group.month, locale)}</span>
-                        <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
+                        <span className="text-micro font-normal tabular-nums text-ink-3">
                           {t('journal.groupCount', { count: group.count })}
                         </span>
                       </h2>
@@ -879,7 +879,7 @@ export function JournalPage({
                     <button
                       type="button"
                       aria-expanded={open}
-                      className="mb-2 flex w-full items-baseline gap-2 rounded-token px-1 py-1 text-start text-[11.5px] font-medium text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                      className="mb-2 flex w-full items-baseline gap-2 rounded-token px-1 py-1 text-start text-label font-medium text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                       onClick={() => toggleCategoryGroup(group.key)}
                     >
                       <span aria-hidden="true" className="w-3 text-ink-3">
@@ -891,7 +891,7 @@ export function JournalPage({
                       >
                         {group.category}
                       </span>
-                      <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
+                      <span className="text-micro font-normal tabular-nums text-ink-3">
                         {t('journal.groupCount', { count: group.count })}
                       </span>
                     </button>
@@ -903,7 +903,7 @@ export function JournalPage({
               {hiddenActiveCount > 0 && (
                 <button
                   type="button"
-                  className="mt-1 rounded-token border border-line px-3 py-1.5 text-[11.5px] text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  className="mt-1 rounded-token border border-line px-3 py-1.5 text-label text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                   onClick={() => setRowLimit((limit) => limit + ROW_PAGE_SIZE)}
                 >
                   {t('journal.showMore', { count: hiddenActiveCount })}
@@ -917,10 +917,10 @@ export function JournalPage({
                 >
                   <h2
                     id="journal-excluded-heading"
-                    className="mb-2 flex items-baseline gap-2 text-[11.5px] font-medium text-ink-2"
+                    className="mb-2 flex items-baseline gap-2 text-label font-medium text-ink-2"
                   >
                     <span>{t('journal.excluded')}</span>
-                    <span className="text-[10.5px] font-normal tabular-nums text-ink-3">
+                    <span className="text-micro font-normal tabular-nums text-ink-3">
                       {t('journal.groupCount', { count: excludedRows.length })}
                     </span>
                   </h2>
@@ -928,7 +928,7 @@ export function JournalPage({
                   {hiddenExcludedCount > 0 && (
                     <button
                       type="button"
-                      className="mt-2 rounded-token border border-line px-3 py-1.5 text-[11.5px] text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                      className="mt-2 rounded-token border border-line px-3 py-1.5 text-label text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                       onClick={() => setRowLimit((limit) => limit + ROW_PAGE_SIZE)}
                     >
                       {t('journal.showMore', { count: hiddenExcludedCount })}

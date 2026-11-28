@@ -136,7 +136,7 @@ export function AppShell({
       <div className="flex h-full min-h-0 flex-1 text-ink" inert={navigation.settingsOpen}>
         <a
           href="#main-surface"
-          className="skip-link rounded-md bg-ink px-3 py-2 text-[13px] text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+          className="skip-link rounded-md bg-ink px-3 py-2 text-control text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
           {t('shell.skipToContent')}
         </a>

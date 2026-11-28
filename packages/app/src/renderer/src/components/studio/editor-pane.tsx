@@ -110,7 +110,7 @@ export function EditorPane({
       className="min-w-0 flex-1 overflow-y-auto overscroll-contain"
     >
       <div className="mx-auto w-full max-w-[680px] px-11 pb-[110px] pt-[52px] max-[760px]:px-[22px] max-[760px]:pt-8">
-        <p className="mb-3.5 text-[11.5px] tracking-[0.02em] text-ink-3">
+        <p className="mb-3.5 text-label tracking-[0.02em] text-ink-3">
           <span>
             {document.meta.kind === 'practice' ? t('doc.practice') : t('doc.free')}
             {scenarioLabel ? ` · ${scenarioLabel}` : ''}

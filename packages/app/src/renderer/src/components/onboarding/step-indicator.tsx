@@ -11,6 +11,7 @@ export function StepIndicator({ current }: StepIndicatorProps): JSX.Element {
 
   return (
     <div
+      role="group"
       className="mb-6 flex items-center gap-2.5 text-[11px] text-ink-3"
       aria-label={t('onboarding.stepsAria')}
     >

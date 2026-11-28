@@ -27,8 +27,8 @@ export function PageHeader({ title, sub, action }: PageHeaderProps): JSX.Element
   return (
     <header className="mb-7 flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="mb-1.5 text-[22px] font-medium tracking-[-0.005em]">{title}</h1>
-        <p className="text-[12px] leading-[1.7] text-ink-3">{sub}</p>
+        <h1 className="mb-1.5 text-[22px] font-medium tracking-[-0.005em] text-balance">{title}</h1>
+        <p className="text-caption leading-[1.7] text-ink-3">{sub}</p>
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </header>

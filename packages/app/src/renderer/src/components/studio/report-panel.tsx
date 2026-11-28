@@ -184,7 +184,7 @@ export function ReportPanel({
   const target = proseAttributes(targetLanguage)
   const l1Attrs = proseAttributes(l1)
   const chipBase =
-    'flex items-baseline gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+    'flex items-baseline gap-1 rounded-full border px-2 py-0.5 text-micro transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
   const chipOn = 'border-line-strong bg-card text-ink'
   const chipOff = 'border-line text-ink-3 hover:border-line-strong hover:text-ink-2'
 
@@ -259,14 +259,14 @@ export function ReportPanel({
                       }`}
                       onClick={() => onActivate(issue.id, 'card')}
                     >
-                      <span className="shrink-0 text-[10.5px] tabular-nums text-ink-3">
+                      <span className="shrink-0 text-micro tabular-nums text-ink-3">
                         {String(positions.get(issue.id) ?? 0).padStart(2, '0')}
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                           <span
                             {...l1Attrs}
-                            className="prose-script text-[10.5px] tracking-[0.02em] text-ink-3"
+                            className="prose-script text-micro tracking-[0.02em] text-ink-3"
                           >
                             {issue.category}
                           </span>
@@ -295,7 +295,7 @@ export function ReportPanel({
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
-                        className="rounded px-1 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                        className="rounded px-1 py-0.5 text-micro text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                         onClick={() => void copy(issue.id, issue.suggestedFix)}
                       >
                         {copiedId === issue.id ? t('feedback.copied') : t('feedback.copy')}
@@ -304,7 +304,7 @@ export function ReportPanel({
                         <button
                           type="button"
                           aria-expanded={active && openDiscussionId === issue.id}
-                          className="rounded px-1 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                          className="rounded px-1 py-0.5 text-micro text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                           onClick={() => {
                             if (!active) onActivate(issue.id, 'card')
                             setOpenDiscussionId(issue.id)
@@ -319,7 +319,7 @@ export function ReportPanel({
                   <div className="border-t border-dashed border-line-strong px-3 py-2.5">
                     <p
                       {...proseAttributes(l1)}
-                      className="prose-script text-[12px] leading-[1.8] text-ink-2"
+                      className="prose-script text-caption leading-[1.8] text-ink-2"
                     >
                       {issue.explanationL1}
                     </p>
@@ -365,8 +365,8 @@ export function ReportPanel({
             aria-pressed={showAllMarks}
             className={
               showAllMarks
-                ? 'rounded-full border border-line-strong bg-card px-2 py-0.5 text-[10.5px] text-ink-2 transition-colors hover:border-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
-                : 'rounded-full border border-dashed border-line px-2 py-0.5 text-[10.5px] text-ink-3 transition-colors hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+                ? 'rounded-full border border-line-strong bg-card px-2 py-0.5 text-micro text-ink-2 transition-colors hover:border-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+                : 'rounded-full border border-dashed border-line px-2 py-0.5 text-micro text-ink-3 transition-colors hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
             }
             onClick={onToggleMarks}
           >
@@ -379,19 +379,19 @@ export function ReportPanel({
                 type="button"
                 aria-label={t('feedback.previous')}
                 disabled={activeIndex <= 0}
-                className="grid h-6 w-6 place-items-center rounded text-[13px] text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-35"
+                className="grid h-6 w-6 place-items-center rounded text-control text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-35"
                 onClick={() => move(-1)}
               >
                 ‹
               </button>
-              <span className="text-[10.5px] tabular-nums text-ink-3">
+              <span className="text-micro tabular-nums text-ink-3">
                 {activeIndex + 1} / {ordered.length}
               </span>
               <button
                 type="button"
                 aria-label={t('feedback.next')}
                 disabled={activeIndex >= ordered.length - 1}
-                className="grid h-6 w-6 place-items-center rounded text-[13px] text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-35"
+                className="grid h-6 w-6 place-items-center rounded text-control text-ink-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-35"
                 onClick={() => move(1)}
               >
                 ›
@@ -401,7 +401,7 @@ export function ReportPanel({
         </div>
 
         {filedIssueCount !== null && (
-          <p className="mt-1.5 text-[10.5px] text-ink-3">
+          <p className="mt-1.5 text-micro text-ink-3">
             {t('feedback.filedCount', { count: filedIssueCount })}
           </p>
         )}
@@ -416,16 +416,16 @@ export function ReportPanel({
           >
             <p
               {...proseAttributes(l1)}
-              className="prose-script text-[12px] leading-[1.8] text-ink-2"
+              className="prose-script text-caption leading-[1.8] text-ink-2"
             >
               {version.summaryL1}
             </p>
-            <p className="mt-1.5 text-[10.5px] tabular-nums text-ink-3">
+            <p className="mt-1.5 text-micro tabular-nums text-ink-3">
               {t('feedback.estimate', { level: estimate })}
             </p>
             <button
               type="button"
-              className="mt-1 rounded px-1 py-0.5 text-[10.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              className="mt-1 rounded px-1 py-0.5 text-micro text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onClick={closeSummary}
             >
               {t('feedback.close')}

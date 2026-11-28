@@ -58,7 +58,7 @@ function RowAction({
       variant="ghost"
       size="sm"
       data-row-action=""
-      className={cn('h-7 px-2 text-[10.5px] font-normal', className)}
+      className={cn('h-7 px-2 text-micro font-normal', className)}
     />
   )
 }
@@ -144,10 +144,8 @@ export function JournalRow({
     if (secondOpinion.status === 'running') {
       return (
         <div className="mt-3 border-t border-dashed border-line-strong pt-2.5">
-          <p className="text-[11.5px] text-ink-2">{t('journal.secondOpinionRunning')}</p>
-          {secondOpinion.slow && (
-            <p className="mt-1 text-[10.5px] text-ink-3">{t('feedback.slow')}</p>
-          )}
+          <p className="text-label text-ink-2">{t('journal.secondOpinionRunning')}</p>
+          {secondOpinion.slow && <p className="mt-1 text-micro text-ink-3">{t('feedback.slow')}</p>}
           <span aria-hidden="true" className="mt-2 block h-0.5 w-full bg-line-strong" />
           <div className="mt-2">
             <RowAction onClick={onCancelSecondOpinion}>{t('feedback.cancel')}</RowAction>
@@ -159,7 +157,7 @@ export function JournalRow({
     if (secondOpinion.status === 'cancelled') {
       return (
         <div className="mt-3 border-t border-dashed border-line-strong pt-2.5">
-          <p className="text-[11.5px] text-ink-3">{t('feedback.cancelled')}</p>
+          <p className="text-label text-ink-3">{t('feedback.cancelled')}</p>
           <div className="mt-2">
             <RowAction onClick={onStartSecondOpinion}>{t('journal.flagFalsePositive')}</RowAction>
           </div>
@@ -170,9 +168,7 @@ export function JournalRow({
     if (secondOpinion.outcome === 'unavailable') {
       return (
         <div className="mt-3 border-s-2 border-feedback ps-2.5">
-          <p className="text-[11.5px] leading-[1.7] text-feedback">
-            {t('journal.modelUnavailable')}
-          </p>
+          <p className="text-label leading-[1.7] text-feedback">{t('journal.modelUnavailable')}</p>
           {opinionActions('unavailable')}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <RowAction onClick={onStartSecondOpinion}>{t('feedback.retry')}</RowAction>
@@ -188,11 +184,11 @@ export function JournalRow({
 
     return (
       <div className="mt-3 border-s-2 border-line-strong ps-2.5">
-        <p className="text-[11.5px] leading-[1.7] text-ink">{outcomeText}</p>
+        <p className="text-label leading-[1.7] text-ink">{outcomeText}</p>
         {secondOpinion.outcome === 'disagreed' && secondOpinion.reasonL1 !== null && (
           <p
             {...proseAttributes(l1)}
-            className="prose-script mt-1 text-[11.5px] leading-[1.75] text-ink-3"
+            className="prose-script mt-1 text-label leading-[1.75] text-ink-3"
           >
             {secondOpinion.reasonL1}
           </p>
@@ -213,7 +209,7 @@ export function JournalRow({
           : t('journal.modelUnavailable')
 
     return (
-      <span className="mt-1 block text-[10.5px] leading-[1.7] text-ink-3">
+      <span className="mt-1 block text-micro leading-[1.7] text-ink-3">
         <span className={outcome === 'unavailable' ? 'text-feedback' : undefined}>{text}</span>
         {outcome === 'disagreed' && reasonL1 !== null && (
           <>
@@ -243,15 +239,15 @@ export function JournalRow({
           onClick={onToggle}
         >
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-[10.5px] tabular-nums text-ink-3">
+            <span className="text-micro tabular-nums text-ink-3">
               {journalDate(row.filedAt, locale)}
             </span>
-            <span {...l1Attrs} className="prose-script text-[10.5px] tracking-[0.02em] text-ink-3">
+            <span {...l1Attrs} className="prose-script text-micro tracking-[0.02em] text-ink-3">
               {row.category}
             </span>
             {row.practiceCount > 0 && (
               <>
-                <span aria-hidden="true" className="text-[10.5px] text-ink-3">
+                <span aria-hidden="true" className="text-micro text-ink-3">
                   ·
                 </span>
                 <span className="text-[9.5px] tabular-nums text-ink-3">
@@ -283,7 +279,7 @@ export function JournalRow({
         </button>
       </div>
 
-      <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-ink-3">
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-micro text-ink-3">
         <span {...target} className="prose-script min-w-0 max-w-full truncate">
           {row.documentTitle}
         </span>
@@ -306,14 +302,14 @@ export function JournalRow({
       {recordedOpinion()}
 
       {sourceMissing && (
-        <p className="mt-1.5 border-s-2 border-line-strong ps-2 text-[10.5px] text-ink-3">
+        <p className="mt-1.5 border-s-2 border-line-strong ps-2 text-micro text-ink-3">
           {t('journal.sourceMissing')}
         </p>
       )}
 
       {expanded && (
         <div className="mt-2.5 border-t border-dashed border-line-strong pt-2.5">
-          <p {...l1Attrs} className="prose-script text-[12px] leading-[1.8] text-ink-2">
+          <p {...l1Attrs} className="prose-script text-caption leading-[1.8] text-ink-2">
             {row.explanationL1}
           </p>
           <p {...target} className="prose-script mt-2 text-[12.5px] leading-[1.8] text-ink-2">

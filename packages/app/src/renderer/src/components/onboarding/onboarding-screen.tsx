@@ -56,12 +56,14 @@ export function OnboardingScreen({
     <div className="h-full overflow-auto bg-desk">
       <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col justify-center px-6 pb-[60px] pt-9">
         <div className="mb-[22px] flex items-center justify-between gap-3">
-          <p className="text-[18px] italic">Sema</p>
+          <p className="text-[18px] italic" translate="no">
+            Sema
+          </p>
           <LanguagePicker value={uiLanguage} onChange={onUiLanguageChange} />
         </div>
 
         {usesFallbackCopy(uiLanguage) && (
-          <p className="-mt-3.5 mb-[18px] text-[10.5px] leading-[1.65] text-ink-3">
+          <p className="-mt-3.5 mb-[18px] text-micro leading-[1.65] text-ink-3">
             {t('onboarding.uiFallback')}
           </p>
         )}

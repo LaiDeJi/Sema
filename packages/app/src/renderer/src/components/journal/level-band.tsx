@@ -69,7 +69,7 @@ export function LevelBand({
     <div className="mt-3 border-t border-line/70 pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-[11px] text-ink-2">
-          <span className="text-[10.5px] tracking-[0.02em] text-ink-3">
+          <span className="text-micro tracking-[0.02em] text-ink-3">
             {t('journal.levelBandLabel')}
           </span>
           <span className="mx-1.5 text-ink-3" aria-hidden="true">
@@ -78,7 +78,7 @@ export function LevelBand({
           <span>{t('journal.levelCurrent', { level: current })}</span>
         </p>
         {showProgress && (
-          <p className="text-[10.5px] tabular-nums text-ink-3">
+          <p className="text-micro tabular-nums text-ink-3">
             {t('journal.levelProgress', { n: read.remaining })}
           </p>
         )}
@@ -135,7 +135,7 @@ export function LevelBand({
         </div>
       ) : suggestion !== null ? (
         <div className="mt-3 rounded-token border border-line bg-panel/60 px-3.5 py-3">
-          <p className="text-[12px] leading-[1.8] text-ink-2">
+          <p className="text-caption leading-[1.8] text-ink-2">
             {t('journal.levelSuggestionEvidence', {
               count: suggestion.count,
               evidence,
@@ -143,7 +143,7 @@ export function LevelBand({
             })}
           </p>
           {farther && (
-            <p className="mt-1 text-[10.5px] leading-[1.7] text-ink-3">
+            <p className="mt-1 text-micro leading-[1.7] text-ink-3">
               {t('journal.levelSuggestionFarther')}
             </p>
           )}
@@ -155,7 +155,7 @@ export function LevelBand({
               {t('journal.levelSuggestionKeep')}
             </Button>
           </div>
-          <p className="mt-2 text-[10.5px] leading-[1.65] text-ink-3">
+          <p className="mt-2 text-micro leading-[1.65] text-ink-3">
             {t('journal.levelSuggestionNote')}
           </p>
         </div>

@@ -88,11 +88,11 @@ export function DrillSessionView({
     <PageSurface>
       <div className="sticky top-0 z-20 -mx-9 mb-6 border-b border-line bg-desk/95 px-9 py-3 backdrop-blur max-[760px]:-mx-5 max-[760px]:px-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="text-[11.5px] text-ink-2">{scopeLabel}</span>
+          <span className="text-label text-ink-2">{scopeLabel}</span>
           <span aria-hidden="true" className="text-ink-3">
             ·
           </span>
-          <span className="text-[11.5px] tabular-nums text-ink-2">
+          <span className="text-label tabular-nums text-ink-2">
             {t('drills.position', { n: index + 1, total })}
           </span>
           <span aria-hidden="true" className="text-ink-3">
@@ -100,7 +100,7 @@ export function DrillSessionView({
           </span>
           <button
             type="button"
-            className="rounded px-1 py-0.5 text-[11.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="rounded px-1 py-0.5 text-label text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={onEnd}
           >
             {t('drills.endRound')}
@@ -345,7 +345,7 @@ function DrillQuestion({
 
   return (
     <article aria-label={t('drills.position', { n: position, total })}>
-      <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[10.5px] text-ink-3">
+      <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-micro text-ink-3">
         <span {...l1} className="prose-script">
           {exercise.category}
         </span>
@@ -377,11 +377,11 @@ function DrillQuestion({
       <div className="mt-3">
         {hintOpen ? (
           <>
-            <p className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('drills.explanation')}</p>
+            <p className="text-micro tracking-[0.02em] text-ink-3">{t('drills.explanation')}</p>
             <p
               id={explanationId}
               {...l1}
-              className="prose-script mt-1 border-s-2 border-line ps-2.5 text-[12px] leading-[1.8] text-ink-2"
+              className="prose-script mt-1 border-s-2 border-line ps-2.5 text-caption leading-[1.8] text-ink-2"
             >
               {exercise.explanationL1}
             </p>
@@ -391,7 +391,7 @@ function DrillQuestion({
             type="button"
             aria-expanded={false}
             aria-controls={explanationId}
-            className="rounded px-1 py-0.5 text-[11.5px] text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="rounded px-1 py-0.5 text-label text-ink-2 underline decoration-line-strong underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => setHintOpen(true)}
           >
             {t('drills.explanation')}
@@ -401,21 +401,18 @@ function DrillQuestion({
 
       {entry && (
         <div className="mt-4 rounded-token border border-line bg-card px-4 py-3">
-          <p className={`text-[13px] font-medium ${resultTone}`}>{resultLabel}</p>
+          <p className={`text-control font-medium ${resultTone}`}>{resultLabel}</p>
           {entry.noteL1 && (
-            <p {...l1} className="prose-script mt-1 text-[12px] leading-[1.8] text-ink-2">
+            <p {...l1} className="prose-script mt-1 text-caption leading-[1.8] text-ink-2">
               {entry.noteL1}
             </p>
           )}
           <div className="mt-2.5 border-t border-dashed border-line-strong pt-2.5">
-            <p className="flex flex-wrap items-baseline gap-x-2 text-[10.5px] text-ink-3">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-micro text-ink-3">
               <span>{t('drills.suggestion')}</span>
               <span>{t('drills.suggestionNote')}</span>
             </p>
-            <p
-              {...target}
-              className="prose-script prose-fix mt-1 text-[14px] leading-[1.7] text-ink"
-            >
+            <p {...target} className="prose-script prose-fix mt-1 text-body leading-[1.7] text-ink">
               {exercise.suggestedFix}
             </p>
           </div>
@@ -425,10 +422,10 @@ function DrillQuestion({
       {editing && (
         <div className="mt-4">
           <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <label htmlFor={answerId} className="text-[10.5px] tracking-[0.02em] text-ink-3">
+            <label htmlFor={answerId} className="text-micro tracking-[0.02em] text-ink-3">
               {t('drills.answerLabel')}
             </label>
-            <span className="text-[10.5px] text-ink-3">{t('drills.judgingNotice')}</span>
+            <span className="text-micro text-ink-3">{t('drills.judgingNotice')}</span>
           </div>
           <textarea
             id={answerId}
@@ -440,7 +437,7 @@ function DrillQuestion({
             disabled={judging !== null}
             aria-busy={judging !== null}
             aria-describedby={guard ? `${answerId}-guard` : undefined}
-            className="prose-script w-full resize-y rounded-token border border-line-strong bg-card px-3 py-2.5 text-[14px] leading-[1.8] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-70"
+            className="prose-script w-full resize-y rounded-token border border-line-strong bg-card px-3 py-2.5 text-body leading-[1.8] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-70"
             value={answer}
             onChange={(event) => setAnswer(event.target.value)}
             onKeyDown={(event) => {
@@ -458,10 +455,10 @@ function DrillQuestion({
 
           {failure && (
             <div className="mt-3 border-s-2 border-feedback py-0.5 ps-3">
-              <h3 className="text-[13px] font-medium text-feedback">
+              <h3 className="text-control font-medium text-feedback">
                 {failureCopy(failure, i18n.language).headline}
               </h3>
-              <p className="mt-1 text-[12px] leading-[1.8] text-ink-2">
+              <p className="mt-1 text-caption leading-[1.8] text-ink-2">
                 {failureCopy(failure, i18n.language).sentence}
               </p>
             </div>
@@ -471,13 +468,13 @@ function DrillQuestion({
             <div className="mt-3">
               <div className="run-hairline" aria-hidden="true" />
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <span className="text-[11.5px] text-ink-2">{t('drills.judging')}</span>
+                <span className="text-label text-ink-2">{t('drills.judging')}</span>
                 <Button variant="outline" size="sm" onClick={cancelJudge}>
                   {t('drills.cancel')}
                 </Button>
               </div>
               {judgingSlow && (
-                <p className="mt-1.5 text-[11.5px] leading-[1.8] text-ink-3">{t('drills.slow')}</p>
+                <p className="mt-1.5 text-label leading-[1.8] text-ink-3">{t('drills.slow')}</p>
               )}
             </div>
           ) : (

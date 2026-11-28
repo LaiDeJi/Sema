@@ -12,7 +12,7 @@ export interface VarietyPickerProps {
   className?: string
 }
 
-const HINT_CLASS = 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
+const HINT_CLASS = 'mt-1.5 text-micro leading-[1.65] text-ink-3'
 
 /**
  * The written-variety field (ADR-0001): one picker plus its scope hint, shared

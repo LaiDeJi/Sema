@@ -16,7 +16,7 @@ export interface ProfilePopoverProps {
 }
 
 const ROW_CLASS =
-  'flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-start text-[13px] text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-55'
+  'flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-start text-control text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-55'
 
 const DISC_CLASS =
   'grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-accent text-[10px] font-medium text-accent-ink'
@@ -50,7 +50,7 @@ export function ProfilePopover({
       aria-busy={busy || undefined}
       className="absolute bottom-[calc(100%+6px)] left-1.5 z-40 max-h-[70vh] w-[240px] overflow-y-auto rounded-[6px] border border-line-strong bg-card p-1.5 text-start shadow-[var(--shadow-popover)]"
     >
-      <p className="px-2 pb-1 pt-1.5 text-[10.5px] tracking-[0.04em] text-ink-3">
+      <p className="px-2 pb-1 pt-1.5 text-micro tracking-[0.04em] text-ink-3">
         {t('shell.profilesAria')}
       </p>
 
@@ -71,12 +71,12 @@ export function ProfilePopover({
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate">{profile.name}</span>
-                  <span className="mt-0.5 block truncate text-[10.5px] font-normal text-ink-3">
+                  <span className="mt-0.5 block truncate text-micro font-normal text-ink-3">
                     {profileSubline(profile)}
                   </span>
                 </span>
                 {switching ? (
-                  <span className="ms-auto text-[10.5px] text-ink-3" aria-hidden="true">
+                  <span className="ms-auto text-micro text-ink-3" aria-hidden="true">
                     …
                   </span>
                 ) : (

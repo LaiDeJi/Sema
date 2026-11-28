@@ -26,7 +26,7 @@ export interface RailProps {
  * the zero-width label/count gaps pull the icon off-center.
  */
 const ITEM_CLASS =
-  'relative flex w-full items-center gap-2 rounded-token py-2 pe-2.5 ps-2 text-start text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'relative flex w-full items-center gap-2 rounded-token py-2 pe-2.5 ps-2 text-start text-control transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 const DISC_CLASS =
   'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-accent text-[11px] font-medium text-accent-ink'
@@ -208,7 +208,7 @@ export function Rail({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'ms-auto overflow-hidden text-[10.5px] whitespace-nowrap tabular-nums text-ink-3 transition-[max-width,opacity] duration-[var(--rail-motion)] ease-out motion-reduce:transition-none',
+                    'ms-auto overflow-hidden text-micro whitespace-nowrap tabular-nums text-ink-3 transition-[max-width,opacity] duration-[var(--rail-motion)] ease-out motion-reduce:transition-none',
                     collapsed ? 'max-w-0 opacity-0' : 'max-w-[48px] opacity-100'
                   )}
                 >
@@ -252,8 +252,8 @@ export function Rail({
               collapsed ? 'max-w-0 opacity-0' : 'max-w-[150px] opacity-100'
             )}
           >
-            <span className="truncate text-[13px] whitespace-nowrap">{profile.name}</span>
-            <span className="truncate text-[10.5px] whitespace-nowrap text-ink-3">
+            <span className="truncate text-control whitespace-nowrap">{profile.name}</span>
+            <span className="truncate text-micro whitespace-nowrap text-ink-3">
               {profileSubline(profile)}
             </span>
           </span>

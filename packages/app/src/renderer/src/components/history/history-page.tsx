@@ -95,7 +95,7 @@ export function HistoryList({
       <PageHeader title={t('shell.navHistory')} sub={t('history.subtitle')} />
 
       {documents === null && !error && (
-        <p className="text-[12px] text-ink-3">{t('history.loading')}</p>
+        <p className="text-caption text-ink-3">{t('history.loading')}</p>
       )}
 
       {error && (
@@ -130,11 +130,11 @@ export function HistoryList({
                 </span>
                 <span
                   {...target}
-                  className="prose-script col-start-2 row-start-1 min-w-0 truncate text-[13px] leading-[1.5] text-ink max-[560px]:col-start-1 max-[560px]:row-start-1"
+                  className="prose-script col-start-2 row-start-1 min-w-0 truncate text-control leading-[1.5] text-ink max-[560px]:col-start-1 max-[560px]:row-start-1"
                 >
                   {document.meta.title}
                 </span>
-                <span className="col-start-2 row-start-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10.5px] text-ink-3 max-[560px]:col-start-1 max-[560px]:row-start-3">
+                <span className="col-start-2 row-start-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-micro text-ink-3 max-[560px]:col-start-1 max-[560px]:row-start-3">
                   <span className="rounded-full border border-line px-1.5 text-[10px] leading-[1.6]">
                     {t(`documents.${document.meta.kind}`)}
                   </span>
@@ -152,7 +152,7 @@ export function HistoryList({
                 </span>
                 <span
                   aria-hidden="true"
-                  className="col-start-3 row-span-2 row-start-1 self-center text-end text-[13px] text-ink-3 max-[560px]:col-start-2 max-[560px]:row-span-3"
+                  className="col-start-3 row-span-2 row-start-1 self-center text-end text-control text-ink-3 max-[560px]:col-start-2 max-[560px]:row-span-3"
                 >
                   ›
                 </span>

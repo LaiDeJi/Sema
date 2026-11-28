@@ -64,11 +64,11 @@ type UrlError = 'scheme' | 'path' | null
 const DEFAULT_PRESET = presetById('deepseek') ?? PROVIDER_PRESETS[0]!
 
 const LINK_CLASS =
-  'rounded px-0.5 py-0.5 text-[11.5px] text-accent underline underline-offset-2 transition-colors hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'rounded px-0.5 py-0.5 text-label text-accent underline underline-offset-2 transition-colors hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 function fieldClasses(hasError: boolean): string {
   return [
-    'w-full rounded-token border bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+    'w-full rounded-token border bg-card px-[11px] py-[9px] text-body text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
     hasError ? 'border-feedback-line bg-feedback-soft' : 'border-line-strong'
   ].join(' ')
 }
@@ -616,7 +616,7 @@ export function ProviderForm({
     >
       {remoteUpdated && (
         <p
-          className="mb-3 rounded-token border border-line bg-card px-2.5 py-1.5 text-[10.5px] leading-[1.65] text-ink-3"
+          className="mb-3 rounded-token border border-line bg-card px-2.5 py-1.5 text-micro leading-[1.65] text-ink-3"
           role="status"
         >
           {t('connection.draftUpdated')}
@@ -635,7 +635,7 @@ export function ProviderForm({
         <div>
           <label
             htmlFor={nameId}
-            className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+            className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3"
           >
             {t('connection.name')}
           </label>
@@ -667,7 +667,7 @@ export function ProviderForm({
         <div className="mt-[13px]">
           <label
             htmlFor={baseUrlId}
-            className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+            className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3"
           >
             {t('connection.baseUrl')}
           </label>
@@ -694,10 +694,7 @@ export function ProviderForm({
       )}
 
       <div className="mt-[13px]">
-        <label
-          htmlFor={keyId}
-          className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
-        >
+        <label htmlFor={keyId} className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3">
           {t('connection.apiKey')}
         </label>
         <input
@@ -727,7 +724,7 @@ export function ProviderForm({
             resetProbe()
           }}
         />
-        <p id={keyHintId} className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+        <p id={keyHintId} className="mt-1.5 text-micro leading-[1.65] text-ink-3">
           {originChanged
             ? t('connection.keyOriginHint')
             : local
@@ -781,7 +778,7 @@ export function ProviderForm({
       </div>
 
       {exposeBaseUrl && resolvedBaseUrl && (
-        <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+        <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">
           {t('connection.resolvedEndpoint', { url: resolvedBaseUrl })}
         </p>
       )}
@@ -791,7 +788,7 @@ export function ProviderForm({
           role={probeMessage?.tone === 'error' ? 'alert' : 'status'}
           className={
             probeMessage?.tone === 'info'
-              ? 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
+              ? 'mt-1.5 text-micro leading-[1.65] text-ink-3'
               : 'mt-1.5 text-[11px] leading-[1.6] text-feedback'
           }
         >
@@ -822,7 +819,7 @@ export function ProviderForm({
             <div>
               <label
                 htmlFor={modelIdField}
-                className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+                className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3"
               >
                 {t('connection.manualModel')}
               </label>
@@ -903,7 +900,7 @@ export function ProviderForm({
         <div className="mt-3 rounded-token border border-line">
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2 text-start text-[11.5px] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+            className="flex w-full items-center gap-2 px-3 py-2 text-start text-label text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen((open) => !open)}
           >
@@ -934,7 +931,7 @@ export function ProviderForm({
       )}
 
       {mode === 'settings' && (
-        <p className="mt-3 text-[10.5px] leading-[1.65] text-ink-3">{t('settings.saveEffect')}</p>
+        <p className="mt-3 text-micro leading-[1.65] text-ink-3">{t('settings.saveEffect')}</p>
       )}
 
       {saveError && (

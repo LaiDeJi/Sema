@@ -28,9 +28,9 @@ export interface ConnectionSettingsSectionProps {
 type ProbeNote = ReturnType<typeof probeCopy>
 
 const LINK_CLASS =
-  'rounded px-0.5 py-0.5 text-[11.5px] text-accent underline underline-offset-2 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-50'
+  'rounded px-0.5 py-0.5 text-label text-accent underline underline-offset-2 hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-50'
 
-const CHIP_CLASS = 'rounded-full border border-line-strong px-2 py-px text-[10.5px] text-ink-3'
+const CHIP_CLASS = 'rounded-full border border-line-strong px-2 py-px text-micro text-ink-3'
 
 /**
  * 模型与连接 (#30). One app-level connection shared by every profile: the saved
@@ -140,10 +140,10 @@ export function ConnectionSettingsSection({
 
   return (
     <section id={sectionId} aria-labelledby={`${sectionId}-title`} className="mb-9 scroll-mt-6">
-      <h2 id={`${sectionId}-title`} className="text-[13px] font-medium tracking-[0.01em]">
+      <h2 id={`${sectionId}-title`} className="text-control font-medium tracking-[0.01em]">
         {t('settings.sectionConnection')}
       </h2>
-      <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">{t('settings.sharing')}</p>
+      <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">{t('settings.sharing')}</p>
 
       <div className="mt-4 border-t border-line pt-4">
         {editing ? (
@@ -190,7 +190,7 @@ export function ConnectionSettingsSection({
                 )}
               </div>
 
-              <dl className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[11.5px] leading-[1.6]">
+              <dl className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label leading-[1.6]">
                 <dt className="text-ink-3">{t('settings.model')}</dt>
                 <dd className="min-w-0 break-all text-ink-2">{connection.modelId}</dd>
                 {exposeEndpoint && (
@@ -246,7 +246,7 @@ export function ConnectionSettingsSection({
                 className={
                   probeNote.tone === 'error'
                     ? 'mt-1.5 text-[11px] leading-[1.65] text-feedback'
-                    : 'mt-1.5 text-[10.5px] leading-[1.65] text-ink-3'
+                    : 'mt-1.5 text-micro leading-[1.65] text-ink-3'
                 }
                 role={probeNote.tone === 'error' ? 'alert' : 'status'}
               >
@@ -254,17 +254,17 @@ export function ConnectionSettingsSection({
               </p>
             )}
             {!verified && (
-              <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+              <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">
                 {t('settings.unverifiedNote')}
               </p>
             )}
-            <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+            <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">
               {t('settings.saveEffect')}
             </p>
           </div>
         ) : (
           <div>
-            <p className="text-[11.5px] text-ink-3">{t('settings.noConnection')}</p>
+            <p className="text-label text-ink-3">{t('settings.noConnection')}</p>
             <Button className="mt-3" size="sm" onClick={() => startEditing()}>
               {t('settings.connect')}
             </Button>

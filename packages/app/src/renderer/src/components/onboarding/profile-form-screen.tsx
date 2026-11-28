@@ -55,10 +55,10 @@ function focusAndReveal(element: HTMLElement | null): void {
 }
 
 const FIELD_CLASS =
-  'w-full rounded-token border bg-card px-[11px] py-[9px] text-[14px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'w-full rounded-token border bg-card px-[11px] py-[9px] text-body text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 const CHIP_CLASS =
-  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-caption transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 /**
  * Screen 2 — 先建一个档案, and the add-profile variant 再建一个档案.
@@ -234,12 +234,14 @@ export function ProfileFormScreen({
   return (
     <div className="h-full overflow-auto bg-desk">
       <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col justify-center px-6 pb-[60px] pt-9">
-        <p className="mb-[22px] text-[18px] italic">Sema</p>
+        <p className="mb-[22px] text-[18px] italic" translate="no">
+          Sema
+        </p>
 
         {mode === 'add' && (
           <button
             type="button"
-            className="mb-3.5 inline-flex items-center gap-1 text-[11.5px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="mb-3.5 inline-flex items-center gap-1 text-label text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => {
               if (!saving) onBack()
             }}
@@ -265,7 +267,7 @@ export function ProfileFormScreen({
           <div className="mb-[13px]">
             <label
               htmlFor={nameId}
-              className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3"
+              className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3"
             >
               {t('profile.name')}
             </label>
@@ -368,7 +370,7 @@ export function ProfileFormScreen({
               onChange={(value) => update({ uiLanguage: value })}
             />
             {usesFallbackCopy(draft.uiLanguage) && (
-              <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+              <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">
                 {t('onboarding.uiFallback')}
               </p>
             )}
@@ -389,7 +391,7 @@ export function ProfileFormScreen({
           </div>
 
           <div>
-            <p className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3">
+            <p className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3">
               {t('profile.scenarios')}{' '}
               <span className="text-ink-3 opacity-75">{t('profile.optional')}</span>
             </p>
@@ -443,7 +445,7 @@ export function ProfileFormScreen({
                 }
               }}
             />
-            <p className="mt-1.5 text-[10.5px] leading-[1.65] text-ink-3">
+            <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">
               {t('profile.scenariosHint')}
             </p>
           </div>
@@ -480,7 +482,7 @@ export function ProfileFormScreen({
               {t('profile.start')}
             </Button>
           </div>
-          <p className="mt-2.5 text-[10.5px] leading-[1.65] text-ink-3">{t('profile.note')}</p>
+          <p className="mt-2.5 text-micro leading-[1.65] text-ink-3">{t('profile.note')}</p>
         </form>
       </div>
     </div>

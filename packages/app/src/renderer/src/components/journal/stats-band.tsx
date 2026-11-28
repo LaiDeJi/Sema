@@ -72,8 +72,8 @@ export function StatsBand({
       className="mb-8 rounded-token border border-line bg-card/50 px-5 py-4 max-[760px]:px-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[13px] font-medium">{t('journal.statsTitle')}</h2>
-        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[10.5px] text-ink-3">
+        <h2 className="text-control font-medium">{t('journal.statsTitle')}</h2>
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-micro text-ink-3">
           <span className="tabular-nums">
             {t('journal.bandMeta', { range: rangeLabel, count: stats.reviews })}
           </span>
@@ -108,10 +108,10 @@ export function StatsBand({
 
       {emptyProfile ? (
         <div className="mt-4">
-          <p className="text-[12px] leading-[1.8] text-ink-3">{t('journal.statsEmpty')}</p>
+          <p className="text-caption leading-[1.8] text-ink-3">{t('journal.statsEmpty')}</p>
         </div>
       ) : copy.rows.length === 0 ? (
-        <p className="mt-4 text-[12px] leading-[1.8] text-ink-3">{t('journal.rangeEmpty')}</p>
+        <p className="mt-4 text-caption leading-[1.8] text-ink-3">{t('journal.rangeEmpty')}</p>
       ) : (
         <>
           <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-1.5 min-[700px]:grid-cols-2">
@@ -144,7 +144,7 @@ export function StatsBand({
                 >
                   <span
                     {...proseAttributes(l1)}
-                    className="prose-script min-w-0 truncate text-[12px] text-ink-2 group-hover:text-ink"
+                    className="prose-script min-w-0 truncate text-caption text-ink-2 group-hover:text-ink"
                   >
                     {row.category}
                   </span>
@@ -184,7 +184,7 @@ export function StatsBand({
           </div>
 
           {copy.other.categories > 0 && (
-            <p className="mt-2 px-2 text-[10.5px] tabular-nums text-ink-3">
+            <p className="mt-2 px-2 text-micro tabular-nums text-ink-3">
               {t('journal.bandOther', {
                 count: copy.other.categories,
                 entries: copy.other.count
@@ -194,7 +194,7 @@ export function StatsBand({
         </>
       )}
 
-      <p className="mt-3 border-t border-line/70 pt-2 text-[10.5px] leading-[1.7] text-ink-3">
+      <p className="mt-3 border-t border-line/70 pt-2 text-micro leading-[1.7] text-ink-3">
         {t('journal.bandNote')}
       </p>
     </section>
