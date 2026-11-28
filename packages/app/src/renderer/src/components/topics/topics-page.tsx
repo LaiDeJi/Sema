@@ -39,10 +39,10 @@ export interface TopicsPageProps {
 }
 
 const CHIP_CLASS =
-  'inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1 text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
+  'inline-flex items-center justify-center gap-1 rounded-full border px-3 py-1 text-caption transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'
 
 const LINK_CLASS =
-  'px-1 text-[12px] text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45'
+  'px-1 text-caption text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45'
 
 function scenarioLabel(
   scenario: { kind: 'preset'; id: ScenarioId } | { kind: 'custom'; text: string },
@@ -243,470 +243,481 @@ export function TopicsPage({
 
   return (
     <PageSurface>
-      <PageHeader
-        title={t('shell.navTopics')}
-        sub={t('topics.sub')}
-        action={
-          state.previousBatch && !running ? (
-            <button type="button" className={LINK_CLASS} onClick={showPrevious}>
-              {t('topics.previousBatch')}
-            </button>
-          ) : undefined
-        }
-      />
-
-      <p className="sr-only" role="status" aria-live="polite">
-        <span key={`${run?.runId ?? 'idle'}:${run?.status ?? 'idle'}:${announcement?.nonce ?? 0}`}>
-          {announceText}
-        </span>
-      </p>
-
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[10.5px] tracking-[0.02em] text-ink-3">{t('topics.basis')}</span>
-        <span className="min-w-0 flex-1 text-[12px] leading-[1.7] text-ink-2">{summary}</span>
-        <span className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            className={LINK_CLASS}
-            aria-expanded={showBasis}
-            onClick={() => setShowBasis((value) => !value)}
-          >
-            {showBasis ? t('topics.basisHide') : t('topics.basisShow')}
-          </button>
-          <button
-            type="button"
-            className={LINK_CLASS}
-            aria-expanded={adjustOpen}
-            disabled={running}
-            onClick={() => (adjustOpen ? setAdjustOpen(false) : openAdjust())}
-          >
-            {t('topics.adjust')}
-          </button>
-        </span>
-      </div>
-
-      {state.refinement && (
-        <p className="mb-3 text-[11px] leading-[1.7] text-ink-3">
-          {t('topics.basisRefinement')} · {refinementLabel(state.refinement, labelLanguage)}
-        </p>
-      )}
-
-      {showBasis && (
-        <dl className="mb-4 grid grid-cols-[92px_1fr] gap-x-4 gap-y-2 rounded-token border border-line bg-panel px-4 py-3 text-[12px] leading-[1.7] max-[560px]:grid-cols-1">
-          <dt className="text-ink-3">{t('topics.basisTargetLanguage')}</dt>
-          <dd className="text-ink-2">
-            {t('topics.basisTargetLanguageValue', { language: targetLanguage.endonym })}
-          </dd>
-          {resolvedVariety && (
-            <>
-              <dt className="text-ink-3">{t('topics.basisVariety')}</dt>
-              <dd className="text-ink-2">
-                {t('topics.basisVarietyValue', { variety: resolvedVariety.endonym })}
-              </dd>
-            </>
-          )}
-          <dt className="text-ink-3">{t('topics.basisL1')}</dt>
-          <dd className="text-ink-2">
-            {t('topics.basisL1Value', { language: l1Language.endonym })}
-          </dd>
-          <dt className="text-ink-3">{t('topics.basisLevel')}</dt>
-          <dd className="text-ink-2">
-            {t('topics.basisLevelValue', {
-              level: levelText,
-              target: basisTarget,
-              unit: unitLabel(basisTarget, basisUnit)
-            })}
-          </dd>
-          <dt className="text-ink-3">{t('topics.basisScenarios')}</dt>
-          <dd className="text-ink-2">
-            {basis
-              ? basis.scenarios.length > 0
-                ? basis.scenarios
-                    .map((scenario) => scenarioLabel(scenario, labelLanguage))
-                    .join(' / ')
-                : t('topics.basisScenariosNone')
-              : profile.scenarios.length > 0
-                ? profile.scenarios
-                    .map((scenario) => scenarioLabel(scenario, labelLanguage))
-                    .join(' / ')
-                : t('topics.basisScenariosNone')}
-          </dd>
-          <dt className="text-ink-3">{t('topics.basisTop')}</dt>
-          <dd className="text-ink-2">
-            {basis
-              ? basis.topCategories.length > 0
-                ? t('topics.basisTopValue', { categories: categoriesText })
-                : t('topics.basisEmptyJournal')
-              : loading || running
-                ? t('topics.basisPending')
-                : t('topics.basisIdle')}
-          </dd>
-          <dt className="text-ink-3">{t('topics.basisUsed')}</dt>
-          <dd className="text-ink-2">
-            {basis
-              ? t('topics.basisUsedValue', { count: basis.usedTopicCount })
-              : loading || running
-                ? t('topics.basisPending')
-                : t('topics.basisIdle')}
-          </dd>
-          {basis?.refinement && (
-            <>
-              <dt className="text-ink-3">{t('topics.basisRefinement')}</dt>
-              <dd className="text-ink-2">{refinementLabel(basis.refinement, labelLanguage)}</dd>
-            </>
-          )}
-          <dt className="text-ink-3">{t('topics.basisNotRead')}</dt>
-          <dd className="text-ink-2">{t('topics.basisNotReadValue')}</dd>
-        </dl>
-      )}
-
-      {adjustOpen && (
-        <section
-          aria-label={t('topics.adjustLabel')}
-          className="mb-4 rounded-token border border-line bg-panel px-4 py-3"
+      <div className="relative">
+        <div
+          className={cn('relative', running && 'pointer-events-none select-none opacity-45')}
+          aria-hidden={running || undefined}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10.5px] tracking-[0.02em] text-ink-3">
-              {t('topics.adjustScenario')}
-            </span>
-            <div
-              className="flex flex-wrap gap-1.5"
-              role="group"
-              aria-label={t('topics.adjustScenario')}
+          <PageHeader
+            title={t('shell.navTopics')}
+            sub={t('topics.sub')}
+            action={
+              state.previousBatch && !running ? (
+                <button type="button" className={LINK_CLASS} onClick={showPrevious}>
+                  {t('topics.previousBatch')}
+                </button>
+              ) : undefined
+            }
+          />
+
+          <p className="sr-only" role="status" aria-live="polite">
+            <span
+              key={`${run?.runId ?? 'idle'}:${run?.status ?? 'idle'}:${announcement?.nonce ?? 0}`}
             >
+              {announceText}
+            </span>
+          </p>
+
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-micro tracking-[0.02em] text-ink-3">{t('topics.basis')}</span>
+            <span className="min-w-0 flex-1 text-caption leading-[1.7] text-ink-2">{summary}</span>
+            <span className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                aria-pressed={draftScenario === null}
-                className={cn(
-                  CHIP_CLASS,
-                  draftScenario === null
-                    ? 'border-accent bg-accent text-accent-ink'
-                    : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
-                )}
-                onClick={() => setDraftScenario(null)}
+                className={LINK_CLASS}
+                aria-expanded={showBasis}
+                onClick={() => setShowBasis((value) => !value)}
               >
-                {t('topics.adjustMixed')}
+                {showBasis ? t('topics.basisHide') : t('topics.basisShow')}
               </button>
-              {SCENARIOS.filter((scenario) =>
-                profile.scenarios.some(
-                  (entry) => entry.kind === 'preset' && entry.id === scenario.id
-                )
-              ).map((scenario) => (
-                <button
-                  key={scenario.id}
-                  type="button"
-                  aria-pressed={draftScenario === scenario.id}
-                  className={cn(
-                    CHIP_CLASS,
-                    draftScenario === scenario.id
-                      ? 'border-accent bg-accent text-accent-ink'
-                      : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
-                  )}
-                  onClick={() => {
-                    setDraftScenario(scenario.id)
-                    setDraftRequest('')
-                  }}
-                >
-                  {scenario.label[labelLanguage]}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="mt-3 block">
-            <span className="mb-[5px] block text-[10.5px] tracking-[0.02em] text-ink-3">
-              {t('topics.adjustRequest')}
+              <button
+                type="button"
+                className={LINK_CLASS}
+                aria-expanded={adjustOpen}
+                disabled={running}
+                onClick={() => (adjustOpen ? setAdjustOpen(false) : openAdjust())}
+              >
+                {t('topics.adjust')}
+              </button>
             </span>
-            <input
-              name="topic-adjust-request"
-              className="w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-[13px] text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-              value={draftRequest}
-              maxLength={400}
-              placeholder={t('topics.adjustPlaceholder')}
-              onChange={(event) => {
-                setDraftRequest(event.target.value)
-                if (event.target.value.trim().length > 0) setDraftScenario(null)
-              }}
-            />
-          </label>
-
-          <p className="mt-2 text-[11px] leading-[1.7] text-ink-3">{t('topics.adjustHint')}</p>
-          <div className="mt-3 flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAdjustOpen(false)}>
-              {t('topics.adjustCancel')}
-            </Button>
-            <Button size="sm" onClick={applyAdjust} disabled={running}>
-              {batch ? t('topics.adjustApply') : t('topics.adjustUse')}
-            </Button>
           </div>
-        </section>
-      )}
 
-      {running && (
-        <div className="mb-4">
-          <div className="run-hairline" aria-hidden="true" />
-          <div className="mt-2 flex items-center gap-3">
-            <p className="text-[12px] text-ink-2" role="status">
-              {settling ? t('topics.saving') : t('topics.generating')}
+          {state.refinement && (
+            <p className="mb-3 text-[11px] leading-[1.7] text-ink-3">
+              {t('topics.basisRefinement')} · {refinementLabel(state.refinement, labelLanguage)}
             </p>
-            {!settling && (
-              <button type="button" className={LINK_CLASS} onClick={() => void cancel()}>
-                {t('topics.cancel')}
-              </button>
-            )}
-          </div>
-          {run?.slow && !settling && (
-            <p className="mt-1.5 text-[12px] leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
           )}
-        </div>
-      )}
 
-      {cacheWarning && !running && (
-        <p className="mb-4 text-[12px] leading-[1.8] text-ink-3" role="status">
-          {t('topics.cacheWarning')}
-        </p>
-      )}
+          {showBasis && (
+            <dl className="mb-4 grid grid-cols-[92px_1fr] gap-x-4 gap-y-2 rounded-token border border-line bg-panel px-4 py-3 text-caption leading-[1.7] max-[560px]:grid-cols-1">
+              <dt className="text-ink-3">{t('topics.basisTargetLanguage')}</dt>
+              <dd className="text-ink-2">
+                {t('topics.basisTargetLanguageValue', { language: targetLanguage.endonym })}
+              </dd>
+              {resolvedVariety && (
+                <>
+                  <dt className="text-ink-3">{t('topics.basisVariety')}</dt>
+                  <dd className="text-ink-2">
+                    {t('topics.basisVarietyValue', { variety: resolvedVariety.endonym })}
+                  </dd>
+                </>
+              )}
+              <dt className="text-ink-3">{t('topics.basisL1')}</dt>
+              <dd className="text-ink-2">
+                {t('topics.basisL1Value', { language: l1Language.endonym })}
+              </dd>
+              <dt className="text-ink-3">{t('topics.basisLevel')}</dt>
+              <dd className="text-ink-2">
+                {t('topics.basisLevelValue', {
+                  level: levelText,
+                  target: basisTarget,
+                  unit: unitLabel(basisTarget, basisUnit)
+                })}
+              </dd>
+              <dt className="text-ink-3">{t('topics.basisScenarios')}</dt>
+              <dd className="text-ink-2">
+                {basis
+                  ? basis.scenarios.length > 0
+                    ? basis.scenarios
+                        .map((scenario) => scenarioLabel(scenario, labelLanguage))
+                        .join(' / ')
+                    : t('topics.basisScenariosNone')
+                  : profile.scenarios.length > 0
+                    ? profile.scenarios
+                        .map((scenario) => scenarioLabel(scenario, labelLanguage))
+                        .join(' / ')
+                    : t('topics.basisScenariosNone')}
+              </dd>
+              <dt className="text-ink-3">{t('topics.basisTop')}</dt>
+              <dd className="text-ink-2">
+                {basis
+                  ? basis.topCategories.length > 0
+                    ? t('topics.basisTopValue', { categories: categoriesText })
+                    : t('topics.basisEmptyJournal')
+                  : loading || running
+                    ? t('topics.basisPending')
+                    : t('topics.basisIdle')}
+              </dd>
+              <dt className="text-ink-3">{t('topics.basisUsed')}</dt>
+              <dd className="text-ink-2">
+                {basis
+                  ? t('topics.basisUsedValue', { count: basis.usedTopicCount })
+                  : loading || running
+                    ? t('topics.basisPending')
+                    : t('topics.basisIdle')}
+              </dd>
+              {basis?.refinement && (
+                <>
+                  <dt className="text-ink-3">{t('topics.basisRefinement')}</dt>
+                  <dd className="text-ink-2">{refinementLabel(basis.refinement, labelLanguage)}</dd>
+                </>
+              )}
+              <dt className="text-ink-3">{t('topics.basisNotRead')}</dt>
+              <dd className="text-ink-2">{t('topics.basisNotReadValue')}</dd>
+            </dl>
+          )}
 
-      {failure && (
-        <div className="mb-4 border-s-2 border-feedback py-0.5 ps-3">
-          <h2 className="text-[13px] font-medium text-feedback">
-            {failureCopy(failure, i18n.language).headline}
-          </h2>
-          <p className="mt-1 text-[12px] leading-[1.8] text-ink-2">
-            {failureCopy(failure, i18n.language).sentence}
-          </p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-3">
-            <Button variant="outline" size="sm" onClick={retry}>
-              {t('topics.retry')}
-            </Button>
-            <button
-              type="button"
-              className={LINK_CLASS}
-              onClick={() => onCheckConnection(failure.kind)}
+          {adjustOpen && (
+            <section
+              aria-label={t('topics.adjustLabel')}
+              className="mb-4 rounded-token border border-line bg-panel px-4 py-3"
             >
-              {t('topics.checkConnection')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {cancelled && !running && batch === null && (
-        <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
-          <p className="text-[12px] leading-[1.8] text-ink-3" role="status">
-            {t('topics.cancelled')}
-          </p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={retry}>
-            {t('topics.retry')}
-          </Button>
-        </div>
-      )}
-
-      {cancelled && !running && batch !== null && (
-        <p className="mb-4 text-[12px] text-ink-3" role="status">
-          {t('topics.cancelled')}
-        </p>
-      )}
-
-      {settledEmpty && (
-        <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
-          <h2 className="text-[15px] font-medium">{t('topics.emptyTitle')}</h2>
-          <p className="mt-1 text-[12px] leading-[1.8] text-ink-3">{t('topics.emptyBody')}</p>
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
-            <Button variant="outline" size="sm" onClick={retry}>
-              {t('topics.emptyRetry')}
-            </Button>
-            <button type="button" className={LINK_CLASS} onClick={another}>
-              {t('topics.emptyAnother')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {state.blocked && !running && (
-        <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
-          <p className="text-[13px] text-ink-2">{t('topics.blocked')}</p>
-          <button
-            type="button"
-            className={cn(LINK_CLASS, 'mt-2')}
-            onClick={() => onCheckConnection()}
-          >
-            {t('topics.checkConnection')}
-          </button>
-        </div>
-      )}
-
-      {!loading &&
-        !batch &&
-        !running &&
-        !failure &&
-        !cancelled &&
-        !settledEmpty &&
-        !state.blocked && (
-          <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
-            <h2 className="text-[15px] font-medium">{t('topics.idleTitle')}</h2>
-            <p className="mt-1 text-[12px] leading-[1.8] text-ink-3">{t('topics.idleBody')}</p>
-            <Button size="sm" className="mt-3" onClick={generate}>
-              {t('topics.generate')}
-            </Button>
-          </div>
-        )}
-
-      {batch && (
-        <section
-          aria-label={t('topics.batchLabel')}
-          aria-busy={running || undefined}
-          className={cn('transition-opacity', dimBatch && 'opacity-45')}
-        >
-          <ol className="space-y-3">
-            {batch.candidates.map((candidate, index) => {
-              const scenario = candidateScenarioLabel(candidate, labelLanguage)
-              const focusCount = candidate.focusCategory
-                ? (basis?.topCategories.find((entry) => entry.category === candidate.focusCategory)
-                    ?.count ?? null)
-                : null
-              const starterOpen = openStarters.has(candidate.key)
-              const starterId = `topic-starter-${candidate.key}`
-              const startedDocument = started.get(candidate.key)
-              return (
-                <li key={candidate.key}>
-                  <article className="rounded-token border border-line bg-card px-5 py-4 max-[560px]:px-4">
-                    <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-ink-3">
-                      <span className="tabular-nums">{String(index + 1).padStart(2, '0')}</span>
-                      <span className="rounded-full border border-line px-2 py-0.5">
-                        {scenario ?? t('topics.scenarioNone')}
-                      </span>
-                      {candidate.focusCategory && (
-                        <span
-                          {...l1Attrs}
-                          className="prose-script rounded-full border border-line px-2 py-0.5"
-                        >
-                          {focusCount !== null
-                            ? t('topics.focusChip', {
-                                category: candidate.focusCategory,
-                                count: focusCount
-                              })
-                            : candidate.focusCategory}
-                        </span>
-                      )}
-                      <span className="ms-auto tabular-nums">
-                        {t('topics.targetHint', {
-                          band: levelText,
-                          target: candidate.targetWords,
-                          unit: unitLabel(candidate.targetWords, candidate.unit)
-                        })}
-                      </span>
-                    </div>
-
-                    <h2
-                      {...target}
-                      className="prose-script text-[17px] font-medium leading-[1.45] tracking-[-0.005em]"
-                    >
-                      {candidate.title}
-                    </h2>
-                    <p
-                      {...target}
-                      className="prose-script mt-1.5 text-[13.5px] leading-[1.8] text-ink-2"
-                    >
-                      {candidate.prompt}
-                    </p>
-                    <p
-                      {...l1Attrs}
-                      className="prose-script mt-2.5 border-s-2 border-line-strong ps-2.5 text-[12px] leading-[1.8] text-ink-3"
-                    >
-                      {candidate.whyL1}
-                    </p>
-
-                    {starterOpen && candidate.starter && (
-                      <div id={starterId} className="mt-3 rounded-token bg-panel px-3.5 py-2.5">
-                        <p
-                          {...target}
-                          className="prose-script text-[13.5px] leading-[1.8] text-ink"
-                        >
-                          “{candidate.starter.text}”
-                        </p>
-                        <p
-                          {...l1Attrs}
-                          className="prose-script mt-1 text-[11.5px] leading-[1.7] text-ink-3"
-                        >
-                          {candidate.starter.glossL1}
-                        </p>
-                      </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-micro tracking-[0.02em] text-ink-3">
+                  {t('topics.adjustScenario')}
+                </span>
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label={t('topics.adjustScenario')}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={draftScenario === null}
+                    className={cn(
+                      CHIP_CLASS,
+                      draftScenario === null
+                        ? 'border-accent bg-accent text-accent-ink hover:bg-accent-hover'
+                        : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
                     )}
+                    onClick={() => setDraftScenario(null)}
+                  >
+                    {t('topics.adjustMixed')}
+                  </button>
+                  {SCENARIOS.filter((scenario) =>
+                    profile.scenarios.some(
+                      (entry) => entry.kind === 'preset' && entry.id === scenario.id
+                    )
+                  ).map((scenario) => (
+                    <button
+                      key={scenario.id}
+                      type="button"
+                      aria-pressed={draftScenario === scenario.id}
+                      className={cn(
+                        CHIP_CLASS,
+                        draftScenario === scenario.id
+                          ? 'border-accent bg-accent text-accent-ink hover:bg-accent-hover'
+                          : 'border-line-strong bg-card text-ink-2 hover:bg-hover'
+                      )}
+                      onClick={() => {
+                        setDraftScenario(scenario.id)
+                        setDraftRequest('')
+                      }}
+                    >
+                      {scenario.label[labelLanguage]}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-                    <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                      {startedDocument ? (
-                        <>
-                          <Button
-                            size="sm"
-                            disabled={running}
-                            onClick={() =>
-                              onUseTopic(
-                                topicHandoff(candidate, batch.createdAt, startedDocument.id)
-                              )
-                            }
-                          >
-                            {t('topics.continueWriting')}
-                          </Button>
-                          <span className="text-[11px] text-ink-3 tabular-nums">
-                            {t('topics.started', {
-                              count: startedDocument.wordCount,
-                              unit: writingUnitLabel(
-                                t,
-                                profile.targetLanguage,
-                                startedDocument.meta.unit,
-                                startedDocument.wordCount
-                              )
+              <label className="mt-3 block">
+                <span className="mb-[5px] block text-micro tracking-[0.02em] text-ink-3">
+                  {t('topics.adjustRequest')}
+                </span>
+                <input
+                  name="topic-adjust-request"
+                  className="w-full rounded-token border border-line-strong bg-card px-[11px] py-[9px] text-control text-ink placeholder:text-ink-3/75 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  value={draftRequest}
+                  maxLength={400}
+                  autoComplete="off"
+                  placeholder={t('topics.adjustPlaceholder')}
+                  onChange={(event) => {
+                    setDraftRequest(event.target.value)
+                    if (event.target.value.trim().length > 0) setDraftScenario(null)
+                  }}
+                />
+              </label>
+
+              <p className="mt-2 text-[11px] leading-[1.7] text-ink-3">{t('topics.adjustHint')}</p>
+              <div className="mt-3 flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setAdjustOpen(false)}>
+                  {t('topics.adjustCancel')}
+                </Button>
+                <Button size="sm" onClick={applyAdjust} disabled={running}>
+                  {batch ? t('topics.adjustApply') : t('topics.adjustUse')}
+                </Button>
+              </div>
+            </section>
+          )}
+
+          {cacheWarning && !running && (
+            <p className="mb-4 text-caption leading-[1.8] text-ink-3" role="status">
+              {t('topics.cacheWarning')}
+            </p>
+          )}
+
+          {failure && (
+            <div className="mb-4 border-s-2 border-feedback py-0.5 ps-3">
+              <h2 className="text-control font-medium text-feedback">
+                {failureCopy(failure, i18n.language).headline}
+              </h2>
+              <p className="mt-1 text-caption leading-[1.8] text-ink-2">
+                {failureCopy(failure, i18n.language).sentence}
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                <Button variant="outline" size="sm" onClick={retry}>
+                  {t('topics.retry')}
+                </Button>
+                <button
+                  type="button"
+                  className={LINK_CLASS}
+                  onClick={() => onCheckConnection(failure.kind)}
+                >
+                  {t('topics.checkConnection')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {cancelled && !running && batch === null && (
+            <div className="mb-4" role="status">
+              <p className="text-caption leading-[1.8] text-ink-3">{t('topics.cancelled')}</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
+                {t('topics.retry')}
+              </Button>
+            </div>
+          )}
+
+          {cancelled && !running && batch !== null && (
+            <p className="mb-4 text-caption text-ink-3" role="status">
+              {t('topics.cancelled')}
+            </p>
+          )}
+
+          {settledEmpty && (
+            <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
+              <h2 className="text-[15px] font-medium">{t('topics.emptyTitle')}</h2>
+              <p className="mt-1 text-caption leading-[1.8] text-ink-3">{t('topics.emptyBody')}</p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+                <Button variant="outline" size="sm" onClick={retry}>
+                  {t('topics.emptyRetry')}
+                </Button>
+                <button type="button" className={LINK_CLASS} onClick={another}>
+                  {t('topics.emptyAnother')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {state.blocked && !running && (
+            <div className="mb-4" role="status">
+              <p className="text-control text-ink-2">{t('topics.blocked')}</p>
+              <button
+                type="button"
+                className={cn(LINK_CLASS, 'mt-2')}
+                onClick={() => onCheckConnection()}
+              >
+                {t('topics.checkConnection')}
+              </button>
+            </div>
+          )}
+
+          {!loading &&
+            !batch &&
+            !running &&
+            !failure &&
+            !cancelled &&
+            !settledEmpty &&
+            !state.blocked && (
+              <div className="mb-4 rounded-token border border-dashed border-line-strong px-5 py-6 text-center">
+                <h2 className="text-[15px] font-medium">{t('topics.idleTitle')}</h2>
+                <p className="mt-1 text-caption leading-[1.8] text-ink-3">{t('topics.idleBody')}</p>
+                <Button size="sm" className="mt-3" onClick={generate}>
+                  {t('topics.generate')}
+                </Button>
+              </div>
+            )}
+
+          {batch && (
+            <section
+              aria-label={t('topics.batchLabel')}
+              aria-busy={running || undefined}
+              className={cn('transition-opacity', dimBatch && 'opacity-45')}
+            >
+              <ol className="space-y-3">
+                {batch.candidates.map((candidate, index) => {
+                  const scenario = candidateScenarioLabel(candidate, labelLanguage)
+                  const focusCount = candidate.focusCategory
+                    ? (basis?.topCategories.find(
+                        (entry) => entry.category === candidate.focusCategory
+                      )?.count ?? null)
+                    : null
+                  const starterOpen = openStarters.has(candidate.key)
+                  const starterId = `topic-starter-${candidate.key}`
+                  const startedDocument = started.get(candidate.key)
+                  return (
+                    <li key={candidate.key}>
+                      <article className="rounded-token border border-line bg-card px-5 py-4 max-[560px]:px-4">
+                        <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-ink-3">
+                          <span className="rounded-full border border-line px-2 py-0.5">
+                            {scenario ?? t('topics.scenarioNone')}
+                          </span>
+                          {candidate.focusCategory && (
+                            <span
+                              {...l1Attrs}
+                              className="prose-script rounded-full border border-line px-2 py-0.5"
+                            >
+                              {focusCount !== null
+                                ? t('topics.focusChip', {
+                                    category: candidate.focusCategory,
+                                    count: focusCount
+                                  })
+                                : candidate.focusCategory}
+                            </span>
+                          )}
+                          <span className="ms-auto tabular-nums">
+                            {t('topics.targetHint', {
+                              band: levelText,
+                              target: candidate.targetWords,
+                              unit: unitLabel(candidate.targetWords, candidate.unit)
                             })}
                           </span>
-                        </>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled={running}
-                          onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
-                        >
-                          {t('topics.useThis')}
-                        </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={running}
-                        onClick={() => rerollOne(index)}
-                      >
-                        {t('topics.rerollOne')}
-                      </Button>
-                      {candidate.starter && (
-                        <button
-                          type="button"
-                          className={cn(LINK_CLASS, 'ms-auto')}
-                          aria-expanded={starterOpen}
-                          aria-controls={starterId}
-                          onClick={() => toggleStarter(candidate.key)}
-                        >
-                          {starterOpen ? t('topics.starterHide') : t('topics.starterShow')}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                </li>
-              )
-            })}
-          </ol>
+                        </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              className={LINK_CLASS}
-              disabled={running}
-              onClick={() => rerollAll()}
-            >
-              {t('topics.rerollAll')}
-            </button>
-            <span className="text-[11px] text-ink-3">{t('topics.batchNote')}</span>
+                        <h2
+                          {...target}
+                          className="prose-script text-[17px] font-medium leading-[1.45] tracking-[-0.005em]"
+                        >
+                          {candidate.title}
+                        </h2>
+                        <p
+                          {...target}
+                          className="prose-script mt-1.5 text-[13.5px] leading-[1.8] text-ink-2"
+                        >
+                          {candidate.prompt}
+                        </p>
+                        <p
+                          {...l1Attrs}
+                          className="prose-script mt-2.5 border-s-2 border-line-strong ps-2.5 text-caption leading-[1.8] text-ink-3"
+                        >
+                          {candidate.whyL1}
+                        </p>
+
+                        {starterOpen && candidate.starter && (
+                          <div id={starterId} className="mt-3 rounded-token bg-panel px-3.5 py-2.5">
+                            <p
+                              {...target}
+                              className="prose-script text-[13.5px] leading-[1.8] text-ink"
+                            >
+                              “{candidate.starter.text}”
+                            </p>
+                            <p
+                              {...l1Attrs}
+                              className="prose-script mt-1 text-label leading-[1.7] text-ink-3"
+                            >
+                              {candidate.starter.glossL1}
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                          {startedDocument ? (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={running}
+                                onClick={() =>
+                                  onUseTopic(
+                                    topicHandoff(candidate, batch.createdAt, startedDocument.id)
+                                  )
+                                }
+                              >
+                                {t('topics.continueWriting')}
+                              </Button>
+                              <span className="text-[11px] text-ink-3 tabular-nums">
+                                {t('topics.started', {
+                                  count: startedDocument.wordCount,
+                                  unit: writingUnitLabel(
+                                    t,
+                                    profile.targetLanguage,
+                                    startedDocument.meta.unit,
+                                    startedDocument.wordCount
+                                  )
+                                })}
+                              </span>
+                            </>
+                          ) : (
+                            <Button
+                              size="sm"
+                              disabled={running}
+                              onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
+                            >
+                              {t('topics.useThis')}
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={running}
+                            onClick={() => rerollOne(index)}
+                          >
+                            {t('topics.rerollOne')}
+                          </Button>
+                          {candidate.starter && (
+                            <button
+                              type="button"
+                              className={cn(LINK_CLASS, 'ms-auto')}
+                              aria-expanded={starterOpen}
+                              aria-controls={starterId}
+                              onClick={() => toggleStarter(candidate.key)}
+                            >
+                              {starterOpen ? t('topics.starterHide') : t('topics.starterShow')}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    </li>
+                  )
+                })}
+              </ol>
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className={LINK_CLASS}
+                  disabled={running}
+                  onClick={() => rerollAll()}
+                >
+                  {t('topics.rerollAll')}
+                </button>
+                <span className="text-[11px] text-ink-3">{t('topics.batchNote')}</span>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {running && (
+          <div
+            className="surface-overlay absolute inset-0 z-50 flex flex-col items-center justify-center px-8 py-10 text-center"
+            aria-busy="true"
+          >
+            <div className="relative z-50 w-full max-w-[320px] rounded-token border border-line-strong bg-card px-5 py-4 shadow-[var(--shadow-panel)]">
+              <div className="run-hairline" aria-hidden="true" />
+              <p className="mt-3 text-control font-medium text-ink">
+                {settling ? t('topics.saving') : t('topics.generating')}
+              </p>
+              {run?.slow && !settling && (
+                <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
+              )}
+              {!settling && (
+                <Button size="sm" className="mt-3" onClick={() => void cancel()}>
+                  {t('topics.cancel')}
+                </Button>
+              )}
+            </div>
           </div>
-        </section>
-      )}
+        )}
+      </div>
     </PageSurface>
   )
 }

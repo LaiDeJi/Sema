@@ -270,6 +270,39 @@ describe('topic restore', () => {
     expect(restored.batch).toBeNull()
     expect(restored.loading).toBe(false)
   })
+
+  it('rehydrates a running run and keeps its mode and refinement', () => {
+    const running = settled(batch('batch-1'))
+    const runningState = TopicRunStateSchema.parse({ ...running, status: 'running', batch: null })
+    const refinement = { kind: 'request' as const, text: '写一封邮件，说明延期' }
+    const restored = topicSurfaceReducer(
+      { ...initialTopicSurfaceState, loading: true },
+      {
+        type: 'restore',
+        batch: null,
+        run: runningState,
+        mode: 'reroll-one',
+        refinement
+      }
+    )
+    expect(restored.run?.status).toBe('running')
+    expect(restored.mode).toBe('reroll-one')
+    expect(restored.refinement).toEqual(refinement)
+  })
+
+  it('rehydrates a terminal run without treating it as a fresh settle', () => {
+    const terminal = settled(batch('batch-2'))
+    const restored = topicSurfaceReducer(initialTopicSurfaceState, {
+      type: 'restore',
+      batch: terminal.batch,
+      previousBatch: null,
+      cacheSaved: terminal.cacheSaved ?? true,
+      run: terminal
+    })
+    expect(restored.run?.status).toBe('settled')
+    expect(restored.batch?.id).toBe('batch-2')
+    expect(restored.mode).toBe('initial')
+  })
 })
 
 describe('topic requests', () => {

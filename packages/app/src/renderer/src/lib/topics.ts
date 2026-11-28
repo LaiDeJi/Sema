@@ -55,8 +55,12 @@ export type TopicSurfaceAction =
       previousBatch?: TopicBatch | null
       cacheSaved?: boolean
       run: TopicRunState | null
+      /** The reroll mode and refinement survive a remount mid-run. */
+      mode?: TopicRunMode
+      refinement?: TopicRefinement | null
     }
   | { type: 'refinement'; refinement: TopicRefinement | null }
+  | { type: 'view'; mode: TopicRunMode; refinement: TopicRefinement | null }
   | { type: 'blocked' }
 
 /**
@@ -116,9 +120,9 @@ export function topicSurfaceReducer(
         ...state,
         batch: action.batch,
         previousBatch: action.previousBatch ?? null,
-        refinement: action.batch?.basis.refinement ?? null,
+        refinement: action.refinement ?? action.batch?.basis.refinement ?? null,
         run: action.run,
-        mode: 'initial',
+        mode: action.mode ?? 'initial',
         blocked: false,
         loading: false,
         cacheSaved: action.cacheSaved ?? true
@@ -131,6 +135,8 @@ export function topicSurfaceReducer(
           ? state.previousBatch
           : null
       }
+    case 'view':
+      return { ...state, mode: action.mode, refinement: action.refinement }
     case 'blocked':
       return { ...state, blocked: true, loading: false }
   }

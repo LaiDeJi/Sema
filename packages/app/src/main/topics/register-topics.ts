@@ -88,8 +88,13 @@ function sendTopicState(state: TopicRunState): void {
 }
 
 export interface TopicsIpc {
-  /** Drops a saved batch once a topic-relevant profile setting changes. */
-  syncProfile(profile: ProfileSettings): Promise<void>
+  /**
+   * Drops a saved batch once a topic-relevant profile setting changes. A live
+   * run is never aborted here: it keeps its immutable snapshot and settles
+   * once, while the bumped epoch stops that stale settle from being written.
+   * Pass `resetRun = true` only for a deliberate invalidation (e.g. undo).
+   */
+  syncProfile(profile: ProfileSettings, resetRun?: boolean): Promise<void>
 }
 
 export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
@@ -134,6 +139,12 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
     return load
   }
 
+  /**
+   * Invalidates the visible surface and the durable cache file. With
+   * `resetRun = false` (syncProfile's default) a live run is left running and
+   * its settle is discarded by the epoch guard in `onSettled`; `true` is kept
+   * for deliberate invalidations that must also drop the run.
+   */
   async function forget(profileId: string, resetRun = true): Promise<void> {
     epochs.set(profileId, epoch(profileId) + 1)
     visible.delete(profileId)
@@ -147,7 +158,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
     }
   }
 
-  async function syncProfile(profile: ProfileSettings, resetRun = true): Promise<void> {
+  async function syncProfile(profile: ProfileSettings, resetRun = false): Promise<void> {
     await ensureLoaded(profile.id)
     const batch = visible.get(profile.id)
     if (!batch) {
@@ -167,6 +178,8 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
 
   async function currentSurface(profileId: string): Promise<TopicSurfaceSnapshot> {
     const profile = await profileFor(profileId)
+    // Re-check on every read: a stale settle may have finished after an
+    // invalidation, and the surface must report the cleared batch.
     await syncProfile(profile)
     return surfaceFor(profileId)
   }
@@ -253,6 +266,12 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
     },
 
     onSettled: async (snapshot, batch) => {
+      // A settings change after start bumps the epoch without touching the
+      // run, so this guard drops the stale settle: nothing is written and the
+      // controller reports `cacheSaved: false`. TopicRunState already carries
+      // both fields we need — `batch` keeps the provider's result for review
+      // while `surface` (broadcast by `onChanged`) is the cleared authoritative
+      // visible/previous pair — so no schema change or weakening is needed.
       if (snapshot.epoch !== epoch(snapshot.profileId)) return false
       await ensureLoaded(snapshot.profileId)
       const current = visible.get(snapshot.profileId)
@@ -320,7 +339,8 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
   ipcMain.handle(IPC.topicsUndo, async (_event, raw: unknown): Promise<TopicSurfaceSnapshot> => {
     const { profileId, expectedVisibleBatchId } = TopicUndoRequestSchema.parse(raw)
     const profile = await profileFor(profileId)
-    await syncProfile(profile)
+    // Undo is a deliberate user action: a settings mismatch here may drop a run.
+    await syncProfile(profile, true)
     await ensureLoaded(profileId)
     const current = visible.get(profileId)
     const restored = previous.get(profileId)

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
-import type { TopicGenerateRequest, TopicRefinement, TopicRunState } from '@sema/shared'
+import {
+  isTopicSettled,
+  type TopicGenerateRequest,
+  type TopicRefinement,
+  type TopicRunState
+} from '@sema/shared'
+import { clearTopicRunView, readTopicRunView, rememberTopicRunView } from '../../lib/topic-run-view'
 import {
   initialTopicSurfaceState,
   topicSurfaceReducer,
@@ -17,98 +23,113 @@ export interface TopicRunSession {
 }
 
 /**
- * Binds the topics page to main's surface-scoped run registry and durable
- * visible batch. Mounting hydrates the saved batch but never calls the model:
- * Generate is explicit. Leaving this page cancels a live run only; the last
- * settled batch and the session-only undo target remain in main.
+ * Binds the topics page to main's app-lifetime run registry and durable
+ * visible batch. Mounting hydrates both the running and settled state but
+ * never calls the model: Generate is explicit. Leaving the page only
+ * unsubscribes; only the surface's explicit `取消` calls main's cancel.
  */
 export function useTopicRun(profileId: string | null): TopicRunSession {
   const [state, dispatch] = useReducer(topicSurfaceReducer, profileId, (id) =>
     id ? { ...initialTopicSurfaceState, loading: true } : initialTopicSurfaceState
   )
   const runRef = useRef<TopicRunState | null>(null)
-  const tokenRef = useRef(0)
-  const disposedRef = useRef(false)
+  const profileIdRef = useRef(profileId)
+  const eventSeenRef = useRef(false)
   const startingRef = useRef(false)
+  const tokenRef = useRef(0)
+
+  useEffect(() => {
+    profileIdRef.current = profileId
+  }, [profileId])
 
   const accept = useCallback((run: TopicRunState): void => {
+    if (run.profileId !== profileIdRef.current) return
+    // A broadcast is newer than any `state` read still in flight.
+    eventSeenRef.current = true
     runRef.current = run
     dispatch({ type: 'run', run })
+    if (isTopicSettled(run.status) || run.status === 'cancelled' || run.status === 'failed') {
+      clearTopicRunView(run.profileId)
+    }
   }, [])
 
   useEffect(() => {
-    disposedRef.current = false
-    if (!profileId) return
+    if (!profileId) {
+      runRef.current = null
+      return
+    }
 
     let active = true
+    eventSeenRef.current = false
     const unsubscribe = window.sema.topics.onChanged((run) => {
       if (run.profileId !== profileId) return
       accept(run)
     })
 
-    // Restore the durable batch and any live run. A settled run is not applied
-    // as a fresh settle: its reducer path would version a batch that already
-    // came from disk.
+    // Restore the durable batch AND the live or settled run. A settled run is
+    // restored as-is, not applied as a fresh settle. The eventSeen guard keeps
+    // an in-flight read from overwriting a newer broadcast settle.
+    const savedView = readTopicRunView(profileId)
     void Promise.allSettled([
       window.sema.topics.state({ profileId }),
       window.sema.topics.surface({ profileId })
     ]).then(([runResult, surfaceResult]) => {
       if (!active) return
+      if (eventSeenRef.current) {
+        // The event already carried the authoritative state; only the local
+        // reroll mode and refinement were not in it.
+        if (savedView) dispatch({ type: 'view', ...savedView })
+        return
+      }
       const run = runResult.status === 'fulfilled' ? runResult.value : null
       const surface =
         surfaceResult.status === 'fulfilled'
           ? surfaceResult.value
           : { batch: null, previousBatch: null }
-      if (run?.status === 'running') accept(run)
+      runRef.current = run
       dispatch({
         type: 'restore',
         batch: surface.batch,
         previousBatch: surface.previousBatch,
         cacheSaved: surface.cacheSaved ?? true,
-        run: run?.status === 'running' ? run : null
+        run,
+        ...(savedView ?? {})
       })
     })
 
     return () => {
       active = false
-      disposedRef.current = true
       unsubscribe()
-      const run = runRef.current
-      runRef.current = null
-      if (run?.status === 'running') {
-        void window.sema.topics.cancel({ profileId, runId: run.runId }).catch(() => {})
-      }
+      // No cancel here: navigation and profile switches never end a run.
     }
   }, [accept, profileId])
 
   const start = useCallback(
     async (request: TopicGenerateRequest, mode: TopicRunMode) => {
-      if (!profileId) return
+      const id = profileIdRef.current
+      if (!id || !profileId) return
       // One run at a time: a second click must not retarget the live run's
       // settle mode (for example, two row rerolls in quick succession).
       if (runRef.current?.status === 'running' || startingRef.current) return
       startingRef.current = true
       const token = ++tokenRef.current
+      eventSeenRef.current = false
       dispatch({ type: 'start', mode })
+      rememberTopicRunView(id, { mode, refinement: state.refinement })
       try {
         const run = await window.sema.topics.generate(request)
-        // A newer start or a cancel owns the surface now.
-        if (token !== tokenRef.current) return
-        if (disposedRef.current) {
-          if (run.status === 'running') {
-            void window.sema.topics.cancel({ profileId, runId: run.runId }).catch(() => {})
-          }
-          return
-        }
+        // A newer start or a profile switch owns the surface now; this run
+        // still belongs to main and is never cancelled here.
+        if (token !== tokenRef.current || profileIdRef.current !== id) return
         accept(run)
       } catch {
         // Blocked before a run (no connection): no request left, no failure.
-        if (token === tokenRef.current && !disposedRef.current) dispatch({ type: 'blocked' })
+        if (profileIdRef.current === id) dispatch({ type: 'blocked' })
       } finally {
         startingRef.current = false
       }
     },
-    [accept, profileId]
+    [accept, profileId, state.refinement]
   )
 
   const cancel = useCallback(async (): Promise<void> => {
@@ -131,6 +152,7 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
       })
       if (!surface.batch || surface.batch.id === state.batch.id) return false
       runRef.current = null
+      clearTopicRunView(profileId)
       dispatch({
         type: 'restore',
         batch: surface.batch,
