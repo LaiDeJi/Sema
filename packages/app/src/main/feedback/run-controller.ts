@@ -4,14 +4,20 @@ import {
   attachFramework,
   assignIssueIds,
   invalidFeedbackFields,
+  invalidRefinementFields,
   sentenceForSpan,
   validateIssueSpans,
   type DocumentKind,
   type Feedback,
   type FeedbackOutput,
   type FrameworkId,
+  type Issue,
   type LevelRef,
   type ReasoningEffort,
+  type RefinementOutput,
+  type ReviewKind,
+  type ReviewMode,
+  type RevisionFeedbackOutput,
   type RunFailure,
   type RunState,
   type RunTimeoutReason
@@ -43,6 +49,14 @@ export interface FeedbackRunSnapshot {
   documentId: string
   documentTitle: string
   documentKind: DocumentKind
+  /** Correctness or refinement; absent legacy runs read as correctness. */
+  mode?: ReviewMode
+  /** Correctness revisions only: the report the new text is checked against. */
+  prior?: {
+    versionId: string
+    text: string
+    issues: readonly Issue[]
+  }
   /** The immutable reviewed text. */
   text: string
   wordCount: number
@@ -63,16 +77,28 @@ export interface FeedbackRunSnapshot {
   provider: FeedbackProvider
 }
 
-export interface RunSettleInput {
+export interface CorrectnessSettleInput {
+  mode: 'correctness'
   snapshot: FeedbackRunSnapshot
   feedback: Feedback
+  resolvedIssues: Issue[]
+  reviewKind: ReviewKind
   elapsedMs: number
 }
 
+export interface RefinementSettleInput {
+  mode: 'refinement'
+  snapshot: FeedbackRunSnapshot
+  refinement: RefinementOutput
+  elapsedMs: number
+}
+
+export type RunSettleInput = CorrectnessSettleInput | RefinementSettleInput
+
 export interface RunSettleResult {
   documentVersionId: string
-  /** The report's issue count, including issues already filed by an earlier run. */
-  issueCount: number
+  /** The report's issue count; null for a refinement version. */
+  issueCount: number | null
   /** How many new `issue` events this run appended; corrections add none. */
   filedIssueCount: number
   replaced: boolean
@@ -80,7 +106,7 @@ export interface RunSettleResult {
 
 export interface FeedbackRunControllerDeps {
   /** Reads the document, profile, connection record, and key at run start. */
-  loadSnapshot(input: { profileId: string; documentId: string }): Promise<FeedbackRunSnapshot>
+  loadSnapshot(input: RunStartInput): Promise<FeedbackRunSnapshot>
   settle(input: RunSettleInput): Promise<RunSettleResult>
   log(record: LogRecord): Promise<void>
   /** Success stamps; auth and model clear; other outcomes do nothing. */
@@ -96,12 +122,24 @@ export interface RunIdentity {
   documentId: string
 }
 
+export interface RunStartInput extends RunIdentity {
+  /** Explicit mode; absent means correctness. */
+  mode?: ReviewMode
+}
+
 export interface RunCancelRequest extends RunIdentity {
   runId: string
 }
 
+export interface SavedReport {
+  documentVersionId: string
+  issueCount: number
+}
+
 export interface FeedbackRunController {
-  start(input: RunIdentity): Promise<RunState>
+  start(input: RunStartInput): Promise<RunState>
+  /** Settles from a saved report without loading a provider or calling a model. */
+  reuse(input: RunStartInput, saved: SavedReport): Promise<RunState>
   cancel(input: RunCancelRequest): Promise<RunState>
   state(input: RunIdentity): RunState | null
   /** Resolves when the current run reaches a terminal state (or at once). */
@@ -161,6 +199,61 @@ function failureRecord(
   }
 }
 
+/**
+ * A revision's coverage check. Every prior issue must be resolved or re-quoted
+ * exactly once, and no issue may claim an id from another version. This turns
+ * "identify resolved prior issues" into a verifiable contract instead of a
+ * free-form summary the UI has to guess at.
+ */
+function revisionIssues(
+  output: RevisionFeedbackOutput,
+  prior: NonNullable<FeedbackRunSnapshot['prior']>,
+  text: string,
+  newIssueId: () => string
+): { issues: Issue[]; resolvedIssues: Issue[] } {
+  const priorById = new Map(prior.issues.map((issue) => [issue.id, issue]))
+  if (priorById.size !== prior.issues.length) throw new Error('invalid-revision-prior-duplicate')
+
+  const resolved = new Set<string>()
+  for (const id of output.resolvedIssueIds) {
+    if (!priorById.has(id)) throw new Error('invalid-revision-unknown-issue')
+    if (resolved.has(id)) throw new Error('invalid-revision-duplicate-issue')
+    resolved.add(id)
+  }
+
+  const anchored = anchorFeedbackIssues(output.issues, text)
+  if (!anchored.ok) throw new Error(`invalid-issue-spans:${anchored.reason}`)
+
+  const handled = new Set(resolved)
+  const issues = anchored.issues.map((issue, index) => {
+    const priorIssueId = output.issues[index]?.priorIssueId
+    if (priorIssueId === undefined) return { ...issue, id: newIssueId() }
+    if (!priorById.has(priorIssueId)) throw new Error('invalid-revision-unknown-issue')
+    if (handled.has(priorIssueId)) throw new Error('invalid-revision-duplicate-issue')
+    handled.add(priorIssueId)
+    return { ...issue, id: priorIssueId }
+  })
+
+  for (const issue of prior.issues) {
+    if (!handled.has(issue.id)) throw new Error('invalid-revision-missing-prior-issue')
+  }
+
+  return {
+    issues,
+    resolvedIssues: prior.issues.filter((issue) => resolved.has(issue.id))
+  }
+}
+
+function validationPipeline(
+  issues: readonly Pick<Issue, 'start' | 'end' | 'quote'>[],
+  text: string,
+  requireSentence: (issue: Pick<Issue, 'start' | 'end'>) => void
+): void {
+  const spans = validateIssueSpans(issues, text)
+  if (!spans.ok) throw new Error(`invalid-issue-spans:${spans.reason}`)
+  for (const issue of issues) requireSentence(issue)
+}
+
 export function createFeedbackRunController(
   deps: FeedbackRunControllerDeps
 ): FeedbackRunController {
@@ -204,6 +297,15 @@ export function createFeedbackRunController(
     return state
   }
 
+  function failurePatch(): Partial<RunState> {
+    return {
+      status: 'failed',
+      issueCount: null,
+      filedIssueCount: null,
+      documentVersionId: null
+    }
+  }
+
   function reportFailure(run: ActiveRun, error: unknown): void {
     const snapshot = run.snapshot
     const mapped = snapshot
@@ -211,11 +313,8 @@ export function createFeedbackRunController(
       : { failure: { kind: 'invalid' } as RunFailure, httpStatus: null, providerMessage: null }
     const elapsedMs = elapsed(run)
     finish(run, {
-      status: 'failed',
+      ...failurePatch(),
       failure: mapped.failure,
-      issueCount: null,
-      filedIssueCount: null,
-      documentVersionId: null,
       slow: run.state.slow
     })
 
@@ -239,16 +338,30 @@ export function createFeedbackRunController(
     }
     const elapsedMs = elapsed(run)
     finish(run, {
-      status: 'failed',
-      failure: mapped.failure,
-      issueCount: null,
-      filedIssueCount: null,
-      documentVersionId: null
+      ...failurePatch(),
+      failure: mapped.failure
     })
     void deps.log(failureRecord(run.snapshot, elapsedMs, mapped)).catch(() => {})
   }
 
-  async function execute(run: ActiveRun, input: RunIdentity): Promise<void> {
+  function sentenceGuard(text: string): (issue: Pick<Issue, 'start' | 'end'>) => void {
+    return (issue) => {
+      // Each issue must sit inside one sentence, so the journal can snapshot
+      // the sentence and the target span without a lossy re-anchor.
+      const head = sentenceForSpan(text, issue.start, issue.start + 1)
+      const tail = sentenceForSpan(text, issue.end - 1, issue.end)
+      if (
+        head.sentenceStart !== tail.sentenceStart ||
+        head.sentenceEnd !== tail.sentenceEnd ||
+        issue.start < head.sentenceStart ||
+        issue.end > tail.sentenceEnd
+      ) {
+        throw new Error('invalid-issue-spans:sentence-boundary')
+      }
+    }
+  }
+
+  async function execute(run: ActiveRun, input: RunStartInput): Promise<void> {
     let snapshot: FeedbackRunSnapshot
     try {
       snapshot = await deps.loadSnapshot(input)
@@ -258,6 +371,7 @@ export function createFeedbackRunController(
     }
     run.snapshot = snapshot
     if (run.terminal) return
+    const mode = snapshot.mode ?? 'correctness'
 
     const clock = timerSet(run)
     clock.start()
@@ -269,7 +383,7 @@ export function createFeedbackRunController(
         signal: run.abort.signal,
         onBytes: () => clock.bytes(),
         onPartial: (partial) => {
-          if (run.terminal) return
+          if (run.terminal || mode !== 'correctness') return
           const issues = (partial as { issues?: unknown } | null)?.issues
           const count = Array.isArray(issues) ? issues.length : 0
           // A repaired partial can briefly shrink; the visible count never does.
@@ -281,7 +395,7 @@ export function createFeedbackRunController(
     })()
 
     run.resolveStarted()
-    let output: FeedbackOutput
+    let output: Awaited<ReturnType<FeedbackProvider['stream']>>
     try {
       output = await streamPromise
     } catch (error) {
@@ -292,36 +406,27 @@ export function createFeedbackRunController(
     // The response is complete: no timeout can apply to validation or commit.
     clock.stop()
 
-    let feedback: Feedback
-    try {
-      const placeholders = invalidFeedbackFields(output)
-      if (placeholders.length > 0) {
-        throw new Error(`invalid-feedback-content:${placeholders.join(',')}`)
-      }
-      // The model names an exact quote and its occurrence; main owns offsets.
-      const anchored = anchorFeedbackIssues(output.issues, snapshot.text)
-      if (!anchored.ok) throw new Error(`invalid-issue-spans:${anchored.reason}`)
+    if (mode === 'refinement') {
+      await commitRefinement(run, snapshot, output as RefinementOutput)
+      return
+    }
 
-      const spans = validateIssueSpans(anchored.issues, snapshot.text)
-      if (!spans.ok) throw new Error(`invalid-issue-spans:${spans.reason}`)
-      // Each issue must sit inside one sentence, so the journal can snapshot
-      // the sentence and the target span without a lossy re-anchor.
-      for (const issue of anchored.issues) {
-        const head = sentenceForSpan(snapshot.text, issue.start, issue.start + 1)
-        const tail = sentenceForSpan(snapshot.text, issue.end - 1, issue.end)
-        if (
-          head.sentenceStart !== tail.sentenceStart ||
-          head.sentenceEnd !== tail.sentenceEnd ||
-          issue.start < head.sentenceStart ||
-          issue.end > tail.sentenceEnd
-        ) {
-          throw new Error('invalid-issue-spans:sentence-boundary')
-        }
+    await commitCorrectness(run, snapshot, output)
+  }
+
+  async function commitRefinement(
+    run: ActiveRun,
+    snapshot: FeedbackRunSnapshot,
+    output: RefinementOutput
+  ): Promise<void> {
+    try {
+      const invalid = invalidRefinementFields({
+        text: output.refinedText,
+        notesL1: output.notesL1
+      })
+      if (invalid.length > 0) {
+        throw new Error(`invalid-refinement-content:${invalid.join(',')}`)
       }
-      feedback = assignIssueIds(
-        attachFramework({ ...output, issues: anchored.issues }, snapshot.framework),
-        newIssueId
-      )
     } catch (error) {
       reportFailure(run, error)
       return
@@ -331,7 +436,86 @@ export function createFeedbackRunController(
     const elapsedMs = elapsed(run)
     let settlement: RunSettleResult
     try {
-      settlement = await deps.settle({ snapshot, feedback, elapsedMs })
+      settlement = await deps.settle({
+        mode: 'refinement',
+        snapshot,
+        refinement: output,
+        elapsedMs
+      })
+    } catch (error) {
+      run.commitStarted = false
+      reportFailure(run, error)
+      return
+    }
+    if (run.terminal) return
+
+    finish(
+      run,
+      {
+        status: 'settled',
+        failure: null,
+        issueCount: null,
+        filedIssueCount: 0,
+        documentVersionId: settlement.documentVersionId
+      },
+      elapsedMs
+    )
+    void deps.applyVerification('success', snapshot).catch(() => {})
+    void deps.log(successRecord(snapshot, elapsedMs)).catch(() => {})
+  }
+
+  async function commitCorrectness(
+    run: ActiveRun,
+    snapshot: FeedbackRunSnapshot,
+    raw: Awaited<ReturnType<FeedbackProvider['stream']>>
+  ): Promise<void> {
+    let feedback: Feedback
+    let resolvedIssues: Issue[] = []
+    let reviewKind: ReviewKind = 'full'
+    try {
+      const output = raw as FeedbackOutput | RevisionFeedbackOutput
+      const placeholders = invalidFeedbackFields(output)
+      if (placeholders.length > 0) {
+        throw new Error(`invalid-feedback-content:${placeholders.join(',')}`)
+      }
+
+      if (snapshot.prior) {
+        // The revision provider guarantees this field; a full provider cannot
+        // silently stand in for a revision check.
+        if (!('resolvedIssueIds' in output)) throw new Error('invalid-revision-output')
+        const revision = revisionIssues(output, snapshot.prior, snapshot.text, newIssueId)
+        validationPipeline(revision.issues, snapshot.text, sentenceGuard(snapshot.text))
+        const attached = attachFramework({ ...output, issues: revision.issues }, snapshot.framework)
+        feedback = { ...attached, issues: revision.issues }
+        resolvedIssues = revision.resolvedIssues
+        reviewKind = 'revision'
+      } else {
+        // The model names an exact quote and its occurrence; main owns offsets.
+        const anchored = anchorFeedbackIssues(output.issues, snapshot.text)
+        if (!anchored.ok) throw new Error(`invalid-issue-spans:${anchored.reason}`)
+        validationPipeline(anchored.issues, snapshot.text, sentenceGuard(snapshot.text))
+        feedback = assignIssueIds(
+          attachFramework({ ...output, issues: anchored.issues }, snapshot.framework),
+          newIssueId
+        )
+      }
+    } catch (error) {
+      reportFailure(run, error)
+      return
+    }
+
+    run.commitStarted = true
+    const elapsedMs = elapsed(run)
+    let settlement: RunSettleResult
+    try {
+      settlement = await deps.settle({
+        mode: 'correctness',
+        snapshot,
+        feedback,
+        resolvedIssues,
+        reviewKind,
+        elapsedMs
+      })
     } catch (error) {
       run.commitStarted = false
       reportFailure(run, error)
@@ -354,47 +538,76 @@ export function createFeedbackRunController(
     void deps.log(successRecord(snapshot, elapsedMs)).catch(() => {})
   }
 
+  function makeRun(input: RunStartInput): ActiveRun {
+    const startedAt = timers.now()
+    let resolveStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      resolveStarted = resolve
+    })
+    const mode = input.mode ?? 'correctness'
+    return {
+      key: runKey(input),
+      state: {
+        runId: newRunId(),
+        profileId: input.profileId,
+        documentId: input.documentId,
+        mode,
+        reused: false,
+        status: 'running',
+        issuesReceived: 0,
+        elapsedMs: 0,
+        slow: false,
+        failure: null,
+        documentVersionId: null,
+        issueCount: null,
+        filedIssueCount: null
+      },
+      abort: new AbortController(),
+      startedAt,
+      terminal: false,
+      commitStarted: false,
+      resolveStarted,
+      started,
+      waiters: [],
+      snapshot: null,
+      clock: null
+    }
+  }
+
   return {
     async start(input) {
       const key = runKey(input)
       const existing = runs.get(key)
       if (existing && !existing.terminal) return existing.state
 
-      const startedAt = timers.now()
-      let resolveStarted!: () => void
-      const started = new Promise<void>((resolve) => {
-        resolveStarted = resolve
-      })
-      const run: ActiveRun = {
-        key,
-        state: {
-          runId: newRunId(),
-          profileId: input.profileId,
-          documentId: input.documentId,
-          status: 'running',
-          issuesReceived: 0,
-          elapsedMs: 0,
-          slow: false,
-          failure: null,
-          documentVersionId: null,
-          issueCount: null,
-          filedIssueCount: null
-        },
-        abort: new AbortController(),
-        startedAt,
-        terminal: false,
-        commitStarted: false,
-        resolveStarted,
-        started,
-        waiters: [],
-        snapshot: null,
-        clock: null
-      }
+      const run = makeRun(input)
       runs.set(key, run)
       deps.onChanged(run.state)
       void execute(run, input)
       await run.started
       return run.state
+    },
+
+    reuse(input, saved) {
+      const key = runKey(input)
+      const existing = runs.get(key)
+      if (existing && !existing.terminal) return Promise.resolve(existing.state)
+
+      const run = makeRun(input)
+      runs.set(key, run)
+      finish(
+        run,
+        {
+          status: saved.issueCount === 0 ? 'settled-empty' : 'settled',
+          reused: true,
+          failure: null,
+          issueCount: saved.issueCount,
+          filedIssueCount: 0,
+          documentVersionId: saved.documentVersionId
+        },
+        0
+      )
+      return Promise.resolve(run.state)
     },
 
     cancel(input) {

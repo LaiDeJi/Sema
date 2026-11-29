@@ -13,7 +13,12 @@ import {
 import { buildDrillSet } from '../drills/set-builder'
 import { createDocumentStore } from '../documents/document-store'
 import { createJournalStore } from '../journal/journal-store'
-import { settleFeedbackRun, type SettleDeps, type SettleSnapshot } from './settle'
+import {
+  settleFeedbackRun,
+  settleRefinementRun,
+  type SettleDeps,
+  type SettleSnapshot
+} from './settle'
 
 const tempDirs: string[] = []
 
@@ -461,5 +466,189 @@ describe('settle a feedback run', () => {
     const { events } = await f.journal.read('p1')
     expect(events.filter((event) => event.kind === 'issue')).toHaveLength(2)
     expect(events.filter((event) => event.kind === 'level')).toHaveLength(2)
+  })
+})
+
+describe('correctness revision settle', () => {
+  it('stores resolved prior issues and a new open error without retracting history', async () => {
+    const f = await fixture()
+    await f.settle({
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text,
+      wordCount: 11,
+      framework: 'cefr',
+      modelId: 'model-a',
+      feedback,
+      elapsedMs: 1000
+    })
+
+    const revisedText = 'Last weekend I went to a coffee shop and see a friend.'
+    const newIssue = {
+      id: 'i2',
+      quote: 'see',
+      start: 41,
+      end: 44,
+      category: '时态',
+      suggestedFix: 'saw',
+      explanationL1: '这里的动作也发生在过去。'
+    }
+    const result = await f.settle({
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text: revisedText,
+      wordCount: 10,
+      framework: 'cefr',
+      modelId: 'model-b',
+      feedback: {
+        issues: [newIssue],
+        summaryL1: '上次的问题已改，但还有一处新的时态错误。',
+        estimatedLevel: { framework: 'cefr', level: 'B1' }
+      },
+      reviewKind: 'revision',
+      revisionOf: 'v1',
+      resolvedIssues: [feedback.issues[0]!],
+      elapsedMs: 1400
+    })
+
+    expect(result).toMatchObject({
+      documentVersionId: 'v2',
+      issueCount: 1,
+      filedIssueCount: 1,
+      replaced: false
+    })
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[1]).toMatchObject({
+      reviewKind: 'revision',
+      revisionOf: 'v1',
+      resolvedIssues: [{ id: 'i1', quote: 'go' }],
+      issues: [{ id: 'i2', quote: 'see' }]
+    })
+  })
+})
+
+describe('refinement settle', () => {
+  it('appends one immutable refinement version and no journal event', async () => {
+    const f = await fixture()
+    const refinement = {
+      refinedText: 'Last weekend I went to a coffee shop.',
+      notesL1: ['过去时保持一致。', '句子结构清楚。', '补一个具体地点会更生动。']
+    }
+    const result = await settleRefinementRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        text: 'Last weekend I go to a coffee shop.',
+        wordCount: 8,
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        modelId: 'model-a',
+        refinement,
+        elapsedMs: 900
+      },
+      { documents: f.documents }
+    )
+
+    expect(result).toMatchObject({
+      documentVersionId: 'v1',
+      issueCount: null,
+      filedIssueCount: 0,
+      replaced: false
+    })
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[0]).toMatchObject({
+      mode: 'refinement',
+      text: 'Last weekend I go to a coffee shop.',
+      refinement: {
+        text: refinement.refinedText,
+        notesL1: refinement.notesL1,
+        goalLevel: { framework: 'cefr', level: 'B1' }
+      }
+    })
+    expect(stored.versions[0]?.issues).toEqual([])
+    expect((await f.journal.read('p1')).events).toEqual([])
+    expect(journalCount((await f.journal.read('p1')).events)).toMatchObject({
+      issues: 0,
+      reviews: 0
+    })
+  })
+})
+
+describe('optional wording stays out of correctness', () => {
+  it('lets a grammar fix close the revision while wording improvement lives only in refinement', async () => {
+    const f = await fixture()
+    await f.settle({
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text,
+      wordCount: 11,
+      framework: 'cefr',
+      modelId: 'model-a',
+      feedback,
+      elapsedMs: 1000
+    })
+
+    // The grammar fix is a revision check with no clear error. The optional
+    // "coffee shop -> café" wording change is deliberately not reported.
+    const revised = 'Last weekend I went to a coffee shop.'
+    const revision = await f.settle({
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text: revised,
+      wordCount: 8,
+      framework: 'cefr',
+      modelId: 'model-b',
+      feedback: {
+        issues: [],
+        summaryL1: '这次检查没有发现需要修改的错误。',
+        estimatedLevel: { framework: 'cefr', level: 'B1' }
+      },
+      reviewKind: 'revision',
+      revisionOf: 'v1',
+      resolvedIssues: [feedback.issues[0]!],
+      elapsedMs: 1200
+    })
+    expect(revision).toMatchObject({ issueCount: 0, documentVersionId: 'v2' })
+
+    const beforeRefinement = (await f.journal.read('p1')).events
+    const refinement = await settleRefinementRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        text: revised,
+        wordCount: 8,
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        modelId: 'model-c',
+        refinement: {
+          refinedText: 'Last weekend I went to a café.',
+          notesL1: ['咖啡店可以换成更具体的 café。', '过去时保持一致。', '句子结构清楚。']
+        },
+        elapsedMs: 1100
+      },
+      { documents: f.documents }
+    )
+    expect(refinement.issueCount).toBeNull()
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[1]).toMatchObject({
+      reviewKind: 'revision',
+      issues: [],
+      resolvedIssues: [{ id: 'i1' }]
+    })
+    expect(stored.versions[2]?.refinement?.text).toContain('café')
+    expect(stored.versions[2]?.issues).toEqual([])
+
+    const afterRefinement = (await f.journal.read('p1')).events
+    expect(afterRefinement).toHaveLength(beforeRefinement.length)
+    expect(
+      afterRefinement.some((event) => event.kind === 'issue' && event.issue.quote === 'café')
+    ).toBe(false)
   })
 })

@@ -796,3 +796,110 @@ describe('document store', () => {
     expect(warnings[0]).toContain('broken.json')
   })
 })
+
+describe('refinement versions', () => {
+  it('appends an immutable refinement without touching the living draft', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+
+    const result = await store.applyRefinement('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      wordCount: 8,
+      model: 'model-a',
+      elapsedMs: 900,
+      refinement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
+        goalLevel: { framework: 'cefr', level: 'B1' }
+      }
+    })
+
+    expect(result.version).toMatchObject({
+      mode: 'refinement',
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [],
+      refinement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
+        goalLevel: { framework: 'cefr', level: 'B1' }
+      }
+    })
+    const stored = await store.get('p1', created.id)
+    expect(stored.working).toEqual(created.working)
+    expect(stored.versions).toHaveLength(1)
+  })
+
+  it('never replaces a refinement with a correctness report for the same text', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const text = 'Last weekend I go to a coffee shop.'
+
+    const refinement = await store.applyRefinement('p1', created.id, {
+      text,
+      wordCount: 8,
+      model: 'model-a',
+      elapsedMs: 900,
+      refinement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
+        goalLevel: { framework: 'cefr', level: 'B1' }
+      }
+    })
+    const review = await store.applyReview('p1', created.id, {
+      text,
+      issues: [],
+      summaryL1: '没有发现问题。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 8,
+      model: 'model-b',
+      elapsedMs: 1000
+    })
+
+    expect(refinement.replaced).toBe(false)
+    expect(review.replaced).toBe(false)
+    const stored = await store.get('p1', created.id)
+    expect(stored.versions.map((version) => version.mode ?? 'correctness')).toEqual([
+      'refinement',
+      'correctness'
+    ])
+    expect(stored.versions[0]?.refinement?.text).toBe('Last weekend I went to a coffee shop.')
+  })
+
+  it('reads a legacy version without a mode as a full correctness report', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const file = join(profilesDir, 'p1', 'documents', `${created.id}.json`)
+    await writeFile(
+      file,
+      `${JSON.stringify(
+        {
+          ...created,
+          versions: [
+            {
+              id: 'v-legacy',
+              documentId: created.id,
+              reviewedAt: '2026-11-21T08:10:00.000Z',
+              text: 'Last weekend I go to a coffee shop.',
+              issues: [],
+              summaryL1: '整体清楚。',
+              estimatedLevel: { framework: 'cefr', level: 'B1' },
+              wordCount: 8,
+              model: 'legacy-model',
+              elapsedMs: 1000
+            }
+          ]
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    )
+
+    const loaded = await store.get('p1', created.id)
+    expect(loaded.versions[0]?.mode).toBeUndefined()
+    expect(loaded.versions[0]?.summaryL1).toBe('整体清楚。')
+  })
+})

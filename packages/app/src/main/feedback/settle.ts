@@ -1,10 +1,15 @@
 import {
   buildLevelJournalEvent,
   invalidFeedbackFields,
+  invalidRefinementFields,
   type DocumentKind,
   type Feedback,
+  type Issue,
   type JournalEvent,
-  type ReasoningEffort
+  type LevelRef,
+  type ReasoningEffort,
+  type RefinementOutput,
+  type ReviewKind
 } from '@sema/shared'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from '../journal/journal-store'
@@ -37,6 +42,25 @@ export interface SettleSnapshot {
   modelId: string
   effort?: ReasoningEffort
   feedback: Feedback
+  /** `full` when this was the first review; `revision` against `revisionOf`. */
+  reviewKind?: ReviewKind
+  /** The prior correctness version a revision check was compared against. */
+  revisionOf?: string
+  /** Prior issues the revision check found resolved; not re-filed. */
+  resolvedIssues?: Issue[]
+  elapsedMs: number
+}
+
+export interface RefinementSettleSnapshot {
+  profileId: string
+  documentId: string
+  text: string
+  wordCount: number
+  modelId: string
+  effort?: ReasoningEffort
+  /** The learner's self-selected goal level at run time. */
+  goalLevel: LevelRef
+  refinement: RefinementOutput
   elapsedMs: number
 }
 
@@ -82,6 +106,9 @@ async function settleUnlocked(
     wordCount: snapshot.wordCount,
     model: snapshot.modelId,
     ...(snapshot.effort !== undefined ? { effort: snapshot.effort } : {}),
+    ...(snapshot.reviewKind !== undefined ? { reviewKind: snapshot.reviewKind } : {}),
+    ...(snapshot.revisionOf !== undefined ? { revisionOf: snapshot.revisionOf } : {}),
+    ...(snapshot.resolvedIssues !== undefined ? { resolvedIssues: snapshot.resolvedIssues } : {}),
     elapsedMs: snapshot.elapsedMs
   })
 
@@ -131,5 +158,44 @@ async function settleUnlocked(
     issueCount: review.version.issues.length,
     filedIssueCount,
     replaced: review.replaced
+  }
+}
+
+/**
+ * Mode 2 commits one immutable refinement version and nothing else. There is
+ * deliberately no journal append: a refinement is a model text, not a mistake,
+ * so it must not create issue, stats, or drill records. The document write is
+ * atomic; no later step can leave a half-committed refinement.
+ */
+export async function settleRefinementRun(
+  snapshot: RefinementSettleSnapshot,
+  deps: { documents: Pick<DocumentStore, 'applyRefinement'> }
+): Promise<RunSettleResult> {
+  const invalid = invalidRefinementFields({
+    text: snapshot.refinement.refinedText,
+    notesL1: snapshot.refinement.notesL1
+  })
+  if (invalid.length > 0) {
+    throw new Error(`invalid-refinement-content:${invalid.join(',')}`)
+  }
+
+  const review = await deps.documents.applyRefinement(snapshot.profileId, snapshot.documentId, {
+    text: snapshot.text,
+    wordCount: snapshot.wordCount,
+    model: snapshot.modelId,
+    ...(snapshot.effort !== undefined ? { effort: snapshot.effort } : {}),
+    elapsedMs: snapshot.elapsedMs,
+    refinement: {
+      text: snapshot.refinement.refinedText,
+      notesL1: snapshot.refinement.notesL1,
+      goalLevel: snapshot.goalLevel
+    }
+  })
+
+  return {
+    documentVersionId: review.version.id,
+    issueCount: null,
+    filedIssueCount: 0,
+    replaced: false
   }
 }

@@ -16,6 +16,7 @@ import {
   countWritingUnits,
   emptyWorkingDocument,
   extractTextFromTipTap,
+  reviewModeOf,
   targetUnit,
   type DiscussionMessage,
   type Document,
@@ -27,6 +28,7 @@ import {
   type LevelRef,
   type ProfileSettings,
   type ReasoningEffort,
+  type ReviewKind,
   type TipTapDocument
 } from '@sema/shared'
 import { writeFileAtomic } from '../connection/atomic-write'
@@ -54,6 +56,12 @@ export interface DocumentStore {
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
   /** Settle: append the version, or replace the latest report for unchanged text. */
   applyReview(profileId: string, documentId: string, review: ReviewInput): Promise<ReviewResult>
+  /** Mode 2: appends one immutable refinement version; never touches the draft. */
+  applyRefinement(
+    profileId: string,
+    documentId: string,
+    refinement: RefinementInput
+  ): Promise<ReviewResult>
   /** Appends one follow-up message to a version's issue thread, atomically. */
   appendDiscussionMessage(
     profileId: string,
@@ -66,7 +74,7 @@ export interface DocumentStore {
   restore(profileId: string, document: Document): Promise<void>
 }
 
-/** Everything a settled feedback run contributes to one version. */
+/** Everything a settled correctness run contributes to one version. */
 export interface ReviewInput {
   text: string
   issues: Issue[]
@@ -75,7 +83,25 @@ export interface ReviewInput {
   wordCount: number
   model: string
   effort?: ReasoningEffort
+  reviewKind?: ReviewKind
+  revisionOf?: string
+  resolvedIssues?: Issue[]
   elapsedMs: number
+}
+
+/** Everything a settled refinement run contributes to one version. */
+export interface RefinementInput {
+  /** The learner's original immutable text, never the refined output. */
+  text: string
+  wordCount: number
+  model: string
+  effort?: ReasoningEffort
+  elapsedMs: number
+  refinement: {
+    text: string
+    notesL1: string[]
+    goalLevel: LevelRef
+  }
 }
 
 export interface ReviewResult {
@@ -406,9 +432,12 @@ export function createDocumentStore(
         const existing = await read(profileId, documentId)
         const reviewedAt = now()
         const latest = existing.versions.at(-1)
-        // Unchanged text replaces that version's report; the id and position stay,
-        // so journal events already filed for it still address the same snapshot.
-        const replaced = latest !== undefined && latest.text === review.text
+        // Unchanged correctness text replaces that version's report; the id and
+        // position stay, so journal events already filed for it still address
+        // the same snapshot. A refinement version is a different kind of
+        // snapshot and is never replaced by a correctness report.
+        const latestIsCorrectness = latest !== undefined && reviewModeOf(latest) === 'correctness'
+        const replaced = latestIsCorrectness && latest.text === review.text
         const issues = replaced ? preserveIssueIds(latest.issues, review.issues) : review.issues
         // Threads belong to preserved issue ids only. A changed draft becomes a
         // new version and leaves old conversations on their original version.
@@ -429,6 +458,10 @@ export function createDocumentStore(
           wordCount: review.wordCount,
           model: review.model,
           ...(review.effort !== undefined ? { effort: review.effort } : {}),
+          // `full` is the legacy default, so it stays off the record.
+          ...(review.reviewKind === 'revision' ? { reviewKind: 'revision' as const } : {}),
+          ...(review.revisionOf !== undefined ? { revisionOf: review.revisionOf } : {}),
+          ...(review.resolvedIssues !== undefined ? { resolvedIssues: review.resolvedIssues } : {}),
           elapsedMs: review.elapsedMs,
           ...(discussions !== undefined ? { discussions } : {})
         })
@@ -443,6 +476,41 @@ export function createDocumentStore(
           version,
           replaced,
           previousIssues: replaced ? [...latest.issues] : []
+        }
+      })
+    },
+
+    async applyRefinement(profileId, documentId, review) {
+      await readProfile(profileId)
+      return serialize(profileId, documentId, async () => {
+        const existing = await read(profileId, documentId)
+        const version = DocumentVersionSchema.parse({
+          id: newVersionId(),
+          documentId,
+          reviewedAt: now(),
+          mode: 'refinement',
+          text: review.text,
+          issues: [],
+          wordCount: review.wordCount,
+          model: review.model,
+          ...(review.effort !== undefined ? { effort: review.effort } : {}),
+          elapsedMs: review.elapsedMs,
+          refinement: {
+            text: review.refinement.text,
+            notesL1: review.refinement.notesL1,
+            goalLevel: review.refinement.goalLevel
+          }
+        })
+
+        // A refinement is immutable and new each time; always append. It never
+        // carries issues or discussions, and it never creates a journal event.
+        const updated: Document = { ...existing, versions: [...existing.versions, version] }
+        await write(updated, profileId)
+        return {
+          document: updated,
+          version,
+          replaced: false,
+          previousIssues: []
         }
       })
     },

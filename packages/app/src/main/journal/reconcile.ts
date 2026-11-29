@@ -7,6 +7,7 @@ import {
   invalidFeedbackFields,
   normalizeQuote,
   retractedJournalEventIds,
+  reviewModeOf,
   type Document,
   type DocumentVersion,
   type Issue,
@@ -206,7 +207,14 @@ export function planJournalReconciliation(input: JournalReconciliationInput): Jo
     for (const version of document.versions) {
       const key = versionKey(document.id, version.id)
       const versionEvents = issueEventsByVersion.get(key) ?? []
-      const invalidFields = invalidFeedbackFields(version)
+      // Refinement versions carry no issues and never filed a journal event.
+      const invalidFields =
+        reviewModeOf(version) === 'refinement' || version.summaryL1 === undefined
+          ? []
+          : invalidFeedbackFields({
+              summaryL1: version.summaryL1,
+              issues: version.issues
+            })
 
       // An invalid stored report is never replanned into new issue events. Its
       // still-live issue and level events get exactly one retraction; the raw

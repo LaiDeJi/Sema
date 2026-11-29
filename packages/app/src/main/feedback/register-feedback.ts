@@ -2,12 +2,16 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import {
   IPC,
+  ReviewModeSchema,
   buildFeedbackMessages,
+  buildRefinementMessages,
+  buildRevisionFeedbackMessages,
   countWritingUnits,
   extractTextFromTipTap,
   type ConnectionView,
   type JournalEvent,
   type JournalSeenCounts,
+  type ReviewMode,
   type RunState
 } from '@sema/shared'
 import { connectionRunConfiguration } from '../connection/run-config'
@@ -20,9 +24,18 @@ import type { ProfileStore } from '../profile/profile-store'
 import { objectBody, requiredId } from '../ipc-args'
 import { createRunVerifier } from '../llm/verification'
 import { observeRun } from '../runs/activity'
-import { createFeedbackProvider } from './provider'
-import { createFeedbackRunController, type FeedbackRunSnapshot } from './run-controller'
-import { settleFeedbackRun } from './settle'
+import {
+  createFeedbackProvider,
+  createRefinementProvider,
+  createRevisionProvider
+} from './provider'
+import {
+  createFeedbackRunController,
+  type FeedbackRunSnapshot,
+  type RunStartInput
+} from './run-controller'
+import { planCorrectnessReview } from './selection'
+import { settleFeedbackRun, settleRefinementRun } from './settle'
 import { seenCountsForVersion } from '../journal/seen-counts'
 
 /**
@@ -50,6 +63,15 @@ function requestIds(raw: unknown): { profileId: string; documentId: string } {
   }
 }
 
+function startRequest(raw: unknown): RunStartInput {
+  const body = objectBody(raw, 'feedback-request-invalid')
+  return {
+    profileId: requiredId(body.profileId, 'profile-id-invalid'),
+    documentId: requiredId(body.documentId, 'document-id-invalid'),
+    mode: ReviewModeSchema.parse(body.mode ?? 'correctness') satisfies ReviewMode
+  }
+}
+
 function broadcastRun(state: RunState): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(IPC.feedbackChanged, state)
@@ -63,7 +85,11 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
     broadcastConnection: deps.broadcastConnection
   })
   const controller = createFeedbackRunController({
-    loadSnapshot: async ({ profileId, documentId }): Promise<FeedbackRunSnapshot> => {
+    loadSnapshot: async ({
+      profileId,
+      documentId,
+      mode = 'correctness'
+    }): Promise<FeedbackRunSnapshot> => {
       const { profiles } = await deps.profileStore.list()
       const profile = profiles.find((entry) => entry.id === profileId)
       if (!profile) throw new Error('profile-not-found')
@@ -78,27 +104,64 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
       const wordCount = countWritingUnits(text, document.meta.unit)
       if (wordCount < document.meta.targetWords) throw new Error('document-below-minimum')
 
-      const messages = buildFeedbackMessages({
-        text,
+      const scenarios = profile.scenarios.map((scenario) =>
+        scenario.kind === 'preset' ? scenario.id : scenario.text
+      )
+      const language = {
         l1: profile.l1,
         targetLanguage: profile.targetLanguage,
         ...(profile.targetVariety !== undefined ? { targetVariety: profile.targetVariety } : {}),
         level: profile.level,
-        scenarios: profile.scenarios.map((scenario) =>
-          scenario.kind === 'preset' ? scenario.id : scenario.text
-        )
-      })
+        scenarios
+      }
+
+      const correctnessPlan =
+        mode === 'correctness' ? planCorrectnessReview(document.versions, text) : null
+      const prior =
+        correctnessPlan?.action === 'revision'
+          ? {
+              versionId: correctnessPlan.previous.id,
+              text: correctnessPlan.previous.text,
+              issues: correctnessPlan.previous.issues
+            }
+          : undefined
+
+      const messages =
+        mode === 'refinement'
+          ? buildRefinementMessages({ text, ...language })
+          : prior
+            ? buildRevisionFeedbackMessages({
+                text,
+                ...language,
+                priorIssues: prior.issues,
+                previousText: prior.text
+              })
+            : buildFeedbackMessages({ text, ...language })
 
       // Model and effort are one app-wide default from Settings. Reading the
       // saved connection at run start means every draft uses the current values;
       // the settled version records them as its own provenance.
       const { modelId, effort, providerOptions } = connectionRunConfiguration(connection)
+      const providerSnapshot = {
+        name: connection.name,
+        baseUrl: connection.baseUrl,
+        resolvedBaseUrl: connection.resolvedBaseUrl,
+        modelId,
+        apiKey,
+        runSessionId: randomUUID(),
+        ...(connection.headers !== undefined ? { headers: connection.headers } : {}),
+        ...(connection.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
+        ...(providerOptions !== undefined ? { providerOptions } : {}),
+        ...(connection.quirks !== undefined ? { quirks: connection.quirks } : {})
+      }
 
       return {
         profileId,
         documentId,
         documentTitle: document.meta.title,
         documentKind: document.meta.kind,
+        mode,
+        ...(prior !== undefined ? { prior } : {}),
         text,
         wordCount,
         framework: profile.level.framework,
@@ -110,23 +173,34 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         endpointHost: new URL(connection.resolvedBaseUrl ?? connection.baseUrl).host,
         baseUrl: connection.baseUrl,
         prompt: messages,
-        provider: createFeedbackProvider({
-          name: connection.name,
-          baseUrl: connection.baseUrl,
-          resolvedBaseUrl: connection.resolvedBaseUrl,
-          modelId,
-          apiKey,
-          runSessionId: randomUUID(),
-          ...(connection.headers !== undefined ? { headers: connection.headers } : {}),
-          ...(connection.requestBody !== undefined ? { requestBody: connection.requestBody } : {}),
-          ...(providerOptions !== undefined ? { providerOptions } : {}),
-          ...(connection.quirks !== undefined ? { quirks: connection.quirks } : {})
-        })
+        provider:
+          mode === 'refinement'
+            ? createRefinementProvider(providerSnapshot)
+            : prior
+              ? createRevisionProvider(providerSnapshot)
+              : createFeedbackProvider(providerSnapshot)
       }
     },
 
-    settle: (input) =>
-      settleFeedbackRun(
+    settle: (input) => {
+      if (input.mode === 'refinement') {
+        return settleRefinementRun(
+          {
+            profileId: input.snapshot.profileId,
+            documentId: input.snapshot.documentId,
+            text: input.snapshot.text,
+            wordCount: input.snapshot.wordCount,
+            modelId: input.snapshot.modelId,
+            ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
+            goalLevel: input.snapshot.level,
+            refinement: input.refinement,
+            elapsedMs: input.elapsedMs
+          },
+          { documents: deps.documentStore }
+        )
+      }
+
+      return settleFeedbackRun(
         {
           profileId: input.snapshot.profileId,
           documentId: input.snapshot.documentId,
@@ -138,6 +212,11 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
           modelId: input.snapshot.modelId,
           ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
           feedback: input.feedback,
+          reviewKind: input.reviewKind,
+          ...(input.snapshot.prior !== undefined
+            ? { revisionOf: input.snapshot.prior.versionId }
+            : {}),
+          resolvedIssues: input.resolvedIssues,
           elapsedMs: input.elapsedMs
         },
         {
@@ -146,7 +225,8 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
           newEventId: () => randomUUID(),
           now: () => new Date().toISOString()
         }
-      ),
+      )
+    },
 
     log: async (record) => {
       await deps.logWriter.writeCall(record)
@@ -159,12 +239,27 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
   })
 
   ipcMain.handle(IPC.feedbackStart, async (_event, raw: unknown) => {
-    const input = requestIds(raw)
+    const input = startRequest(raw)
+    const document = await deps.documentStore.get(input.profileId, input.documentId)
+    const text = extractTextFromTipTap(document.working)
+    const count = countWritingUnits(text, document.meta.unit)
+    if (count < document.meta.targetWords) throw new Error('document-below-minimum')
+
+    if (input.mode === 'correctness') {
+      const plan = planCorrectnessReview(document.versions, text)
+      if (plan.action === 'reuse') {
+        // Unchanged text shows the saved report and calls no model. This path
+        // deliberately runs before the connection check so a saved report still
+        // opens when the endpoint is not configured.
+        return controller.reuse(input, {
+          documentVersionId: plan.previous.id,
+          issueCount: plan.previous.issues.length
+        })
+      }
+    }
+
     const { connection } = await deps.connectionStore.load()
     if (!connection) throw new Error('connection-missing')
-    const document = await deps.documentStore.get(input.profileId, input.documentId)
-    const count = countWritingUnits(extractTextFromTipTap(document.working), document.meta.unit)
-    if (count < document.meta.targetWords) throw new Error('document-below-minimum')
     return controller.start(input)
   })
 

@@ -1,11 +1,18 @@
 import { APICallError, NoObjectGeneratedError } from 'ai'
 import { describe, expect, it } from 'vitest'
-import type { Feedback, FeedbackOutput, RunState } from '@sema/shared'
+import type {
+  Feedback,
+  FeedbackOutput,
+  Issue,
+  RefinementOutput,
+  ReviewKind,
+  RunState
+} from '@sema/shared'
 import { mapProviderFailure } from '../llm/failure'
 import type { RunTimers } from '../llm/run-timers'
 import type { VerificationOutcome } from '../llm/verification'
 import type { LogRecord } from '../logging/log-writer'
-import { createFeedbackProvider } from './provider'
+import { createFeedbackProvider, type StudioRunOutput } from './provider'
 import {
   createFeedbackRunController,
   type FeedbackProvider,
@@ -57,16 +64,16 @@ interface ControlledProvider {
   input(): Parameters<FeedbackProvider['stream']>[0]
   bytes(): void
   partial(value: unknown): void
-  resolve(value: FeedbackOutput): void
+  resolve(value: StudioRunOutput): void
   reject(error: unknown): void
   calls: number
 }
 
 function controlledProvider(): ControlledProvider {
   let input: Parameters<FeedbackProvider['stream']>[0] | null = null
-  let resolve!: (value: FeedbackOutput) => void
+  let resolve!: (value: StudioRunOutput) => void
   let reject!: (error: unknown) => void
-  const promise = new Promise<FeedbackOutput>((res, rej) => {
+  const promise = new Promise<StudioRunOutput>((res, rej) => {
     resolve = res
     reject = rej
   })
@@ -146,7 +153,13 @@ interface Harness {
   control: ControlledProvider
   states: RunState[]
   logs: LogRecord[]
-  settled: Array<{ feedback: Feedback; elapsedMs: number }>
+  settled: Array<{
+    feedback: Feedback
+    resolvedIssues: Issue[]
+    reviewKind: ReviewKind
+    elapsedMs: number
+  }>
+  settledRefinements: Array<{ refinement: RefinementOutput; elapsedMs: number }>
   verifications: VerificationOutcome[]
 }
 
@@ -169,6 +182,7 @@ function harness(
   const states: RunState[] = []
   const logs: LogRecord[] = []
   const settled: Harness['settled'] = []
+  const settledRefinements: Harness['settledRefinements'] = []
   const verifications: VerificationOutcome[] = []
   let issueCounter = 0
   let runCounter = 0
@@ -183,13 +197,27 @@ function harness(
         ...overrides.snapshot,
         provider: overrides.modelProvider ?? control.provider
       }),
-    settle: ({ feedback, elapsedMs }) => {
-      settled.push({ feedback, elapsedMs })
+    settle: (input) => {
+      if (input.mode === 'refinement') {
+        settledRefinements.push({ refinement: input.refinement, elapsedMs: input.elapsedMs })
+        return Promise.resolve({
+          documentVersionId: 'v1',
+          issueCount: null,
+          filedIssueCount: 0,
+          replaced: false
+        })
+      }
+      settled.push({
+        feedback: input.feedback,
+        resolvedIssues: input.resolvedIssues,
+        reviewKind: input.reviewKind,
+        elapsedMs: input.elapsedMs
+      })
       return Promise.resolve(
         overrides.settle?.() ?? {
           documentVersionId: 'v1',
-          issueCount: feedback.issues.length,
-          filedIssueCount: feedback.issues.length,
+          issueCount: input.feedback.issues.length,
+          filedIssueCount: input.feedback.issues.length,
           replaced: false
         }
       )
@@ -207,7 +235,7 @@ function harness(
     }
   })
 
-  return { controller, clock, control, states, logs, settled, verifications }
+  return { controller, clock, control, states, logs, settled, settledRefinements, verifications }
 }
 
 async function flush(): Promise<void> {
@@ -802,5 +830,155 @@ describe('state retention', () => {
 
     expect(h.states.map((state) => state.status)).toEqual(['running', 'running', 'settled-empty'])
     expect(new Set(h.states.map((state) => state.runId))).toEqual(new Set(['run-1']))
+  })
+})
+
+describe('saved correctness report reuse', () => {
+  it('settles from the saved version without calling the provider', async () => {
+    const h = harness()
+    const state = await h.controller.reuse(
+      { profileId: 'p1', documentId: 'd1', mode: 'correctness' },
+      { documentVersionId: 'v9', issueCount: 0 }
+    )
+
+    expect(state).toMatchObject({
+      status: 'settled-empty',
+      reused: true,
+      issueCount: 0,
+      filedIssueCount: 0,
+      documentVersionId: 'v9'
+    })
+    expect(h.control.calls).toBe(0)
+    expect(h.logs).toEqual([])
+  })
+})
+
+describe('correctness revision check', () => {
+  const priorIssue = {
+    id: 'i1',
+    quote: 'go',
+    start: 15,
+    end: 17,
+    category: '时态',
+    suggestedFix: 'went',
+    explanationL1: '上周末的事用过去时。'
+  }
+
+  it('keeps a remaining prior issue id and records no resolutions', async () => {
+    const h = harness({
+      snapshot: { prior: { versionId: 'v1', text, issues: [priorIssue] } }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'correctness' })
+    h.control.resolve({
+      issues: [
+        {
+          quote: 'go',
+          occurrence: 1,
+          priorIssueId: 'i1',
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      resolvedIssueIds: [],
+      summaryL1: '还有一处。',
+      estimatedLevel: 'B1'
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state).toMatchObject({ status: 'settled', issueCount: 1 })
+    expect(h.settled[0]?.reviewKind).toBe('revision')
+    expect(h.settled[0]?.resolvedIssues).toEqual([])
+    expect(h.settled[0]?.feedback.issues[0]?.id).toBe('i1')
+  })
+
+  it('resolves the prior issue and keeps a real new error open', async () => {
+    const revised = 'Last weekend I went to a coffee shop and see a friend.'
+    const h = harness({
+      snapshot: {
+        text: revised,
+        wordCount: 10,
+        prior: { versionId: 'v1', text, issues: [priorIssue] }
+      }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'correctness' })
+    h.control.resolve({
+      issues: [
+        {
+          quote: 'see',
+          occurrence: 1,
+          category: '时态',
+          suggestedFix: 'saw',
+          explanationL1: '这里的动作也发生在过去。'
+        }
+      ],
+      resolvedIssueIds: ['i1'],
+      summaryL1: '上次的问题已改，但还有一处新的时态错误。',
+      estimatedLevel: 'B1'
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state).toMatchObject({ status: 'settled', issueCount: 1 })
+    expect(h.settled[0]?.resolvedIssues.map((issue) => issue.id)).toEqual(['i1'])
+    expect(h.settled[0]?.feedback.issues).toHaveLength(1)
+    expect(h.settled[0]?.feedback.issues[0]?.quote).toBe('see')
+    expect(h.settled[0]?.reviewKind).toBe('revision')
+  })
+
+  it('rejects a revision that silently drops a prior issue', async () => {
+    const h = harness({
+      snapshot: { prior: { versionId: 'v1', text, issues: [priorIssue] } }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'correctness' })
+    h.control.resolve({
+      issues: [],
+      resolvedIssueIds: [],
+      summaryL1: '没有发现问题。',
+      estimatedLevel: 'B1'
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.status).toBe('failed')
+    expect(state?.failure?.kind).toBe('invalid')
+    expect(h.settled).toEqual([])
+    expect(h.logs[0]?.failureKind).toBe('invalid')
+  })
+})
+
+describe('goal-level refinement run', () => {
+  it('settles one exemplar and files no correctness report', async () => {
+    const h = harness({ snapshot: { mode: 'refinement' } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    h.control.resolve({
+      refinedText: 'Last weekend I went to a coffee shop.',
+      notesL1: ['过去时保持一致。', '地点表达更自然。', '句子结构清楚。']
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state).toMatchObject({
+      status: 'settled',
+      issueCount: null,
+      filedIssueCount: 0,
+      documentVersionId: 'v1'
+    })
+    expect(h.settled).toEqual([])
+    expect(h.settledRefinements[0]?.refinement.refinedText).toBe(
+      'Last weekend I went to a coffee shop.'
+    )
+    expect(h.settledRefinements[0]?.refinement.notesL1).toHaveLength(3)
+  })
+
+  it('rejects placeholder teaching notes before the document is written', async () => {
+    const h = harness({ snapshot: { mode: 'refinement' } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    h.control.resolve({
+      refinedText: 'A clean version.',
+      notesL1: ['test', '提示二。', '提示三。']
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.status).toBe('failed')
+    expect(state?.failure?.kind).toBe('invalid')
+    expect(h.settledRefinements).toEqual([])
   })
 })

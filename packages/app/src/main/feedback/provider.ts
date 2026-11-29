@@ -1,4 +1,11 @@
-import { FeedbackOutputSchema, type FeedbackOutput } from '@sema/shared'
+import {
+  FeedbackOutputSchema,
+  RefinementOutputSchema,
+  RevisionFeedbackOutputSchema,
+  type FeedbackOutput,
+  type RefinementOutput,
+  type RevisionFeedbackOutput
+} from '@sema/shared'
 import {
   createObjectStream,
   type ObjectStreamInput,
@@ -7,14 +14,16 @@ import {
 } from '../llm/provider'
 
 /**
- * Feedback's one schema over the shared structured-output adapter
+ * The three studio schemas over the shared structured-output adapter
  * (docs/design/llm-call-states.md). The adapter, settings, no-retry rule, and
  * provider cache live in `main/llm`; nothing provider-shaped stays here.
  */
 export type FeedbackStreamInput = ObjectStreamInput
 
+export type StudioRunOutput = FeedbackOutput | RevisionFeedbackOutput | RefinementOutput
+
 export interface FeedbackProvider {
-  stream(input: FeedbackStreamInput): Promise<FeedbackOutput>
+  stream(input: FeedbackStreamInput): Promise<StudioRunOutput>
 }
 
 /**
@@ -27,10 +36,33 @@ export function createFeedbackProvider(
   deps: ProviderDeps = {}
 ): FeedbackProvider {
   const stream = createObjectStream(snapshot, FeedbackOutputSchema, deps)
-
   return {
     async stream(input) {
       return FeedbackOutputSchema.parse(await stream.stream(input))
+    }
+  }
+}
+
+export function createRevisionProvider(
+  snapshot: ProviderSnapshot,
+  deps: ProviderDeps = {}
+): FeedbackProvider {
+  const stream = createObjectStream(snapshot, RevisionFeedbackOutputSchema, deps)
+  return {
+    async stream(input) {
+      return RevisionFeedbackOutputSchema.parse(await stream.stream(input))
+    }
+  }
+}
+
+export function createRefinementProvider(
+  snapshot: ProviderSnapshot,
+  deps: ProviderDeps = {}
+): FeedbackProvider {
+  const stream = createObjectStream(snapshot, RefinementOutputSchema, deps)
+  return {
+    async stream(input) {
+      return RefinementOutputSchema.parse(await stream.stream(input))
     }
   }
 }
