@@ -80,17 +80,22 @@ shortcuts in this menu. The full popover behaviour is in
 
 The studio keeps a 54px document bar so document identity and feedback actions
 stay in the studio's layer (#2). The baseline contents are document identity —
-one kind label plus `title` — and studio actions (`获取反馈 / 重新批改`,
-`回到写作`); level is not repeated there (#2). At narrow widths the bar keeps
-the title, one overflow menu, and the primary action; `查看反馈` and New
-Document live in the overflow, and the read-only state is folded into that menu
-rather than shown as a separate pill. Later settled additions are part of the
+one kind label plus `title` — the three-way workspace switch
+(`写作 / 检查错误 / 目标水平示范`), and the mode-specific primary action
+(`检查错误` / `重新检查` / `查看结果`, or `生成目标水平示范` / `重新生成示范`);
+level is not repeated there (#2). At narrow widths the bar keeps the title, the
+workspace switch, one overflow menu, and the primary action; New Document lives
+in the overflow, the read-only state is folded into that menu rather than shown
+as a separate pill, and `查看反馈` stays a visible secondary action beside the
+version control while the live editor is open. Later settled additions are part of the
 studio, not replacements for the bar's role:
 
 - the read-only pill `批改中 · 正文只读` while a feedback run streams (#4);
-- the version control `v3 ▾` in review, which swaps the whole snapshot (#7);
-- the blocked state, where `获取反馈` is disabled until the essay's practice
-  minimum is met (#4, #7).
+- the version control `v3 ▾` in review, which swaps the whole snapshot and its
+  mode (#7);
+- the blocked state, where the primary action is disabled until the essay's
+  practice minimum is met; the writing footer carries the remaining-count
+  guard because write mode has no inspector (#4, #7).
 
 The studio itself is specified in [feedback-studio.md](feedback-studio.md).
 
@@ -190,7 +195,9 @@ that; profile and connection channels are specified in
 Settled Chinese labels (#2): rail items `写作`, `写作记录`, `错题本`, `专项练习`,
 `选题`; title-bar panel control `收起侧栏` / `展开侧栏`; foot-card state example
 `DeepSeek · 已保存`; unverified state `未验证`; popover entries `设置…`; studio
-actions `获取反馈` / `重新批改`, `回到写作`, and `查看反馈`; read-only pill
+actions `检查错误` / `重新检查` / `查看结果`, `生成目标水平示范` /
+`重新生成示范`, and `查看反馈`; workspace labels `写作` / `检查错误` /
+`目标水平示范`; read-only pill
 `批改中 · 正文只读` (#2, #4, #12).
 The English rail label for 写作记录 is `History`. English navigation labels are
 written during implementation; `en` is the fallback language.

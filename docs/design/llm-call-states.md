@@ -80,6 +80,11 @@ Status only (#4):
   surface underneath is dimmed and non-interactive, `取消` is the only surface
   action, and the left rail stays usable. The studio keeps draft text
   selectable/copyable while its controls are disabled.
+- Studio feedback has two explicit modes. **Correctness** streams the issue
+  count and settles into a marked report. **Goal-level refinement** streams no
+  count and says `正在生成目标水平示范…`; it settles into one exemplar plus L1
+  teaching notes. Neither mode renders partial content, and neither flashes the
+  red mark layer.
 - No stale state exists anywhere.
 
 ## Cancel
@@ -88,7 +93,10 @@ The surface's primary action becomes `取消` while running — no second link, 
 confirmation, and Esc never cancels. Cancel aborts the request, discards partial
 content, commits nothing, and restores the previous settled state. The slot
 reads `已取消` until the next run; the button immediately returns to
-`获取反馈 / 重新批改`. Cancel after the settle is a no-op (#4). Cancel names a
+`检查错误 / 重新检查 / 查看结果` or `生成目标水平示范 / 重新生成示范`,
+depending on the mode and whether the live text matches a saved correctness
+report.
+Cancel after the settle is a no-op (#4). Cancel names a
 run id: only that run aborts, and a cancel for a settled or unknown run id is a
 no-op. There is no global task center and no global cancel UI; a run is
 cancelled from its owning surface, and its state is restored there on return.
@@ -105,22 +113,32 @@ to cancel or inspect a run.
 
 ## Commit on settle — one atomic step
 
-A successful feedback run appends a version and files its issues, once,
-together (#4):
+A successful feedback run writes one immutable snapshot. The two modes commit
+different payloads (#4, #7):
 
 ```
 profiles/<id>/documents/<essayId>.json
   meta        kind, scenarioId, targetWords, timestamps
   working     the live TipTap draft — the only thing regular editing touches
   versions[]  one entry per reviewed text:
-              { id, documentId, reviewedAt, text, issues, summaryL1,
-                estimatedLevel, wordCount, model, elapsedMs }
+              correctness:
+                { id, documentId, reviewedAt, text, issues, summaryL1,
+                  estimatedLevel, wordCount, model, elapsedMs,
+                  reviewKind?, revisionOf?, resolvedIssues?, discussions? }
+              refinement:
+                { id, documentId, reviewedAt, mode: 'refinement', text,
+                  issues: [], wordCount, model, elapsedMs,
+                  refinement: { text, notesL1, goalLevel } }
 ```
 
-Every version is self-contained — its text, word count, its own issues, summary,
-and level impression — so version history always renders fully, and a report
-never floats over text it was not computed on. Re-running on an unchanged text
-replaces that version's report in place. The latest report is canonical:
+Every version is self-contained — its text, word count, its own report or
+exemplar — so version history always renders fully, and a report never floats
+over text it was not computed on. A correctness run on unchanged text reuses the
+saved report with no call and writes nothing. A changed text is a revision
+check against the latest correctness report: prior issues are either resolved
+(`resolvedIssues`) or quoted again under their prior id. A refinement always
+appends a new version and never carries issues. The latest correctness report is
+canonical:
 
 - an identical report files exactly one `level` event and no issue events;
 - a surviving issue id keeps its original `issue` event address; when only its
@@ -138,8 +156,10 @@ Reports and journal events address the version by `documentVersionId` (#4, #7,
 `elapsedMs`, satisfying #12's provenance rule. An unchanged re-review keeps
 follow-up threads for issue ids that survive; a changed draft starts a new
 version without them and leaves the old threads on their original version.
-Review-mode presentation, the version list, and compare affordances are #7's
-([feedback-studio.md](feedback-studio.md)).
+A refinement version appends no `issue`, `level`, or other journal event and
+therefore cannot enter stats or drill candidates; it writes only the document
+file. Review-mode presentation, the version list, and compare affordances are
+#7's ([feedback-studio.md](feedback-studio.md)).
 
 A follow-up commits in two atomic steps. The learner's question is appended to
 the version's issue thread and written before the request leaves main; on a
@@ -164,18 +184,23 @@ essay starts: a Sema practice default or a custom value, range 20–2000
 
 The picker UI belongs to the new-document panel
 ([new-document-panel.md](new-document-panel.md)); this policy consumes the
-stored minimum. Below it, no request leaves and the inspector shows the inline
-guard `先写满 N 个词再获取反馈。还差 M 个。` Drills with an empty journal likewise
-never call: guard with `去写作`. Blocked is not a failure (#4).
+stored minimum. Below it, no request leaves and the writing footer shows the
+inline guard `先写满 N 个词再获取反馈。还差 M 个。` (write mode has no empty
+inspector). Drills with an empty journal likewise never call: guard with
+`去写作`. Blocked is not a failure (#4).
 
 ## Empty
 
-- Feedback with 0 issues is a success: neutral `没有发现问题`, a `0 个问题`
-  slot, summary and level impression still shown, no marks, no green, no
-  `issue` events. The settled review still files one `level` event (#4, #7, #9).
-  An identical re-run behaves the same way: the report is replaced, no issue
-  events are filed, and one `level` event is recorded. A replacement whose
-  corrections changed files only the append-only revision/retraction delta.
+- Correctness with 0 open issues is a success: neutral `0 个待修改` and
+  `这次检查没有发现需要修改的错误。`, summary and level impression still shown,
+  no marks, no green, no `issue` events. The settled review still files one
+  `level` event (#4, #7, #9). An unchanged-text click reuses the saved report
+  with no model call and no new event; a revision check files its new errors,
+  and a real new error keeps the revision open. A replacement whose corrections
+  changed files only the append-only revision/retraction delta.
+- Refinement always settles one exemplar and 3–5 L1 teaching notes. It has no
+  empty/issue state and files no journal event, so mode 2 never adds stats or
+  drill records (#7, #9, #10).
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not
@@ -240,24 +265,31 @@ the id simply stops appearing. The record type lives in `src/main`, not
 
 State and action labels (#4):
 
-| zh                | en                            |
-| ----------------- | ----------------------------- |
-| 等待批改          | Waiting                       |
-| 批改中…           | Reviewing…                    |
-| 已收到 N 个问题   | N issues so far               |
-| 正在生成题目…     | Generating a topic…           |
-| 正在出题…         | Building exercises…           |
-| N 个问题          | N issues                      |
-| 没有发现问题      | No issues found               |
-| 已取消            | Cancelled                     |
-| 批改失败          | Review failed                 |
-| 获取反馈          | Get feedback                  |
-| 取消              | Cancel                        |
-| 重试              | Retry                         |
-| 重新批改          | Review again                  |
-| 检查连接          | Check connection              |
-| 回到写作          | Back to writing               |
-| 批改中 · 正文只读 | Reviewing · Text is read-only |
+| zh                    | en                            |
+| --------------------- | ----------------------------- |
+| 等待批改              | Waiting                       |
+| 批改中…               | Reviewing…                    |
+| 已收到 N 个问题       | N issues so far               |
+| 正在生成题目…         | Generating a topic…           |
+| 正在出题…             | Building exercises…           |
+| N 个待修改            | N to fix                      |
+| 没有发现问题          | No issues found               |
+| 已取消                | Cancelled                     |
+| 批改失败              | Review failed                 |
+| 检查错误              | Check errors                  |
+| 目标水平示范          | Goal-level refinement         |
+| 生成目标水平示范      | Generate goal-level model     |
+| 正在生成目标水平示范… | Writing the goal-level model… |
+| 教学提示              | Teaching notes                |
+| 复制示范文本          | Copy model text               |
+| 取消                  | Cancel                        |
+| 重试                  | Retry                         |
+| 重新检查              | Check again                   |
+| 查看结果              | View result                   |
+| 重新生成示范          | Generate another model        |
+| 检查连接              | Check connection              |
+| 写作                  | Writing                       |
+| 批改中 · 正文只读     | Reviewing · Text is read-only |
 
 Failure headlines and sentences are in the table above. The 20 s slow line is
 `比平时久一些… 可以继续等，或取消。` (#4). English copy is written during

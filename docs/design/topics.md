@@ -142,8 +142,9 @@ idempotent for the same `topic.key` (#11).
 - The prompt and why sit in a collapsible `题目` block above the writing
   surface; the brief is expanded on creation and collapsed when reopening a
   started document (#11).
-- The inspector starts blocked with `先写满 N 个词再获取反馈。还差 M 个。` and
-  `获取反馈` stays disabled until the practice minimum — blocked, not failed (#11).
+- The writing footer starts blocked with `先写满 N 个词再获取反馈。还差 M 个。` and
+  the primary action stays disabled until the practice minimum — blocked, not
+  failed; write mode has no empty inspector (#7, #11).
 - No rewrite, no starter insertion; feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).
 

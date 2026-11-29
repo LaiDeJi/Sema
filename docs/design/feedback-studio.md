@@ -8,48 +8,197 @@ new-document panel).
 
 ## Scope
 
-The studio is the writing and review surface. A user writes a live TipTap draft;
-`获取反馈` runs feedback; a settled run opens a read-only review of that
-version's immutable snapshot. The studio renders marks, cards, the ordered
-queue, the summary/level popover, the version control, and saved per-issue
-follow-up threads. It never accepts or applies a model rewrite. New-document
-creation is specified in [new-document-panel.md](new-document-panel.md).
+The studio is the writing and review surface. A user writes a live TipTap draft
+and chooses one of two explicit modes:
+
+- **检查错误 / Correctness** reports clear errors only and tracks a revision
+  against the latest correctness report.
+- **目标水平示范 / Goal-level refinement** produces one complete goal-level
+  model text plus L1 teaching notes.
+
+The two modes replace the earlier per-issue material/optional proposal. There is
+no severity or material/optional field on an issue. New-document creation is
+specified in [new-document-panel.md](new-document-panel.md).
+
+The studio never accepts or applies a model rewrite. A refinement is a copyable
+suggestion only.
 
 ## Write mode
 
 The live working draft is the only thing regular editing touches (#4). The
-docbar carries document identity and studio actions. A fixed footer below the
-scrolling prose carries only the live count (and the practice minimum on
-practice documents), so both stay visible while writing (#2, #4, #7). Model and
-reasoning-effort configuration are one app-wide default owned by Settings ›
-模型与连接, never by a document or the footer. `获取反馈` is enabled only
-when the draft meets that minimum; below it the inspector shows
-`先写满 N 个词再获取反馈。还差 M 个。` and the action is disabled — blocked, not
-failed (#4, #7). No marks render on live text (#7).
+54px docbar carries document identity, the three-way workspace switch
+(`写作 / 检查错误 / 目标水平示范`), the version control, the primary action, and
+(when a saved correctness report exists and the live editor is open) a visible
+`查看反馈` secondary action. Write mode is **one focused manuscript column**;
+there is no empty inspector. `写作` in the switch is the direct route back to
+the live editor; it replaces the old overflow-menu row. `查看反馈` is a visible
+secondary action beside the version control only while the live editor is open;
+it is hidden while that report is already being viewed. More actions now keeps
+truly secondary items: New document, the narrow-width version selector, and the
+read-only notice. The fixed footer below the scrolling prose carries only the
+live count and, below the practice minimum, the existing guard
+`先写满 N 个词再获取反馈。还差 M 个。` The primary action stays disabled until
+the minimum is met — blocked, not failed (#4, #7).
 
-## Review is a snapshot, read-only
+Model and reasoning-effort configuration remain one app-wide default owned by
+Settings › 模型与连接. They are not document state.
 
-A settled run opens review mode on that version's immutable snapshot: its text,
-its issues, its summary. The editor is read-only here. `回到写作` swaps only the
-left pane back to the live working draft with no marks; the inspector keeps the
-same report, selected version, active issue, category filter, and mark
-preference. `查看反馈` / View feedback reopens that marked snapshot with no
-model call, while `重新批改` is the explicit new paid review. A document with
-saved versions therefore reopens its latest report after navigation or restart
-without re-reviewing. The next settle appends a new version (#4, #7). Marks
-never render on live text, and nothing red appears while a run streams (#7).
+### Workspace switch and empty review modes
 
-The count-only writing footer is a sibling of the whole writing/report work
-area, so it spans under both the editor and the inspector. It shares the rail
-profile footer's `--chrome-footer` height (44px) and bottom position, making
-their top borders one continuous rule. The rail foot carries only the profile;
-the provider name/status line and its inline verify action are gone — the
-connection is managed in Settings. Review mode hides the writing footer.
+The visible workspace is explicit state — `writing`, `correctness`, or
+`refinement` — and is never inferred from whether a report snapshot happens to
+be open. The mode tabs behave accordingly:
+
+- Clicking a mode tab always selects that workspace. The tabs are disabled only
+  while a run streams.
+- A mode with a saved result opens its latest version.
+- A mode with no saved result stays selected and shows a mode-specific empty
+  panel: `还没有检查错误` or `还没有目标水平示范`, one sentence naming what that
+  mode will show, and the explicit `检查错误` or `生成目标水平示范` action. A tab
+  click never starts a model call; the practice minimum still blocks the action.
+- `写作` returns to the live editor and remembers the selected review mode and
+  report. Clicking that mode again reopens it, even when its snapshot was
+  closed. A selected mode must therefore never read as Writing just because no
+  snapshot is open.
+
+## Mode 1 — correctness
+
+### What counts
+
+The model reports only clear errors:
+
+- misspellings and typos;
+- grammar mistakes;
+- punctuation mistakes;
+- word choices that change the meaning.
+
+Optional style, tone, and wording preferences are **not** correctness issues.
+The inspector states this scope permanently:
+`只报告明确的错误。可选的措辞改进属于「目标水平示范」。` A sentence that is
+already correct but could sound more natural is left for refinement.
+
+Completion means there are no open correctness issues, not that the essay is
+perfect. The copy says `0 个待修改` and
+`这次检查没有发现需要修改的错误。`; it never claims the essay could not be
+improved.
+
+### Full check, reuse, and revision check
+
+The run planner is deterministic:
+
+1. Find the latest usable correctness report (legacy versions included).
+2. **Text that matches a saved correctness report exactly** reuses that report
+   and makes no model call. This includes a draft the user reverted to after a
+   later version. The result settles immediately with `reused: true`; no
+   document version and no journal event is written. Reuse runs before the
+   connection check, so a saved report still opens when no endpoint is
+   configured.
+3. **Changed text with a prior correctness report** is a revision check against
+   the latest one. The prompt carries every prior issue id, quote, category,
+   and suggested fix, plus the prior text as context.
+4. **No prior correctness report** is a full review.
+
+The correctness primary action is `检查错误` on the first pass, `重新检查`
+when the live text has changed since a saved correctness report, and
+`查看结果` when the live text exactly matches one. `查看结果` opens that saved
+snapshot directly and makes no model call. While the report is already open,
+the primary reads `重新检查` and the visible `查看反馈` is hidden.
+
+A revision check returns `resolvedIssueIds` plus the current `issues`. Every
+prior issue is addressed exactly once:
+
+- resolved — listed in `resolvedIssueIds` when the new text fixes it;
+- remaining — quoted again from the current text with `priorIssueId`;
+- new — quoted with no `priorIssueId`.
+
+Main rejects an output that drops a prior issue, invents an id, or lists an id
+twice. A remaining issue keeps its prior id, so its report address and saved
+follow-up thread stay stable. Resolved issues are stored on the new version as
+`resolvedIssues` for the completion view; they are not retracted from the
+append-only journal, which remains a record of mistakes the learner has made.
+
+### Correctness layout
+
+The left pane is the immutable reviewed text, marked with the one-red family. The
+right pane is the issue inspector:
+
+- header `检查错误`, with `N 个待修改` and the permanent scope note;
+- a compact completion summary: the open count, the neutral completion sentence,
+  and a `完整检查` / `修订检查` chip;
+- a revision breakdown: resolved count, still-open prior count, and newly found
+  count; remaining cards carry a quiet `上次未改完` chip, and a collapsible
+  `已解决 N 条上次的问题` list keeps the prior quotes;
+- category chips, cards, the document-order queue, saved follow-up Q&A, and the
+  filing line described below.
+
+There is no Accept and no bulk apply. Review reads and copies; it never edits
+the draft.
+
+## Mode 2 — goal-level refinement
+
+### What it produces
+
+One complete `refinedText` in the target language and 3–5 teaching notes in the
+learner's L1. The goal level is the **learner's selected profile level**, never
+the model's estimated level. The prompt explicitly asks the model to preserve
+meaning, facts, stance, and voice, and not to add new facts, opinions, examples,
+or a different story.
+
+Every refinement starts from the user's original visible draft, not from an
+earlier refined output. The refined text is never written back to the document,
+so another refinement cannot accidentally continue from the previous exemplar.
+
+A refinement version stores the original `text` plus
+`refinement: { text, notesL1, goalLevel }`. It carries `issues: []` and no
+summary or level impression. It is not a correctness report.
+
+### No journal, stats, or drill records
+
+Mode 2 never appends a journal event. It creates no `issue` event, no
+`level` event, no stats row, and no drill candidate. A refinement difference is
+a wording suggestion, not a mistake. Unchanged-text reuse does not apply to
+refinement: each explicit action writes a new immutable refinement version.
+
+### Refinement layout
+
+A full-width pane below the docbar:
+
+- a toolbar naming `目标水平示范`, the goal level, a change legend, and
+  `复制示范文本`;
+- two equally readable manuscript columns: `你的原文` and `目标水平示范`;
+- change marking only — wording the model refined is green text on a pale green
+  wash, and the wording it replaced is struck in grey. The green marks
+  refinement, not correctness; neither colour is an error judgement, and the
+  feedback red is not used. The legend says
+  `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`;
+- a collapsible `教学提示` strip with the note count, each note in L1 prose, and
+  `复制教学提示`.
+
+The only refinement actions are Copy. There is no Accept, Apply, or
+insert-into-document control. The docbar's primary action is
+`生成目标水平示范` on the first pass and `重新生成示范` after a saved refinement.
+
+## Layout and responsive behaviour
+
+- Write mode: one manuscript column, maximum comfortable prose width, no side
+  pane. The writing footer spans that column.
+- Empty correctness or refinement: the content area holds one centered
+  explanation and its explicit action; the writing footer stays with the live
+  editor only.
+- Correctness mode: marked manuscript on the left, 356px inspector on the right.
+- Refinement mode: two manuscript columns, then the teaching-notes strip.
+- **Below 620px** both review layouts stack: correctness puts the inspector
+  below the marked text; refinement stacks the original above the exemplar. No
+  pane squeezes prose into a narrow strip.
+- The existing slim custom scrollbars stay. Every new control uses the visible
+  `focus-visible` accent outline; review marks, cards, chips, the mode switch,
+  copy actions, and the notes toggle are all keyboard reachable.
 
 ## Marks — two tiers, one red
 
-- No category hues; `--feedback` stays the only red on the writing surface
-  (#7).
+Correctness only:
+
+- No category hues; `--feedback` stays the only red on the writing surface (#7).
 - The **active issue** is the only saturated mark: a 1.5px solid underline plus
   a `--feedback-soft` wash. Every other issue is a 1px dotted underline in
   `--feedback-line` (#7).
@@ -58,137 +207,102 @@ connection is managed in Settings. Review mode hides the writing footer.
   fragment in document order. A quote spanning lines (or interrupted by an
   overlap) shows the number once. Numbers stay document-wide when category
   filters narrow the cards; with `显示全部标记` off, only the active issue keeps
-  its number. The number is `aria-hidden` and `user-select: none`, so it never
-  duplicates the mark's accessible name or copied prose (#7).
+  its number. The number is `aria-hidden` and `user-select: none`.
 - Hover shows a small dark bubble with category + quote only. `explanationL1`
-  never appears on hover — it is too long, and keyboard/touch users would lose
-  it (#7).
-- Click commits: the card takes selection focus and the mark scrolls into
-  view; the caret never moves. Explanations are already inline in every card,
-  so selection never hides another card's explanation (#7).
-- The inspector foot's **`显示全部标记`** (`Show all highlights`) toggle
-  controls the hairline layer: on by default (the scope of the report is
-  visible), off hides every mark except the active one for focused reading. It
-  changes only what is highlighted; it never changes journal state. No state
-  ever turns all marks saturated; one loud mark is the ceiling (#7).
+  never appears on hover.
+- Click commits: the card takes selection focus and the mark scrolls into view;
+  the caret never moves. Explanations are always inline in every card.
+- The inspector foot's `显示全部标记` toggle controls the hairline layer: on by
+  default, off hides every mark except the active one. It changes only what is
+  highlighted.
 
-## The card
+Refinement uses none of this mark family; its change marking is display-only:
+green for the model's refined wording, grey strike-through for the wording it
+replaced.
 
-Cards are ordered by span start. A card shows index (`01`…), category
-as a small text label in `--text-3` (typography, never a hue), the journal chip
-when present, then `~~quote~~ → suggestedFix` — the struck quote in
-`--text-3`/`--feedback-line`, the fix in ink at weight 600, never italic
-— with **Copy** and **Ask** as the card actions. Every card then shows its own
-`explanationL1` inline below a dashed rule; there is no collapsed/expanded
-state, and selecting a card only changes which issue is active (#7, #9).
+## The correctness card
+
+Cards are ordered by span start. A card shows index (`01`…), category as a small
+text label in `--text-3` (typography, never a hue), the journal chip when
+present, then `~~quote~~ → suggestedFix` — the struck quote in
+`--text-3`/`--feedback-line`, the fix in ink at weight 600, never italic — with
+**Copy** and **Ask** as the card actions. Every card then shows its own
+`explanationL1` inline below a dashed rule; selecting a card only changes which
+issue is active (#7, #9).
 
 ## Saved follow-up Q&A
 
 `Ask` / `追问` opens the saved conversation and composer below that issue's
 original explanation; the thread is not always visible. `Hide` / `收起` inside
 the opened thread collapses it again. Each question and answer is persisted on
-the reviewed version, so threads survive navigation, restart, and an unchanged
-re-review that preserves the version and issue ids; a changed draft leaves old
-threads on their original version.
+the reviewed correctness version, so threads survive navigation, restart, and an
+unchanged re-review that preserves the version and issue ids; a changed draft
+leaves old threads on their original version.
 
 The answer is explanatory L1 prose. It is grounded in the immutable reviewed
 text, the exact quote, suggested fix, original explanation, the profile's
-L1/target language, and the earlier thread. The app never auto-applies a rewrite
-and never silently edits the learner's text. One issue has at most one live
+L1/target language, and the earlier thread. One issue has at most one live
 follow-up run; retry reuses the latest unanswered question and never duplicates
 it. A failed or cancelled run keeps the saved question with `重试`; success
 appends exactly one assistant message.
 
-There is no Accept, no bulk apply, and no improved-text pane; the document is
-never rewritten by the app (#7). Span selection (`选中原文`) is deferred: review
-is read-only, and typing the fix belongs to an edit-mode affordance that would
-need issue rebasing (#7).
+## Movement and filters
 
-The #5 pattern report supplies the same card shape: category + quote + fix
-with `explanationL1` inline, the diff inside the card, and Copy as the
-only action. It explicitly does not transfer accept/bulk-accept, whole-text
-improved panes, multi-hue underlines, hover-only cards, parallel correction
-passes, or naturalness scores (#5).
+A document-order queue in the correctness inspector: `‹ 3 / 12 ›` plus `j` /
+`k`. Prev/next move the inspector and the active mark, never the caret; card →
+mark and mark → card both scroll the counterpart into view. At `12 / 12` next
+disables, with no congratulation and no score.
 
-## Movement
-
-A document-order queue in the inspector foot: `‹ 3 / 12 ›` plus `j` / `k`.
-Prev/next move the inspector and the active mark, never the caret; card → mark
-and mark → card both scroll the counterpart into view. The end is neutral: at
-`12 / 12` next disables, with no congratulation and no score (#7).
-
-## Filters are a view, not the queue
-
-Category chips use the exact strings from the current run, with counts; they
-are never canonicalised and never merged across runs. A chip narrows the card
-list only — the queue and counter stay document-wide. Selecting an issue whose
-category is filtered out resets the filter to `全部` (#7).
-
-## Confidence and severity
-
-Confidence/severity has no contract field. Any gating stays UI-level only unless
-the shared schema changes; this is the recorded stance, not a v1 gap (#5, #7).
-
-## Journal memory, no model call
-
-A card may carry a quiet `见过 N 次` chip read from the local journal via IPC.
-v1 matching is the same category **and** the same normalized quote — whitespace
-collapsed, case- and punctuation-insensitive — across the profile's journal,
-including earlier versions and earlier documents. N counts occurrences
-including the current issue; the chip appears when N ≥ 2. Fuzzy error-pattern
-clustering and per-category frequency readouts belong to journal & stats (#7,
-#9), not here.
+Category chips use the exact strings from the current run, with counts; they are
+never canonicalised and never merged across runs. A chip narrows the card list
+only — the queue and counter stay document-wide. Selecting an issue whose
+category is filtered out resets the filter to `全部`.
 
 ## Settle choreography
 
-Streaming is status only: the count slot, a 2px hairline, a locked editor, and
-`取消` as the only exit (#4). At settle the report appears **once, complete**:
-marks and cards in one step, the first issue made active (loud mark + selected
-card; every explanation already visible) so the queue has an entry point — but
-no focus is stolen and the page does not jump. The counter starts at `1 / 12`
-(#7).
+Streaming is status only: the loading overlay, a 2px hairline, a locked editor,
+and `取消` as the only exit. Correctness may show the live issue count;
+refinement says `正在生成目标水平示范…` and counts nothing. At settle the result
+appears once, complete. A correctness settle makes the first issue active
+without stealing focus or jumping the page; a refinement settle opens the
+two-column view with notes expanded.
 
-Filing happens at the same settle: the inspector foot states
-`已自动记入错题本 · N 条`; there is no `存入错题本` action any more — #4 commits
-once, together (#4, #7). An empty report is a success: `没有发现问题`,
-`0 个问题`, no marks, no green, no `issue` events, and the summary popover still
-carries the level impression. The settled review still files one `level` event;
-an unchanged re-run does the same (#4, #7, #9).
+Correctness files journal events at settle: new issue ids append `issue`
+events, surviving ids keep their address, and a changed correction on a replaced
+report appends `issue_revision`. The inspector foot states
+`已自动记入错题本 · N 条`; a reused report hides the line because the click
+filed nothing. An empty correctness report is a success: `0 个待修改`, no marks,
+no green, no `issue` events, and one `level` event.
+
+Refinement settles one immutable version and nothing else. It never shows a
+filing line and never announces journal activity.
 
 ## Level impression
 
-Only inside `本轮小结`: `summaryL1` plus `估算等级 X · 仅供参考`. Never per card,
-never a badge in the docbar. No separate word-count threshold is needed:
-feedback is already gated by the essay's own practice minimum (min 20), so
-every settled report qualifies — the gate is the threshold. The estimate remains
-informative; it never touches the profile's level (#7). The framework-qualified
-form, recording, and suggestion thresholds are in
-[journal-stats.md](journal-stats.md) (#9).
+Only inside a correctness report's `本轮小结`: `summaryL1` plus
+`估算等级 X · 仅供参考`. Never per card, never a badge in the docbar. The
+estimate is informative; it never touches the profile's level or the
+refinement's goal level (#7). Refinement shows the learner-selected goal level,
+not an estimate.
 
 ## Versions are self-contained
 
 In review the docbar carries a version control (`v3 ▾`) listing
-`vN · word count · reviewedAt` with `当前`. Selecting a version swaps the whole
-snapshot — text, marks, cards, summary, level — so a report never floats over
-text it was not computed on. Compare in v1 is **switch and read**: pick an older
-draft, see its own report; no side-by-side pane, no diff overlay (a second text
-surface competes with the user's text and with the one-red layer) (#7).
+`vN · mode · word count · reviewedAt` with `当前`. Selecting a version switches
+the active workspace and mode and swaps the whole snapshot, so a report never
+floats over text it was not computed on. There is no side-by-side compare in correctness; switch
+and read is the v1 compare. Refinement's original/refined pair is inside one
+version, not a comparison of two versions.
 
-`回到写作` edits the working draft; the next settle appends a new version for
-changed text and replaces the report for unchanged text. An empty result still
-becomes a version with 0 issues (#4, #7). The stored version is the flat
-snapshot addressed by `documentVersionId` (#4, #9). Versions are never
-individually deleted; they live and die with their document (#9). An optional
-per-issue `discussions` map on the version holds the saved Q&A threads; older
-documents without it stay readable.
+`写作` in the workspace switch edits the working draft; the next correctness
+settle appends a new version for changed text and replaces the report for
+unchanged text (or reuses it without a call). The stored version is the flat snapshot addressed by
+`documentVersionId` (#4, #9). Versions are never individually deleted; they live
+and die with their document (#9). An optional per-issue `discussions` map on a
+correctness version holds saved Q&A threads.
 
-The replaced report is canonical. A surviving issue id keeps its id when only
-the suggested fix or explanation changed; main appends an `issue_revision`
-event, so the card, the 错题本 row/detail, and the next drill candidate read the
-same correction. New ids file one `issue` event and removed ids append an
-`issue_retraction`; the old events stay in the ledger as history and are never
-edited or deleted (#4, #9). An identical re-review changes nothing in the
-journal beyond its one `level` event.
+Legacy versions have no `mode` and read as full correctness reviews. Legacy
+issues are correctness issues. No legacy file is rewritten on read.
 
 ## New essay
 
@@ -199,67 +313,74 @@ the practice minimum. It is specified in
 ## Accessibility
 
 Marks are focusable buttons whose accessible name carries index, category, and
-quote; cards are focusable; every explanation stays in the reading order, so
-the card carries no disclosure ARIA (`aria-expanded` / `aria-controls`) for it
-— only the on-demand Ask thread keeps its own expanded state. Filter chips and
-`显示全部标记` expose `aria-pressed`; one polite live-region announcement per
-settle, selection, version switch, and copy; `j` / `k` act only when focus is
-outside fields; Esc closes the summary popover, the version menu, and the
-new-document panel. Hover is never the only route to anything, and every state
-is text, never colour alone. Review mode reads and copies; it never edits (#7).
+quote; cards are focusable; every explanation stays in the reading order.
+Filter chips, the mode switch (which marks the visible workspace), and
+`显示全部标记` expose `aria-pressed`; the teaching-notes strip exposes
+`aria-expanded`; one polite live-region announcement per settle, selection,
+version switch, mode switch, and copy. `j` / `k` act only
+when focus is outside fields; Esc closes the summary popover, the version menu,
+and the new-document panel. Hover is never the only route to anything, and every
+state is text, never colour alone.
 
 ## Tokens
 
-Paper unchanged; no new colours. `--feedback` remains the error-marking
-family's red in the writing surface, and the report chrome reuses
+Paper unchanged apart from the refinement green pair; `--feedback` remains
+correctness's only red in the writing surface. The report chrome reuses
 `--surface-panel`, `--surface-card`, `--line`, and `--text-*` (#4, #7, #9).
-The suggested fix never uses italics in any script; weight 600 and ink alone
-(#7, #8, #9).
+Refinement's change marking uses `--refine-inserted` on
+`--refine-inserted-soft` for refined wording, and `--text-3` / `--line-strong`
+for replaced wording. The suggested fix never uses italics in any script;
+weight 600 and ink alone (#7, #8, #9).
 
 ## Data and IPC implications
 
-- A version is self-contained. `versions[]` stores id, documentId,
-  reviewedAt, text, issues, summaryL1, estimatedLevel, wordCount, `model` (the
-  app-wide modelId at review time), optional `effort` (the app-wide reasoning
-  effort at review time, carried verbatim when the provider defines an id),
-  `elapsedMs`, and an optional `discussions` map
-  (issueId → `{ messages: [{ id, role, text, createdAt }] }`), addressed by
-  `documentVersionId` (#4, #9, #12).
-- Follow-up Q&A uses typed IPC. The renderer sends profile/document/version/issue
-  ids and, for a new ask, the question; main validates ownership, appends the
-  question atomically before the request, builds the prompt, and appends the
-  assistant answer only after a complete `{ answerL1 }` response. Omit the
-  question to retry the latest unanswered one. Cancellation, timeout, failure
-  kinds, verification, redacted logging, and one-run-per-issue follow
-  [llm-call-states.md](llm-call-states.md). The renderer never calls a model or
-  reads a file.
-- Issues use the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
-  free-form `category`, `suggestedFix`, `explanationL1`) (#3, #4, #7).
-  `estimatedLevel` becomes framework-scoped post-map (#3, #9).
+- `feedback:start` carries an explicit `mode: 'correctness' | 'refinement'`.
+  `state` and `cancel` carry profile/document/run ids only.
+- A correctness version stores id, documentId, reviewedAt, text, issues,
+  optional `reviewKind: 'revision'`, optional `revisionOf`, optional
+  `resolvedIssues`, summaryL1, framework-qualified estimatedLevel, wordCount,
+  model, optional effort, elapsedMs, and the optional discussions map. A full
+  review omits `reviewKind`; that is the legacy default.
+- A refinement version stores mode `refinement`, the original text, `issues: []`,
+  wordCount, model, optional effort, elapsedMs, and
+  `refinement: { text, notesL1, goalLevel }`. It has no summary or estimated
+  level and never carries discussions.
+- The document schema accepts both shapes and treats an absent mode as
+  correctness and an absent reviewKind as a full review. Shared helpers
+  (`reviewModeOf`, `reviewKindOf`) are the single read-side default.
+- A correctness revision that leaves any prior issue unaccounted for is an
+  invalid output; no version or journal event is written.
+- Refinement settle writes one version through the document store and makes no
+  journal call. The renderer never calls a model, reads a file, or aggregates.
+- Issues remain the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
+  free-form `category`, `suggestedFix`, `explanationL1`).
 - The `见过 N 次` read is a typed IPC query over the journal; the renderer never
-  reads files or aggregates (#7, #9). The exact channel is not named in #7;
-  #9's `journal:list` / journal IPC set is the natural home.
-- Filing at settle appends journal `issue` events once and stores the version
-  together; no renderer file I/O (#4, #7).
-- Document metadata includes `kind: free | practice`, `scenarioId`,
-  `targetWords`, timestamps; practice documents add `unit` and topic metadata.
-  Model and effort are not document state. Every run reads the current app-wide
-  connection model and its `providerOptions.reasoningEffort` at start, so a draft
-  saved before a Settings change still uses the new values. Legacy `meta.modelId`
-  and `meta.effort` keys are ignored on read and removed by the next atomic save;
-  prose and historical versions are never rewritten (#4, #7, #11).
+  reads files or aggregates (#7, #9).
 
 ## Copy
 
-Settled Chinese strings include: `显示全部标记`, `见过 N 次`, `本轮小结`,
-`估算等级 X · 仅供参考`, `已自动记入错题本 · N 条`, `没有发现问题`, `0 个问题`,
-`回到写作`, `查看反馈`, `重新批改`, `＋新文档`, `追问`, `收起`, `发送` (the
-answer itself is L1 model content), and `选中原文` (deferred). The English
-wording is written during implementation; `en` is the fallback language. #4
-supplies the shared call-state labels. The `~~quote~~ → suggestedFix` diff is
-rendered inside the card; the struck quote and fix are text, not a new control
-(#7). Follow-up UI chrome ships in `en` and `zh-CN`; answers are written in the
-profile's L1.
+Correctness chrome: `检查错误`, `重新检查`, `查看结果`, `个待修改`,
+`完整检查`, `修订检查`,
+`正文未变 · 已复用上次检查`, `已解决 N 条上次的问题`, `上次未改完`,
+`显示全部标记`,
+`见过 N 次`, `本轮小结`, `估算等级 X · 仅供参考`,
+`已自动记入错题本 · N 条`, `显示全部标记`, `追问`, `收起`, `发送`.
+The docbar's `写作` workspace tab is the route back to the live editor.
+
+Empty review workspaces: `还没有检查错误`, `还没有目标水平示范`, one sentence
+naming what the mode will show, then the explicit `检查错误` /
+`生成目标水平示范` action. The panel never starts a call by itself and mirrors
+the practice gate when the minimum is not met.
+
+Refinement chrome: `目标水平示范`, `生成目标水平示范`, `重新生成示范`,
+`目标水平示范（只读）`, `你的原文`,
+`目标 {{level}}`, `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`,
+`复制示范文本`, `教学提示`, `N 条`, `复制教学提示`,
+`正在生成目标水平示范…`.
+
+The `~~quote~~ → suggestedFix` diff is rendered inside a correctness card; the
+struck quote and fix are text, not a new control (#7). Follow-up UI chrome ships
+in `en` and `zh-CN`; answers and teaching notes are written in the profile's L1.
 
 ## Not decided here
 
@@ -270,23 +391,19 @@ logs, and connection editing (#12). This file does not reopen them.
 Still unspecified or deferred on this surface:
 
 - span selection / edit-mode issue rebasing (`选中原文`) (#7);
-- document title renaming after creation; #11 leaves generated-title renaming
-  to the studio, but #7 does not specify it;
-- the exact channel for the `见过 N 次` query and whether it joins `journal:list`
-  or is a dedicated read.
+- document title renaming after creation;
+- a user-selected refinement goal level separate from the profile level. v1 uses
+  the profile's self-selected level and records it on the version.
 
 ## Coherence notes
 
-- **Resolved at assembly:** an empty or unchanged settled review files one
-  `level` event and no `issue` events (#4, #7, #9).
-- **Settled after assembly:** the fix is weight 600 + ink, no italics; versions
-  are never individually deleted and carry `model`, optional `effort`, and
-  `elapsedMs` from the run's app-wide configuration; confidence
-  and severity remain UI-level only (#7, #8, #9).
-- **Resolved at assembly:** versions use the flat `documentVersionId` model;
-  there is no `vid`/`ranAt`/nested `report` (#4, #9).
-- **Resolved at assembly:** the suggested fix has no italics in any script;
-  weight and ink alone (#7, #9, #10), now fixed at weight 600 (#8).
+- **Resolved at assembly:** the old per-issue material/optional proposal is
+  replaced by the two explicit modes; no issue carries severity or optionality.
+- **Resolved at assembly:** unchanged correctness text reuses the saved report
+  with no call and no journal event; changed text is a revision check against
+  the latest correctness report.
+- **Resolved at assembly:** refinement never files journal events and never
+  changes the draft; its exemplar is copyable only.
 - **Additive:** #2's docbar "only document identity and studio actions" is the
-  baseline; #7's version control and #4's read-only pill are studio-state
-  additions, not a reopening of #2's role for the bar.
+  baseline; the mode switch, version control, and #4's read-only pill are studio
+  state, not a reopening of #2's role for the bar.

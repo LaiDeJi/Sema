@@ -32,7 +32,7 @@ the code in `packages/` are the design and behaviour record.
 | [app-shell.md](app-shell.md)                     | One-window shell, left rail, profile foot card, page headers                       | #2, with #3, #4, #9, #10, #12      |
 | [onboarding-profiles.md](onboarding-profiles.md) | First run, add-profile, profile fields, provider gate, handoff                     | #3, with #2, #4, #11, #12          |
 | [llm-call-states.md](llm-call-states.md)         | Shared run, streaming, cancel, blocked, empty, failure, log policy                 | #4, with #7, #9, #10, #11, #12     |
-| [feedback-studio.md](feedback-studio.md)         | Writing surface, read-only review, marks, cards, queue, versions                   | #7, with #4, #5, #9, #10, #11      |
+| [feedback-studio.md](feedback-studio.md)         | Writing surface, correctness and refinement modes, marks, cards, versions          | #7, with #4, #5, #9, #10, #11      |
 | [new-document-panel.md](new-document-panel.md)   | New-document panel, practice minimum, topic-prefilled creation                     | #7 and #11, with #3, #4            |
 | [journal-stats.md](journal-stats.md)             | One ledger page, stats band, exclusions, practice marks, level suggestion          | #9, with #2, #4, #7, #10, #11, #12 |
 | [drill-mode.md](drill-mode.md)                   | Journal-sentence drills, 3/6/12 rounds, judging, practice history                  | #10, with #4, #9, #12              |
@@ -68,6 +68,8 @@ by new hex values.
 | `--feedback`                                   | `#a63d30`                         | the one red                     |
 | `--feedback-soft`                              | `#f3e5df`                         | active-mark wash                |
 | `--feedback-line`                              | `#c08a80`                         | hairline marks                  |
+| `--refine-inserted`                            | `#2f6b4f`                         | refined wording text            |
+| `--refine-inserted-soft`                       | `#e7f1e9`                         | refined wording wash            |
 | `--radius`                                     | `4px`                             | controls and cards              |
 
 `--prose-size: 19px` and `--prose-leading: 1.85` are the pre-policy prose
@@ -77,8 +79,12 @@ post-map (#8).
 **The one red.** `--feedback` is the only red hue, with one meaning: the
 error-marking family. It is used for feedback marks (#7, #9), drill target
 spans (#10), call failures (#4), and the red partial/off-target progress pips
-(#10). It is never a category hue, never success, never decoration, and there
-is no green.
+(#10). It is never a category hue, never success, and never decoration.
+
+**The one green.** `--refine-inserted` on `--refine-inserted-soft` is the only
+green pair, with one meaning: wording the goal-level model refined (#7). It is
+never success, never an error mark, and never decoration; the grey
+strike-through on replaced wording is its counterpart.
 
 ### Typography
 
@@ -144,11 +150,14 @@ Use these terms consistently:
 - **documentVersionId** — the id of a version snapshot; reports and journal
   events address the version through it.
 - **report** — the issues, `summaryL1`, and level impression of one version.
+- **refinement** — one goal-level exemplar and 3–5 L1 teaching notes, stored on
+  its own version; never issues, stats, or drill records.
 - **issue** — one model-found problem with quote, span, free-form L1 category,
   suggested fix, and `explanationL1`.
 - **mark** — the in-text rendering of an issue or of a drill target span.
 - **card** — the inspector entry for one issue.
-- **inspector** — the studio's right-hand feedback column.
+- **inspector** — the studio's right-hand correctness column; write mode and
+  refinement have no inspector.
 - **docbar** — the studio's 54px document bar.
 - **studio** — the writing and review surface.
 - **journal event** — an append-only record in `journal/events.jsonl`; kinds
@@ -318,8 +327,12 @@ normative form is in [llm-call-states.md](llm-call-states.md),
 - Chrome changes: Topics drops decorative 01/02/03 ordinals while scenario,
   focus, and target stay the row identity; the drill summary is one divided
   results band with Fixed primary; the studio top bar carries one kind label,
-  folds `View feedback` / New document and the read-only state into one overflow
-  at narrow widths, and keeps title + overflow + primary action; New Document
+  keeps New Document and the read-only state in one overflow at narrow widths,
+  keeps title + workspace switch (`写作 / 检查错误 / 目标水平示范`) + overflow +
+  primary action, and shows `查看反馈` beside the version control only while the
+  live editor is open; write mode has one manuscript column and no empty
+  inspector, correctness has text + inspector, and refinement has two manuscript
+  columns + a teaching-notes strip; New Document
   uses the shared scrim, a viewport-capped height, scrollable fields, and a
   sticky footer; `.doc-editor .tiptap` has a visible focus ring. A named UI
   chrome scale (`--type-micro/label/caption/small-control/control/body/section`)

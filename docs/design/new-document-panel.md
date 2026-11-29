@@ -53,9 +53,9 @@ the level framework only picks a starting point (#4, #7):
 `自定义` is a stepper constrained to 20–2000. The unit follows the target's
 script class: space-delimited scripts count `词`, Chinese and Japanese count
 `字`, and Korean counts `자` (#7, #8). `开始写作` opens a blank draft at that
-minimum (#7). Below the minimum there is no request: the inspector shows
-`先写满 N 个词再获取反馈。还差 M 个。` and `获取反馈` is disabled — blocked, not
-failed (#4, #7).
+minimum (#7). Below the minimum there is no request: the writing footer shows
+`先写满 N 个词再获取反馈。还差 M 个。` and the primary action is disabled —
+blocked, not failed; write mode has no empty inspector (#4, #7).
 
 The amended practice table gives B1 100 and A2 50. #11's "B1 150 / A2 100" line
 was a mis-citation of this table and is corrected here (#4, #7, #11).
@@ -84,8 +84,9 @@ existing document for the same `topic.key` (#11).
 - The prompt and why sit in a collapsible `题目` block above the writing
   surface. The brief is expanded on creation and collapsed when reopening a
   started document (#11).
-- The inspector starts blocked with `先写满 N 个词再获取反馈。还差 M 个。`;
-  `获取反馈` stays disabled until the practice minimum — blocked, not failed (#11).
+- The writing footer starts blocked with `先写满 N 个词再获取反馈。还差 M 个。`;
+  the primary action stays disabled until the practice minimum — blocked, not
+  failed. Write mode has no empty inspector (#7, #11).
 - No rewrite, no starter insertion; the example opening on a candidate never
   enters the document and is never auto-inserted (#11). Feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).
