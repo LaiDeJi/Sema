@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   FeedbackOutputSchema,
   FeedbackSchema,
+  RevisionFeedbackOutputSchema,
   IssueSchema,
   anchorFeedbackIssues,
   attachFramework,
@@ -51,6 +52,23 @@ describe('feedback output (the model payload)', () => {
     expect(
       FeedbackOutputSchema.safeParse({ ...modelOutput, summaryL1: '字'.repeat(201) }).success
     ).toBe(false)
+  })
+
+  it('keeps the revision-only priorIssueId out of a full review payload', () => {
+    const parsed = FeedbackOutputSchema.parse({
+      ...modelOutput,
+      issues: [{ ...modelOutput.issues[0], priorIssueId: 'i1' }]
+    })
+    expect(parsed.issues[0]).not.toHaveProperty('priorIssueId')
+  })
+
+  it('accepts priorIssueId on a revision check payload', () => {
+    const parsed = RevisionFeedbackOutputSchema.parse({
+      ...modelOutput,
+      issues: [{ ...modelOutput.issues[0], priorIssueId: 'i1' }],
+      resolvedIssueIds: []
+    })
+    expect(parsed.issues[0]?.priorIssueId).toBe('i1')
   })
 
   it('rejects a non-positive occurrence', () => {

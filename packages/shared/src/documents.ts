@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { IssueDiscussionsSchema } from './discussion'
-import { IssueSchema } from './feedback'
+import {
+  IssueSchema,
+  RefinementSchema,
+  ReviewKindSchema,
+  ReviewModeSchema,
+  type ReviewKind,
+  type ReviewMode
+} from './feedback'
 import { LevelRefSchema } from './levels'
 import { TARGET_UNITS, type TargetUnit } from './languages'
 import { ReasoningEffortSchema } from './model-efforts'
@@ -114,30 +121,132 @@ export type DocumentMeta = z.infer<typeof DocumentMetaSchema>
  * never floats over text it was not computed on. Addressed in the journal by
  * `documentVersionId`; never individually deleted.
  */
-export const DocumentVersionSchema = z.object({
-  id: z.string().min(1),
-  documentId: z.string().min(1),
-  reviewedAt: DocumentTimestampSchema,
-  /** The immutable plain text the report was computed on. */
-  text: z.string(),
-  issues: z.array(IssueSchema),
-  summaryL1: z.string().trim().min(1).max(200),
-  estimatedLevel: LevelRefSchema,
-  wordCount: z.number().int().nonnegative(),
-  /** The modelId at review time. */
-  model: z.string().min(1),
-  /** The app-wide reasoning effort at review time, when one was configured. */
-  effort: ReasoningEffortSchema.optional(),
-  /** Run duration; provenance for Settings' log row. */
-  elapsedMs: z.number().int().nonnegative(),
-  /**
-   * Per-issue follow-up threads. Optional so documents written before the
-   * feature still parse; an unchanged re-review keeps threads for preserved
-   * issue ids and a changed draft starts a new version with none.
-   */
-  discussions: IssueDiscussionsSchema.optional()
-})
+export const DocumentVersionSchema = z
+  .object({
+    id: z.string().min(1),
+    documentId: z.string().min(1),
+    reviewedAt: DocumentTimestampSchema,
+    /**
+     * Absent on legacy versions: those are full correctness reviews. Absent is
+     * never rewritten on disk, so old documents keep parsing byte-for-byte.
+     */
+    mode: ReviewModeSchema.optional(),
+    /** Correctness only; absent means a full review. */
+    reviewKind: ReviewKindSchema.optional(),
+    /** The prior correctness version a revision check was compared against. */
+    revisionOf: z.string().min(1).optional(),
+    /** The immutable plain text the report was computed on. */
+    text: z.string(),
+    issues: z.array(IssueSchema),
+    /** Prior issues the revision check found resolved; history only. */
+    resolvedIssues: z.array(IssueSchema).optional(),
+    /** Required for correctness versions; absent on a refinement. */
+    summaryL1: z.string().trim().min(1).max(200).optional(),
+    /** Required for correctness versions; absent on a refinement. */
+    estimatedLevel: LevelRefSchema.optional(),
+    wordCount: z.number().int().nonnegative(),
+    /** The modelId at review time. */
+    model: z.string().min(1),
+    /** The app-wide reasoning effort at review time, when one was configured. */
+    effort: ReasoningEffortSchema.optional(),
+    /** Run duration; provenance for Settings' log row. */
+    elapsedMs: z.number().int().nonnegative(),
+    /**
+     * Per-issue follow-up threads. Optional so documents written before the
+     * feature still parse; an unchanged re-review keeps threads for preserved
+     * issue ids and a changed draft starts a new version with none.
+     */
+    discussions: IssueDiscussionsSchema.optional(),
+    /** Mode 2's copyable exemplar and L1 teaching notes; never auto-applied. */
+    refinement: RefinementSchema.optional()
+  })
+  .superRefine((version, ctx) => {
+    if (reviewModeOf(version) === 'refinement') {
+      if (!version.refinement) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'a refinement version needs its refinement payload',
+          path: ['refinement']
+        })
+      }
+      if (version.issues.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'a refinement version never carries issues',
+          path: ['issues']
+        })
+      }
+      if (version.reviewKind !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'a refinement version is not a correctness review',
+          path: ['reviewKind']
+        })
+      }
+      if (version.resolvedIssues !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'a refinement version never resolves correctness issues',
+          path: ['resolvedIssues']
+        })
+      }
+      return
+    }
+
+    if (!version.summaryL1) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'a correctness version needs its summary',
+        path: ['summaryL1']
+      })
+    }
+    if (!version.estimatedLevel) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'a correctness version needs its level impression',
+        path: ['estimatedLevel']
+      })
+    }
+    if (version.refinement !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'a correctness version never carries a refinement',
+        path: ['refinement']
+      })
+    }
+    if (version.reviewKind === 'revision' && version.revisionOf === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'a revision check needs the prior version id',
+        path: ['revisionOf']
+      })
+    }
+    if (version.reviewKind !== 'revision' && version.revisionOf !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'only a revision check names a prior version',
+        path: ['revisionOf']
+      })
+    }
+    if (version.reviewKind !== 'revision' && version.resolvedIssues !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'only a revision check resolves prior issues',
+        path: ['resolvedIssues']
+      })
+    }
+  })
 export type DocumentVersion = z.infer<typeof DocumentVersionSchema>
+
+/** Absent mode on a legacy version means a full correctness review. */
+export function reviewModeOf(version: Pick<DocumentVersion, 'mode'>): ReviewMode {
+  return version.mode ?? 'correctness'
+}
+
+/** Absent kind on a legacy version means a full review. */
+export function reviewKindOf(version: Pick<DocumentVersion, 'reviewKind'>): ReviewKind {
+  return version.reviewKind ?? 'full'
+}
 
 export const DocumentSchema = z.object({
   schemaVersion: z.literal(DOCUMENT_SCHEMA_VERSION),

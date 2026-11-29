@@ -80,8 +80,8 @@ describe('settled review contract', () => {
         documentId: 'd1',
         documentVersionId: version.id,
         filedAt: '2026-11-21T08:10:01.000Z',
-        framework: version.estimatedLevel.framework,
-        level: version.estimatedLevel.level
+        framework: version.estimatedLevel!.framework,
+        level: version.estimatedLevel!.level
       })
     )
     expect(event.kind).toBe('level')
@@ -92,7 +92,7 @@ describe('settled review contract', () => {
       text: version.text,
       l1: '简体中文',
       targetLanguage: 'en',
-      level: version.estimatedLevel,
+      level: version.estimatedLevel!,
       scenarios: ['daily']
     })
     expect(prompt).toContain(version.text)

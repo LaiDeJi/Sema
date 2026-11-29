@@ -1,4 +1,4 @@
-import type { Document, DocumentKind, DocumentVersion } from './documents'
+import { reviewModeOf, type Document, type DocumentKind, type DocumentVersion } from './documents'
 import { invalidFeedbackFields } from './feedback-language'
 import type { Issue } from './feedback'
 import type { JournalEvent, JournalExclusionOutcome, JournalIssueEvent } from './journal'
@@ -585,9 +585,16 @@ export function resolveJournalSource(
   if (!document) return { available: false, reason: 'document-missing' }
   const version = document.versions.find((entry) => entry.id === documentVersionId)
   if (!version) return { available: false, reason: 'version-missing' }
+  // A refinement version never carries an issue; the journal cannot address it.
+  if (reviewModeOf(version) !== 'correctness') {
+    return { available: false, reason: 'issue-missing' }
+  }
   // An invalid stored version is never a report: no marks, cards, or detail
   // surface may open it. The raw version stays on disk for the record.
-  if (invalidFeedbackFields(version).length > 0) {
+  if (
+    !version.summaryL1 ||
+    invalidFeedbackFields({ summaryL1: version.summaryL1, issues: version.issues }).length > 0
+  ) {
     return { available: false, reason: 'invalid-report' }
   }
   const issue = version.issues.find((entry) => entry.id === issueId)

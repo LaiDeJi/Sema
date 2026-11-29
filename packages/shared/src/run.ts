@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ReviewModeSchema } from './feedback'
 
 /**
  * The run model shared by every user-facing LLM call
@@ -94,6 +95,10 @@ export const RunStateSchema = z
     runId: z.string().min(1),
     profileId: z.string().min(1),
     documentId: z.string().min(1),
+    /** Absent on runs started before the two-mode studio: correctness. */
+    mode: ReviewModeSchema.optional(),
+    /** True when correctness reused the saved report and made no model call. */
+    reused: z.boolean().optional(),
     status: z.enum(RUN_STATUSES),
     /** Live count from partial structured output; never partial cards. */
     issuesReceived: z.number().int().nonnegative(),

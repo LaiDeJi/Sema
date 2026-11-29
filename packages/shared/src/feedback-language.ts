@@ -150,3 +150,19 @@ export function invalidFeedbackFields(feedback: {
   })
   return invalid
 }
+
+/**
+ * A refinement's teaching notes are L1 prose, so they get the same detector.
+ * The refined text is target-language prose and is deliberately not checked.
+ */
+export function invalidRefinementFields(refinement: {
+  notesL1: readonly string[]
+  text: string
+}): string[] {
+  const invalid: string[] = []
+  if (refinement.text.trim().length === 0) invalid.push('refinedText')
+  refinement.notesL1.forEach((note, index) => {
+    if (isInvalidFeedbackText(note)) invalid.push(`notesL1.${index}`)
+  })
+  return invalid
+}

@@ -7,6 +7,8 @@ import {
   DocumentSchema,
   DocumentVersionSchema,
   clampDocumentTarget,
+  reviewKindOf,
+  reviewModeOf,
   countWritingUnits,
   emptyWorkingDocument,
   extractTextFromTipTap
@@ -84,10 +86,73 @@ describe('document version', () => {
   it('stores versions on the document as typed records, not unknown values', () => {
     const parsed = DocumentSchema.parse({ ...validDocument, versions: [validVersion] })
     expect(parsed.versions[0]?.id).toBe('v1')
-    expect(parsed.versions[0]?.estimatedLevel.framework).toBe('cefr')
+    expect(parsed.versions[0]?.estimatedLevel?.framework).toBe('cefr')
     expect(DocumentSchema.safeParse({ ...validDocument, versions: [{ id: 'v1' }] }).success).toBe(
       false
     )
+  })
+})
+
+describe('document version modes', () => {
+  it('treats a legacy version without a mode as a full correctness review', () => {
+    const parsed = DocumentVersionSchema.parse(validVersion)
+    expect(parsed.mode).toBeUndefined()
+    expect(reviewModeOf(parsed)).toBe('correctness')
+    expect(reviewKindOf(parsed)).toBe('full')
+  })
+
+  it('parses a refinement version without correctness-only fields', () => {
+    const parsed = DocumentVersionSchema.parse({
+      id: 'v2',
+      documentId: 'd1',
+      reviewedAt: '2026-11-21T08:20:00.000Z',
+      mode: 'refinement',
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [],
+      wordCount: 8,
+      model: 'deepseek-chat',
+      elapsedMs: 900,
+      refinement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
+        goalLevel: { framework: 'cefr', level: 'B1' }
+      }
+    })
+
+    expect(reviewModeOf(parsed)).toBe('refinement')
+    expect(parsed.summaryL1).toBeUndefined()
+    expect(parsed.estimatedLevel).toBeUndefined()
+    expect(parsed.refinement?.notesL1).toHaveLength(3)
+  })
+
+  it('refuses a refinement that carries issues or misses its narrative', () => {
+    expect(
+      DocumentVersionSchema.safeParse({
+        ...validVersion,
+        mode: 'refinement',
+        summaryL1: undefined,
+        estimatedLevel: undefined,
+        issues: [validVersion.issues[0]]
+      }).success
+    ).toBe(false)
+    expect(
+      DocumentVersionSchema.safeParse({
+        ...validVersion,
+        mode: 'refinement',
+        summaryL1: undefined,
+        estimatedLevel: undefined,
+        issues: []
+      }).success
+    ).toBe(false)
+  })
+
+  it('still requires a summary and estimate on a correctness version', () => {
+    expect(DocumentVersionSchema.safeParse({ ...validVersion, summaryL1: undefined }).success).toBe(
+      false
+    )
+    expect(
+      DocumentVersionSchema.safeParse({ ...validVersion, estimatedLevel: undefined }).success
+    ).toBe(false)
   })
 })
 

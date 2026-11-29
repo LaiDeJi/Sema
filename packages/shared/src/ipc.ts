@@ -12,6 +12,7 @@ import type {
   DocumentSummary,
   TipTapDocument
 } from './documents'
+import type { ReviewMode } from './feedback'
 import type { DiscussionState } from './discussion'
 import type {
   DrillAttempt,
@@ -248,12 +249,20 @@ export interface DocumentsApi {
  * cancel for an older run cannot touch a newer one. Cancel after settle is a
  * no-op that returns the settled state.
  */
-export interface FeedbackStartRequest {
+export interface FeedbackIdentity {
   profileId: string
   documentId: string
 }
 
-export interface FeedbackCancelRequest extends FeedbackStartRequest {
+export interface FeedbackStartRequest extends FeedbackIdentity {
+  /**
+   * The explicit mode. Correctness reuses a saved report for unchanged text
+   * without a call; refinement always starts from the live original draft.
+   */
+  mode: ReviewMode
+}
+
+export interface FeedbackCancelRequest extends FeedbackIdentity {
   runId: string
 }
 
@@ -262,7 +271,7 @@ export interface FeedbackApi {
   start(request: FeedbackStartRequest): Promise<RunState>
   cancel(request: FeedbackCancelRequest): Promise<RunState>
   /** Null when this app session has no run state for the document. */
-  state(request: FeedbackStartRequest): Promise<RunState | null>
+  state(request: FeedbackIdentity): Promise<RunState | null>
   /** Subscribes to every run's state changes; returns the unsubscribe. */
   onChanged(listener: (state: RunState) => void): () => void
 }

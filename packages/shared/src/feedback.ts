@@ -5,11 +5,29 @@ import { LevelRefSchema, frameworkById, type FrameworkId, type LevelRef } from '
  * Structured feedback contract (docs/design/llm-call-states.md,
  * docs/design/feedback-studio.md, docs/design/journal-stats.md).
  *
+ * The studio has two explicit modes:
+ * - `correctness` reports clear errors only, and a changed draft is checked
+ *   against the latest correctness report;
+ * - `refinement` produces one complete goal-level model text plus teaching
+ *   notes, and never creates issue, stats, or drill records.
+ *
  * Categories are free-form because the LLM derives them per language pair —
  * never hard-code an English-grammar taxonomy here. `estimatedLevel` is always
  * framework-qualified in a settled report; the model's bare code is validated
  * against the profile's framework in main.
  */
+
+export const REVIEW_MODES = ['correctness', 'refinement'] as const
+export const ReviewModeSchema = z.enum(REVIEW_MODES)
+export type ReviewMode = (typeof REVIEW_MODES)[number]
+
+/** A correctness report is either a full review or a revision check. */
+export const REVIEW_KINDS = ['full', 'revision'] as const
+export const ReviewKindSchema = z.enum(REVIEW_KINDS)
+export type ReviewKind = (typeof REVIEW_KINDS)[number]
+
+export const REFINEMENT_NOTE_MIN = 3
+export const REFINEMENT_NOTE_MAX = 5
 
 const FeedbackIssueContentFields = {
   /** The exact text the issue covers; used for display and revision drills. */
@@ -54,6 +72,12 @@ export const FeedbackModelIssueSchema = z.object({
   occurrence: z.number().int().positive()
 })
 export type FeedbackModelIssue = z.infer<typeof FeedbackModelIssueSchema>
+
+/** Revision checks only: a remaining prior issue echoes its app id. */
+export const RevisionModelIssueSchema = FeedbackModelIssueSchema.extend({
+  priorIssueId: z.string().min(1).optional()
+})
+export type RevisionModelIssue = z.infer<typeof RevisionModelIssueSchema>
 
 /** What main resolves from one model issue: no occurrence, exact offsets. */
 export const FeedbackIssueSchema = z.object(FeedbackIssueFields).superRefine(checkSpan)
@@ -128,6 +152,19 @@ export const FeedbackOutputSchema = z.object({
 })
 export type FeedbackOutput = z.infer<typeof FeedbackOutputSchema>
 
+/**
+ * A revision check's model payload. Every prior issue is addressed exactly
+ * once: resolved in `resolvedIssueIds`, or quoted again in `issues` with its
+ * `priorIssueId`. New clear errors carry no `priorIssueId`.
+ */
+export const RevisionFeedbackOutputSchema = z.object({
+  issues: z.array(RevisionModelIssueSchema),
+  resolvedIssueIds: z.array(z.string().min(1)).default([]),
+  summaryL1: z.string().trim().min(1).max(200),
+  estimatedLevel: z.string().trim().min(1)
+})
+export type RevisionFeedbackOutput = z.infer<typeof RevisionFeedbackOutputSchema>
+
 /** Output after main has validated and attached the profile's framework. */
 export const FeedbackDraftSchema = z.object({
   issues: z.array(FeedbackIssueSchema),
@@ -143,6 +180,32 @@ export const FeedbackSchema = z.object({
   estimatedLevel: LevelRefSchema
 })
 export type Feedback = z.infer<typeof FeedbackSchema>
+
+const RefinementNoteSchema = z.string().trim().min(1).max(400)
+
+/**
+ * Mode 2's model payload: one complete refined essay and 3-5 concrete teaching
+ * notes in the learner's L1. It carries no issue list, so refinement can never
+ * file a mistake, a stat, or a drill record.
+ */
+export const RefinementOutputSchema = z.object({
+  refinedText: z.string().trim().min(1).max(60_000),
+  notesL1: z
+    .array(RefinementNoteSchema)
+    .min(REFINEMENT_NOTE_MIN)
+    .max(REFINEMENT_NOTE_MAX)
+    .describe('3-5 concrete teaching notes in the learner’s first language.')
+})
+export type RefinementOutput = z.infer<typeof RefinementOutputSchema>
+
+/** The stored refinement on an immutable version. Never auto-applied. */
+export const RefinementSchema = z.object({
+  text: z.string().trim().min(1),
+  notesL1: z.array(RefinementNoteSchema).min(REFINEMENT_NOTE_MIN).max(REFINEMENT_NOTE_MAX),
+  /** The learner's self-selected goal level at run time. */
+  goalLevel: LevelRefSchema
+})
+export type Refinement = z.infer<typeof RefinementSchema>
 
 /**
  * Validates the model's bare code inside the profile's scale and attaches the

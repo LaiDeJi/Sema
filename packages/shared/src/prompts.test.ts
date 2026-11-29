@@ -3,6 +3,8 @@ import {
   buildDrillGenerationMessages,
   buildDrillJudgeMessages,
   buildFeedbackMessages,
+  buildRefinementMessages,
+  buildRevisionFeedbackMessages,
   buildSecondOpinionMessages,
   buildTopicMessages
 } from './prompts'
@@ -87,6 +89,82 @@ describe('feedback prompt', () => {
     })
     expect(system).toContain('HSK 5')
     expect(system).toContain('7-9')
+  })
+})
+
+describe('correctness-only review scope', () => {
+  const input = {
+    text: 'Last weekend I go to a coffee shop.',
+    l1: '简体中文',
+    targetLanguage: 'English',
+    level: { framework: 'cefr', level: 'B1' } as const,
+    scenarios: ['daily diary']
+  }
+
+  it('reports clear errors only and sends optional wording to refinement', () => {
+    const { system } = buildFeedbackMessages(input)
+    expect(system).toContain('clear errors')
+    expect(system).toContain('misspellings, grammar mistakes, punctuation mistakes')
+    expect(system).toContain('Do not report optional style')
+    expect(system).toContain('goal-level refinement')
+    expect(system).toContain('empty issues array')
+  })
+
+  it('asks a revision check to account for every prior issue exactly once', () => {
+    const { system, prompt } = buildRevisionFeedbackMessages({
+      ...input,
+      priorIssues: [
+        {
+          id: 'i1',
+          quote: 'go',
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      previousText: 'Last weekend I go to a cafe.'
+    })
+
+    expect(system).toContain('revision check')
+    expect(system).toContain('resolvedIssueIds')
+    expect(system).toContain('priorIssueId')
+    expect(system).toContain('Do not report optional style')
+    expect(prompt).toContain('id: i1')
+    expect(prompt).toContain('quote: "go"')
+    expect(prompt).toContain('Previous reviewed text (context only')
+    expect(prompt).toContain('Last weekend I go to a cafe.')
+    expect(prompt).toContain(input.text)
+  })
+})
+
+describe('goal-level refinement prompt', () => {
+  const input = {
+    text: 'Last weekend I go to a coffee shop.',
+    l1: '简体中文',
+    targetLanguage: 'English',
+    level: { framework: 'cefr', level: 'B1' } as const,
+    scenarios: ['daily diary']
+  }
+
+  it('uses the learner-selected level and preserves meaning, facts, and voice', () => {
+    const { system, prompt } = buildRefinementMessages(input)
+    expect(system).toContain('CEFR B1')
+    expect(system).toContain('selected by the learner')
+    expect(system).toContain('meaning, facts, stance, and voice')
+    expect(system).toContain('Do not add new facts')
+    expect(prompt).toContain("learner's own selection, not an estimate")
+    expect(prompt).toContain(input.text)
+  })
+
+  it('asks for one complete text and 3-5 L1 teaching notes with no issue list', () => {
+    const { system } = buildRefinementMessages(input)
+    expect(system).toContain('refinedText')
+    expect(system).toContain('3 to 5 teaching notes')
+    expect(system).toContain('简体中文')
+    expect(system).toContain('Never output an issues array')
+    expect(system).toContain('copyable suggestion')
+    expect(system).toContain('never applies')
+    expect(system).toContain('Never say you changed')
   })
 })
 

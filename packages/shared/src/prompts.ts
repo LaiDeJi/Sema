@@ -31,6 +31,32 @@ export interface FeedbackPromptInput {
   scenarios: string[]
 }
 
+export interface PriorFeedbackIssue {
+  id: string
+  quote: string
+  category: string
+  suggestedFix: string
+  explanationL1: string
+}
+
+export interface RevisionPromptInput extends FeedbackPromptInput {
+  /** Every issue from the latest correctness report, newest report order. */
+  priorIssues: readonly PriorFeedbackIssue[]
+  /** The prior reviewed text, context only; quotes still come from `text`. */
+  previousText?: string
+}
+
+export interface RefinementPromptInput {
+  text: string
+  /** First language — every teaching note is written in it. */
+  l1: string
+  targetLanguage: string
+  targetVariety?: string
+  /** The learner's self-selected goal level, never an estimated level. */
+  level: LevelRef
+  scenarios: string[]
+}
+
 export interface TopicPromptInput {
   l1: string
   targetLanguage: string
@@ -77,36 +103,121 @@ function frameworkLevel(level: LevelRef): string {
  * language pair — never an English-grammar taxonomy. Categories use the L1
  * script; only the framework names and level codes stay in their own form.
  */
-export function buildFeedbackMessages(input: FeedbackPromptInput): {
-  system: string
-  prompt: string
-} {
+function correctnessSystem(input: FeedbackPromptInput): string[] {
   const framework = frameworkById(input.level.framework)
   const codes = framework.levels.map((level) => level.code).join(', ')
   const variety = varietyName(input.targetLanguage, input.targetVariety)
 
-  const system = [
-    'You are a patient language tutor reviewing one piece of writing.',
+  return [
+    'You are a patient language tutor checking one piece of writing for clear errors.',
     `The learner's first language is ${languageName(input.l1)}; they write in ${languageName(input.targetLanguage)} at ${frameworkLevel(input.level)}.`,
     ...(variety
       ? [
           `The learner writes ${variety}: treat its spelling and punctuation conventions as correct, and when the text mixes in another variety, report that as an ordinary issue with a short explanation in ${languageName(input.l1)}.`
         ]
       : []),
+    'Report only clear errors: misspellings, grammar mistakes, punctuation mistakes, and word choices that change the meaning.',
+    'Do not report optional style, tone, or wording preferences. A sentence that is already correct but could sound more natural is not an issue here; goal-level refinement is the separate mode for that.',
+    'If the text has no clear error, return an empty issues array. Completion means no open correctness issues, not that the essay could not be improved.',
     `Write every category name, explanation, and summary in ${languageName(input.l1)}.`,
     'That language name is metadata, never content: never output a language name by itself. Write a real, useful sentence that explains the correction.',
     'Every summary, category, and explanation must be real learner-facing prose. Never output a bare test word, a single letter, a placeholder, an example value, a field name, a JSON key, or a note about the schema, the fields, or these instructions (for example `test`, `x`, `summaryL1`, `explanationL1`, or `请确认字段名`).',
     'Do not ask for confirmation and do not describe the output format; write the review itself. A real sentence may mention a test, a letter, or a field name and is still valid.',
     'Return structured feedback only: each issue quotes the exact words to change, names their 1-based occurrence in the text, gives a short suggested fix, and one explanation.',
     'For every issue, quote must be an exact substring of the text. occurrence is 1 for the first identical quote, 2 for the second, and so on. Main locates the quote; do not count positions.',
-    'Keep each quote inside one sentence. Do not rewrite or replace the text wholesale; each issue covers only the words that need changing.',
+    'Keep each quote inside one sentence. Do not rewrite or replace the text wholesale; each issue covers only the words that need changing. Do not return a corrected version of the essay.',
     `The summary must stay under 200 characters. For estimatedLevel, return exactly one of these codes: ${codes}.`,
     'The estimatedLevel is informational only; it never replaces the level the learner chose.'
+  ]
+}
+
+export function buildFeedbackMessages(input: FeedbackPromptInput): {
+  system: string
+  prompt: string
+} {
+  const prompt = [
+    `Scenarios: ${input.scenarios.join(', ') || 'general writing'}.`,
+    'Text to review (the only text; quote from it exactly):',
+    '"""',
+    input.text,
+    '"""'
+  ].join('\n')
+
+  return { system: correctnessSystem(input).join(' '), prompt }
+}
+
+/**
+ * A changed draft is checked against the latest correctness report. The model
+ * must account for every prior issue exactly once while keeping the same
+ * clear-errors-only scope: no optional wording.
+ */
+export function buildRevisionFeedbackMessages(input: RevisionPromptInput): {
+  system: string
+  prompt: string
+} {
+  const system = [
+    ...correctnessSystem(input),
+    'This is a revision check against the previous review, not a fresh review.',
+    'Every prior issue id must be addressed exactly once: put it in resolvedIssueIds when the new text no longer has that error, or quote the current words and set priorIssueId when the error remains.',
+    'When a prior issue remains, quote only the current words that still need changing and give the current fix and explanation. Do not copy a prior quote that no longer exists in the new text.',
+    'Report new clear errors with no priorIssueId. Do not invent issues, and do not re-report an optional wording preference as a correctness error.',
+    'Return resolvedIssueIds, issues, summaryL1, and estimatedLevel.'
+  ].join(' ')
+
+  const priorLines = input.priorIssues.length
+    ? input.priorIssues.map(
+        (issue) =>
+          `- id: ${issue.id} | category: ${issue.category} | quote: ${JSON.stringify(issue.quote)} | suggested fix: ${JSON.stringify(issue.suggestedFix)}`
+      )
+    : ['- none; this is the first review of a changed draft.']
+
+  const prompt = [
+    `Scenarios: ${input.scenarios.join(', ') || 'general writing'}.`,
+    'Previous correctness report (ids belong to the previous version; use them only for accounting):',
+    ...priorLines,
+    ...(input.previousText !== undefined
+      ? [
+          'Previous reviewed text (context only; never quote from it):',
+          '"""',
+          input.previousText,
+          '"""'
+        ]
+      : []),
+    'New text to review (the only text; quote from it exactly):',
+    '"""',
+    input.text,
+    '"""'
+  ].join('\n')
+
+  return { system, prompt }
+}
+
+/**
+ * Mode 2 writes one complete goal-level model text. The goal is the learner's
+ * own selected level, never the model's estimate. The result is a copyable
+ * suggestion: the app never applies it, and no issue list is returned.
+ */
+export function buildRefinementMessages(input: RefinementPromptInput): {
+  system: string
+  prompt: string
+} {
+  const variety = varietyName(input.targetLanguage, input.targetVariety)
+  const system = [
+    'You produce one complete model text for a language learner at their chosen goal level.',
+    `The learner's first language is ${languageName(input.l1)}; they write in ${languageName(input.targetLanguage)}. The goal level is ${frameworkLevel(input.level)}, selected by the learner.`,
+    ...(variety ? [`Use ${variety} spelling and punctuation consistently throughout.`] : []),
+    'Keep the learner’s meaning, facts, stance, and voice. Do not add new facts, opinions, examples, or a different story. Do not turn the text into a different essay.',
+    'Improve grammar, clarity, naturalness, and level-appropriate wording so the result reads as a complete model of what this draft can become at the goal level.',
+    'Do not mention the estimated level, a score, a grade, or this instruction. Never say you changed the learner’s text; the app never applies your version and only shows it as a copyable suggestion.',
+    `Return refinedText as the complete essay in ${languageName(input.targetLanguage)} and 3 to 5 teaching notes in ${languageName(input.l1)}.`,
+    'Each teaching note names one concrete change or pattern from this draft and explains why it matters at the goal level. No generic praise and no note about the output format.',
+    'Never output an issues array, a corrected-span list, or a sentence-by-sentence error report.'
   ].join(' ')
 
   const prompt = [
     `Scenarios: ${input.scenarios.join(', ') || 'general writing'}.`,
-    'Text to review (the only text; quote from it exactly):',
+    `Goal level: ${frameworkLevel(input.level)} (the learner's own selection, not an estimate).`,
+    'Original draft (the only source; preserve its meaning, facts, and voice):',
     '"""',
     input.text,
     '"""'
