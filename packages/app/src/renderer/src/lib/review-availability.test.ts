@@ -34,7 +34,7 @@ describe('renderer review availability', () => {
     expect(invalidReviewFields(version())).toEqual([])
     expect(
       reviewPresentation(version(), { snapshotOpen: true, running: false, runFailed: false })
-    ).toMatchObject({ available: true, unavailable: false, reviewing: true, reportAvailable: true })
+    ).toMatchObject({ available: true, unavailable: false, reviewing: true })
   })
 
   it('marks the observed invalid stored version unavailable in every surface', () => {
@@ -75,7 +75,6 @@ describe('renderer review availability', () => {
       available: false,
       unavailable: true,
       reviewing: false,
-      reportAvailable: false,
       invalidFields: ['summaryL1', 'issues.0.explanationL1', 'issues.1.explanationL1']
     })
   })
@@ -84,12 +83,45 @@ describe('renderer review availability', () => {
     const stored = version({ summaryL1: 'test' })
     expect(
       reviewPresentation(stored, { snapshotOpen: false, running: false, runFailed: false })
-    ).toMatchObject({ unavailable: true, reviewing: false, reportAvailable: false })
+    ).toMatchObject({ unavailable: true, reviewing: false })
   })
 
   it('keeps a fresh run from resurrecting an older report after failure', () => {
     expect(
       reviewPresentation(version(), { snapshotOpen: true, running: false, runFailed: true })
-    ).toMatchObject({ available: true, reviewing: true, reportAvailable: false })
+    ).toMatchObject({ available: true, reviewing: true })
+  })
+})
+
+describe('refinement availability', () => {
+  const refinement = version({
+    mode: 'refinement',
+    issues: [],
+    summaryL1: undefined,
+    estimatedLevel: undefined,
+    refinement: {
+      text: 'The library offers its neighbors a quiet reading room.',
+      notesL1: ['用 offer 更自然。', '句子结构清楚。', '语气保持克制。'],
+      goalLevel: { framework: 'cefr', level: 'B1' }
+    }
+  })
+
+  it('accepts a complete refinement without correctness-only fields', () => {
+    expect(reviewIsDisplayable(refinement)).toBe(true)
+    expect(
+      reviewPresentation(refinement, { snapshotOpen: true, running: false, runFailed: false })
+    ).toMatchObject({ available: true, reviewing: true })
+  })
+
+  it('rejects placeholder teaching notes', () => {
+    const stored = version({
+      ...refinement,
+      refinement: {
+        ...refinement.refinement!,
+        notesL1: ['test', '句子结构清楚。', '语气保持克制。']
+      }
+    })
+    expect(reviewIsDisplayable(stored)).toBe(false)
+    expect(invalidReviewFields(stored)).toEqual(['notesL1.0'])
   })
 })

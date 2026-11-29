@@ -14,8 +14,7 @@
     "self": "水平 {{level}}"
   },
   "actions": {
-    "getFeedback": "获取反馈",
-    "backToWriting": "回到写作",
+    "getFeedback": "检查错误",
     "more": "更多操作"
   },
   "editor": {
@@ -557,10 +556,9 @@
     "failed": "批改失败",
     "cancel": "取消",
     "retry": "重试",
-    "reviewAgain": "重新批改",
     "unavailableSlot": "暂不可用",
     "unavailableTitle": "这次批改暂不可用",
-    "unavailableBody": "保存的批改内容是占位文字，不是真正的反馈，因此无法显示。正文没有改动。重新批改可获取新的反馈。",
+    "unavailableBody": "保存的批改内容是占位文字，不是真正的反馈，因此无法显示。正文没有改动。重新检查可获取新的反馈。",
     "checkConnection": "检查连接",
     "slow": "比平时久一些… 可以继续等，或取消。",
     "readOnlyPill": "批改中 · 正文只读",
@@ -605,7 +603,36 @@
     "announceVersion": "已切换到 {{version}}，{{count}} 个问题。",
     "announceIssue": "第 {{index}} 处，共 {{total}} 处，{{category}}。",
     "reviewingCount_one": "批改中… · 已收到 {{count}} 个问题",
-    "reviewingCount_other": "批改中… · 已收到 {{count}} 个问题"
+    "reviewingCount_other": "批改中… · 已收到 {{count}} 个问题",
+    "correctnessTitle": "检查错误",
+    "correctnessScope": "只报告明确的错误。可选的措辞改进属于「目标水平示范」。",
+    "openIssues_one": "{{count}} 个待修改",
+    "openIssues_other": "{{count}} 个待修改",
+    "openIssuesShort": "个待修改",
+    "completionClear": "这次检查没有发现需要修改的错误。",
+    "completionOpen": "修完这些明确错误后，再检查一次。",
+    "revisionCheck": "修订检查",
+    "fullCheck": "完整检查",
+    "reusedReport": "正文未变 · 已复用上次检查",
+    "resolvedCount": "已解决 {{count}} 条上次的问题",
+    "resolved": "已解决",
+    "modeGroup": "工作区",
+    "modeCorrectness": "检查错误",
+    "modeRefinement": "目标水平示范",
+    "modeCorrectnessShort": "检查",
+    "modeRefinementShort": "示范",
+    "refine": "生成目标水平示范",
+    "refineAgain": "重新生成示范",
+    "revisionBreakdown": "已解决 {{resolved}} 条，仍待修改 {{remaining}} 条，新发现 {{new}} 条。",
+    "remainingChip": "上次未改完",
+    "modeWriting": "写作",
+    "modeWritingShort": "写作",
+    "viewResult": "查看结果",
+    "checkAgain": "重新检查",
+    "emptyCorrectnessTitle": "还没有检查错误",
+    "emptyCorrectnessBody": "这篇文稿还没有保存的检查结果。检查后会在这里显示明确的错误和逐条讲解。",
+    "emptyRefinementTitle": "还没有目标水平示范",
+    "emptyRefinementBody": "这篇文稿还没有保存的示范。生成后可对照完整的目标水平版本，并查看教学提示。"
   },
   "runNotice": {
     "feedbackTitle": "批改已完成",
@@ -631,6 +658,26 @@
     "viewJournal": "查看错题本",
     "viewTopics": "查看选题",
     "viewDrills": "查看专项练习",
-    "dismiss": "知道了"
+    "dismiss": "知道了",
+    "refinementTitle": "示范已完成",
+    "refinementDone": "写作里有新的目标水平示范可以查看。",
+    "refinementFailed": "这次示范没能完成，回到写作可以重试。"
+  },
+  "refinement": {
+    "label": "目标水平示范（只读）",
+    "title": "目标水平示范",
+    "legend": "绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。",
+    "copyText": "复制示范文本",
+    "copiedText": "已复制示范文本。",
+    "copyNotes": "复制教学提示",
+    "copiedNotes": "已复制教学提示。",
+    "originalLabel": "你的原文",
+    "refinedLabel": "目标水平示范",
+    "goal": "目标 {{level}}",
+    "notesTitle": "教学提示",
+    "notesCount_one": "{{count}} 条",
+    "notesCount_other": "{{count}} 条",
+    "generating": "正在生成目标水平示范…",
+    "announceVersion": "已切换到 {{version}}，{{count}} 条教学提示。"
   }
 }

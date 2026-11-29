@@ -14,8 +14,7 @@
     "self": "Level {{level}}"
   },
   "actions": {
-    "getFeedback": "Get feedback",
-    "backToWriting": "Back to writing",
+    "getFeedback": "Check errors",
     "more": "More actions"
   },
   "editor": {
@@ -557,10 +556,9 @@
     "failed": "Review failed",
     "cancel": "Cancel",
     "retry": "Retry",
-    "reviewAgain": "Review again",
     "unavailableSlot": "Unavailable",
     "unavailableTitle": "This review isn’t available",
-    "unavailableBody": "The saved review contains placeholder text instead of feedback, so it can’t be shown. Your writing is unchanged. Review again for a fresh report.",
+    "unavailableBody": "The saved review contains placeholder text instead of feedback, so it can’t be shown. Your writing is unchanged. Check again for a fresh report.",
     "checkConnection": "Check connection",
     "slow": "Taking longer than usual… you can keep waiting, or cancel.",
     "readOnlyPill": "Reviewing · Text is read-only",
@@ -605,7 +603,36 @@
     "announceVersion": "Viewing {{version}}, {{count}} issues.",
     "announceIssue": "Issue {{index}} of {{total}}, {{category}}.",
     "reviewingCount_one": "Reviewing… · {{count}} issue so far",
-    "reviewingCount_other": "Reviewing… · {{count}} issues so far"
+    "reviewingCount_other": "Reviewing… · {{count}} issues so far",
+    "correctnessTitle": "Check errors",
+    "correctnessScope": "Only clear errors are reported. Optional wording improvements belong to Goal-level refinement.",
+    "openIssues_one": "{{count}} to fix",
+    "openIssues_other": "{{count}} to fix",
+    "openIssuesShort": "to fix",
+    "completionClear": "This check found nothing that needs changing.",
+    "completionOpen": "Fix these clear errors, then check again.",
+    "revisionCheck": "Revision check",
+    "fullCheck": "Full check",
+    "reusedReport": "Text unchanged · reused the last check",
+    "resolvedCount": "{{count}} resolved since the last check",
+    "resolved": "Resolved",
+    "modeGroup": "Workspace",
+    "modeCorrectness": "Check errors",
+    "modeRefinement": "Goal-level refinement",
+    "modeCorrectnessShort": "Check",
+    "modeRefinementShort": "Model",
+    "refine": "Generate goal-level model",
+    "refineAgain": "Generate another model",
+    "revisionBreakdown": "Resolved {{resolved}}, still open {{remaining}}, newly found {{new}}.",
+    "remainingChip": "Still open",
+    "modeWriting": "Writing",
+    "modeWritingShort": "Write",
+    "viewResult": "View result",
+    "checkAgain": "Check again",
+    "emptyCorrectnessTitle": "No error check yet",
+    "emptyCorrectnessBody": "This document has no saved error check. Check errors to see clear mistakes with an explanation for each one.",
+    "emptyRefinementTitle": "No goal-level model yet",
+    "emptyRefinementBody": "This document has no saved goal-level model. Generate one to compare against a complete version at your level, with teaching notes."
   },
   "runNotice": {
     "feedbackTitle": "Review finished",
@@ -631,6 +658,26 @@
     "viewJournal": "View Journal",
     "viewTopics": "View Topics",
     "viewDrills": "View Drills",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "refinementTitle": "Model text ready",
+    "refinementDone": "A goal-level model and teaching notes are ready in Writing.",
+    "refinementFailed": "This refinement did not finish. Return to Writing to retry."
+  },
+  "refinement": {
+    "label": "Goal-level refinement (read-only)",
+    "title": "Goal-level refinement",
+    "legend": "Green marks refined wording; grey strike-through marks replaced wording. Neither means an error.",
+    "copyText": "Copy model text",
+    "copiedText": "Model text copied.",
+    "copyNotes": "Copy teaching notes",
+    "copiedNotes": "Teaching notes copied.",
+    "originalLabel": "Your original",
+    "refinedLabel": "Goal-level model",
+    "goal": "Goal {{level}}",
+    "notesTitle": "Teaching notes",
+    "notesCount_one": "{{count}} note",
+    "notesCount_other": "{{count}} notes",
+    "generating": "Writing the goal-level model…",
+    "announceVersion": "Viewing {{version}}, {{count}} teaching notes."
   }
 }

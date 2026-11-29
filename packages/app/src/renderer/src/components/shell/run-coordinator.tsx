@@ -2,6 +2,7 @@ import type {
   DiscussionState,
   DrillGenerationState,
   DrillJudgeState,
+  ReviewMode,
   RunState,
   SecondOpinionState,
   TopicRunState
@@ -29,6 +30,8 @@ interface PublishedRun {
   profileId: string
   status: string
   failure?: { kind: string } | null
+  /** Studio runs split completion copy between correctness and refinement. */
+  mode?: ReviewMode
   /** Topic runs report a failed cache write here. */
   cacheSaved?: boolean
 }
@@ -60,8 +63,12 @@ export function RunCoordinator({
     function published<State extends PublishedRun>(kind: RunKind, state: State): void {
       const current = foreground.current
       if (!current.profileId) return
+      // One feedback channel carries both studio modes; the notice follows the
+      // mode the run started with, never the mode selected after a settle.
+      const runKind: RunKind =
+        kind === 'feedback' && state.mode === 'refinement' ? 'refinement' : kind
       const observation: RunObservation = {
-        kind,
+        kind: runKind,
         runId: state.runId,
         profileId: state.profileId,
         status: state.status,

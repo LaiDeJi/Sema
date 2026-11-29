@@ -12,7 +12,13 @@ import type { SurfaceId } from './shell'
  * coordinator is a thin subscriber around it.
  */
 export type RunKind =
-  'feedback' | 'discussion' | 'second-opinion' | 'topics' | 'drill-generation' | 'drill-judge'
+  | 'feedback'
+  | 'refinement'
+  | 'discussion'
+  | 'second-opinion'
+  | 'topics'
+  | 'drill-generation'
+  | 'drill-judge'
 
 export interface RunIdentity {
   profileId: string
@@ -48,6 +54,7 @@ const CANCELLED = new Set(['cancelled'])
 /** One owner per run kind; the surface a `View …` action returns to. */
 const OWNER_SURFACE: Record<RunKind, SurfaceId> = {
   feedback: 'writing',
+  refinement: 'writing',
   discussion: 'writing',
   'second-opinion': 'journal',
   topics: 'topics',
@@ -144,6 +151,12 @@ export const RUN_NOTICE_COPY: Record<
     title: 'runNotice.feedbackTitle',
     success: 'runNotice.feedbackDone',
     failure: 'runNotice.feedbackFailed',
+    action: 'runNotice.viewWriting'
+  },
+  refinement: {
+    title: 'runNotice.refinementTitle',
+    success: 'runNotice.refinementDone',
+    failure: 'runNotice.refinementFailed',
     action: 'runNotice.viewWriting'
   },
   discussion: {

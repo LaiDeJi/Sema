@@ -1,0 +1,85 @@
+export interface DiffRun {
+  text: string
+  /** True for wording the refinement changed; never an error judgement. */
+  changed: boolean
+}
+
+export interface RefinementDiff {
+  original: DiffRun[]
+  refined: DiffRun[]
+}
+
+/**
+ * Language-agnostic tokenizer for display-only diffing. Latin words stay
+ * whole; CJK scripts are split per character so a changed clause does not
+ * highlight an entire paragraph. Whitespace and punctuation are tokens too.
+ */
+const TOKEN_PATTERN =
+  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|\s+|[^\s]/gu
+
+function tokenize(text: string): string[] {
+  return text.match(TOKEN_PATTERN) ?? []
+}
+
+function isWhitespace(token: string): boolean {
+  return /^\s+$/u.test(token)
+}
+
+function pushRun(runs: DiffRun[], text: string, changed: boolean): void {
+  if (text.length === 0) return
+  const last = runs.at(-1)
+  if (last && last.changed === changed) last.text += text
+  else runs.push({ text, changed })
+}
+
+/**
+ * Word-level longest-common-subsequence diff between the learner's draft and
+ * the refined text. The output is only a reading aid: unchanged prose stays
+ * plain, replaced words get a grey strike in the original column, and refined
+ * words get green marking in the refined column. The green marks the model's
+ * wording, not an error.
+ */
+export function refinementDiff(before: string, after: string): RefinementDiff {
+  const left = tokenize(before)
+  const right = tokenize(after)
+  const width = right.length + 1
+  const table = new Uint32Array((left.length + 1) * width)
+
+  for (let i = left.length - 1; i >= 0; i -= 1) {
+    for (let j = right.length - 1; j >= 0; j -= 1) {
+      table[i * width + j] =
+        left[i] === right[j]
+          ? table[(i + 1) * width + j + 1]! + 1
+          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
+    }
+  }
+
+  const original: DiffRun[] = []
+  const refined: DiffRun[] = []
+  let i = 0
+  let j = 0
+  while (i < left.length && j < right.length) {
+    if (left[i] === right[j]) {
+      pushRun(original, left[i]!, false)
+      pushRun(refined, right[j]!, false)
+      i += 1
+      j += 1
+    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
+      pushRun(original, left[i]!, !isWhitespace(left[i]!))
+      i += 1
+    } else {
+      pushRun(refined, right[j]!, !isWhitespace(right[j]!))
+      j += 1
+    }
+  }
+  while (i < left.length) {
+    pushRun(original, left[i]!, !isWhitespace(left[i]!))
+    i += 1
+  }
+  while (j < right.length) {
+    pushRun(refined, right[j]!, !isWhitespace(right[j]!))
+    j += 1
+  }
+
+  return { original, refined }
+}

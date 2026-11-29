@@ -1,4 +1,4 @@
-import type { DocumentVersion, LanguageId, TargetUnit } from '@sema/shared'
+import { reviewModeOf, type DocumentVersion, type LanguageId, type TargetUnit } from '@sema/shared'
 import {
   useEffect,
   useRef,
@@ -190,6 +190,11 @@ export function VersionMenu({
                 <StudioIcon name="version" className="shrink-0 text-ink-3" />
                 <span className="shrink-0 text-caption font-medium tabular-nums text-ink-2">
                   {row.label}
+                </span>
+                <span className="shrink-0 rounded-full border border-line px-1.5 py-px text-[9px] text-ink-3">
+                  {reviewModeOf(version) === 'refinement'
+                    ? t('feedback.modeRefinementShort')
+                    : t('feedback.modeCorrectnessShort')}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[11px] tabular-nums text-ink-3">
                   · {wordCount(version)} · {formatReviewedAt(version.reviewedAt, locale)}

@@ -45,11 +45,190 @@ describe('review session', () => {
   it('resets cleanly for a different document', () => {
     const previous: ReviewSessionState = {
       documentId: 'd1',
+      workspace: 'correctness',
+      mode: 'correctness',
       reportVersionId: 'v1',
       snapshotOpen: true
     }
     expect(reviewSessionReducer(previous, { type: 'document', documentId: 'd2' })).toEqual(
       initialReviewSession('d2')
     )
+  })
+})
+
+describe('mode transitions', () => {
+  it('adopts the mode of a settled run and opens its snapshot', () => {
+    const state = reviewSessionReducer(initialReviewSession('d1'), {
+      type: 'settled',
+      versionId: 'v2',
+      mode: 'refinement'
+    })
+    expect(state).toMatchObject({ mode: 'refinement', reportVersionId: 'v2', snapshotOpen: true })
+  })
+
+  it('selects an empty mode without pretending the workspace is writing', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1', 'correctness'), {
+      type: 'settled',
+      versionId: 'v1'
+    })
+    state = reviewSessionReducer(state, {
+      type: 'change-mode',
+      mode: 'refinement',
+      versionId: null
+    })
+    expect(state).toMatchObject({
+      workspace: 'refinement',
+      mode: 'refinement',
+      reportVersionId: null,
+      snapshotOpen: false
+    })
+  })
+
+  it('keeps an empty mode selected when its tab is clicked again', () => {
+    const empty = reviewSessionReducer(initialReviewSession('d1'), {
+      type: 'change-mode',
+      mode: 'refinement',
+      versionId: null
+    })
+    const again = reviewSessionReducer(empty, {
+      type: 'change-mode',
+      mode: 'refinement',
+      versionId: null
+    })
+    expect(again).toEqual(empty)
+  })
+
+  it('opens the chosen mode’s saved result and selects its workspace', () => {
+    const state = reviewSessionReducer(initialReviewSession('d1', 'correctness'), {
+      type: 'change-mode',
+      mode: 'refinement',
+      versionId: 'v2'
+    })
+    expect(state).toMatchObject({
+      workspace: 'refinement',
+      mode: 'refinement',
+      reportVersionId: 'v2',
+      snapshotOpen: true
+    })
+  })
+
+  it('moves the workspace with an explicit version choice', () => {
+    const state = reviewSessionReducer(initialReviewSession('d1'), {
+      type: 'select-version',
+      versionId: 'v3',
+      mode: 'refinement'
+    })
+    expect(state).toMatchObject({
+      workspace: 'refinement',
+      mode: 'refinement',
+      reportVersionId: 'v3',
+      snapshotOpen: true
+    })
+  })
+
+  it('keeps the visible workspace while a run starts and closes the snapshot', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1', 'refinement'), {
+      type: 'change-mode',
+      mode: 'refinement',
+      versionId: 'v1'
+    })
+    state = reviewSessionReducer(state, { type: 'start-run', mode: 'refinement' })
+    expect(state).toMatchObject({
+      workspace: 'refinement',
+      mode: 'refinement',
+      reportVersionId: 'v1',
+      snapshotOpen: false
+    })
+  })
+
+  it('restores the report workspace after a cancelled re-run', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1'), {
+      type: 'settled',
+      versionId: 'v1'
+    })
+    state = reviewSessionReducer(state, { type: 'start-run' })
+    state = reviewSessionReducer(state, { type: 'cancel-run', versionId: 'v1' })
+    expect(state).toMatchObject({
+      workspace: 'correctness',
+      mode: 'correctness',
+      reportVersionId: 'v1',
+      snapshotOpen: true
+    })
+  })
+
+  it('returns to the correctness workspace when viewing saved feedback', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1', 'refinement'), {
+      type: 'settled',
+      versionId: 'v2',
+      mode: 'refinement'
+    })
+    state = reviewSessionReducer(state, { type: 'back-to-writing' })
+    state = reviewSessionReducer(state, { type: 'view-feedback' })
+    expect(state).toMatchObject({
+      workspace: 'correctness',
+      mode: 'correctness',
+      reportVersionId: null,
+      snapshotOpen: true
+    })
+    expect(resolveReportVersionId([{ id: 'v1' }], state, null)).toBe('v1')
+  })
+})
+
+describe('writing workspace route', () => {
+  it('keeps the selected review task when 写作 returns to the live editor', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1', 'refinement'), {
+      type: 'settled',
+      versionId: 'v1'
+    })
+    state = reviewSessionReducer(state, { type: 'back-to-writing' })
+    expect(state).toMatchObject({
+      workspace: 'writing',
+      mode: 'refinement',
+      reportVersionId: 'v1',
+      snapshotOpen: false
+    })
+  })
+
+  it('reopens the remembered mode after 写作, even when it was already selected', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1'), {
+      type: 'settled',
+      versionId: 'v2',
+      mode: 'refinement'
+    })
+    state = reviewSessionReducer(state, { type: 'back-to-writing' })
+    expect(state.workspace).toBe('writing')
+
+    state = reviewSessionReducer(state, {
+      type: 'change-mode',
+      mode: 'refinement',
+      versionId: 'v2'
+    })
+    expect(state).toMatchObject({
+      workspace: 'refinement',
+      mode: 'refinement',
+      reportVersionId: 'v2',
+      snapshotOpen: true
+    })
+    expect(resolveReportVersionId([{ id: 'v2' }], state, null)).toBe('v2')
+  })
+
+  it('opens the latest saved correctness result when checking errors', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1', 'refinement'), {
+      type: 'settled',
+      versionId: 'v2',
+      mode: 'refinement'
+    })
+    state = reviewSessionReducer(state, { type: 'back-to-writing' })
+    state = reviewSessionReducer(state, {
+      type: 'change-mode',
+      mode: 'correctness',
+      versionId: 'v1'
+    })
+    expect(state).toMatchObject({
+      workspace: 'correctness',
+      mode: 'correctness',
+      reportVersionId: 'v1',
+      snapshotOpen: true
+    })
   })
 })

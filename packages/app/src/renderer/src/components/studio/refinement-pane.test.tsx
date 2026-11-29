@@ -1,0 +1,100 @@
+import type { Document, DocumentVersion, ProfileSettings } from '@sema/shared'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeAll, describe, expect, it } from 'vitest'
+import i18n from '../../i18n'
+import { RefinementPane } from './refinement-pane'
+
+beforeAll(async () => {
+  await i18n.changeLanguage('zh-CN')
+})
+
+const profile: ProfileSettings = {
+  schemaVersion: 1,
+  id: 'p1',
+  name: '林',
+  l1: 'zh-Hans',
+  targetLanguage: 'en',
+  uiLanguage: 'zh-CN',
+  level: { framework: 'cefr', level: 'B1' },
+  scenarios: []
+}
+
+const document: Document = {
+  schemaVersion: 1,
+  id: 'd1',
+  meta: {
+    title: 'A Late Latte',
+    kind: 'free',
+    targetWords: 20,
+    unit: 'word',
+    createdAt: '2026-11-21T07:00:00.000Z',
+    updatedAt: '2026-11-21T08:00:00.000Z'
+  },
+  working: { type: 'doc' },
+  versions: []
+}
+
+const version: DocumentVersion = {
+  id: 'v1',
+  documentId: 'd1',
+  reviewedAt: '2026-11-21T08:10:00.000Z',
+  mode: 'refinement',
+  text: 'Last weekend I go to a coffee shop.',
+  issues: [],
+  wordCount: 8,
+  model: 'deepseek-chat',
+  elapsedMs: 900,
+  refinement: {
+    text: 'Last weekend I went to a cozy coffee shop.',
+    notesL1: ['过去时保持一致。', '地点表达更自然。', '句子结构清楚。'],
+    goalLevel: { framework: 'cefr', level: 'B1' }
+  }
+}
+
+function render(): string {
+  return renderToStaticMarkup(
+    <RefinementPane
+      document={document}
+      version={version}
+      profile={profile}
+      onAnnounce={() => undefined}
+    />
+  )
+}
+
+describe('goal-level refinement pane', () => {
+  it('shows the original and the exemplar side by side with the goal level', () => {
+    const html = render()
+    const text = html.replace(/<[^>]*>/g, '')
+    expect(html).toContain('你的原文')
+    expect(html).toContain('目标水平示范')
+    expect(html).toContain('CEFR B1')
+    expect(text).toContain('Last weekend I go to a coffee shop.')
+    expect(text).toContain('Last weekend I went to a cozy coffee shop.')
+  })
+
+  it('marks refined wording in green and replaced wording in grey, never as an error', () => {
+    const html = render()
+    expect(html).toContain('<span class="refine-removed">go</span>')
+    expect(html).toContain('<span class="refine-inserted">went</span>')
+    expect(html).toContain('<span class="refine-inserted">cozy</span>')
+    expect(html).toContain(
+      '绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。'
+    )
+    expect(html).not.toContain('灰色标记只表示文字变化')
+    expect(html).not.toContain('review-mark')
+    expect(html).not.toContain('--feedback')
+  })
+
+  it('offers copy-only actions with a collapsible teaching-notes strip', () => {
+    const html = render()
+    expect(html).toContain('复制示范文本')
+    expect(html).toContain('教学提示')
+    expect(html).toContain('3 条')
+    expect(html).toContain('过去时保持一致。')
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).not.toContain('接受')
+    expect(html).not.toContain('应用')
+    expect(html).not.toContain('错题本')
+  })
+})

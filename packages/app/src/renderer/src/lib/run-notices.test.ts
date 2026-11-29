@@ -170,6 +170,7 @@ describe('off-surface run completion notices', () => {
   it('has copy keys for every kind and outcome', () => {
     for (const kind of [
       'feedback',
+      'refinement',
       'discussion',
       'second-opinion',
       'topics',

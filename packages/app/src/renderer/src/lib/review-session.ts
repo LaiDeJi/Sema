@@ -1,11 +1,25 @@
+import type { ReviewMode } from '@sema/shared'
+
 /**
- * Review has two independent pieces of state: which settled version's report
- * is available in the inspector, and whether that version's marked snapshot is
- * shown in the left pane. 回到写作 only closes the snapshot; the report, chosen
+ * The visible writing workspace. Writing is explicit: it is never inferred
+ * from whether a report snapshot happens to be open, so ticking a review mode
+ * with no saved result stays on that mode.
+ */
+export type StudioWorkspace = 'writing' | ReviewMode
+
+/**
+ * Review has four independent pieces of state: which workspace is visible,
+ * which review mode is remembered, which settled version's report is
+ * available, and whether that version's snapshot is shown. 回到写作 only
+ * closes the snapshot and shows the live editor; the mode, report, chosen
  * version, active issue, filter, and mark preference stay where they were.
  */
 export interface ReviewSessionState {
   documentId: string | null
+  /** The explicit studio workspace; correctness and refinement never mix panes. */
+  workspace: StudioWorkspace
+  /** The remembered review task; 写作 keeps it for the next reopen. */
+  mode: ReviewMode
   /** The version whose report the inspector keeps available. */
   reportVersionId: string | null
   /** True while the left pane shows the immutable marked snapshot. */
@@ -13,16 +27,26 @@ export interface ReviewSessionState {
 }
 
 export type ReviewSessionAction =
-  | { type: 'document'; documentId: string | null }
-  | { type: 'settled'; versionId: string }
+  | { type: 'document'; documentId: string | null; mode?: ReviewMode }
+  | { type: 'settled'; versionId: string; mode?: ReviewMode }
   | { type: 'back-to-writing' }
   | { type: 'view-feedback' }
-  | { type: 'select-version'; versionId: string }
-  | { type: 'start-run' }
-  | { type: 'cancel-run'; versionId: string | null }
+  | { type: 'select-version'; versionId: string; mode?: ReviewMode }
+  | { type: 'change-mode'; mode: ReviewMode; versionId: string | null }
+  | { type: 'start-run'; mode?: ReviewMode }
+  | { type: 'cancel-run'; versionId: string | null; mode?: ReviewMode }
 
-export function initialReviewSession(documentId: string | null): ReviewSessionState {
-  return { documentId, reportVersionId: null, snapshotOpen: false }
+export function initialReviewSession(
+  documentId: string | null,
+  mode: ReviewMode = 'correctness'
+): ReviewSessionState {
+  return {
+    documentId,
+    workspace: 'writing',
+    mode,
+    reportVersionId: null,
+    snapshotOpen: false
+  }
 }
 
 export function reviewSessionReducer(
@@ -31,21 +55,70 @@ export function reviewSessionReducer(
 ): ReviewSessionState {
   switch (action.type) {
     case 'document':
-      return initialReviewSession(action.documentId)
+      return initialReviewSession(action.documentId, action.mode ?? 'correctness')
     case 'settled':
-      return { ...state, reportVersionId: action.versionId, snapshotOpen: true }
+      return {
+        ...state,
+        workspace: action.mode ?? state.mode,
+        mode: action.mode ?? state.mode,
+        reportVersionId: action.versionId,
+        snapshotOpen: true
+      }
     case 'back-to-writing':
-      return { ...state, snapshotOpen: false }
+      return { ...state, workspace: 'writing', snapshotOpen: false }
     case 'view-feedback':
-      return { ...state, snapshotOpen: true }
+      // 查看反馈 is always the saved correctness report, never the remembered
+      // refinement task. A remembered correctness version reopens unchanged; a
+      // refinement id cannot resolve in correctness mode and falls back to the
+      // latest correctness result when rendered.
+      return {
+        ...state,
+        workspace: 'correctness',
+        mode: 'correctness',
+        reportVersionId: state.mode === 'correctness' ? state.reportVersionId : null,
+        snapshotOpen: true
+      }
     case 'select-version':
-      return { ...state, reportVersionId: action.versionId, snapshotOpen: true }
+      return {
+        ...state,
+        workspace: action.mode ?? state.mode,
+        mode: action.mode ?? state.mode,
+        reportVersionId: action.versionId,
+        snapshotOpen: true
+      }
+    case 'change-mode':
+      // A tab click always selects its workspace. With a saved result the
+      // latest snapshot opens; without one the mode stays selected and the
+      // surface shows its empty panel.
+      return action.versionId
+        ? {
+            ...state,
+            workspace: action.mode,
+            mode: action.mode,
+            reportVersionId: action.versionId,
+            snapshotOpen: true
+          }
+        : {
+            ...state,
+            workspace: action.mode,
+            mode: action.mode,
+            reportVersionId: null,
+            snapshotOpen: false
+          }
     case 'start-run':
-      return { ...state, snapshotOpen: false }
+      // The run owns the loading surface while the workspace it belongs to
+      // stays selected.
+      return { ...state, mode: action.mode ?? state.mode, snapshotOpen: false }
     case 'cancel-run':
       return action.versionId
-        ? { ...state, reportVersionId: action.versionId, snapshotOpen: true }
-        : { ...state, snapshotOpen: false }
+        ? {
+            ...state,
+            workspace: action.mode ?? state.mode,
+            mode: action.mode ?? state.mode,
+            reportVersionId: action.versionId,
+            snapshotOpen: true
+          }
+        : { ...state, mode: action.mode ?? state.mode, snapshotOpen: false }
   }
 }
 

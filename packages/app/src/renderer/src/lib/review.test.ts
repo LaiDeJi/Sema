@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Issue, RunState } from '@sema/shared'
+import type { DocumentVersion, Issue, RunState } from '@sema/shared'
 import {
   categoryCounts,
   categoryFilterAfterSelection,
+  correctnessReportForText,
   filteredIssues,
+  latestCorrectnessReport,
   liveFiledIssueCount,
   reviewKeyAction,
   reviewParagraphs,
@@ -209,5 +211,57 @@ describe('live filing line', () => {
     expect(liveFiledIssueCount({ ...run, status: 'failed' }, { id: 'v1' })).toBeNull()
     expect(liveFiledIssueCount({ ...run, documentVersionId: null }, { id: 'v1' })).toBeNull()
     expect(liveFiledIssueCount(null, { id: 'v1' })).toBeNull()
+  })
+
+  it('hides it when the click reused a saved report without a model call', () => {
+    expect(liveFiledIssueCount({ ...run, reused: true }, { id: 'v1' })).toBeNull()
+  })
+})
+
+describe('saved correctness report lookup', () => {
+  function version(overrides: Partial<DocumentVersion> = {}): DocumentVersion {
+    return {
+      id: 'v1',
+      documentId: 'd1',
+      reviewedAt: '2026-11-21T08:00:00.000Z',
+      text: 'A late latte.',
+      issues: [],
+      summaryL1: '整体清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 3,
+      model: 'model-a',
+      elapsedMs: 1000,
+      ...overrides
+    }
+  }
+
+  it('matches only a valid correctness report on exactly the live text', () => {
+    const older = version({ id: 'v1', text: 'First draft.' })
+    const latest = version({ id: 'v2', text: 'Second draft.' })
+    expect(correctnessReportForText([older, latest], 'First draft.')?.id).toBe('v1')
+    expect(correctnessReportForText([older, latest], 'Third draft.')).toBeNull()
+  })
+
+  it('never treats a refinement version as a correctness result', () => {
+    const refinement = version({
+      id: 'v2',
+      mode: 'refinement',
+      summaryL1: undefined,
+      estimatedLevel: undefined,
+      refinement: {
+        text: 'A polished late latte.',
+        notesL1: ['提示一。', '提示二。', '提示三。'],
+        goalLevel: { framework: 'cefr', level: 'B1' }
+      }
+    })
+    expect(correctnessReportForText([refinement], 'A late latte.')).toBeNull()
+    expect(latestCorrectnessReport([refinement])).toBeNull()
+  })
+
+  it('skips an invalid stored report and finds the latest valid one', () => {
+    const valid = version({ id: 'v1' })
+    const invalid = version({ id: 'v2', summaryL1: 'test' })
+    expect(latestCorrectnessReport([valid, invalid])?.id).toBe('v1')
+    expect(correctnessReportForText([valid, invalid], 'A late latte.')?.id).toBe('v1')
   })
 })

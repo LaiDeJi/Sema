@@ -1,4 +1,5 @@
-import type { Issue, RunState } from '@sema/shared'
+import { reviewModeOf, type DocumentVersion, type Issue, type RunState } from '@sema/shared'
+import { reviewIsDisplayable } from './review-availability'
 
 export interface ReviewSegment {
   text: string
@@ -28,6 +29,8 @@ export function liveFiledIssueCount(
 ): number | null {
   if (!run || version === null) return null
   if (run.status !== 'settled' && run.status !== 'settled-empty') return null
+  // A reused report was filed by its original run; this click filed nothing.
+  if (run.reused) return null
   return run.documentVersionId === version.id ? run.filedIssueCount : null
 }
 
@@ -225,4 +228,37 @@ function segmentLine(
     else segments.push({ text: text.slice(start, end), issueId })
   }
   return segments
+}
+
+/** The latest valid correctness report anywhere in the document. */
+export function latestCorrectnessReport(
+  versions: readonly DocumentVersion[]
+): DocumentVersion | null {
+  return (
+    [...versions]
+      .reverse()
+      .find((version) => reviewModeOf(version) === 'correctness' && reviewIsDisplayable(version)) ??
+    null
+  )
+}
+
+/**
+ * The saved correctness report computed on exactly the live text. This is the
+ * only state where 查看结果 may replace the primary review action; a refinement
+ * version never matches, even when its original text is identical.
+ */
+export function correctnessReportForText(
+  versions: readonly DocumentVersion[],
+  text: string
+): DocumentVersion | null {
+  return (
+    [...versions]
+      .reverse()
+      .find(
+        (version) =>
+          reviewModeOf(version) === 'correctness' &&
+          reviewIsDisplayable(version) &&
+          version.text === text
+      ) ?? null
+  )
 }

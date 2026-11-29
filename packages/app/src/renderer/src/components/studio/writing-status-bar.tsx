@@ -1,7 +1,7 @@
 import type { LanguageId, TargetUnit } from '@sema/shared'
 import { useTranslation } from 'react-i18next'
 import type { JSX } from 'react'
-import { unitLabel } from '../../lib/documents'
+import { unitLabel, type DocumentGate } from '../../lib/documents'
 
 export interface WritingStatusBarProps {
   wordCount: number
@@ -10,6 +10,8 @@ export interface WritingStatusBarProps {
   targetLanguage: LanguageId
   /** `practice` shows progress against the minimum; `free` shows a plain count. */
   kind: 'free' | 'practice'
+  /** Below the practice minimum: explain the disabled feedback action. */
+  blocked?: DocumentGate | null
 }
 
 /**
@@ -22,10 +24,12 @@ export function WritingStatusBar({
   targetWords,
   unit,
   targetLanguage,
-  kind
+  kind,
+  blocked = null
 }: WritingStatusBarProps): JSX.Element {
   const { t } = useTranslation()
   const label = unitLabel(t, targetLanguage, unit, wordCount)
+  const targetUnit = unitLabel(t, targetLanguage, unit, targetWords)
   const countLabel =
     kind === 'practice'
       ? t('writingStatus.progress', { count: wordCount, target: targetWords, unit: label })
@@ -35,9 +39,18 @@ export function WritingStatusBar({
     <footer
       aria-label={t('writingStatus.label')}
       data-footer="writing"
-      className="flex h-[var(--chrome-footer)] shrink-0 items-center border-t border-line bg-card px-4 max-[760px]:px-2.5"
+      className="flex h-[var(--chrome-footer)] shrink-0 items-center gap-3 border-t border-line bg-card px-4 max-[760px]:px-2.5"
     >
-      <span className="text-label tabular-nums text-ink-2">{countLabel}</span>
+      <span className="shrink-0 text-label tabular-nums text-ink-2">{countLabel}</span>
+      {blocked && (
+        <span className="min-w-0 truncate text-micro text-ink-3">
+          {t('inspector.blocked', {
+            target: blocked.minimum,
+            unit: targetUnit,
+            remaining: blocked.remaining
+          })}
+        </span>
+      )}
     </footer>
   )
 }

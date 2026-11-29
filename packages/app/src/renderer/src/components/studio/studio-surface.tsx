@@ -1,4 +1,11 @@
-import type { ProfileSettings, RunFailureKind } from '@sema/shared'
+import {
+  failureActions,
+  failureCopy,
+  reviewModeOf,
+  type ProfileSettings,
+  type ReviewMode,
+  type RunFailureKind
+} from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
@@ -6,6 +13,8 @@ import type { TopicHandoff } from '../../lib/topics'
 import { documentGate } from '../../lib/documents'
 import {
   categoryFilterAfterSelection,
+  correctnessReportForText,
+  latestCorrectnessReport,
   orderIssues,
   reviewKeyAction,
   versionLabel
@@ -27,6 +36,8 @@ import {
   type NewDocumentPrefill,
   type NewDocumentSubmission
 } from './new-document-panel'
+import { RefinementPane } from './refinement-pane'
+import { ReviewEmptyPanel } from './review-empty-panel'
 import { ReviewPane } from './review-pane'
 import { TopBar } from './top-bar'
 import { useDocumentSession } from './use-document-session'
@@ -53,11 +64,16 @@ export interface StudioSurfaceProps {
 }
 
 /**
- * The writing surface: its own 54px document bar above the two panes. Main is
- * the only durable copy of the document; a surface switch unmounts this tree,
- * so the session flushes the working draft on the way out. A feedback run
- * belongs to main's per-document registry, so switching surfaces or profiles
- * never cancels it — this tree rehydrates on the way back.
+ * The writing surface has three explicit shapes (docs/design/feedback-studio.md):
+ *
+ * - write mode: one manuscript column, no inspector;
+ * - correctness: immutable marked text plus the issue inspector;
+ * - refinement: original and goal-level exemplar in two columns, with a
+ *   collapsible teaching-notes strip.
+ *
+ * Main is the only durable copy of the document. A feedback run belongs to
+ * main's per-document registry, so switching surfaces or profiles never
+ * cancels it; this tree rehydrates on the way back.
  */
 export function StudioSurface({
   profile,
@@ -70,12 +86,13 @@ export function StudioSurface({
   focusRequest = 0,
   onFocusConsumed
 }: StudioSurfaceProps): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const session = useDocumentSession(profile.id)
   const runSession = useFeedbackRun(profile.id, session.document?.id ?? null, () => {
     void session.refresh()
   })
   const run = runSession.run
+  const runMode = run?.mode ?? 'correctness'
   const feedbackHydrated = runSession.hydrated
   const running = run?.status === 'running'
   const documentId = session.document?.id ?? null
@@ -119,14 +136,22 @@ export function StudioSurface({
     if (running) cancelButtonRef.current?.focus()
   }, [running])
 
-  // Review has two independent pieces: the report stays available in the
-  // inspector, while the left pane swaps between the draft and the marked
-  // snapshot. 回到写作 only closes the snapshot; View feedback reopens it with
-  // zero model calls.
+  // A newly opened document resumes the mode of its latest saved version;
+  // subsequent document refreshes never override an explicit mode choice.
+  const latestSavedVersion = session.document?.versions.at(-1)
   const reviewSession =
     storedReviewSession.documentId === documentId
       ? storedReviewSession
-      : initialReviewSession(documentId)
+      : initialReviewSession(
+          documentId,
+          latestSavedVersion ? reviewModeOf(latestSavedVersion) : 'correctness'
+        )
+  const mode = reviewSession.mode
+  /** The workspace is explicit; Writing is never inferred from a closed report. */
+  const workspace = reviewSession.workspace
+  const reviewWorkspace = workspace !== 'writing'
+  /** While a run is live, its own mode owns the loading copy and the switch. */
+  const activeMode = running ? runMode : mode
   const dispatchReview = useCallback(
     (action: ReviewSessionAction): void => {
       setStoredReviewSession((current) =>
@@ -138,30 +163,38 @@ export function StudioSurface({
     },
     [documentId]
   )
-  const settledRunId =
-    run && (run.status === 'settled' || run.status === 'settled-empty') ? run.runId : null
-  const settledVersionId =
+  const settledRunVersionId =
     run && (run.status === 'settled' || run.status === 'settled-empty')
       ? run.documentVersionId
       : null
   const versions = session.document?.versions ?? []
-  const reviewVersionId = resolveReportVersionId(versions, reviewSession, settledVersionId)
-  const reviewVersion = versions.find((version) => version.id === reviewVersionId) ?? null
+  const modeVersions = versions.filter((version) => reviewModeOf(version) === mode)
+  const settledVersionId = runMode === mode ? settledRunVersionId : null
+  const reviewVersionId = resolveReportVersionId(modeVersions, reviewSession, settledVersionId)
+  const reviewVersion = modeVersions.find((version) => version.id === reviewVersionId) ?? null
   const presentation = reviewPresentation(reviewVersion, {
     snapshotOpen: reviewSession.snapshotOpen,
     running,
-    runFailed: run?.status === 'failed'
+    runFailed: run?.status === 'failed' && runMode === mode
   })
-  const reviewing = presentation.reviewing
-  const reportAvailable = presentation.reportAvailable
+  const reviewing = presentation.reviewing && reviewVersion !== null
   const reviewUnavailable = presentation.unavailable
-  const defaultIssueId = reviewVersion ? (orderIssues(reviewVersion.issues)[0]?.id ?? null) : null
+  const correctnessVersion =
+    reviewVersion !== null && reviewModeOf(reviewVersion) === 'correctness' ? reviewVersion : null
+  const latestCorrectnessVersion = latestCorrectnessReport(versions)
+  const correctnessReportAvailable = latestCorrectnessVersion !== null
+  const matchedCorrectnessVersion = correctnessReportForText(versions, session.liveText)
+  const correctnessTextUnchanged = matchedCorrectnessVersion !== null
+  const currentRun = running || runMode === mode ? run : null
+  const defaultIssueId = correctnessVersion
+    ? (orderIssues(correctnessVersion.issues)[0]?.id ?? null)
+    : null
   const effectiveActiveIssueId =
-    activeIssueId && reviewVersion?.issues.some((issue) => issue.id === activeIssueId)
+    activeIssueId && correctnessVersion?.issues.some((issue) => issue.id === activeIssueId)
       ? activeIssueId
       : defaultIssueId
-  const seenKey = reviewVersion
-    ? `${reviewVersion.id}:${reviewVersion.reviewedAt}:${reviewVersion.issues
+  const seenKey = correctnessVersion
+    ? `${correctnessVersion.id}:${correctnessVersion.reviewedAt}:${correctnessVersion.issues
         .map((issue) => issue.id)
         .join(',')}`
     : null
@@ -173,14 +206,15 @@ export function StudioSurface({
     setAnnouncement({ text, nonce: announceNonce.current })
   }, [])
 
-  // A settled run opens its snapshot once. Returning from 回到写作 keeps the
-  // same run adopted, so it does not pop open again until View feedback.
+  // A settled run opens its snapshot once and reveals the mode it belongs to.
+  // Returning via 写作 keeps the same run adopted, so it does not pop open
+  // again until 查看反馈.
   useEffect(() => {
-    if (!settledRunId || !settledVersionId) return
-    if (adoptedRunRef.current === settledRunId) return
-    adoptedRunRef.current = settledRunId
-    dispatchReview({ type: 'settled', versionId: settledVersionId })
-  }, [dispatchReview, settledRunId, settledVersionId])
+    if (!settledRunVersionId || !run || run.status === 'running') return
+    if (adoptedRunRef.current === run.runId) return
+    adoptedRunRef.current = run.runId
+    dispatchReview({ type: 'settled', versionId: settledRunVersionId, mode: runMode })
+  }, [dispatchReview, run, runMode, settledRunVersionId])
 
   function openNewDocument(next: NewDocumentPrefill | null = null): void {
     setDismissedTopic(pendingTopic)
@@ -200,7 +234,7 @@ export function StudioSurface({
     session: session.status,
     hasDocument: session.document !== null,
     feedbackHydrated,
-    reviewing,
+    reviewing: reviewing || reviewWorkspace,
     running,
     panelVisible
   })
@@ -262,11 +296,11 @@ export function StudioSurface({
     if (!session.document) return
     if (reviewVersion) previousReviewId.current = reviewVersion.id
     else if (run?.status !== 'failed') previousReviewId.current = null
-    dispatchReview({ type: 'start-run' })
+    dispatchReview({ type: 'start-run', mode })
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     // Main reviews its persisted copy, so the last keystroke must land first.
     await session.flush()
-    await runSession.start()
+    await runSession.start(mode)
   }
 
   async function cancelRun(): Promise<void> {
@@ -277,10 +311,10 @@ export function StudioSurface({
       documentId &&
       session.document?.versions.some((version) => version.id === previous)
     ) {
-      dispatchReview({ type: 'cancel-run', versionId: previous })
+      dispatchReview({ type: 'cancel-run', versionId: previous, mode })
       updateReviewUi({ activeIssueId: null, categoryFilter: null })
     } else {
-      dispatchReview({ type: 'cancel-run', versionId: null })
+      dispatchReview({ type: 'cancel-run', versionId: null, mode })
     }
   }
 
@@ -291,28 +325,72 @@ export function StudioSurface({
   }
 
   function viewFeedback(): void {
+    // The visible secondary action belongs to the saved correctness report, not
+    // to whichever review task happens to be remembered.
+    if (latestCorrectnessVersion) {
+      selectVersion(latestCorrectnessVersion.id)
+      return
+    }
     dispatchReview({ type: 'view-feedback' })
+  }
+
+  function viewResult(): void {
+    if (matchedCorrectnessVersion) {
+      selectVersion(matchedCorrectnessVersion.id)
+      return
+    }
+    void startRun()
   }
 
   function selectVersion(versionId: string): void {
     if (!session.document || !documentId) return
     const version = session.document.versions.find((entry) => entry.id === versionId)
     if (!version) return
+    const selectedMode = reviewModeOf(version)
     // The whole snapshot swaps together: text, marks, cards, summary, level.
-    dispatchReview({ type: 'select-version', versionId })
+    dispatchReview({ type: 'select-version', versionId, mode: selectedMode })
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     announce(
-      t('feedback.announceVersion', {
-        version: versionLabel(session.document.versions, versionId) ?? '',
-        count: version.issues.length
-      })
+      selectedMode === 'refinement'
+        ? t('refinement.announceVersion', {
+            version: versionLabel(session.document.versions, versionId) ?? '',
+            count: version.refinement?.notesL1.length ?? 0
+          })
+        : t('feedback.announceVersion', {
+            version: versionLabel(session.document.versions, versionId) ?? '',
+            count: version.issues.length
+          })
     )
+  }
+
+  function changeMode(next: ReviewMode): void {
+    if (running) return
+    const nextVersions = versions.filter((version) => reviewModeOf(version) === next)
+    const latest = nextVersions.at(-1)
+    updateReviewUi({ activeIssueId: null, categoryFilter: null })
+    // A tab click always selects that workspace, including the mode already
+    // remembered after 写作. A saved result opens; no result shows the empty
+    // mode panel and waits for the explicit action in the docbar or panel.
+    dispatchReview({ type: 'change-mode', mode: next, versionId: latest?.id ?? null })
+    if (latest) {
+      announce(
+        next === 'refinement'
+          ? t('refinement.announceVersion', {
+              version: versionLabel(versions, latest.id) ?? '',
+              count: latest.refinement?.notesL1.length ?? 0
+            })
+          : t('feedback.announceVersion', {
+              version: versionLabel(versions, latest.id) ?? '',
+              count: latest.issues.length
+            })
+      )
+    }
   }
 
   const activate = useCallback(
     (issueId: string, source: 'mark' | 'card' | 'queue'): void => {
-      const issue = reviewVersion?.issues.find((entry) => entry.id === issueId)
-      if (!issue || !reviewVersion) return
+      const issue = correctnessVersion?.issues.find((entry) => entry.id === issueId)
+      if (!issue || !correctnessVersion) return
       // A selection outside the active chip filter snaps the card list to 全部.
       updateReviewUi({
         activeIssueId: issueId,
@@ -325,7 +403,7 @@ export function StudioSurface({
         setFocusCardToken((token) => token + 1)
       }
 
-      const ordered = orderIssues(reviewVersion.issues)
+      const ordered = orderIssues(correctnessVersion.issues)
       announce(
         t('feedback.announceIssue', {
           index: ordered.findIndex((entry) => entry.id === issue.id) + 1,
@@ -334,17 +412,17 @@ export function StudioSurface({
         })
       )
     },
-    [announce, categoryFilter, reviewVersion, t, updateReviewUi]
+    [announce, categoryFilter, correctnessVersion, t, updateReviewUi]
   )
 
   useEffect(() => {
-    if (!reviewVersion || !documentId || !seenKey || reviewUnavailable) return
+    if (!correctnessVersion || !documentId || !seenKey || reviewUnavailable) return
     let active = true
     void window.sema.journal
       .seenCounts({
         profileId: profile.id,
         documentId,
-        documentVersionId: reviewVersion.id
+        documentVersionId: correctnessVersion.id
       })
       .then((counts) => {
         if (active) setSeenState({ key: seenKey, counts })
@@ -356,11 +434,11 @@ export function StudioSurface({
       active = false
     }
     // seenKey changes when an unchanged re-run replaces the report with new ids.
-  }, [documentId, profile.id, reviewVersion, reviewUnavailable, seenKey])
+  }, [correctnessVersion, documentId, profile.id, reviewUnavailable, seenKey])
 
   useEffect(() => {
-    if (!reviewing || running || !reviewVersion) return
-    const ordered = orderIssues(reviewVersion.issues)
+    if (!reviewing || running || !correctnessVersion) return
+    const ordered = orderIssues(correctnessVersion.issues)
     const onKeyDown = (event: KeyboardEvent): void => {
       const action = reviewKeyAction(event, event.target)
       if (!action) return
@@ -371,7 +449,23 @@ export function StudioSurface({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [effectiveActiveIssueId, reviewVersion, reviewing, running, activate])
+  }, [effectiveActiveIssueId, correctnessVersion, reviewing, running, activate])
+
+  const failure = run?.status === 'failed' && runMode === mode ? run.failure : null
+  const failureText = failure ? failureCopy(failure, i18n.language) : null
+  // A selected review mode with no displayable result is its own workspace:
+  // it never falls back to the live editor, and it never auto-starts a call.
+  const emptyMode: ReviewMode | null =
+    !reviewing &&
+    !running &&
+    failure === null &&
+    !reviewUnavailable &&
+    modeVersions.length === 0 &&
+    session.status === 'ready' &&
+    session.document !== null &&
+    workspace !== 'writing'
+      ? workspace
+      : null
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -385,27 +479,141 @@ export function StudioSurface({
         onNewDocument={() => openNewDocument()}
         running={running}
         reviewing={reviewing}
-        reportAvailable={reportAvailable}
-        currentVersionId={presentation.available ? (reviewVersion?.id ?? null) : null}
+        correctnessReportAvailable={correctnessReportAvailable}
+        correctnessTextUnchanged={correctnessTextUnchanged}
+        currentVersionId={reviewVersion?.id ?? latestSavedVersion?.id ?? null}
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
-        phase={run?.status ?? 'idle'}
-        hasReport={(session.document?.versions.length ?? 0) > 0}
+        hasReport={modeVersions.length > 0}
+        mode={activeMode}
+        workspace={workspace}
+        onModeChange={changeMode}
         onStart={() => void startRun()}
         onCancel={() => void cancelRun()}
         onBackToWriting={backToWriting}
         onViewFeedback={viewFeedback}
+        onViewResult={viewResult}
       />
 
       <div
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         aria-busy={running || undefined}
       >
-        <div className="flex min-h-0 flex-1 overflow-hidden max-[1100px]:flex-col">
+        {reviewing && reviewVersion ? (
+          reviewModeOf(reviewVersion) === 'refinement' ? (
+            <RefinementPane
+              document={session.document!}
+              version={reviewVersion}
+              profile={profile}
+              onAnnounce={announce}
+            />
+          ) : (
+            <div className="flex min-h-0 flex-1 overflow-hidden max-[620px]:flex-col">
+              <div
+                className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                data-editor-pane=""
+              >
+                <ReviewPane
+                  document={session.document!}
+                  version={reviewVersion}
+                  profile={profile}
+                  activeIssueId={effectiveActiveIssueId}
+                  showAllMarks={showAllMarks}
+                  scrollMarkToken={scrollMarkToken}
+                  onActivate={(issueId) => activate(issueId, 'mark')}
+                />
+              </div>
+              <InspectorPane
+                document={session.document}
+                wordCount={session.wordCount}
+                run={currentRun}
+                version={reviewVersion}
+                profileId={profile.id}
+                documentId={documentId}
+                l1={profile.l1}
+                targetLanguage={profile.targetLanguage}
+                activeIssueId={effectiveActiveIssueId}
+                categoryFilter={categoryFilter}
+                onCategoryFilter={(category) => updateReviewUi({ categoryFilter: category })}
+                seenCounts={seenCounts}
+                showAllMarks={showAllMarks}
+                onToggleMarks={() => updateReviewUi({ showAllMarks: !showAllMarks })}
+                focusCardToken={focusCardToken}
+                scrollCardToken={scrollCardToken}
+                onActivate={(issueId, source) => activate(issueId, source)}
+                onStart={() => void startRun()}
+                onCheckConnection={(kind) => onCheckConnection?.(kind)}
+                onRefreshDocument={() => void session.refresh()}
+              />
+            </div>
+          )
+        ) : emptyMode ? (
+          <ReviewEmptyPanel
+            mode={emptyMode}
+            targetLanguage={profile.targetLanguage}
+            unit={session.document?.meta.unit ?? 'word'}
+            blocked={gate !== null && !gate.met ? gate : null}
+            onStart={() => void startRun()}
+          />
+        ) : (
           <div
             className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
             data-editor-pane=""
           >
+            {failure && failureText && (
+              <div className="shrink-0 border-b border-line bg-panel px-4 py-2.5 max-[760px]:px-3">
+                <div className="mx-auto flex max-w-[680px] flex-wrap items-baseline gap-x-3 gap-y-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-caption font-medium text-feedback">{failureText.headline}</p>
+                    <p className="mt-0.5 text-[11px] leading-[1.7] text-ink-2">
+                      {failureText.sentence}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {failureActions(failure.kind).map((action, index) =>
+                      action === 'retry' ? (
+                        <Button
+                          key={action}
+                          variant={index === 0 ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => void startRun()}
+                        >
+                          {t('feedback.retry')}
+                        </Button>
+                      ) : (
+                        <Button
+                          key={action}
+                          variant={index === 0 ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => onCheckConnection?.(failure.kind)}
+                        >
+                          {t('feedback.checkConnection')}
+                        </Button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!failure && reviewUnavailable && reviewVersion && (
+              <div className="shrink-0 border-b border-line bg-panel px-4 py-2.5 max-[760px]:px-3">
+                <div className="mx-auto flex max-w-[680px] flex-wrap items-baseline gap-x-3 gap-y-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-caption font-medium text-ink">
+                      {t('feedback.unavailableTitle')}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-[1.7] text-ink-2">
+                      {t('feedback.unavailableBody')}
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => void startRun()}>
+                    {t('feedback.checkAgain')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div
               className={cn(
                 'flex min-h-0 flex-1 flex-col overflow-hidden',
@@ -431,19 +639,7 @@ export function StudioSurface({
                 </div>
               )}
 
-              {session.status === 'ready' && session.document && reviewing && reviewVersion && (
-                <ReviewPane
-                  document={session.document}
-                  version={reviewVersion}
-                  profile={profile}
-                  activeIssueId={effectiveActiveIssueId}
-                  showAllMarks={showAllMarks}
-                  scrollMarkToken={scrollMarkToken}
-                  onActivate={(issueId) => activate(issueId, 'mark')}
-                />
-              )}
-
-              {session.status === 'ready' && session.document && !reviewing && (
+              {session.status === 'ready' && session.document && (
                 <EditorPane
                   key={`${profile.id}:${session.document.id}`}
                   document={session.document}
@@ -493,8 +689,15 @@ export function StudioSurface({
                 >
                   <div className="run-hairline" aria-hidden="true" />
                   <p className="mt-3 text-control font-medium text-ink">
-                    {t('feedback.reviewing')}
+                    {activeMode === 'refinement'
+                      ? t('refinement.generating')
+                      : t('feedback.reviewing')}
                   </p>
+                  {activeMode === 'correctness' && (run?.issuesReceived ?? 0) > 0 && (
+                    <p className="mt-1 text-micro tabular-nums text-ink-3">
+                      {t('feedback.reviewingCount', { count: run?.issuesReceived ?? 0 })}
+                    </p>
+                  )}
                   {run?.slow && (
                     <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
                   )}
@@ -510,43 +713,23 @@ export function StudioSurface({
               </div>
             )}
           </div>
-
-          <InspectorPane
-            document={session.document}
-            wordCount={session.wordCount}
-            run={run}
-            version={running || reviewUnavailable ? null : reviewVersion}
-            reviewUnavailable={reviewUnavailable}
-            profileId={profile.id}
-            documentId={documentId}
-            l1={profile.l1}
-            targetLanguage={profile.targetLanguage}
-            activeIssueId={effectiveActiveIssueId}
-            categoryFilter={categoryFilter}
-            onCategoryFilter={(category) => updateReviewUi({ categoryFilter: category })}
-            seenCounts={seenCounts}
-            showAllMarks={showAllMarks}
-            onToggleMarks={() => updateReviewUi({ showAllMarks: !showAllMarks })}
-            focusCardToken={focusCardToken}
-            scrollCardToken={scrollCardToken}
-            onActivate={(issueId, source) => activate(issueId, source)}
-            onStart={() => void startRun()}
-            onCheckConnection={(kind) => onCheckConnection?.(kind)}
-            onRefreshDocument={() => void session.refresh()}
-          />
-        </div>
-
-        {!reviewing && session.status === 'ready' && session.document && (
-          <div className={cn('shrink-0', running && 'opacity-45')}>
-            <WritingStatusBar
-              wordCount={session.wordCount}
-              targetWords={session.document.meta.targetWords}
-              unit={session.document.meta.unit}
-              targetLanguage={profile.targetLanguage}
-              kind={session.document.meta.kind}
-            />
-          </div>
         )}
+
+        {workspace === 'writing' &&
+          !reviewing &&
+          session.status === 'ready' &&
+          session.document && (
+            <div className={cn('shrink-0', running && 'opacity-45')}>
+              <WritingStatusBar
+                wordCount={session.wordCount}
+                targetWords={session.document.meta.targetWords}
+                unit={session.document.meta.unit}
+                targetLanguage={profile.targetLanguage}
+                kind={session.document.meta.kind}
+                blocked={gate !== null && !gate.met ? gate : null}
+              />
+            </div>
+          )}
       </div>
 
       {panelVisible && (

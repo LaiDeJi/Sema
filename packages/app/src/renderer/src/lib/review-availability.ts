@@ -1,19 +1,42 @@
-import { invalidFeedbackFields, type DocumentVersion } from '@sema/shared'
+import {
+  invalidFeedbackFields,
+  invalidRefinementFields,
+  reviewModeOf,
+  type DocumentVersion
+} from '@sema/shared'
+
+type DisplayableVersion = Pick<
+  DocumentVersion,
+  'mode' | 'summaryL1' | 'estimatedLevel' | 'issues' | 'refinement'
+>
 
 /**
- * Whether a stored version may be rendered as a review. A version saved before
- * the invalid-content gate existed can contain placeholder prose, a bare test
- * word, or a schema field name; it is kept on disk but shown only as an
- * unavailable review with the existing Review again action.
+ * Whether a stored version may be rendered. Correctness reports keep the
+ * invalid-content gate; refinement versions check their own payload. A version
+ * saved before either mode existed has no mode and is a correctness report.
  */
-export function invalidReviewFields(
-  version: Pick<DocumentVersion, 'summaryL1' | 'issues'> | null | undefined
-): string[] {
-  return version ? invalidFeedbackFields(version) : []
+export function invalidReviewFields(version: DisplayableVersion | null | undefined): string[] {
+  if (!version) return []
+  if (reviewModeOf(version) === 'refinement') {
+    return invalidRefinementFields(version.refinement ?? { text: '', notesL1: [] })
+  }
+
+  const invalid: string[] = []
+  if (!version.summaryL1) invalid.push('summaryL1')
+  else {
+    invalid.push(
+      ...invalidFeedbackFields({
+        summaryL1: version.summaryL1,
+        issues: version.issues
+      })
+    )
+  }
+  if (!version.estimatedLevel) invalid.push('estimatedLevel')
+  return invalid
 }
 
 export function reviewIsDisplayable(
-  version: Pick<DocumentVersion, 'summaryL1' | 'issues'> | null | undefined
+  version: DisplayableVersion | null | undefined
 ): version is DocumentVersion {
   return version !== null && version !== undefined && invalidReviewFields(version).length === 0
 }
@@ -25,19 +48,17 @@ export interface ReviewPresentation {
   unavailable: boolean
   /** The left pane may show the immutable marked snapshot. */
   reviewing: boolean
-  /** View feedback / version selection may open the report. */
-  reportAvailable: boolean
   /** Detector field paths for the unavailable state; empty when valid. */
   invalidFields: string[]
 }
 
 /**
- * The one decision the studio and inspector share. `reportAvailable` already
- * includes a failed live run: a failed run never leaves an older report looking
- * current, while an invalid stored version never opens at all.
+ * The one decision the studio and inspector share. A failed live run never
+ * leaves an older report looking current, while an invalid stored version
+ * never opens at all.
  */
 export function reviewPresentation(
-  version: Pick<DocumentVersion, 'summaryL1' | 'issues'> | null,
+  version: DisplayableVersion | null,
   state: { snapshotOpen: boolean; running: boolean; runFailed: boolean }
 ): ReviewPresentation {
   const invalidFields = invalidReviewFields(version)
@@ -46,7 +67,6 @@ export function reviewPresentation(
     available,
     unavailable: version !== null && invalidFields.length > 0,
     reviewing: available && state.snapshotOpen && !state.running,
-    reportAvailable: available && !state.running && !state.runFailed,
     invalidFields
   }
 }

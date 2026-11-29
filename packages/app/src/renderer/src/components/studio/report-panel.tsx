@@ -47,6 +47,8 @@ export interface ReportPanelProps {
   /** Re-reads the document after a follow-up question or answer is saved. */
   onRefreshDocument?: () => void
   onCheckConnection?: (kind?: RunFailureKind) => void
+  /** Revision checks only: current issues that survived from the prior report. */
+  remainingIssueIds?: ReadonlySet<string>
 }
 
 /**
@@ -77,7 +79,8 @@ export function ReportPanel({
   onActivate,
   onAnnounce,
   onRefreshDocument,
-  onCheckConnection
+  onCheckConnection,
+  remainingIssueIds
 }: ReportPanelProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const copyLanguage = copyLanguageFor(i18n.language)
@@ -180,7 +183,9 @@ export function ReportPanel({
     }
   }
 
-  const estimate = estimatedLevelLabel(version.estimatedLevel, labelLanguage)
+  const estimate = version.estimatedLevel
+    ? estimatedLevelLabel(version.estimatedLevel, labelLanguage)
+    : null
   const target = proseAttributes(targetLanguage)
   const l1Attrs = proseAttributes(l1)
   const chipBase =
@@ -273,6 +278,11 @@ export function ReportPanel({
                           {seen !== null && (
                             <span className="rounded-full border border-line px-1.5 py-px text-[9.5px] tabular-nums text-ink-3">
                               {t('feedback.seenCount', { count: seen })}
+                            </span>
+                          )}
+                          {remainingIssueIds?.has(issue.id) && (
+                            <span className="rounded-full border border-line px-1.5 py-px text-[9.5px] text-ink-3">
+                              {t('feedback.remainingChip')}
                             </span>
                           )}
                         </span>
@@ -418,11 +428,13 @@ export function ReportPanel({
               {...proseAttributes(l1)}
               className="prose-script text-caption leading-[1.8] text-ink-2"
             >
-              {version.summaryL1}
+              {version.summaryL1 ?? ''}
             </p>
-            <p className="mt-1.5 text-micro tabular-nums text-ink-3">
-              {t('feedback.estimate', { level: estimate })}
-            </p>
+            {estimate && (
+              <p className="mt-1.5 text-micro tabular-nums text-ink-3">
+                {t('feedback.estimate', { level: estimate })}
+              </p>
+            )}
             <button
               type="button"
               className="mt-1 rounded px-1 py-0.5 text-micro text-ink-3 underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"

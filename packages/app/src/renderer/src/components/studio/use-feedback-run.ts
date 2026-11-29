@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RunState } from '@sema/shared'
+import type { ReviewMode, RunState } from '@sema/shared'
 
 export interface FeedbackRunSession {
   run: RunState | null
   /** False until `state` answers for the current document; focus waits on it. */
   hydrated: boolean
   /** Starts a run over the persisted working draft; the caller flushes first. */
-  start: () => Promise<void>
+  start: (mode: ReviewMode) => Promise<void>
   cancel: () => Promise<void>
 }
 
@@ -97,20 +97,23 @@ export function useFeedbackRun(
     onSettledRef.current?.(run)
   }, [run])
 
-  const start = useCallback(async (): Promise<void> => {
-    if (!profileId || !documentId) return
-    try {
-      const started = await window.sema.feedback.start({ profileId, documentId })
-      // Main broadcasts the same transition first; a late response must not
-      // overwrite a newer settled event.
-      if (!eventSeenRef.current) {
-        setLoaded({ profileId, documentId, run: started, hydrated: true })
+  const start = useCallback(
+    async (mode: ReviewMode): Promise<void> => {
+      if (!profileId || !documentId) return
+      try {
+        const started = await window.sema.feedback.start({ profileId, documentId, mode })
+        // Main broadcasts the same transition first; a late response must not
+        // overwrite a newer settled event.
+        if (!eventSeenRef.current) {
+          setLoaded({ profileId, documentId, run: started, hydrated: true })
+        }
+      } catch {
+        // Blocked before a run (no connection, below target): no request left, so
+        // there is no failure state to show. The surface keeps its current state.
       }
-    } catch {
-      // Blocked before a run (no connection, below target): no request left, so
-      // there is no failure state to show. The surface keeps its current state.
-    }
-  }, [documentId, profileId])
+    },
+    [documentId, profileId]
+  )
 
   const cancel = useCallback(async (): Promise<void> => {
     if (!run || !profileId || !documentId) return

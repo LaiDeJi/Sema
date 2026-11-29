@@ -1,5 +1,5 @@
 import type { Document, DocumentVersion, LanguageId, RunFailureKind, RunState } from '@sema/shared'
-import { failureActions, failureCopy } from '@sema/shared'
+import { failureActions, failureCopy, proseAttributes, reviewKindOf } from '@sema/shared'
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { documentGate, unitLabel } from '../../lib/documents'
@@ -81,6 +81,14 @@ export function InspectorPane({
   const failure = run?.status === 'failed' ? run.failure : null
   const cancelled = run?.status === 'cancelled'
   const filedIssueCount = liveFiledIssueCount(run, version)
+  const priorVersion = version?.revisionOf
+    ? document?.versions.find((entry) => entry.id === version.revisionOf)
+    : undefined
+  const priorIssueIds = new Set(priorVersion?.issues.map((issue) => issue.id) ?? [])
+  const remainingIssueIds = new Set(
+    version?.issues.filter((issue) => priorIssueIds.has(issue.id)).map((issue) => issue.id) ?? []
+  )
+  const resolvedCount = version?.resolvedIssues?.length ?? 0
 
   // One polite announcement per settle/failure/cancel; nothing during streaming.
   // It is derived, so returning to the surface does not queue a second message.
@@ -108,21 +116,38 @@ export function InspectorPane({
         : reviewUnavailable
           ? t('feedback.unavailableSlot')
           : version
-            ? t('feedback.issueCount', { count: version.issues.length })
+            ? t('feedback.openIssues', { count: version.issues.length })
             : t('feedback.statusWaiting')
 
   return (
     <aside
       aria-label={t('inspector.label')}
-      className="flex w-[356px] shrink-0 flex-col border-s border-line bg-panel max-[1100px]:max-h-[46%] max-[1100px]:w-full max-[1100px]:border-s-0 max-[1100px]:border-t"
+      className="flex w-[356px] shrink-0 flex-col border-s border-line bg-panel max-[620px]:max-h-[50%] max-[620px]:w-full max-[620px]:border-s-0 max-[620px]:border-t"
     >
       <div className="border-b border-line px-4 pb-3 pt-[18px] max-[760px]:px-3 max-[760px]:pb-2.5 max-[760px]:pt-3.5">
         <div className="flex items-center gap-2">
-          <h2 className="text-[17px] font-medium">{t('inspector.title')}</h2>
+          <h2 className="text-[17px] font-medium">{t('feedback.correctnessTitle')}</h2>
           <span className="ms-auto text-micro text-ink-3 tabular-nums" aria-live="off">
             {slot}
           </span>
         </div>
+        <p className="mt-1.5 text-[11px] leading-[1.65] text-ink-3">
+          {t('feedback.correctnessScope')}
+        </p>
+        {version && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-line px-1.5 py-px text-[9.5px] text-ink-3">
+              {reviewKindOf(version) === 'revision'
+                ? t('feedback.revisionCheck')
+                : t('feedback.fullCheck')}
+            </span>
+            {run?.reused && (
+              <span className="rounded-full border border-line px-1.5 py-px text-[9.5px] text-ink-3">
+                {t('feedback.reusedReport')}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {running && <div className="run-hairline" aria-hidden="true" />}
@@ -187,31 +212,84 @@ export function InspectorPane({
               {t('feedback.unavailableBody')}
             </p>
             <Button size="sm" className="mt-2.5" onClick={onStart}>
-              {t('feedback.reviewAgain')}
+              {t('feedback.checkAgain')}
             </Button>
           </div>
         </div>
       ) : version ? (
-        <ReportPanel
-          version={version}
-          profileId={profileId}
-          documentId={documentId}
-          l1={l1}
-          targetLanguage={targetLanguage}
-          filedIssueCount={filedIssueCount}
-          activeIssueId={activeIssueId}
-          categoryFilter={categoryFilter}
-          onCategoryFilter={onCategoryFilter}
-          seenCounts={seenCounts}
-          showAllMarks={showAllMarks}
-          onToggleMarks={onToggleMarks}
-          focusCardToken={focusCardToken}
-          scrollCardToken={scrollCardToken}
-          onActivate={onActivate}
-          onAnnounce={(text) => setCopied({ text, runId: run?.runId ?? null, nonce: Date.now() })}
-          onRefreshDocument={onRefreshDocument}
-          onCheckConnection={onCheckConnection}
-        />
+        <>
+          <div className="shrink-0 border-b border-line px-4 py-3 max-[760px]:px-3">
+            <p className="flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-[24px] font-medium leading-none text-ink">
+                {version.issues.length}
+              </span>
+              <span className="text-caption text-ink-2">{t('feedback.openIssuesShort')}</span>
+            </p>
+            <p className="mt-1.5 text-[11px] leading-[1.65] text-ink-3">
+              {version.issues.length === 0
+                ? t('feedback.completionClear')
+                : t('feedback.completionOpen')}
+            </p>
+            {reviewKindOf(version) === 'revision' && (
+              <p className="mt-1 text-[10.5px] leading-[1.6] text-ink-3 tabular-nums">
+                {t('feedback.revisionBreakdown', {
+                  resolved: resolvedCount,
+                  remaining: remainingIssueIds.size,
+                  new: version.issues.length - remainingIssueIds.size
+                })}
+              </p>
+            )}
+            {version.resolvedIssues && version.resolvedIssues.length > 0 && (
+              <details className="mt-2.5">
+                <summary className="cursor-pointer rounded text-micro tabular-nums text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent">
+                  {t('feedback.resolvedCount', { count: version.resolvedIssues.length })}
+                </summary>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {version.resolvedIssues.map((issue) => (
+                    <li key={issue.id} className="flex items-baseline gap-2">
+                      <span className="shrink-0 text-[10px] tabular-nums text-ink-3">
+                        {t('feedback.resolved')}
+                      </span>
+                      <span
+                        {...proseAttributes(targetLanguage)}
+                        className="prose-script min-w-0 text-[11.5px] text-ink-3 line-through decoration-line-strong"
+                      >
+                        {issue.quote}
+                      </span>
+                      <span
+                        {...proseAttributes(l1)}
+                        className="prose-script shrink-0 text-[10px] text-ink-3"
+                      >
+                        {issue.category}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <ReportPanel
+            version={version}
+            profileId={profileId}
+            documentId={documentId}
+            l1={l1}
+            targetLanguage={targetLanguage}
+            filedIssueCount={filedIssueCount}
+            activeIssueId={activeIssueId}
+            categoryFilter={categoryFilter}
+            onCategoryFilter={onCategoryFilter}
+            seenCounts={seenCounts}
+            showAllMarks={showAllMarks}
+            onToggleMarks={onToggleMarks}
+            focusCardToken={focusCardToken}
+            scrollCardToken={scrollCardToken}
+            onActivate={onActivate}
+            onAnnounce={(text) => setCopied({ text, runId: run?.runId ?? null, nonce: Date.now() })}
+            onRefreshDocument={onRefreshDocument}
+            onCheckConnection={onCheckConnection}
+            remainingIssueIds={remainingIssueIds}
+          />
+        </>
       ) : (
         <div className="flex-1 overflow-y-auto p-4">
           {blocked && document && gate ? (

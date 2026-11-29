@@ -1,4 +1,4 @@
-import type { Document, LanguageId, RunStatus, TargetUnit } from '@sema/shared'
+import type { Document, LanguageId, ReviewMode, TargetUnit } from '@sema/shared'
 import {
   useEffect,
   useRef,
@@ -8,6 +8,8 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentGate } from '../../lib/documents'
+import type { StudioWorkspace } from '../../lib/review-session'
+import { studioPrimaryAction } from '../../lib/studio-primary'
 import { Button, buttonVariants } from '../ui/button'
 import { StudioIcon } from './studio-icons'
 import { VersionMenu } from './version-menu'
@@ -19,22 +21,31 @@ export interface TopBarProps {
   onNewDocument: () => void
   /** The run is streaming: the only exit is 取消 and the text is read-only. */
   running: boolean
-  /** The marked snapshot is open in the left pane; `回到写作` swaps it out. */
+  /** The marked snapshot is open in the left pane; `写作` swaps it out. */
   reviewing: boolean
-  /** A saved report is available in the inspector without a model call. */
-  reportAvailable: boolean
+  /** At least one saved correctness report exists somewhere in the document. */
+  correctnessReportAvailable: boolean
+  /** The live editor text exactly matches a saved correctness report. */
+  correctnessTextUnchanged: boolean
   /** The version being read; the menu lists every snapshot, newest first. */
   currentVersionId: string | null
   targetLanguage: LanguageId
   onSelectVersion: (versionId: string) => void
-  phase: RunStatus
-  /** Any settled version exists, so the action reads 重新批改. */
+  /** Any settled version exists for the current mode. */
   hasReport: boolean
+  /** The review task; its saved report can be reopened from Writing. */
+  mode: ReviewMode
+  /** The visible workspace; the segmented control selects it explicitly. */
+  workspace: StudioWorkspace
+  onModeChange: (mode: ReviewMode) => void
   onStart: () => void
   onCancel: () => void
+  /** 写作: close any report and put the caret back in the live editor. */
   onBackToWriting: () => void
-  /** Reopens the saved snapshot without starting another paid run. */
+  /** Reopens the saved correctness snapshot without a paid run. */
   onViewFeedback: () => void
+  /** 查看结果: open the saved report that matches the live text exactly. */
+  onViewResult: () => void
 }
 
 const MENU_ITEM_CLASS =
@@ -43,31 +54,23 @@ const MENU_ITEM_CLASS =
 export interface MoreActionsMenuItemsProps {
   document: Document | null
   running: boolean
-  reviewing: boolean
-  reportAvailable: boolean
   currentVersionId: string | null
   targetLanguage: LanguageId
   unit: TargetUnit
   onSelectVersion: (versionId: string) => void
-  onBackToWriting: () => void
-  onViewFeedback: () => void
   onNewDocument: () => void
   /** Closes the owning menu and restores focus to its trigger. */
   onClose: () => void
 }
 
-/** The visible rows of `More actions`; every row carries one line icon. */
+/** The truly secondary rows of `More actions`; every row carries one icon. */
 export function MoreActionsMenuItems({
   document,
   running,
-  reviewing,
-  reportAvailable,
   currentVersionId,
   targetLanguage,
   unit,
   onSelectVersion,
-  onBackToWriting,
-  onViewFeedback,
   onNewDocument,
   onClose
 }: MoreActionsMenuItemsProps): JSX.Element {
@@ -75,7 +78,7 @@ export function MoreActionsMenuItems({
 
   return (
     <>
-      {document && !running && reportAvailable && currentVersionId && (
+      {document && !running && document.versions.length > 0 && currentVersionId && (
         <div className="min-[761px]:hidden">
           <div className="border-b border-line p-1">
             <VersionMenu
@@ -102,40 +105,6 @@ export function MoreActionsMenuItems({
           <StudioIcon name="readOnly" className="shrink-0" />
           <span>{t('feedback.readOnlyPill')}</span>
         </p>
-      )}
-
-      {!running && reviewing ? (
-        <button
-          type="button"
-          role="menuitem"
-          className={MENU_ITEM_CLASS}
-          onClick={() => {
-            // Close the menu (which restores focus to its trigger) before
-            // asking the editor to take the caret; otherwise the menu's
-            // trigger can win the focus race.
-            onClose()
-            onBackToWriting()
-          }}
-        >
-          <StudioIcon name="writing" className="shrink-0" />
-          <span>{t('actions.backToWriting')}</span>
-        </button>
-      ) : (
-        !running &&
-        reportAvailable && (
-          <button
-            type="button"
-            role="menuitem"
-            className={MENU_ITEM_CLASS}
-            onClick={() => {
-              onViewFeedback()
-              onClose()
-            }}
-          >
-            <StudioIcon name="feedback" className="shrink-0" />
-            <span>{t('feedback.viewFeedback')}</span>
-          </button>
-        )
       )}
 
       <button
@@ -170,16 +139,20 @@ export function TopBar({
   onNewDocument,
   running,
   reviewing,
-  reportAvailable,
+  correctnessReportAvailable,
+  correctnessTextUnchanged,
   currentVersionId,
   targetLanguage,
   onSelectVersion,
-  phase,
   hasReport,
+  mode,
+  workspace,
+  onModeChange,
   onStart,
   onCancel,
   onBackToWriting,
-  onViewFeedback
+  onViewFeedback,
+  onViewResult
 }: TopBarProps): JSX.Element {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -192,12 +165,25 @@ export function TopBar({
       ? t('doc.practice')
       : t('doc.free')
     : null
-  const settledBefore = phase === 'settled' || phase === 'settled-empty' || hasReport
-  const primaryLabel = running
-    ? t('feedback.cancel')
-    : settledBefore
-      ? t('feedback.reviewAgain')
-      : t('actions.getFeedback')
+  const primaryAction = studioPrimaryAction({
+    running,
+    mode,
+    hasReport,
+    correctnessTextUnchanged,
+    reviewing
+  })
+  const primaryLabel =
+    primaryAction === 'cancel'
+      ? t('feedback.cancel')
+      : mode === 'refinement'
+        ? hasReport
+          ? t('feedback.refineAgain')
+          : t('feedback.refine')
+        : primaryAction === 'view-result'
+          ? t('feedback.viewResult')
+          : hasReport
+            ? t('feedback.checkAgain')
+            : t('actions.getFeedback')
 
   useEffect(() => {
     if (!menuOpen) return
@@ -272,7 +258,7 @@ export function TopBar({
 
   return (
     <header className="flex h-[54px] shrink-0 items-center gap-3 border-b border-line bg-bar px-[18px] max-[760px]:gap-2 max-[760px]:px-3">
-      <div className="flex min-w-0 items-baseline gap-[9px]">
+      <div className="flex min-w-0 flex-1 items-baseline gap-[9px]">
         {document && kindLabel ? (
           <>
             <span className="shrink-0 text-control text-ink-2 max-[760px]:hidden">{kindLabel}</span>
@@ -287,7 +273,7 @@ export function TopBar({
       </div>
 
       <div className="max-[760px]:hidden">
-        {document && !running && reportAvailable && currentVersionId && (
+        {document && !running && document.versions.length > 0 && currentVersionId && (
           <VersionMenu
             versions={document.versions}
             currentVersionId={currentVersionId}
@@ -298,7 +284,54 @@ export function TopBar({
         )}
       </div>
 
+      {document && !running && workspace === 'writing' && correctnessReportAvailable && (
+        <Button variant="outline" size="sm" onClick={onViewFeedback}>
+          {t('feedback.viewFeedback')}
+        </Button>
+      )}
+
       <div className="ms-auto flex shrink-0 items-center gap-[10px]">
+        <div
+          role="group"
+          aria-label={t('feedback.modeGroup')}
+          className="flex shrink-0 items-center rounded-token border border-line-strong p-0.5"
+        >
+          {(['writing', 'correctness', 'refinement'] as const).map((value) => {
+            const active = value === workspace
+            const fullLabel =
+              value === 'writing'
+                ? t('feedback.modeWriting')
+                : value === 'correctness'
+                  ? t('feedback.modeCorrectness')
+                  : t('feedback.modeRefinement')
+            const shortLabel =
+              value === 'writing'
+                ? t('feedback.modeWritingShort')
+                : value === 'correctness'
+                  ? t('feedback.modeCorrectnessShort')
+                  : t('feedback.modeRefinementShort')
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={active}
+                data-mode={value}
+                aria-label={fullLabel}
+                disabled={running}
+                className={
+                  active
+                    ? 'rounded-[5px] bg-hover px-2 py-1 text-micro font-medium text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-45 max-[760px]:px-1.5'
+                    : 'rounded-[5px] px-2 py-1 text-micro text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:opacity-45 max-[760px]:px-1.5'
+                }
+                onClick={() => (value === 'writing' ? onBackToWriting() : onModeChange(value))}
+              >
+                <span className="max-[760px]:hidden">{fullLabel}</span>
+                <span className="min-[761px]:hidden">{shortLabel}</span>
+              </button>
+            )
+          })}
+        </div>
+
         <div ref={menuRootRef} className="relative shrink-0">
           <button
             ref={menuTriggerRef}
@@ -326,14 +359,10 @@ export function TopBar({
               <MoreActionsMenuItems
                 document={document}
                 running={running}
-                reviewing={reviewing}
-                reportAvailable={reportAvailable}
                 currentVersionId={currentVersionId}
                 targetLanguage={targetLanguage}
                 unit={document?.meta.unit ?? 'word'}
                 onSelectVersion={onSelectVersion}
-                onBackToWriting={onBackToWriting}
-                onViewFeedback={onViewFeedback}
                 onNewDocument={onNewDocument}
                 onClose={closeMenu}
               />
@@ -342,8 +371,15 @@ export function TopBar({
         </div>
 
         <Button
+          data-primary-action=""
           disabled={!running && (gate === null || !gate.met)}
-          onClick={running ? onCancel : onStart}
+          onClick={
+            primaryAction === 'cancel'
+              ? onCancel
+              : primaryAction === 'view-result'
+                ? onViewResult
+                : onStart
+          }
         >
           {primaryLabel}
         </Button>

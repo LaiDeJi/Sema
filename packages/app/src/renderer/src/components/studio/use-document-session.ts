@@ -18,6 +18,8 @@ export interface DocumentSessionState {
   document: Document | null
   /** Live count against `document.meta.targetWords`, in its `unit`. */
   wordCount: number
+  /** The live plain text, updated before the debounced save lands. */
+  liveText: string
 }
 
 interface PendingSave {
@@ -61,7 +63,8 @@ export function useDocumentSession(profileId: string): DocumentSession {
     profileId,
     status: 'loading',
     document: null,
-    wordCount: 0
+    wordCount: 0,
+    liveText: ''
   })
   const [reloadToken, setReloadToken] = useState(0)
   const sessionRef = useRef<SessionRef>({ profileId, documentId: null, unit: 'word' })
@@ -77,7 +80,7 @@ export function useDocumentSession(profileId: string): DocumentSession {
   const state: DocumentSessionState =
     internal.profileId === profileId
       ? internal
-      : { status: 'loading', document: null, wordCount: 0 }
+      : { status: 'loading', document: null, wordCount: 0, liveText: '' }
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -143,11 +146,13 @@ export function useDocumentSession(profileId: string): DocumentSession {
       const session = sessionRef.current
       if (session.documentId === null) return
 
+      const text = extractTextFromTipTap(working)
       setInternal((current) =>
         current.document
           ? {
               ...current,
-              wordCount: countWritingUnits(extractTextFromTipTap(working), session.unit)
+              liveText: text,
+              wordCount: countWritingUnits(text, session.unit)
             }
           : current
       )
@@ -170,7 +175,8 @@ export function useDocumentSession(profileId: string): DocumentSession {
         profileId,
         status: 'ready',
         document,
-        wordCount: countFor(document, document.working)
+        wordCount: countFor(document, document.working),
+        liveText: extractTextFromTipTap(document.working)
       })
     },
     [clearTimer, profileId]
@@ -206,7 +212,7 @@ export function useDocumentSession(profileId: string): DocumentSession {
         return document
       } catch {
         if (mountedRef.current) {
-          setInternal({ profileId, status: 'error', document: null, wordCount: 0 })
+          setInternal({ profileId, status: 'error', document: null, wordCount: 0, liveText: '' })
         }
         return null
       }
@@ -247,11 +253,12 @@ export function useDocumentSession(profileId: string): DocumentSession {
           profileId,
           status: 'ready',
           document,
-          wordCount: document ? countFor(document, document.working) : 0
+          wordCount: document ? countFor(document, document.working) : 0,
+          liveText: document ? extractTextFromTipTap(document.working) : ''
         })
       } catch {
         if (active && token === loadTokenRef.current) {
-          setInternal({ profileId, status: 'error', document: null, wordCount: 0 })
+          setInternal({ profileId, status: 'error', document: null, wordCount: 0, liveText: '' })
         }
       }
     })()
@@ -264,7 +271,7 @@ export function useDocumentSession(profileId: string): DocumentSession {
   }, [clearTimer, persist, profileId, reloadToken])
 
   const reload = useCallback(() => {
-    setInternal({ profileId, status: 'loading', document: null, wordCount: 0 })
+    setInternal({ profileId, status: 'loading', document: null, wordCount: 0, liveText: '' })
     setReloadToken((token) => token + 1)
   }, [profileId])
 
@@ -290,7 +297,8 @@ export function useDocumentSession(profileId: string): DocumentSession {
           ? {
               ...current,
               document: fresh,
-              wordCount: countFor(fresh, fresh.working)
+              wordCount: countFor(fresh, fresh.working),
+              liveText: extractTextFromTipTap(fresh.working)
             }
           : current
       )

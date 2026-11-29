@@ -2,7 +2,12 @@ import type { Document, DocumentVersion } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { MoreActionsMenuItems, TopBar, type MoreActionsMenuItemsProps } from './top-bar'
+import {
+  MoreActionsMenuItems,
+  TopBar,
+  type MoreActionsMenuItemsProps,
+  type TopBarProps
+} from './top-bar'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -43,16 +48,39 @@ function renderMenu(overrides: Partial<MoreActionsMenuItemsProps> = {}): string 
     <MoreActionsMenuItems
       document={document}
       running={false}
-      reviewing
-      reportAvailable
       currentVersionId="v1"
       targetLanguage="en"
       unit="word"
       onSelectVersion={noop}
-      onBackToWriting={noop}
-      onViewFeedback={noop}
       onNewDocument={noop}
       onClose={noop}
+      {...overrides}
+    />
+  )
+}
+
+function renderTopBar(overrides: Partial<TopBarProps> = {}): string {
+  return renderToStaticMarkup(
+    <TopBar
+      document={document}
+      gate={{ minimum: 20, current: 100, remaining: 0, met: true }}
+      onNewDocument={noop}
+      running={false}
+      reviewing={false}
+      correctnessReportAvailable
+      correctnessTextUnchanged={false}
+      currentVersionId="v1"
+      targetLanguage="en"
+      onSelectVersion={noop}
+      hasReport
+      mode="correctness"
+      workspace="writing"
+      onModeChange={noop}
+      onStart={noop}
+      onCancel={noop}
+      onBackToWriting={noop}
+      onViewFeedback={noop}
+      onViewResult={noop}
       {...overrides}
     />
   )
@@ -65,6 +93,10 @@ function menuItemBlocks(html: string): string[] {
     .filter((block) => block.includes('role="menuitem"'))
 }
 
+function modeButtonTag(html: string, mode: string): string {
+  return html.match(new RegExp(`<button[^>]*data-mode="${mode}"[^>]*>`))?.[0] ?? ''
+}
+
 function buttonTag(html: string, match: (tag: string, body: string) => boolean): string | null {
   for (const entry of html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
     if (match(entry[1] ?? '', entry[2] ?? '')) return entry[1] ?? ''
@@ -74,13 +106,9 @@ function buttonTag(html: string, match: (tag: string, body: string) => boolean):
 
 describe('More actions menu', () => {
   it('draws one decorative line icon on every visible top-level row', () => {
-    for (const html of [
-      renderMenu({ running: true, reportAvailable: false, currentVersionId: null }),
-      renderMenu({ reviewing: true }),
-      renderMenu({ reviewing: false })
-    ]) {
+    for (const html of [renderMenu({ running: true, currentVersionId: null }), renderMenu()]) {
       const rows = menuItemBlocks(html)
-      expect(rows.length).toBeGreaterThan(1)
+      expect(rows.length).toBeGreaterThan(0)
       for (const row of rows) {
         expect(row).toContain('<svg')
         expect(row).toMatch(/<svg[^>]*aria-hidden="true"/)
@@ -89,18 +117,17 @@ describe('More actions menu', () => {
     }
   })
 
-  it('carries the version selector and every state action as menu rows', () => {
-    const reviewHtml = renderMenu({ reviewing: true })
-    expect(reviewHtml).toContain('回到写作')
-    expect(reviewHtml).toContain('aria-label="版本 v1"')
-    expect(reviewHtml).toContain('role="menuitem"')
+  it('keeps only the version selector, read-only notice, and New document', () => {
+    const html = renderMenu()
+    expect(html).toContain('aria-label="版本 v1"')
+    expect(html).toContain('新文档')
+    expect(html).not.toContain('回到写作')
+    expect(html).not.toContain('查看反馈')
+  })
 
-    const writingHtml = renderMenu({ reviewing: false })
-    expect(writingHtml).toContain('查看反馈')
-
+  it('shows the read-only notice while a run streams', () => {
     const runningHtml = renderMenu({
       running: true,
-      reportAvailable: false,
       currentVersionId: null
     })
     expect(runningHtml).toContain('批改中 · 正文只读')
@@ -109,34 +136,129 @@ describe('More actions menu', () => {
 
   it('no longer prefixes New document with a plus glyph', () => {
     const html = renderMenu()
-    expect(html).toContain('新文档')
     expect(html).not.toContain('＋')
+  })
+})
+
+describe('studio workspace switch', () => {
+  it('offers 写作, 检查错误, and 目标水平示范 as one switch', () => {
+    const html = renderTopBar()
+    expect(html).toContain('data-mode="writing"')
+    expect(html).toContain('data-mode="correctness"')
+    expect(html).toContain('data-mode="refinement"')
+    expect(html).toContain('写作')
+    expect(html).toContain('检查错误')
+    expect(html).toContain('目标水平示范')
+  })
+
+  it('marks the selected workspace active without inferring it from a report', () => {
+    const writing = renderTopBar({ workspace: 'writing', mode: 'refinement' })
+    expect(modeButtonTag(writing, 'writing')).toContain('aria-pressed="true"')
+
+    const viewing = renderTopBar({ workspace: 'correctness', mode: 'correctness', reviewing: true })
+    expect(modeButtonTag(viewing, 'writing')).toContain('aria-pressed="false"')
+    expect(modeButtonTag(viewing, 'correctness')).toContain('aria-pressed="true"')
+
+    // A selected mode with no saved result still owns the workspace.
+    const empty = renderTopBar({
+      workspace: 'refinement',
+      mode: 'refinement',
+      reviewing: false,
+      hasReport: false
+    })
+    expect(modeButtonTag(empty, 'writing')).toContain('aria-pressed="false"')
+    expect(modeButtonTag(empty, 'refinement')).toContain('aria-pressed="true"')
+  })
+})
+
+describe('primary action labels', () => {
+  it('uses 检查错误 for the first correctness pass', () => {
+    const html = renderTopBar({
+      hasReport: false,
+      correctnessReportAvailable: false
+    })
+    expect(html).toContain('检查错误')
+    expect(html).not.toContain('重新检查')
+    expect(html).not.toContain('查看结果')
+  })
+
+  it('uses 重新检查 when the text changed after a correctness report', () => {
+    const html = renderTopBar({
+      hasReport: true,
+      reviewing: false,
+      correctnessTextUnchanged: false
+    })
+    expect(html).toContain('重新检查')
+    expect(html).not.toContain('查看结果')
+  })
+
+  it('uses 查看结果 for unchanged live text and hides it while viewing the report', () => {
+    const live = renderTopBar({
+      hasReport: true,
+      reviewing: false,
+      correctnessTextUnchanged: true
+    })
+    expect(live).toContain('查看结果')
+    expect(live).not.toContain('重新检查')
+
+    const viewing = renderTopBar({
+      hasReport: true,
+      reviewing: true,
+      correctnessTextUnchanged: true
+    })
+    expect(viewing).toContain('重新检查')
+    expect(viewing).not.toContain('查看结果')
+  })
+
+  it('uses refinement-specific labels instead of review copy', () => {
+    const first = renderTopBar({
+      mode: 'refinement',
+      hasReport: false
+    })
+    expect(first).toContain('生成目标水平示范')
+    expect(first).not.toContain('重新检查')
+
+    const again = renderTopBar({ mode: 'refinement', hasReport: true })
+    expect(again).toContain('重新生成示范')
+    expect(again).not.toContain('重新检查')
+  })
+
+  it('offers only Cancel while a run streams', () => {
+    const html = renderTopBar({ running: true })
+    expect(html).toContain('取消')
+    expect(html).not.toContain('重新检查')
+  })
+})
+
+describe('visible View feedback action', () => {
+  it('sits beside the version control while the live editor is open', () => {
+    const html = renderTopBar({
+      reviewing: false,
+      correctnessReportAvailable: true,
+      correctnessTextUnchanged: false
+    })
+    expect(html).toContain('查看反馈')
+    const versionAt = html.indexOf('aria-label="版本 v1"')
+    const viewAt = html.indexOf('查看反馈')
+    const moreAt = html.indexOf('aria-label="更多操作"')
+    expect(versionAt).toBeGreaterThan(-1)
+    expect(viewAt).toBeGreaterThan(versionAt)
+    expect(moreAt).toBeGreaterThan(viewAt)
+  })
+
+  it('hides while the report is already open, during a run, or without a correctness report', () => {
+    expect(renderTopBar({ reviewing: true, workspace: 'correctness' })).not.toContain('查看反馈')
+    expect(renderTopBar({ workspace: 'refinement' })).not.toContain('查看反馈')
+    expect(renderTopBar({ running: true })).not.toContain('查看反馈')
+    expect(renderTopBar({ correctnessReportAvailable: false })).not.toContain('查看反馈')
   })
 })
 
 describe('studio top bar controls', () => {
   it('gives the More actions trigger and the primary action the same control box', () => {
-    const html = renderToStaticMarkup(
-      <TopBar
-        document={document}
-        gate={{ minimum: 20, current: 100, remaining: 0, met: true }}
-        onNewDocument={noop}
-        running={false}
-        reviewing={false}
-        reportAvailable
-        currentVersionId="v1"
-        targetLanguage="en"
-        onSelectVersion={noop}
-        phase="settled"
-        hasReport
-        onStart={noop}
-        onCancel={noop}
-        onBackToWriting={noop}
-        onViewFeedback={noop}
-      />
-    )
+    const html = renderTopBar()
     const more = buttonTag(html, (tag) => tag.includes('aria-label="更多操作"'))
-    const primary = buttonTag(html, (_tag, body) => body.includes('重新批改'))
+    const primary = buttonTag(html, (_tag, body) => body.includes('重新检查'))
 
     expect(more).not.toBeNull()
     expect(primary).not.toBeNull()
@@ -153,25 +275,7 @@ describe('studio top bar controls', () => {
   })
 
   it('keeps the More actions label hidden below the existing breakpoint', () => {
-    const html = renderToStaticMarkup(
-      <TopBar
-        document={document}
-        gate={{ minimum: 20, current: 100, remaining: 0, met: true }}
-        onNewDocument={noop}
-        running={false}
-        reviewing={false}
-        reportAvailable
-        currentVersionId="v1"
-        targetLanguage="en"
-        onSelectVersion={noop}
-        phase="settled"
-        hasReport
-        onStart={noop}
-        onCancel={noop}
-        onBackToWriting={noop}
-        onViewFeedback={noop}
-      />
-    )
+    const html = renderTopBar()
     expect(html).toContain('<span class="max-[900px]:hidden">更多操作</span>')
   })
 })

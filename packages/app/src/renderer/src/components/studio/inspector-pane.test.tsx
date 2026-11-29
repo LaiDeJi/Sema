@@ -64,7 +64,7 @@ describe('inspector unavailable review', () => {
     const html = render({ version: null, reviewUnavailable: true })
     expect(html).toContain('这次批改暂不可用')
     expect(html).toContain('正文没有改动')
-    expect(html).toContain('重新批改')
+    expect(html).toContain('重新检查')
     expect(html).not.toContain('本轮小结')
     expect(html).not.toContain('用词')
   })
@@ -74,5 +74,39 @@ describe('inspector unavailable review', () => {
     expect(html).toContain('本轮小结')
     expect(html).toContain('用词')
     expect(html).not.toContain('这次批改暂不可用')
+  })
+
+  it('states the correctness scope and the completion summary', () => {
+    const html = render({ version })
+    expect(html).toContain('只报告明确的错误')
+    expect(html).toContain('目标水平示范')
+    expect(html).toContain('1')
+    expect(html).toContain('个待修改')
+    expect(html).toContain('完整检查')
+  })
+
+  it('lists the prior issues a revision check resolved', () => {
+    const html = render({
+      version: {
+        ...version,
+        mode: 'correctness',
+        reviewKind: 'revision',
+        revisionOf: 'v0',
+        resolvedIssues: [
+          {
+            id: 'i0',
+            quote: 'go',
+            start: 15,
+            end: 17,
+            category: '时态',
+            suggestedFix: 'went',
+            explanationL1: '上周末的事用过去时。'
+          }
+        ]
+      }
+    })
+    expect(html).toContain('修订检查')
+    expect(html).toContain('已解决 1 条上次的问题')
+    expect(html).toContain('go')
   })
 })
