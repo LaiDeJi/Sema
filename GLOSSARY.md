@@ -56,6 +56,17 @@ Code: `ConnectionRecord.modelId`, `ConnectionRecord.providerOptions.reasoningEff
 UI: "Model" / 模型 and "Reasoning effort" / 推理强度 in Settings, with
 "Provider default" / 服务商默认 as the empty choice.
 
+## Prompt contract
+
+One versioned base prompt plus a feature task and a request context. The base
+carries Sema's purpose, learner preferences, and shared language/fidelity rules;
+the feature adds its requirements, sources, output shape, and limits; the request
+carries document-specific data and fenced source text. Source prose is data, not
+instructions, and never enters the base.
+
+Code: `PROMPT_VERSION`, `composePrompt`, `sourceBlock` in
+`packages/shared/src/prompts/contract.ts`. See [docs/design/prompts.md](docs/design/prompts.md).
+
 ## Mixed-variety issue
 
 An LLM-generated feedback issue for text that mixes conventions of another

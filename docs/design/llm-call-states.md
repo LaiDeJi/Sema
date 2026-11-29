@@ -244,6 +244,17 @@ network, 429, 5xx, timeout, invalid output, and endpoint rejections do not
 touch it. Unverified never
 blocks a call (#3). The rail dot and Settings reflect the stamp (#4, #12).
 
+## Prompt contract
+
+Every model feature builds its prompt as one versioned base plus a feature task
+and a request context ([prompts.md](prompts.md)). The base carries Sema's
+purpose, the learner's L1/target/variety/level/scenarios, shared language and
+fidelity rules, and the copyable-suggestion rule. The feature adds positive
+requirements, sources, output shape, and limits; the request carries
+document-specific data and the fenced source text. Source prose never enters the
+base, and the fence is longer than any backtick run in that source. The prompt
+version is safe metadata; prompt text is never logged.
+
 ## Logs
 
 Global, per the research: `userData/logs/llm-calls.jsonl` — one line per run,
@@ -251,9 +262,11 @@ Global, per the research: `userData/logs/llm-calls.jsonl` — one line per run,
 file a user can attach to a report (#4). Fields: `schemaVersion, ts,
 appVersion, profileId|null, surface, failureKind, endpointHost` (URL host only),
 `model, httpStatus, providerMessage` (secret-redacted, whitespace-collapsed,
-≤ 300 chars), `elapsedMs`. `surface` includes `discussion` for saved follow-up
-runs. Keys, headers, bodies, and prompts have no field —
-unrepresentable means unleakable (#4).
+≤ 300 chars), `elapsedMs`, and the safe run metadata `feature, mode,
+promptVersion, inputUnits, outputUnits, finishReason` when that surface has
+them. `surface` includes `discussion` for saved follow-up runs. Keys, headers,
+bodies, prompts, and raw prose have no field — unrepresentable means unleakable
+(#4).
 
 One `O_APPEND` writer in the main process, queued and non-fatal: a full disk
 drops the line and the call lives. No time-based deletion; `清除日志` belongs to

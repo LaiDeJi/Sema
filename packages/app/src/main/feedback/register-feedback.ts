@@ -128,15 +128,27 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
 
       const messages =
         mode === 'refinement'
-          ? buildRefinementMessages({ text, ...language })
+          ? buildRefinementMessages({
+              text,
+              ...language,
+              unit: document.meta.unit,
+              targetWords: document.meta.targetWords
+            })
           : prior
             ? buildRevisionFeedbackMessages({
                 text,
                 ...language,
+                targetWords: document.meta.targetWords,
+                unit: document.meta.unit,
                 priorIssues: prior.issues,
                 previousText: prior.text
               })
-            : buildFeedbackMessages({ text, ...language })
+            : buildFeedbackMessages({
+                text,
+                ...language,
+                targetWords: document.meta.targetWords,
+                unit: document.meta.unit
+              })
 
       // Model and effort are one app-wide default from Settings. Reading the
       // saved connection at run start means every draft uses the current values;
@@ -164,6 +176,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         ...(prior !== undefined ? { prior } : {}),
         text,
         wordCount,
+        unit: document.meta.unit,
         framework: profile.level.framework,
         level: profile.level,
         modelId,
@@ -173,6 +186,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         endpointHost: new URL(connection.resolvedBaseUrl ?? connection.baseUrl).host,
         baseUrl: connection.baseUrl,
         prompt: messages,
+        promptVersion: messages.version,
         provider:
           mode === 'refinement'
             ? createRefinementProvider(providerSnapshot)

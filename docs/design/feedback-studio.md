@@ -23,6 +23,22 @@ specified in [new-document-panel.md](new-document-panel.md).
 The studio never accepts or applies a model rewrite. A refinement is a copyable
 suggestion only.
 
+## Prompt contract
+
+Every studio model feature composes one versioned base prompt with its feature
+task and a request context: feedback, revision, refinement, follow-up Q&A,
+drills, second opinion, and topics. The base carries Sema's purpose, the
+learner's L1/target/variety/level/scenarios, the language and fidelity rules,
+the data-not-instructions rule, and the fact that rewrites are suggestions only.
+Each feature adds its own positive requirements, sources, output shape, and
+limits. The request context carries document-specific data such as target
+length, unit, practice brief, prior errors, or thread history.
+
+Source prose appears only in the request, inside a fence chosen to be longer
+than any backtick run in that text. Prompts and source text are never logged;
+the shared prompt version is safe metadata. Limits used by both prompt and schema
+come from shared constants. See [prompts.md](prompts.md).
+
 ## Write mode
 
 The live working draft is the only thing regular editing touches (#4). The

@@ -28,6 +28,7 @@ const snapshot: FeedbackRunSnapshot = {
   documentKind: 'free',
   text,
   wordCount: 7,
+  unit: 'word',
   framework: 'cefr',
   level: { framework: 'cefr', level: 'B1' },
   modelId: 'deepseek-chat',
@@ -36,6 +37,7 @@ const snapshot: FeedbackRunSnapshot = {
   endpointHost: 'api.example.com',
   baseUrl: 'https://api.example.com',
   prompt: { system: 'system', prompt: 'prompt' },
+  promptVersion: 'test-version',
   provider: null as unknown as FeedbackProvider
 }
 
@@ -980,5 +982,28 @@ describe('goal-level refinement run', () => {
     expect(state?.status).toBe('failed')
     expect(state?.failure?.kind).toBe('invalid')
     expect(h.settledRefinements).toEqual([])
+  })
+
+  it('settles a complete refinement and logs safe prompt and unit metadata', async () => {
+    const source = 'Last weekend I go to a coffee shop and meet a friend.'
+    const h = harness({ snapshot: { mode: 'refinement', text: source, wordCount: 12 } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    h.control.resolve({
+      refinedText: 'Last weekend I went to a coffee shop and met a friend.',
+      notesL1: ['过去时保持一致。', '句子结构清楚。', '衔接更自然。']
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.status).toBe('settled')
+    expect(h.settledRefinements).toHaveLength(1)
+    expect(h.logs[0]).toMatchObject({
+      feature: 'refinement',
+      mode: 'refinement',
+      promptVersion: 'test-version',
+      inputUnits: 12,
+      outputUnits: 12,
+      finishReason: null
+    })
+    expect(JSON.stringify(h.logs[0])).not.toContain(source)
   })
 })

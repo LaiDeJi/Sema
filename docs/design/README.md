@@ -33,6 +33,7 @@ the code in `packages/` are the design and behaviour record.
 | [onboarding-profiles.md](onboarding-profiles.md) | First run, add-profile, profile fields, provider gate, handoff                     | #3, with #2, #4, #11, #12          |
 | [llm-call-states.md](llm-call-states.md)         | Shared run, streaming, cancel, blocked, empty, failure, log policy                 | #4, with #7, #9, #10, #11, #12     |
 | [feedback-studio.md](feedback-studio.md)         | Writing surface, correctness and refinement modes, marks, cards, versions          | #7, with #4, #5, #9, #10, #11      |
+| [prompts.md](prompts.md)                         | Versioned base + feature + request prompt contract for every model feature         | ADR-0003                           |
 | [new-document-panel.md](new-document-panel.md)   | New-document panel, practice minimum, topic-prefilled creation                     | #7 and #11, with #3, #4            |
 | [journal-stats.md](journal-stats.md)             | One ledger page, stats band, exclusions, practice marks, level suggestion          | #9, with #2, #4, #7, #10, #11, #12 |
 | [drill-mode.md](drill-mode.md)                   | Journal-sentence drills, 3/6/12 rounds, judging, practice history                  | #10, with #4, #9, #12              |

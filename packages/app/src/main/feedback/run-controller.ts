@@ -20,7 +20,8 @@ import {
   type RevisionFeedbackOutput,
   type RunFailure,
   type RunState,
-  type RunTimeoutReason
+  type RunTimeoutReason,
+  type TargetUnit
 } from '@sema/shared'
 import type { LogRecord } from '../logging/log-writer'
 import { mapProviderFailure } from '../llm/failure'
@@ -60,11 +61,15 @@ export interface FeedbackRunSnapshot {
   /** The immutable reviewed text. */
   text: string
   wordCount: number
+  /** The document's counting class, for refinement unit checks. */
+  unit: TargetUnit
   framework: FrameworkId
   level: LevelRef
   modelId: string
   /** The app-wide reasoning effort at run start; absent means provider default. */
   effort?: ReasoningEffort
+  /** Safe prompt contract version; never prompt text. */
+  promptVersion?: string
   /** The key read at run start; redacted from any logged provider text. */
   apiKey: string | null
   /** The credential id at run start; a mid-run Settings save is not retargeted. */
@@ -159,6 +164,8 @@ interface ActiveRun {
   /** Present once the start-of-run snapshot has loaded. */
   snapshot: FeedbackRunSnapshot | null
   clock: RunTimerSet | null
+  /** The provider's terminal reason, safe to log; null when it sent none. */
+  finishReason: string | null
 }
 
 function runKey(input: RunIdentity): string {
@@ -167,7 +174,32 @@ function runKey(input: RunIdentity): string {
 
 export type MappedFailure = import('../llm/failure').MappedFailure
 
-function successRecord(snapshot: FeedbackRunSnapshot, elapsedMs: number): LogRecord {
+function runMetadata(
+  snapshot: FeedbackRunSnapshot,
+  run: ActiveRun | null,
+  outputUnits?: number
+): Pick<
+  LogRecord,
+  'feature' | 'mode' | 'promptVersion' | 'inputUnits' | 'outputUnits' | 'finishReason'
+> {
+  const mode = snapshot.mode ?? 'correctness'
+  return {
+    feature:
+      mode === 'refinement' ? 'refinement' : snapshot.prior !== undefined ? 'revision' : 'review',
+    mode,
+    ...(snapshot.promptVersion !== undefined ? { promptVersion: snapshot.promptVersion } : {}),
+    inputUnits: snapshot.wordCount,
+    ...(outputUnits !== undefined ? { outputUnits } : {}),
+    finishReason: run?.finishReason ?? null
+  }
+}
+
+function successRecord(
+  snapshot: FeedbackRunSnapshot,
+  elapsedMs: number,
+  run: ActiveRun | null = null,
+  outputUnits?: number
+): LogRecord {
   return {
     profileId: snapshot.profileId,
     surface: 'feedback',
@@ -177,14 +209,16 @@ function successRecord(snapshot: FeedbackRunSnapshot, elapsedMs: number): LogRec
     httpStatus: null,
     providerMessage: null,
     secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
-    elapsedMs
+    elapsedMs,
+    ...runMetadata(snapshot, run, outputUnits)
   }
 }
 
 function failureRecord(
   snapshot: FeedbackRunSnapshot,
   elapsedMs: number,
-  mapped: MappedFailure
+  mapped: MappedFailure,
+  run: ActiveRun | null = null
 ): LogRecord {
   return {
     profileId: snapshot.profileId,
@@ -195,7 +229,8 @@ function failureRecord(
     httpStatus: mapped.httpStatus,
     providerMessage: mapped.providerMessage,
     secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
-    elapsedMs
+    elapsedMs,
+    ...runMetadata(snapshot, run)
   }
 }
 
@@ -319,7 +354,7 @@ export function createFeedbackRunController(
     })
 
     if (!snapshot) return
-    void deps.log(failureRecord(snapshot, elapsedMs, mapped)).catch(() => {})
+    void deps.log(failureRecord(snapshot, elapsedMs, mapped, run)).catch(() => {})
     if (mapped.failure.kind === 'auth' || mapped.failure.kind === 'model') {
       void deps.applyVerification(mapped.failure.kind, snapshot).catch(() => {})
     }
@@ -341,7 +376,7 @@ export function createFeedbackRunController(
       ...failurePatch(),
       failure: mapped.failure
     })
-    void deps.log(failureRecord(run.snapshot, elapsedMs, mapped)).catch(() => {})
+    void deps.log(failureRecord(run.snapshot, elapsedMs, mapped, run)).catch(() => {})
   }
 
   function sentenceGuard(text: string): (issue: Pick<Issue, 'start' | 'end'>) => void {
@@ -382,6 +417,9 @@ export function createFeedbackRunController(
         prompt: snapshot.prompt.prompt,
         signal: run.abort.signal,
         onBytes: () => clock.bytes(),
+        onFinishReason: (reason) => {
+          run.finishReason = reason
+        },
         onPartial: (partial) => {
           if (run.terminal || mode !== 'correctness') return
           const issues = (partial as { issues?: unknown } | null)?.issues
@@ -461,7 +499,7 @@ export function createFeedbackRunController(
       elapsedMs
     )
     void deps.applyVerification('success', snapshot).catch(() => {})
-    void deps.log(successRecord(snapshot, elapsedMs)).catch(() => {})
+    void deps.log(successRecord(snapshot, elapsedMs, run)).catch(() => {})
   }
 
   async function commitCorrectness(
@@ -535,7 +573,7 @@ export function createFeedbackRunController(
       elapsedMs
     )
     void deps.applyVerification('success', snapshot).catch(() => {})
-    void deps.log(successRecord(snapshot, elapsedMs)).catch(() => {})
+    void deps.log(successRecord(snapshot, elapsedMs, run)).catch(() => {})
   }
 
   function makeRun(input: RunStartInput): ActiveRun {
@@ -570,7 +608,8 @@ export function createFeedbackRunController(
       started,
       waiters: [],
       snapshot: null,
-      clock: null
+      clock: null,
+      finishReason: null
     }
   }
 
@@ -628,7 +667,7 @@ export function createFeedbackRunController(
       if (run.snapshot) {
         void deps
           .log({
-            ...successRecord(run.snapshot, elapsedMs),
+            ...successRecord(run.snapshot, elapsedMs, run),
             providerMessage: null
           })
           .catch(() => {})

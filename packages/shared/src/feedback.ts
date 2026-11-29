@@ -28,17 +28,25 @@ export type ReviewKind = (typeof REVIEW_KINDS)[number]
 
 export const REFINEMENT_NOTE_MIN = 3
 export const REFINEMENT_NOTE_MAX = 5
+export const REFINEMENT_NOTE_MAX_CHARS = 400
+export const REFINEMENT_TEXT_MAX_CHARS = 60_000
+export const FEEDBACK_SUMMARY_MAX_CHARS = 200
 
 const FeedbackIssueContentFields = {
   /** The exact text the issue covers; used for display and revision drills. */
-  quote: z.string().min(1),
+  quote: z
+    .string()
+    .min(1)
+    .describe('An exact substring of the reviewed text, kept inside one sentence.'),
   /** Category name written in the user's L1 (e.g. 时态, article usage in Chinese). */
   category: z
     .string()
     .trim()
     .min(1)
     .describe('A short category name in the learner’s first language, never the language name.'),
-  suggestedFix: z.string(),
+  suggestedFix: z
+    .string()
+    .describe('A concise replacement for the quote; may be a single word or letter.'),
   /** Explanation in the user's L1. */
   explanationL1: z
     .string()
@@ -69,13 +77,21 @@ function checkSpan(issue: { start: number; end: number }, ctx: z.RefinementCtx):
  */
 export const FeedbackModelIssueSchema = z.object({
   ...FeedbackIssueContentFields,
-  occurrence: z.number().int().positive()
+  occurrence: z
+    .number()
+    .int()
+    .positive()
+    .describe('1 for the first identical quote, 2 for the second, and so on.')
 })
 export type FeedbackModelIssue = z.infer<typeof FeedbackModelIssueSchema>
 
 /** Revision checks only: a remaining prior issue echoes its app id. */
 export const RevisionModelIssueSchema = FeedbackModelIssueSchema.extend({
-  priorIssueId: z.string().min(1).optional()
+  priorIssueId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('The id from the prior report when this issue is still open; absent for new errors.')
 })
 export type RevisionModelIssue = z.infer<typeof RevisionModelIssueSchema>
 
@@ -145,10 +161,14 @@ export const FeedbackOutputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .max(200)
+    .max(FEEDBACK_SUMMARY_MAX_CHARS)
     .describe('A real overall note in the learner’s first language, never a language label.'),
   /** Informative only — never overrides the profile's self-selected level. */
-  estimatedLevel: z.string().trim().min(1)
+  estimatedLevel: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('One code from the profile framework’s scale, never a CEFR code for another scale.')
 })
 export type FeedbackOutput = z.infer<typeof FeedbackOutputSchema>
 
@@ -159,16 +179,26 @@ export type FeedbackOutput = z.infer<typeof FeedbackOutputSchema>
  */
 export const RevisionFeedbackOutputSchema = z.object({
   issues: z.array(RevisionModelIssueSchema),
-  resolvedIssueIds: z.array(z.string().min(1)).default([]),
-  summaryL1: z.string().trim().min(1).max(200),
-  estimatedLevel: z.string().trim().min(1)
+  resolvedIssueIds: z
+    .array(z.string().min(1))
+    .default([])
+    .describe(
+      'Every prior issue id whose exact quote no longer occurs, including every id when this check found no new errors.'
+    ),
+  summaryL1: z
+    .string()
+    .trim()
+    .min(1)
+    .max(FEEDBACK_SUMMARY_MAX_CHARS)
+    .describe('A real overall note in the learner’s first language.'),
+  estimatedLevel: z.string().trim().min(1).describe('One code from the profile framework’s scale.')
 })
 export type RevisionFeedbackOutput = z.infer<typeof RevisionFeedbackOutputSchema>
 
 /** Output after main has validated and attached the profile's framework. */
 export const FeedbackDraftSchema = z.object({
   issues: z.array(FeedbackIssueSchema),
-  summaryL1: z.string().trim().min(1).max(200),
+  summaryL1: z.string().trim().min(1).max(FEEDBACK_SUMMARY_MAX_CHARS),
   estimatedLevel: LevelRefSchema
 })
 export type FeedbackDraft = z.infer<typeof FeedbackDraftSchema>
@@ -176,12 +206,17 @@ export type FeedbackDraft = z.infer<typeof FeedbackDraftSchema>
 /** The settled report stored on a document version. */
 export const FeedbackSchema = z.object({
   issues: z.array(IssueSchema),
-  summaryL1: z.string().trim().min(1).max(200),
+  summaryL1: z.string().trim().min(1).max(FEEDBACK_SUMMARY_MAX_CHARS),
   estimatedLevel: LevelRefSchema
 })
 export type Feedback = z.infer<typeof FeedbackSchema>
 
-const RefinementNoteSchema = z.string().trim().min(1).max(400)
+const RefinementNoteSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(REFINEMENT_NOTE_MAX_CHARS)
+  .describe('A concrete teaching note in the learner’s first language.')
 
 /**
  * Mode 2's model payload: one complete refined essay and 3-5 concrete teaching
@@ -189,7 +224,14 @@ const RefinementNoteSchema = z.string().trim().min(1).max(400)
  * file a mistake, a stat, or a drill record.
  */
 export const RefinementOutputSchema = z.object({
-  refinedText: z.string().trim().min(1).max(60_000),
+  refinedText: z
+    .string()
+    .trim()
+    .min(1)
+    .max(REFINEMENT_TEXT_MAX_CHARS)
+    .describe(
+      'The complete goal-level model text, preserving the draft’s full length, details, and paragraph breaks.'
+    ),
   notesL1: z
     .array(RefinementNoteSchema)
     .min(REFINEMENT_NOTE_MIN)

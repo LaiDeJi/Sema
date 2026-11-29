@@ -91,6 +91,32 @@ describe('log records', () => {
     })
   })
 
+  it('writes safe run metadata without prompt or prose fields', async () => {
+    const { dir, writer } = await writerAtTemp()
+    await writer.writeCall({
+      ...record,
+      feature: 'refinement',
+      mode: 'refinement',
+      promptVersion: '2026-11-29.1',
+      inputUnits: 280,
+      outputUnits: 38,
+      finishReason: 'length'
+    })
+
+    const [line] = await readLines(dir)
+    expect(line).toMatchObject({
+      feature: 'refinement',
+      mode: 'refinement',
+      promptVersion: '2026-11-29.1',
+      inputUnits: 280,
+      outputUnits: 38,
+      finishReason: 'length'
+    })
+    expect(Object.keys(line ?? {})).not.toEqual(
+      expect.arrayContaining(['prompt', 'system', 'headers', 'requestBody', 'apiKey'])
+    )
+  })
+
   it('accepts a null profile for a run outside any profile', async () => {
     const { dir, writer } = await writerAtTemp()
     await writer.writeCall({ ...record, profileId: null, surface: 'second-opinion' })

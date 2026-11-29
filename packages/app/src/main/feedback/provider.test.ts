@@ -294,6 +294,30 @@ describe('feedback provider', () => {
     ).rejects.toBe(failure)
   })
 
+  it('reports the terminal finishReason to the run for safe logging', async () => {
+    const provider = createFeedbackProvider(snapshot, {
+      streamObject: () =>
+        fakeStream(
+          [
+            { type: 'object', object: output },
+            { type: 'finish', finishReason: 'stop' }
+          ],
+          output
+        )
+    })
+    const onFinishReason = vi.fn()
+
+    await provider.stream({
+      system: 's',
+      prompt: 'p',
+      signal: new AbortController().signal,
+      onBytes: () => {},
+      onPartial: () => {},
+      onFinishReason
+    })
+    expect(onFinishReason).toHaveBeenCalledWith('stop')
+  })
+
   it('honours the abort signal passed to streamObject', async () => {
     const controller = new AbortController()
     let seen: AbortSignal | undefined

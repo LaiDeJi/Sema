@@ -28,6 +28,16 @@ export interface LogRecord {
   /** The run's key, when one was read; never serialized, only redacted out. */
   secrets?: readonly string[]
   elapsedMs: number
+  /**
+   * Safe run metadata. These are counts, ids, and provider reasons only; there
+   * is deliberately no field for prompts, source text, headers, or keys.
+   */
+  feature?: string
+  mode?: string
+  promptVersion?: string
+  inputUnits?: number
+  outputUnits?: number
+  finishReason?: string | null
 }
 
 export interface LogWriter {
@@ -164,7 +174,13 @@ export function createLogWriter(options: LogWriterOptions): LogWriter {
         record.providerMessage === null
           ? null
           : redactProviderMessage(record.providerMessage, record.secrets ?? []),
-      elapsedMs: record.elapsedMs
+      elapsedMs: record.elapsedMs,
+      ...(record.feature !== undefined ? { feature: record.feature } : {}),
+      ...(record.mode !== undefined ? { mode: record.mode } : {}),
+      ...(record.promptVersion !== undefined ? { promptVersion: record.promptVersion } : {}),
+      ...(record.inputUnits !== undefined ? { inputUnits: record.inputUnits } : {}),
+      ...(record.outputUnits !== undefined ? { outputUnits: record.outputUnits } : {}),
+      ...(record.finishReason !== undefined ? { finishReason: record.finishReason } : {})
     })}\n`
 
     const path = join(options.dir, name)

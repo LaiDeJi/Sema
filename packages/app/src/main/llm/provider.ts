@@ -189,6 +189,8 @@ export interface ObjectStreamInput {
   onBytes: () => void
   /** Optional partial structured object, for a surface that counts as it goes. */
   onPartial?: (partial: unknown) => void
+  /** Safe run metadata: the terminal provider reason, never the content. */
+  onFinishReason?: (reason: string | null) => void
 }
 
 /** One structured-output request over a run-start provider snapshot. */
@@ -268,12 +270,18 @@ export function createObjectStream(
       const objectPromise = result.object
       void objectPromise.catch(() => {})
 
+      let finishReason: string | null = null
       for await (const part of result.fullStream) {
         if (part.type === 'error') throw part['error']
         // Parsed partials prove activity too; `streamObject` can expose them
         // without a raw text delta.
         if (part.type === 'text-delta' || part.type === 'object') input.onBytes()
         if (part.type === 'object') input.onPartial?.(part['object'])
+        if (part.type === 'finish') {
+          const reason = part['finishReason']
+          finishReason = typeof reason === 'string' ? reason : null
+          input.onFinishReason?.(finishReason)
+        }
       }
 
       return await objectPromise
