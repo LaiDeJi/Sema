@@ -81,14 +81,17 @@ shortcuts in this menu. The full popover behaviour is in
 The studio keeps a 54px document bar so document identity and feedback actions
 stay in the studio's layer (#2). The baseline contents are document identity —
 one kind label plus `title` — the three-way workspace switch
-(`写作 / 检查错误 / 目标水平示范`), and the mode-specific primary action
-(`检查错误` / `重新检查` / `查看结果`, or `生成目标水平示范` / `重新生成示范`);
-level is not repeated there (#2). At narrow widths the bar keeps the title, the
-workspace switch, one overflow menu, and the primary action; New Document lives
-in the overflow, the read-only state is folded into that menu rather than shown
-as a separate pill, and `查看反馈` stays a visible secondary action beside the
-version control while the live editor is open. Later settled additions are part of the
-studio, not replacements for the bar's role:
+(`写作 / 检查错误 / 目标水平示范`), and the visible workspace's own action:
+Writing shows two explicit actions, `检查错误` and `生成目标水平示范`; correctness
+shows `检查错误` / `重新检查` / `查看结果`; refinement shows
+`生成目标水平示范` / `重新生成示范`. The action is never derived from the hidden
+remembered mode or seeded from the newest saved version. Level is not repeated
+there (#2). At narrow widths the bar keeps the title, the workspace switch, one
+overflow menu, and the primary action; New Document lives in the overflow, the
+read-only state is folded into that menu rather than shown as a separate pill,
+and `查看反馈` stays a visible secondary action beside the version control while
+the live editor is open. Later settled additions are part of the studio, not
+replacements for the bar's role:
 
 - the read-only pill `批改中 · 正文只读` while a feedback run streams (#4);
 - the version control `v3 ▾` in review, which swaps the whole snapshot and its
@@ -169,7 +172,10 @@ behaviour follows from it:
   with one `View …` action — `查看写作` / `View Writing`, `查看错题本` /
   `View Journal`, `查看选题` / `View Topics`, `查看专项练习` / `View Drills` —
   back to the owning surface and its settled state. Rehydration emits no
-  notice; explicit cancellation is silent.
+  notice; explicit cancellation is silent. A rehydrated settled run also never
+  auto-opens a workspace: only a run that settled during the current mount
+  adopts its snapshot. Returning restores the settled state, and the completion
+  notice's `View …` action is the explicit route back.
 - Quitting while runs are active shows a native Electron warning with
   `Return to Sema` and `Quit anyway`. `Return to Sema` keeps the calls running;
   `Quit anyway` drops them and is a one-way override for that process. Closing
@@ -197,7 +203,8 @@ Settled Chinese labels (#2): rail items `写作`, `写作记录`, `错题本`, `
 `DeepSeek · 已保存`; unverified state `未验证`; popover entries `设置…`; studio
 actions `检查错误` / `重新检查` / `查看结果`, `生成目标水平示范` /
 `重新生成示范`, and `查看反馈`; workspace labels `写作` / `检查错误` /
-`目标水平示范`; read-only pill
+`目标水平示范`. Writing carries both `检查错误` and `生成目标水平示范` as visible
+actions; correctness and refinement each carry their own primary. Read-only pill
 `批改中 · 正文只读` (#2, #4, #12).
 The English rail label for 写作记录 is `History`. English navigation labels are
 written during implementation; `en` is the fallback language.

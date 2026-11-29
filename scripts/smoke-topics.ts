@@ -1145,11 +1145,11 @@ check(
 check(
   await evaluate<boolean>(`(() => {
     const button = [...document.querySelectorAll('main header button')].find(
-      (entry) => (entry.innerText || '').trim() === '获取反馈'
+      (entry) => (entry.innerText || '').trim() === '检查错误'
     );
     return Boolean(button?.disabled);
   })()`),
-  '获取反馈 stays disabled until the target'
+  '检查错误 stays disabled until the target'
 )
 check(
   (await evaluate<string>(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',

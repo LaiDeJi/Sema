@@ -138,3 +138,19 @@ export function resolveReportVersionId(
   if (runVersionId && versions.some((version) => version.id === runVersionId)) return runVersionId
   return versions.at(-1)?.id ?? null
 }
+
+/**
+ * A settled run opens its workspace only when it settled during this mount.
+ * Rehydration after navigation is a read of an already-settled run, not a new
+ * settle; it must not pop a workspace open under the learner.
+ */
+export function shouldAutoOpenSettledRun(input: {
+  runId: string | null
+  status: string | null
+  freshRunId: string | null
+  adoptedRunId: string | null
+}): boolean {
+  if (input.runId === null || input.freshRunId !== input.runId) return false
+  if (input.status !== 'settled' && input.status !== 'settled-empty') return false
+  return input.adoptedRunId !== input.runId
+}

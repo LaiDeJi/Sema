@@ -63,7 +63,9 @@ Settings › 模型与连接. They are not document state.
 
 The visible workspace is explicit state — `writing`, `correctness`, or
 `refinement` — and is never inferred from whether a report snapshot happens to
-be open. The mode tabs behave accordingly:
+be open. It also owns the primary action: the hidden or remembered review mode
+must never decide what the docbar's main button does. The mode tabs behave
+accordingly:
 
 - Clicking a mode tab always selects that workspace. The tabs are disabled only
   while a run streams.
@@ -76,6 +78,14 @@ be open. The mode tabs behave accordingly:
   report. Clicking that mode again reopens it, even when its snapshot was
   closed. A selected mode must therefore never read as Writing just because no
   snapshot is open.
+- Writing always shows two explicit actions — `检查错误` and
+  `生成目标水平示范` — regardless of the last remembered mode. Correctness owns
+  `重新检查` (or `查看结果` for unchanged text); refinement owns
+  `重新生成示范`.
+- A document opens with the correctness task remembered; the newest saved
+  version never seeds the primary action. A run rehydrated after navigation is
+  a read of an already-settled state, not a fresh settle, so it never auto-opens
+  a workspace.
 
 ## Mode 1 — correctness
 
@@ -230,7 +240,8 @@ A full-width pane below the docbar:
 
 The only refinement actions are Copy. There is no Accept, Apply, or
 insert-into-document control. The docbar's primary action is
-`生成目标水平示范` on the first pass and `重新生成示范` after a saved refinement.
+`生成目标水平示范` on the first pass and `重新生成示范` after a saved refinement;
+Writing keeps its own `检查错误` primary and `生成目标水平示范` secondary action.
 
 ## Layout and responsive behaviour
 

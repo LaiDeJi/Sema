@@ -9,7 +9,12 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { DocumentGate } from '../../lib/documents'
 import type { StudioWorkspace } from '../../lib/review-session'
-import { studioPrimaryAction } from '../../lib/studio-primary'
+import {
+  studioActionMode,
+  studioPrimaryAction,
+  studioPrimaryLabelKey,
+  studioSecondaryAction
+} from '../../lib/studio-primary'
 import { Button, buttonVariants } from '../ui/button'
 import { StudioIcon } from './studio-icons'
 import { VersionMenu } from './version-menu'
@@ -31,14 +36,15 @@ export interface TopBarProps {
   currentVersionId: string | null
   targetLanguage: LanguageId
   onSelectVersion: (versionId: string) => void
-  /** Any settled version exists for the current mode. */
-  hasReport: boolean
-  /** The review task; its saved report can be reopened from Writing. */
-  mode: ReviewMode
+  /** A saved correctness report exists for the correctness workspace. */
+  hasCorrectnessReport: boolean
+  /** A saved refinement exists for the refinement workspace. */
+  hasRefinementReport: boolean
   /** The visible workspace; the segmented control selects it explicitly. */
   workspace: StudioWorkspace
   onModeChange: (mode: ReviewMode) => void
-  onStart: () => void
+  /** Starts the explicit mode action; the visible workspace owns the label. */
+  onStart: (mode: ReviewMode) => void
   onCancel: () => void
   /** 写作: close any report and put the caret back in the live editor. */
   onBackToWriting: () => void
@@ -144,8 +150,8 @@ export function TopBar({
   currentVersionId,
   targetLanguage,
   onSelectVersion,
-  hasReport,
-  mode,
+  hasCorrectnessReport,
+  hasRefinementReport,
   workspace,
   onModeChange,
   onStart,
@@ -165,25 +171,31 @@ export function TopBar({
       ? t('doc.practice')
       : t('doc.free')
     : null
-  const primaryAction = studioPrimaryAction({
+  const primaryState = {
     running,
-    mode,
-    hasReport,
+    workspace,
+    hasCorrectnessReport,
+    hasRefinementReport,
     correctnessTextUnchanged,
     reviewing
-  })
-  const primaryLabel =
-    primaryAction === 'cancel'
-      ? t('feedback.cancel')
-      : mode === 'refinement'
-        ? hasReport
-          ? t('feedback.refineAgain')
-          : t('feedback.refine')
-        : primaryAction === 'view-result'
-          ? t('feedback.viewResult')
-          : hasReport
-            ? t('feedback.checkAgain')
-            : t('actions.getFeedback')
+  }
+  const primaryAction = studioPrimaryAction(primaryState)
+  const secondaryAction = studioSecondaryAction(primaryState)
+  const primaryLabel = t(studioPrimaryLabelKey(primaryAction, primaryState))
+  const blocked = !running && (gate === null || !gate.met)
+
+  function runPrimary(): void {
+    if (primaryAction === 'cancel') {
+      onCancel()
+      return
+    }
+    if (primaryAction === 'view-result') {
+      onViewResult()
+      return
+    }
+    const mode = studioActionMode(primaryAction)
+    if (mode) onStart(mode)
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -370,17 +382,18 @@ export function TopBar({
           )}
         </div>
 
-        <Button
-          data-primary-action=""
-          disabled={!running && (gate === null || !gate.met)}
-          onClick={
-            primaryAction === 'cancel'
-              ? onCancel
-              : primaryAction === 'view-result'
-                ? onViewResult
-                : onStart
-          }
-        >
+        {secondaryAction === 'refine' && (
+          <Button
+            data-secondary-action=""
+            variant="outline"
+            disabled={blocked}
+            onClick={() => onStart('refinement')}
+          >
+            {t('feedback.refine')}
+          </Button>
+        )}
+
+        <Button data-primary-action="" disabled={blocked} onClick={runPrimary}>
           {primaryLabel}
         </Button>
       </div>

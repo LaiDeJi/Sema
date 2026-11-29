@@ -72,8 +72,8 @@ function renderTopBar(overrides: Partial<TopBarProps> = {}): string {
       currentVersionId="v1"
       targetLanguage="en"
       onSelectVersion={noop}
-      hasReport
-      mode="correctness"
+      hasCorrectnessReport
+      hasRefinementReport
       workspace="writing"
       onModeChange={noop}
       onStart={noop}
@@ -152,19 +152,18 @@ describe('studio workspace switch', () => {
   })
 
   it('marks the selected workspace active without inferring it from a report', () => {
-    const writing = renderTopBar({ workspace: 'writing', mode: 'refinement' })
+    const writing = renderTopBar({ workspace: 'writing' })
     expect(modeButtonTag(writing, 'writing')).toContain('aria-pressed="true"')
 
-    const viewing = renderTopBar({ workspace: 'correctness', mode: 'correctness', reviewing: true })
+    const viewing = renderTopBar({ workspace: 'correctness', reviewing: true })
     expect(modeButtonTag(viewing, 'writing')).toContain('aria-pressed="false"')
     expect(modeButtonTag(viewing, 'correctness')).toContain('aria-pressed="true"')
 
     // A selected mode with no saved result still owns the workspace.
     const empty = renderTopBar({
       workspace: 'refinement',
-      mode: 'refinement',
       reviewing: false,
-      hasReport: false
+      hasRefinementReport: false
     })
     expect(modeButtonTag(empty, 'writing')).toContain('aria-pressed="false"')
     expect(modeButtonTag(empty, 'refinement')).toContain('aria-pressed="true"')
@@ -172,9 +171,24 @@ describe('studio workspace switch', () => {
 })
 
 describe('primary action labels', () => {
+  it('gives Writing both Check errors and Generate goal-level model', () => {
+    const html = renderTopBar({
+      workspace: 'writing',
+      hasCorrectnessReport: true,
+      hasRefinementReport: true
+    })
+    expect(html).toContain('data-primary-action=""')
+    expect(html).toContain('data-secondary-action=""')
+    expect(html).toContain('检查错误')
+    expect(html).toContain('生成目标水平示范')
+    expect(html).not.toContain('重新检查')
+    expect(html).not.toContain('重新生成示范')
+  })
+
   it('uses 检查错误 for the first correctness pass', () => {
     const html = renderTopBar({
-      hasReport: false,
+      workspace: 'correctness',
+      hasCorrectnessReport: false,
       correctnessReportAvailable: false
     })
     expect(html).toContain('检查错误')
@@ -184,7 +198,8 @@ describe('primary action labels', () => {
 
   it('uses 重新检查 when the text changed after a correctness report', () => {
     const html = renderTopBar({
-      hasReport: true,
+      workspace: 'correctness',
+      hasCorrectnessReport: true,
       reviewing: false,
       correctnessTextUnchanged: false
     })
@@ -194,7 +209,8 @@ describe('primary action labels', () => {
 
   it('uses 查看结果 for unchanged live text and hides it while viewing the report', () => {
     const live = renderTopBar({
-      hasReport: true,
+      workspace: 'correctness',
+      hasCorrectnessReport: true,
       reviewing: false,
       correctnessTextUnchanged: true
     })
@@ -202,7 +218,8 @@ describe('primary action labels', () => {
     expect(live).not.toContain('重新检查')
 
     const viewing = renderTopBar({
-      hasReport: true,
+      workspace: 'correctness',
+      hasCorrectnessReport: true,
       reviewing: true,
       correctnessTextUnchanged: true
     })
@@ -212,13 +229,13 @@ describe('primary action labels', () => {
 
   it('uses refinement-specific labels instead of review copy', () => {
     const first = renderTopBar({
-      mode: 'refinement',
-      hasReport: false
+      workspace: 'refinement',
+      hasRefinementReport: false
     })
     expect(first).toContain('生成目标水平示范')
     expect(first).not.toContain('重新检查')
 
-    const again = renderTopBar({ mode: 'refinement', hasReport: true })
+    const again = renderTopBar({ workspace: 'refinement', hasRefinementReport: true })
     expect(again).toContain('重新生成示范')
     expect(again).not.toContain('重新检查')
   })
@@ -227,6 +244,7 @@ describe('primary action labels', () => {
     const html = renderTopBar({ running: true })
     expect(html).toContain('取消')
     expect(html).not.toContain('重新检查')
+    expect(html).not.toContain('data-secondary-action')
   })
 })
 
@@ -258,7 +276,7 @@ describe('studio top bar controls', () => {
   it('gives the More actions trigger and the primary action the same control box', () => {
     const html = renderTopBar()
     const more = buttonTag(html, (tag) => tag.includes('aria-label="更多操作"'))
-    const primary = buttonTag(html, (_tag, body) => body.includes('重新检查'))
+    const primary = buttonTag(html, (tag) => tag.includes('data-primary-action'))
 
     expect(more).not.toBeNull()
     expect(primary).not.toBeNull()

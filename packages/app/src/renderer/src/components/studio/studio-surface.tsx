@@ -23,6 +23,7 @@ import {
   initialReviewSession,
   resolveReportVersionId,
   reviewSessionReducer,
+  shouldAutoOpenSettledRun,
   type ReviewSessionAction
 } from '../../lib/review-session'
 import { reviewPresentation } from '../../lib/review-availability'
@@ -136,16 +137,13 @@ export function StudioSurface({
     if (running) cancelButtonRef.current?.focus()
   }, [running])
 
-  // A newly opened document resumes the mode of its latest saved version;
-  // subsequent document refreshes never override an explicit mode choice.
+  // A newly opened document starts in Writing with the correctness task
+  // remembered; the newest saved version never seeds the action intent.
   const latestSavedVersion = session.document?.versions.at(-1)
   const reviewSession =
     storedReviewSession.documentId === documentId
       ? storedReviewSession
-      : initialReviewSession(
-          documentId,
-          latestSavedVersion ? reviewModeOf(latestSavedVersion) : 'correctness'
-        )
+      : initialReviewSession(documentId)
   const mode = reviewSession.mode
   /** The workspace is explicit; Writing is never inferred from a closed report. */
   const workspace = reviewSession.workspace
@@ -206,15 +204,24 @@ export function StudioSurface({
     setAnnouncement({ text, nonce: announceNonce.current })
   }, [])
 
-  // A settled run opens its snapshot once and reveals the mode it belongs to.
-  // Returning via 写作 keeps the same run adopted, so it does not pop open
-  // again until 查看反馈.
+  // A run that settles during this mount opens its snapshot once and reveals
+  // the mode it belongs to. A rehydrated settled run is only a read: it may
+  // restore state, but it never pops a workspace open under the learner.
   useEffect(() => {
-    if (!settledRunVersionId || !run || run.status === 'running') return
-    if (adoptedRunRef.current === run.runId) return
+    if (!settledRunVersionId || !run) return
+    if (
+      !shouldAutoOpenSettledRun({
+        runId: run.runId,
+        status: run.status,
+        freshRunId: runSession.freshSettledRunId,
+        adoptedRunId: adoptedRunRef.current
+      })
+    ) {
+      return
+    }
     adoptedRunRef.current = run.runId
     dispatchReview({ type: 'settled', versionId: settledRunVersionId, mode: runMode })
-  }, [dispatchReview, run, runMode, settledRunVersionId])
+  }, [dispatchReview, run, runMode, runSession.freshSettledRunId, settledRunVersionId])
 
   function openNewDocument(next: NewDocumentPrefill | null = null): void {
     setDismissedTopic(pendingTopic)
@@ -292,15 +299,17 @@ export function StudioSurface({
     closePanel()
   }
 
-  async function startRun(): Promise<void> {
+  async function startRun(nextMode: ReviewMode): Promise<void> {
     if (!session.document) return
-    if (reviewVersion) previousReviewId.current = reviewVersion.id
-    else if (run?.status !== 'failed') previousReviewId.current = null
-    dispatchReview({ type: 'start-run', mode })
+    const previous = session.document.versions
+      .filter((version) => reviewModeOf(version) === nextMode)
+      .at(-1)
+    previousReviewId.current = previous?.id ?? null
+    dispatchReview({ type: 'start-run', mode: nextMode })
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     // Main reviews its persisted copy, so the last keystroke must land first.
     await session.flush()
-    await runSession.start(mode)
+    await runSession.start(nextMode)
   }
 
   async function cancelRun(): Promise<void> {
@@ -311,10 +320,10 @@ export function StudioSurface({
       documentId &&
       session.document?.versions.some((version) => version.id === previous)
     ) {
-      dispatchReview({ type: 'cancel-run', versionId: previous, mode })
+      dispatchReview({ type: 'cancel-run', versionId: previous, mode: runMode })
       updateReviewUi({ activeIssueId: null, categoryFilter: null })
     } else {
-      dispatchReview({ type: 'cancel-run', versionId: null, mode })
+      dispatchReview({ type: 'cancel-run', versionId: null, mode: runMode })
     }
   }
 
@@ -339,7 +348,7 @@ export function StudioSurface({
       selectVersion(matchedCorrectnessVersion.id)
       return
     }
-    void startRun()
+    void startRun('correctness')
   }
 
   function selectVersion(versionId: string): void {
@@ -484,11 +493,11 @@ export function StudioSurface({
         currentVersionId={reviewVersion?.id ?? latestSavedVersion?.id ?? null}
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
-        hasReport={modeVersions.length > 0}
-        mode={activeMode}
+        hasCorrectnessReport={correctnessReportAvailable}
+        hasRefinementReport={versions.some((version) => reviewModeOf(version) === 'refinement')}
         workspace={workspace}
         onModeChange={changeMode}
-        onStart={() => void startRun()}
+        onStart={(nextMode) => void startRun(nextMode)}
         onCancel={() => void cancelRun()}
         onBackToWriting={backToWriting}
         onViewFeedback={viewFeedback}
@@ -506,6 +515,7 @@ export function StudioSurface({
               version={reviewVersion}
               profile={profile}
               onAnnounce={announce}
+              onRegenerate={() => void startRun('refinement')}
             />
           ) : (
             <div className="flex min-h-0 flex-1 overflow-hidden max-[620px]:flex-col">
@@ -541,7 +551,7 @@ export function StudioSurface({
                 focusCardToken={focusCardToken}
                 scrollCardToken={scrollCardToken}
                 onActivate={(issueId, source) => activate(issueId, source)}
-                onStart={() => void startRun()}
+                onStart={() => void startRun('correctness')}
                 onCheckConnection={(kind) => onCheckConnection?.(kind)}
                 onRefreshDocument={() => void session.refresh()}
               />
@@ -553,7 +563,7 @@ export function StudioSurface({
             targetLanguage={profile.targetLanguage}
             unit={session.document?.meta.unit ?? 'word'}
             blocked={gate !== null && !gate.met ? gate : null}
-            onStart={() => void startRun()}
+            onStart={() => void startRun(emptyMode)}
           />
         ) : (
           <div
@@ -576,7 +586,7 @@ export function StudioSurface({
                           key={action}
                           variant={index === 0 ? 'default' : 'outline'}
                           size="sm"
-                          onClick={() => void startRun()}
+                          onClick={() => void startRun(runMode)}
                         >
                           {t('feedback.retry')}
                         </Button>
@@ -607,7 +617,7 @@ export function StudioSurface({
                       {t('feedback.unavailableBody')}
                     </p>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => void startRun()}>
+                  <Button variant="outline" size="sm" onClick={() => void startRun(activeMode)}>
                     {t('feedback.checkAgain')}
                   </Button>
                 </div>

@@ -3,6 +3,7 @@ import {
   initialReviewSession,
   resolveReportVersionId,
   reviewSessionReducer,
+  shouldAutoOpenSettledRun,
   type ReviewSessionState
 } from './review-session'
 
@@ -175,6 +176,44 @@ describe('mode transitions', () => {
 })
 
 describe('writing workspace route', () => {
+  it('starts a document in Writing with correctness, not the newest saved mode', () => {
+    expect(initialReviewSession('d1')).toMatchObject({
+      workspace: 'writing',
+      mode: 'correctness',
+      reportVersionId: null
+    })
+  })
+
+  it('does not auto-open a settled run rehydrated after mount', () => {
+    expect(
+      shouldAutoOpenSettledRun({
+        runId: 'run-1',
+        status: 'settled',
+        freshRunId: null,
+        adoptedRunId: null
+      })
+    ).toBe(false)
+  })
+
+  it('auto-opens only a run that settled in this mount', () => {
+    expect(
+      shouldAutoOpenSettledRun({
+        runId: 'run-1',
+        status: 'settled-empty',
+        freshRunId: 'run-1',
+        adoptedRunId: null
+      })
+    ).toBe(true)
+    expect(
+      shouldAutoOpenSettledRun({
+        runId: 'run-1',
+        status: 'settled',
+        freshRunId: 'run-1',
+        adoptedRunId: 'run-1'
+      })
+    ).toBe(false)
+  })
+
   it('keeps the selected review task when 写作 returns to the live editor', () => {
     let state = reviewSessionReducer(initialReviewSession('d1', 'refinement'), {
       type: 'settled',

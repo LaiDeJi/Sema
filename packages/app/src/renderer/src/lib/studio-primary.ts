@@ -1,12 +1,16 @@
 import type { ReviewMode } from '@sema/shared'
+import type { StudioWorkspace } from './review-session'
 
-export type StudioPrimaryAction = 'cancel' | 'view-result' | 'start'
+export type StudioPrimaryAction = 'cancel' | 'view-result' | 'check' | 'refine'
 
 export interface StudioPrimaryState {
   running: boolean
-  mode: ReviewMode
-  /** A saved report exists for the current mode. */
-  hasReport: boolean
+  /** The visible workspace owns the action; remembered mode never does. */
+  workspace: StudioWorkspace
+  /** A saved correctness report exists somewhere in the document. */
+  hasCorrectnessReport: boolean
+  /** A saved refinement exists somewhere in the document. */
+  hasRefinementReport: boolean
   /** The live text exactly matches a saved correctness report. */
   correctnessTextUnchanged: boolean
   /** A report snapshot is open; 查看结果 belongs only to the live editor. */
@@ -16,19 +20,52 @@ export interface StudioPrimaryState {
 /**
  * One primary action for the docbar:
  * - a live run only cancels;
- * - unchanged correctness text in the live editor opens the saved result with
- *   no call;
- * - every other state starts the explicit mode action.
+ * - Writing always starts a correctness check, with refinement as its second
+ *   visible action, so returning from either workspace cannot leave the hidden
+ *   remembered mode in charge;
+ * - the correctness workspace may open an unchanged saved result or check again;
+ * - the refinement workspace always generates another model.
  */
 export function studioPrimaryAction(state: StudioPrimaryState): StudioPrimaryAction {
   if (state.running) return 'cancel'
-  if (
-    state.mode === 'correctness' &&
-    state.hasReport &&
-    state.correctnessTextUnchanged &&
-    !state.reviewing
-  ) {
+  if (state.workspace === 'writing') return 'check'
+  if (state.workspace === 'refinement') return 'refine'
+  if (state.hasCorrectnessReport && state.correctnessTextUnchanged && !state.reviewing) {
     return 'view-result'
   }
-  return 'start'
+  return 'check'
+}
+
+/** The translation key for the primary label in its visible workspace. */
+export function studioPrimaryLabelKey(
+  action: StudioPrimaryAction,
+  state: Pick<StudioPrimaryState, 'workspace' | 'hasCorrectnessReport' | 'hasRefinementReport'>
+): string {
+  switch (action) {
+    case 'cancel':
+      return 'feedback.cancel'
+    case 'view-result':
+      return 'feedback.viewResult'
+    case 'refine':
+      return state.hasRefinementReport ? 'feedback.refineAgain' : 'feedback.refine'
+    case 'check':
+      return state.workspace === 'writing'
+        ? 'actions.getFeedback'
+        : state.hasCorrectnessReport
+          ? 'feedback.checkAgain'
+          : 'actions.getFeedback'
+  }
+}
+
+/** Writing's second visible action: generate a goal-level model. */
+export function studioSecondaryAction(state: StudioPrimaryState): StudioPrimaryAction | null {
+  if (state.running || state.workspace !== 'writing') return null
+  return 'refine'
+}
+
+/** The mode a primary/secondary action starts. */
+export function studioActionMode(action: StudioPrimaryAction): ReviewMode | null {
+  if (action === 'check' || action === 'view-result') return 'correctness'
+  if (action === 'refine') return 'refinement'
+  return null
 }

@@ -975,9 +975,10 @@ await send('Page.reload')
 await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'writing editor remounts')
 
 await waitFor(
-  `[...document.querySelectorAll('main header button')].some(
-    (entry) => (entry.innerText || '').trim() === '获取反馈' && !entry.disabled
-  )`,
+  `(() => {
+    const button = document.querySelector('main header [data-primary-action]');
+    return Boolean(button) && !button.disabled;
+  })()`,
   'the feedback action becomes ready after reload'
 )
 const primaryStyle = await evaluate<{
@@ -985,9 +986,7 @@ const primaryStyle = await evaluate<{
   color: string
   background: string
 } | null>(`(() => {
-  const button = [...document.querySelectorAll('main header button')].find(
-    (entry) => (entry.innerText || '').trim() === '获取反馈'
-  );
+  const button = document.querySelector('main header [data-primary-action]');
   if (!button) return null;
   const style = getComputedStyle(button);
   return { fontSize: style.fontSize, color: style.color, background: style.backgroundColor };
@@ -1003,9 +1002,7 @@ const controlMetrics = await evaluate<{
   primaryFont: string
   moreFont: string
 } | null>(`(() => {
-  const primary = [...document.querySelectorAll('main header button')].find(
-    (entry) => (entry.innerText || '').trim() === '获取反馈'
-  );
+  const primary = document.querySelector('main header [data-primary-action]');
   const more = document.querySelector('main header button[aria-label="更多操作"]');
   if (!primary || !more) return null;
   return {
@@ -1034,9 +1031,7 @@ check(documentHasNoRunSettings, 'no document carries per-writing model or effort
 
 feedbackDelayMs = 3000
 const startedFeedback = await evaluate<boolean>(`(() => {
-  const button = [...document.querySelectorAll('main header button')].find(
-    (entry) => (entry.innerText || '').trim() === '获取反馈'
-  );
+  const button = document.querySelector('main header [data-primary-action]');
   if (!button || button.disabled) return false;
   button.click();
   return true;
