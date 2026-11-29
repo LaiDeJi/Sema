@@ -284,6 +284,11 @@ export function createObjectStream(
         }
       }
 
+      // A length stop means the provider cut the answer off. Even if the JSON
+      // happens to parse, the content is incomplete; the run fails as invalid
+      // and is never retried automatically.
+      if (finishReason === 'length') throw new Error('provider-finish-length')
+
       return await objectPromise
     }
   }

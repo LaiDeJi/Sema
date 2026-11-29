@@ -204,6 +204,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
             documentId: input.snapshot.documentId,
             text: input.snapshot.text,
             wordCount: input.snapshot.wordCount,
+            unit: input.snapshot.unit,
             modelId: input.snapshot.modelId,
             ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
             goalLevel: input.snapshot.level,

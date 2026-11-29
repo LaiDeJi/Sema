@@ -294,6 +294,29 @@ describe('feedback provider', () => {
     ).rejects.toBe(failure)
   })
 
+  it('rejects finishReason length even when the JSON object parsed', async () => {
+    const provider = createFeedbackProvider(snapshot, {
+      streamObject: () =>
+        fakeStream(
+          [
+            { type: 'object', object: output },
+            { type: 'finish', finishReason: 'length' }
+          ],
+          output
+        )
+    })
+
+    await expect(
+      provider.stream({
+        system: 's',
+        prompt: 'p',
+        signal: new AbortController().signal,
+        onBytes: () => {},
+        onPartial: () => {}
+      })
+    ).rejects.toThrow('provider-finish-length')
+  })
+
   it('reports the terminal finishReason to the run for safe logging', async () => {
     const provider = createFeedbackProvider(snapshot, {
       streamObject: () =>

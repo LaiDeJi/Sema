@@ -182,6 +182,30 @@ A refinement version stores the original `text` plus
 `refinement: { text, notesL1, goalLevel }`. It carries `issues: []` and no
 summary or level impression. It is not a correctness report.
 
+### Completeness guard
+
+A complete model is not a summary or an excerpt. The same shared validator
+screens the model output before commit and again before settle, so neither path
+can store an incomplete result:
+
+- a severe source/output unit collapse (for example 280 words to 38), counted
+  with `countWritingUnits` so CJK characters use character counting;
+- major paragraph or line loss, such as a nine-line draft flattened to one line;
+- target-length sanity when the output explodes far beyond the draft;
+- a substantial teaching-note quotation that appears in neither the draft nor
+  the returned model.
+
+The thresholds are deliberately conservative; they catch obvious collapse
+without policing normal editing. Provider `finishReason: "length"` is invalid
+even when the JSON parses, because the endpoint cut the answer off. There is no
+automatic retry; the learner can run the explicit action again.
+
+Refinements saved before this guard stay in history without being rewritten.
+The read side assesses them with the same rules: an existing short refinement is
+labelled `示范不完整` / `Incomplete model`, its Copy actions are disabled, and
+the pane offers `重新生成示范` / `Generate another model`. The original text and
+teaching notes remain readable.
+
 ### No journal, stats, or drill records
 
 Mode 2 never appends a journal event. It creates no `issue` event, no
@@ -383,7 +407,11 @@ weight 600 and ink alone (#7, #8, #9).
   A prior issue whose exact quote is gone is inferred resolved, and a re-quoted
   prior issue without `priorIssueId` keeps its prior id.
 - Refinement settle writes one version through the document store and makes no
-  journal call. The renderer never calls a model, reads a file, or aggregates.
+  journal call. The shared completeness validator runs before commit and again
+  before settle, so an incomplete model or a `length` finish never writes.
+- The renderer never calls a model, reads a file, or aggregates. Existing
+  refinement versions are assessed on read only; no legacy document is
+  rewritten.
 - Issues remain the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
   free-form `category`, `suggestedFix`, `explanationL1`).
 - The `见过 N 次` read is a typed IPC query over the journal; the renderer never
@@ -411,7 +439,9 @@ Refinement chrome: `目标水平示范`, `生成目标水平示范`, `重新生�
 `目标水平示范（只读）`, `你的原文`,
 `目标 {{level}}`, `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`,
 `复制示范文本`, `教学提示`, `N 条`, `复制教学提示`,
-`正在生成目标水平示范…`.
+`正在生成目标水平示范…`. An incomplete legacy refinement adds
+`示范不完整` / `Incomplete model`, its explanation, and
+`重新生成示范` / `Generate another model`; Copy stays visible but disabled.
 
 The `~~quote~~ → suggestedFix` diff is rendered inside a correctness card; the
 struck quote and fix are text, not a new control (#7). Follow-up UI chrome ships

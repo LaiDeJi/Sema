@@ -139,7 +139,9 @@ check against the latest correctness report: prior issues are either resolved
 (`resolvedIssues`) or quoted again under their prior id; a prior quote that no
 longer occurs is inferred resolved, and a re-quote without `priorIssueId` keeps
 the prior id. A refinement always appends a new version and never carries
-issues. The latest correctness report is canonical:
+issues. It is screened by the shared completeness validator before commit and
+again before settle; `finishReason: "length"` is invalid even if the object
+parses. The latest correctness report is canonical:
 
 - an identical report files exactly one `level` event and no issue events;
 - a surviving issue id keeps its original `issue` event address; when only its
@@ -203,9 +205,11 @@ inspector). Drills with an empty journal likewise never call: guard with
   `settled-empty` and says
   `上次检查的问题都已解决。这次检查没有发现新的错误。` /
   `The issues from the last check are gone. This check found no new errors.`
-- Refinement always settles one exemplar and 3–5 L1 teaching notes. It has no
-  empty/issue state and files no journal event, so mode 2 never adds stats or
-  drill records (#7, #9, #10).
+- Refinement always settles one complete exemplar and 3–5 L1 teaching notes. A
+  shared validator rejects a severe unit collapse, major paragraph loss, an
+  implausible target length, or teaching-note quotations absent from both the
+  draft and the model. It has no empty/issue state and files no journal event, so
+  mode 2 never adds stats or drill records (#7, #9, #10).
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not
@@ -220,6 +224,8 @@ network (with local and remote copy), auth, rate, server, model, timeout,
 invalid/truncated, and endpoint-rejected. The provider's raw response never
 reaches the UI; it goes to the log. Retry is manual only, on the same snapshot;
 there are no automatic retries and no silent repair pass.
+A provider `finishReason: "length"` is invalid/truncated even when the JSON
+parses, because the answer was cut off.
 Offline is never pre-empted — every run is attempted because local endpoints
 need no internet; there is no offline banner (#4).
 
@@ -293,6 +299,7 @@ State and action labels (#4):
 | N 个待修改                                         | N to fix                                                                 |
 | 没有发现问题                                       | No issues found                                                          |
 | 上次检查的问题都已解决。这次检查没有发现新的错误。 | The issues from the last check are gone. This check found no new errors. |
+| 示范不完整                                         | Incomplete model                                                         |
 | 已取消                                             | Cancelled                                                                |
 | 批改失败                                           | Review failed                                                            |
 | 检查错误                                           | Check errors                                                             |

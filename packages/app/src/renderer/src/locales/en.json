@@ -679,6 +679,9 @@
     "notesCount_one": "{{count}} note",
     "notesCount_other": "{{count}} notes",
     "generating": "Writing the goal-level model…",
+    "incompleteTitle": "Incomplete model",
+    "incompleteBody": "This saved model is much shorter than your draft. It is kept as history, but it is not a complete goal-level model.",
+    "incompleteRegenerate": "Generate another model",
     "announceVersion": "Viewing {{version}}, {{count}} teaching notes."
   }
 }

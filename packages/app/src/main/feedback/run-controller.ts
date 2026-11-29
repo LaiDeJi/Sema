@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import {
   anchorFeedbackIssues,
+  assessRefinement,
   attachFramework,
   assignIssueIds,
+  countWritingUnits,
   invalidFeedbackFields,
   invalidRefinementFields,
   sentenceForSpan,
@@ -476,6 +478,7 @@ export function createFeedbackRunController(
     snapshot: FeedbackRunSnapshot,
     output: RefinementOutput
   ): Promise<void> {
+    let outputUnits: number
     try {
       const invalid = invalidRefinementFields({
         text: output.refinedText,
@@ -484,6 +487,16 @@ export function createFeedbackRunController(
       if (invalid.length > 0) {
         throw new Error(`invalid-refinement-content:${invalid.join(',')}`)
       }
+      const completeness = assessRefinement({
+        sourceText: snapshot.text,
+        refinedText: output.refinedText,
+        notesL1: output.notesL1,
+        unit: snapshot.unit
+      })
+      if (!completeness.complete) {
+        throw new Error(`invalid-refinement-content:${completeness.reasons.join(',')}`)
+      }
+      outputUnits = countWritingUnits(output.refinedText, snapshot.unit)
     } catch (error) {
       reportFailure(run, error)
       return
@@ -518,7 +531,7 @@ export function createFeedbackRunController(
       elapsedMs
     )
     void deps.applyVerification('success', snapshot).catch(() => {})
-    void deps.log(successRecord(snapshot, elapsedMs, run)).catch(() => {})
+    void deps.log(successRecord(snapshot, elapsedMs, run, outputUnits)).catch(() => {})
   }
 
   async function commitCorrectness(

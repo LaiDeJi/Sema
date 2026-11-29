@@ -97,4 +97,32 @@ describe('goal-level refinement pane', () => {
     expect(html).not.toContain('应用')
     expect(html).not.toContain('错题本')
   })
+
+  it('labels an existing short refinement incomplete and disables copying', () => {
+    const source = Array.from({ length: 280 }, (_, index) => `word${index}`).join(' ')
+    const shortVersion: DocumentVersion = {
+      ...version,
+      text: source,
+      refinement: {
+        ...version.refinement!,
+        text: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' ')
+      }
+    }
+    const html = renderToStaticMarkup(
+      <RefinementPane
+        document={{ ...document, meta: { ...document.meta, targetWords: 200 } }}
+        version={shortVersion}
+        profile={profile}
+        onAnnounce={() => undefined}
+        onRegenerate={() => undefined}
+      />
+    )
+
+    expect(html).toContain('示范不完整')
+    expect(html).toContain('历史记录')
+    expect(html).toContain('重新生成示范')
+    expect(html).toContain('复制示范文本')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>复制示范文本<\/button>/)
+    expect(html).toContain('过去时保持一致。')
+  })
 })

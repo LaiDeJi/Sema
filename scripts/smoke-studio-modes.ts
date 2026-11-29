@@ -17,6 +17,7 @@ import { join } from 'node:path'
  *   - 检查错误 from that panel opens the saved report, not Writing;
  *   - 写作 remembers the report and clicking the mode again reopens it;
  *   - a saved refinement reopens the same way after 写作 (the reported bug);
+ *   - a short 100-to-38 word refinement fails as unusable and writes no version;
  *   - a fresh draft's empty 检查错误 workspace stays selected instead of Writing;
  *   - no tab click ever starts a model call.
  *
@@ -53,6 +54,8 @@ let correctnessCalls = 0
 let refinementCalls = 0
 /** Delay the next response so the live-run lock is observable. */
 let feedbackDelayMs = 0
+/** The next refinement returns a short, invalid model to exercise the guard. */
+let shortRefinement = false
 
 const correctnessOutput = JSON.stringify({
   issues: [
@@ -67,8 +70,15 @@ const correctnessOutput = JSON.stringify({
   summaryL1: '整体清楚。',
   estimatedLevel: 'B1'
 })
+const fullDraftWords = Array.from({ length: 100 }, (_, index) =>
+  index % 7 === 0 ? 'walked' : index % 5 === 0 ? 'morning' : 'word'
+)
 const refinementOutput = JSON.stringify({
-  refinedText: 'A complete goal-level model of the draft.',
+  refinedText: fullDraftWords.join(' '),
+  notesL1: ['第一条教学提示。', '第二条教学提示。', '第三条教学提示。']
+})
+const shortRefinementOutput = JSON.stringify({
+  refinedText: Array.from({ length: 38 }, () => 'short').join(' '),
   notesL1: ['第一条教学提示。', '第二条教学提示。', '第三条教学提示。']
 })
 
@@ -89,10 +99,16 @@ const feedbackServer = createServer((request, response) => {
   request.on('end', () => {
     void (async () => {
       const body = Buffer.concat(chunks).toString('utf8')
-      const refinement = body.includes('Return refinedText as the complete essay')
+      const refinement = body.includes('refinedText')
       if (refinement) refinementCalls += 1
       else correctnessCalls += 1
-      const output = refinement ? refinementOutput : correctnessOutput
+      const short = refinement && shortRefinement
+      if (short) shortRefinement = false
+      const output = refinement
+        ? short
+          ? shortRefinementOutput
+          : refinementOutput
+        : correctnessOutput
       if (feedbackDelayMs > 0) {
         await new Promise<void>((resolve) => setTimeout(resolve, feedbackDelayMs))
       }
@@ -253,6 +269,21 @@ async function clickEmptyPanelAction(): Promise<boolean> {
     button.click();
     return true;
   })()`)
+}
+
+async function clickPrimaryAction(): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const button = document.querySelector('main header [data-primary-action]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`)
+}
+
+async function failureVisible(): Promise<boolean> {
+  return evaluate<boolean>(
+    `(document.querySelector('main')?.innerText || '').includes('反馈内容不可用')`
+  )
 }
 
 async function correctnessReportOpen(): Promise<boolean> {
@@ -455,6 +486,45 @@ check(
   'the reopened refinement shows its two columns and teaching notes'
 )
 
+// The next explicit generation returns a short model. The validator must fail
+// it before saving, so the saved refinement count does not change.
+const refinementVersionsBefore = await evaluate<number>(`(async () => {
+  const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  return document.versions.filter((version) => version.mode === 'refinement').length;
+})()`)
+shortRefinement = true
+feedbackDelayMs = 1200
+check(await clickPrimaryAction(), '重新生成示范 starts the explicit refinement action')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('[data-readonly="true"][aria-busy="true"]'))`,
+    'the short refinement opens the live-run surface',
+    6000
+  ),
+  'the short refinement run shows the live-run loading state'
+)
+check(
+  await waitFor(
+    `(document.querySelector('main')?.innerText || '').includes('反馈内容不可用')`,
+    'the short refinement fails as unusable',
+    20_000
+  ),
+  'a 100-to-38 word refinement is rejected instead of stored'
+)
+check(await failureVisible(), 'the refinement failure shows its own notice')
+feedbackDelayMs = 0
+const refinementVersionsAfter = await evaluate<number>(`(async () => {
+  const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  return document.versions.filter((version) => version.mode === 'refinement').length;
+})()`)
+check(
+  refinementVersionsAfter === refinementVersionsBefore,
+  'the rejected short refinement wrote no version',
+  `${refinementVersionsBefore} -> ${refinementVersionsAfter}`
+)
+check(refinementCalls === 2, 'the short-output case made one more refinement call')
+shortRefinement = false
+
 check(await clickMode('refinement'), 'the open refinement tab is clickable again')
 check(await refinementReportOpen(), 'clicking the open refinement keeps its report')
 
@@ -467,7 +537,7 @@ check(
   'saved results switch between modes without a new call'
 )
 check(
-  refinementCalls === 1 && correctnessCalls === 0,
+  refinementCalls === 2 && correctnessCalls === 0,
   'switching between saved results makes no call'
 )
 
@@ -525,7 +595,7 @@ check(
   ),
   'the empty correctness panel explains the missing result'
 )
-check(correctnessCalls === 0 && refinementCalls === 1, 'the fresh-document switch makes no call')
+check(correctnessCalls === 0 && refinementCalls === 2, 'the fresh-document switch makes no call')
 await screenshot('studio-modes-correctness-empty')
 
 check(await clickMode('writing'), '写作 is clickable from the empty correctness panel')

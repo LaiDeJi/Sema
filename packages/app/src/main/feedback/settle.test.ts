@@ -544,6 +544,7 @@ describe('refinement settle', () => {
         documentId: f.document.id,
         text: 'Last weekend I go to a coffee shop.',
         wordCount: 8,
+        unit: 'word',
         goalLevel: { framework: 'cefr', level: 'B1' },
         modelId: 'model-a',
         refinement,
@@ -574,6 +575,34 @@ describe('refinement settle', () => {
       issues: 0,
       reviews: 0
     })
+  })
+
+  it('rejects an incomplete refinement before writing a version', async () => {
+    const f = await fixture()
+    const source = Array.from({ length: 280 }, (_, index) => `word${index}`).join(' ')
+
+    await expect(
+      settleRefinementRun(
+        {
+          profileId: 'p1',
+          documentId: f.document.id,
+          text: source,
+          wordCount: 280,
+          unit: 'word',
+          goalLevel: { framework: 'cefr', level: 'B1' },
+          modelId: 'model-a',
+          refinement: {
+            refinedText: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' '),
+            notesL1: ['过去时保持一致。', '句子结构清楚。', '补一个具体地点会更生动。']
+          },
+          elapsedMs: 900
+        },
+        { documents: f.documents }
+      )
+    ).rejects.toThrow('invalid-refinement-content:source-output-collapse')
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions).toEqual([])
   })
 })
 
@@ -624,6 +653,7 @@ describe('optional wording stays out of correctness', () => {
         documentId: f.document.id,
         text: revised,
         wordCount: 8,
+        unit: 'word',
         goalLevel: { framework: 'cefr', level: 'B1' },
         modelId: 'model-c',
         refinement: {

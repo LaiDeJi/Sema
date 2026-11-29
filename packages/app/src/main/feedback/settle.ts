@@ -1,4 +1,5 @@
 import {
+  assessRefinement,
   buildLevelJournalEvent,
   invalidFeedbackFields,
   invalidRefinementFields,
@@ -9,7 +10,8 @@ import {
   type LevelRef,
   type ReasoningEffort,
   type RefinementOutput,
-  type ReviewKind
+  type ReviewKind,
+  type TargetUnit
 } from '@sema/shared'
 import type { DocumentStore } from '../documents/document-store'
 import type { JournalStore } from '../journal/journal-store'
@@ -56,6 +58,8 @@ export interface RefinementSettleSnapshot {
   documentId: string
   text: string
   wordCount: number
+  /** The document's counting class; CJK uses character counting. */
+  unit: TargetUnit
   modelId: string
   effort?: ReasoningEffort
   /** The learner's self-selected goal level at run time. */
@@ -177,6 +181,15 @@ export async function settleRefinementRun(
   })
   if (invalid.length > 0) {
     throw new Error(`invalid-refinement-content:${invalid.join(',')}`)
+  }
+  const completeness = assessRefinement({
+    sourceText: snapshot.text,
+    refinedText: snapshot.refinement.refinedText,
+    notesL1: snapshot.refinement.notesL1,
+    unit: snapshot.unit
+  })
+  if (!completeness.complete) {
+    throw new Error(`invalid-refinement-content:${completeness.reasons.join(',')}`)
   }
 
   const review = await deps.documents.applyRefinement(snapshot.profileId, snapshot.documentId, {

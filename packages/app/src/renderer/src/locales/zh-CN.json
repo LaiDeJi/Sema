@@ -679,6 +679,9 @@
     "notesCount_one": "{{count}} 条",
     "notesCount_other": "{{count}} 条",
     "generating": "正在生成目标水平示范…",
+    "incompleteTitle": "示范不完整",
+    "incompleteBody": "这个示范比原文短很多，已保存作历史记录，但不是完整的目标水平示范。",
+    "incompleteRegenerate": "重新生成示范",
     "announceVersion": "已切换到 {{version}}，{{count}} 条教学提示。"
   }
 }

@@ -124,4 +124,17 @@ describe('refinement availability', () => {
     expect(reviewIsDisplayable(stored)).toBe(false)
     expect(invalidReviewFields(stored)).toEqual(['notesL1.0'])
   })
+
+  it('keeps a short legacy refinement displayable so the pane can label it incomplete', () => {
+    const stored = version({
+      ...refinement,
+      text: Array.from({ length: 280 }, (_, index) => `word${index}`).join(' '),
+      refinement: {
+        ...refinement.refinement!,
+        text: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' ')
+      }
+    })
+    expect(reviewIsDisplayable(stored)).toBe(true)
+    expect(invalidReviewFields(stored)).toEqual([])
+  })
 })

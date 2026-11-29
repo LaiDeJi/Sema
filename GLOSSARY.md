@@ -77,6 +77,17 @@ instructions, and never enters the base.
 Code: `PROMPT_VERSION`, `composePrompt`, `sourceBlock` in
 `packages/shared/src/prompts/contract.ts`. See [docs/design/prompts.md](docs/design/prompts.md).
 
+## Incomplete refinement
+
+A stored goal-level model that fails the shared completeness guard — for
+example, a severe unit collapse, major paragraph loss, or a note quoting absent
+text. New incomplete refinements are rejected before saving; existing ones stay
+in history, remain readable, disable Copy, and offer regeneration. The source
+document is never rewritten.
+
+Code: `assessRefinement` in `packages/shared/src/refinement-check.ts`. See
+ADR-0003.
+
 ## Mixed-variety issue
 
 An LLM-generated feedback issue for text that mixes conventions of another

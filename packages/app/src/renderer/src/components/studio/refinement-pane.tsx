@@ -1,4 +1,5 @@
 import {
+  assessRefinement,
   estimatedLevelLabel,
   proseAttributes,
   type Document,
@@ -16,6 +17,8 @@ export interface RefinementPaneProps {
   version: DocumentVersion
   profile: ProfileSettings
   onAnnounce: (message: string) => void
+  /** Generates another model; offered for a stored incomplete refinement. */
+  onRegenerate?: () => void
 }
 
 function DiffProse({
@@ -71,7 +74,8 @@ export function RefinementPane({
   document,
   version,
   profile,
-  onAnnounce
+  onAnnounce,
+  onRegenerate
 }: RefinementPaneProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const refinement = version.refinement
@@ -103,8 +107,18 @@ export function RefinementPane({
   const target = proseAttributes(profile.targetLanguage)
   const l1 = proseAttributes(profile.l1)
   const goal = estimatedLevelLabel(payload.goalLevel, labelLanguage)
+  // Legacy short refinements stay readable in history, but never look like a
+  // complete model or offer copying. New refinements are screened before save.
+  const assessment = assessRefinement({
+    sourceText: version.text,
+    refinedText: payload.text,
+    notesL1: payload.notesL1,
+    unit: document.meta.unit
+  })
+  const incomplete = !assessment.complete
 
   async function copy(kind: 'text' | 'notes'): Promise<void> {
+    if (incomplete) return
     const value =
       kind === 'text' ? payload.text : payload.notesL1.map((note) => `• ${note}`).join('\n')
     try {
@@ -131,10 +145,28 @@ export function RefinementPane({
         <p className="min-w-0 flex-1 text-[11px] leading-[1.6] text-ink-3">
           {t('refinement.legend')}
         </p>
-        <Button variant="outline" size="sm" onClick={() => void copy('text')}>
+        <Button variant="outline" size="sm" disabled={incomplete} onClick={() => void copy('text')}>
           {copied === 'text' ? t('feedback.copied') : t('refinement.copyText')}
         </Button>
       </div>
+
+      {incomplete && (
+        <div className="shrink-0 border-b border-line bg-panel px-4 py-2.5 max-[620px]:px-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-caption font-medium text-ink">{t('refinement.incompleteTitle')}</p>
+              <p className="mt-0.5 text-[11px] leading-[1.7] text-ink-2">
+                {t('refinement.incompleteBody')}
+              </p>
+            </div>
+            {onRegenerate && (
+              <Button variant="outline" size="sm" onClick={onRegenerate}>
+                {t('refinement.incompleteRegenerate')}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto">
         <article
@@ -197,7 +229,8 @@ export function RefinementPane({
           </button>
           <button
             type="button"
-            className="ms-auto rounded px-1.5 py-0.5 text-micro text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            disabled={incomplete}
+            className="ms-auto rounded px-1.5 py-0.5 text-micro text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45"
             onClick={() => void copy('notes')}
           >
             {copied === 'notes' ? t('feedback.copied') : t('refinement.copyNotes')}
