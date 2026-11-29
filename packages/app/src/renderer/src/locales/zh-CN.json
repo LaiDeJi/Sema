@@ -610,6 +610,7 @@
     "openIssues_other": "{{count}} 个待修改",
     "openIssuesShort": "个待修改",
     "completionClear": "这次检查没有发现需要修改的错误。",
+    "completionRevisionClear": "上次检查的问题都已解决。这次检查没有发现新的错误。",
     "completionOpen": "修完这些明确错误后，再检查一次。",
     "revisionCheck": "修订检查",
     "fullCheck": "完整检查",

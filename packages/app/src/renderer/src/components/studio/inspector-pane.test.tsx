@@ -109,4 +109,19 @@ describe('inspector unavailable review', () => {
     expect(html).toContain('已解决 1 条上次的问题')
     expect(html).toContain('go')
   })
+
+  it('shows the distinct empty-revision notice when prior issues are gone', () => {
+    const html = render({
+      version: {
+        ...version,
+        issues: [],
+        mode: 'correctness',
+        reviewKind: 'revision',
+        revisionOf: 'v0',
+        resolvedIssues: [version.issues[0]!]
+      }
+    })
+    expect(html).toContain('上次检查的问题都已解决。这次检查没有发现新的错误。')
+    expect(html).not.toContain('这次检查没有发现需要修改的错误。')
+  })
 })

@@ -235,10 +235,11 @@ function failureRecord(
 }
 
 /**
- * A revision's coverage check. Every prior issue must be resolved or re-quoted
- * exactly once, and no issue may claim an id from another version. This turns
- * "identify resolved prior issues" into a verifiable contract instead of a
- * free-form summary the UI has to guess at.
+ * A revision's coverage check. Every prior issue must be accounted for: listed
+ * as resolved, re-quoted under its prior id, inferred resolved when its exact
+ * quote is gone, or — when the quote remains — reported again. The inference
+ * keeps a model omission from failing an otherwise valid revision, while the
+ * remaining-quote check still rejects a silently dropped open issue.
  */
 function revisionIssues(
   output: RevisionFeedbackOutput,
@@ -261,16 +262,34 @@ function revisionIssues(
 
   const handled = new Set(resolved)
   const issues = anchored.issues.map((issue, index) => {
-    const priorIssueId = output.issues[index]?.priorIssueId
-    if (priorIssueId === undefined) return { ...issue, id: newIssueId() }
-    if (!priorById.has(priorIssueId)) throw new Error('invalid-revision-unknown-issue')
-    if (handled.has(priorIssueId)) throw new Error('invalid-revision-duplicate-issue')
-    handled.add(priorIssueId)
-    return { ...issue, id: priorIssueId }
+    const explicit = output.issues[index]?.priorIssueId
+    if (explicit !== undefined) {
+      if (!priorById.has(explicit)) throw new Error('invalid-revision-unknown-issue')
+      if (handled.has(explicit)) throw new Error('invalid-revision-duplicate-issue')
+      handled.add(explicit)
+      return { ...issue, id: explicit }
+    }
+
+    // A model that re-quotes the same words without the id still means the
+    // same issue. Preserve its address instead of filing a duplicate.
+    const matching = prior.issues.find(
+      (priorIssue) => !handled.has(priorIssue.id) && priorIssue.quote === issue.quote
+    )
+    if (!matching) return { ...issue, id: newIssueId() }
+    handled.add(matching.id)
+    return { ...issue, id: matching.id }
   })
 
   for (const issue of prior.issues) {
-    if (!handled.has(issue.id)) throw new Error('invalid-revision-missing-prior-issue')
+    if (handled.has(issue.id)) continue
+    // The quote no longer occurs anywhere, so the issue is resolved even when
+    // the model forgot to list its id. A quote that still occurs must be
+    // accounted for explicitly; silently dropping it stays invalid.
+    if (!text.includes(issue.quote)) {
+      resolved.add(issue.id)
+      continue
+    }
+    throw new Error('invalid-revision-missing-prior-issue')
   }
 
   return {

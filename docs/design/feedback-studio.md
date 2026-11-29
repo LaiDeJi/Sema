@@ -121,15 +121,29 @@ snapshot directly and makes no model call. While the report is already open,
 the primary reads `重新检查` and the visible `查看反馈` is hidden.
 
 A revision check returns `resolvedIssueIds` plus the current `issues`. Every
-prior issue is addressed exactly once:
+prior issue is accounted for exactly once:
 
 - resolved — listed in `resolvedIssueIds` when the new text fixes it;
+- inferred resolved — the prior issue's exact quote no longer occurs anywhere
+  in the new text, even when the model omitted its id;
 - remaining — quoted again from the current text with `priorIssueId`;
+- re-quoted — the model quotes the same words without `priorIssueId`; main
+  preserves the prior id;
 - new — quoted with no `priorIssueId`.
 
-Main rejects an output that drops a prior issue, invents an id, or lists an id
-twice. A remaining issue keeps its prior id, so its report address and saved
-follow-up thread stay stable. Resolved issues are stored on the new version as
+Main rejects an output that drops a prior issue whose quote still occurs,
+invents an id, or lists an id twice. Inferring a resolution from a removed
+quote keeps one forgotten id from invalidating a sound check, while the
+remaining-quote rule still rejects a silently dropped open issue. The revision
+prompt explicitly asks for a no-error output to return an empty `issues` array
+and list every prior id in `resolvedIssueIds`.
+
+A revision that resolves every prior issue and finds no new error settles as
+`settled-empty`, not as an unaccounted failure. Its completion notice is
+`上次检查的问题都已解决。这次检查没有发现新的错误。` /
+`The issues from the last check are gone. This check found no new errors.`
+A remaining issue keeps its prior id, so its report address and saved follow-up
+thread stay stable. Resolved issues are stored on the new version as
 `resolvedIssues` for the completion view; they are not retracted from the
 append-only journal, which remains a record of mistakes the learner has made.
 
@@ -364,8 +378,10 @@ weight 600 and ink alone (#7, #8, #9).
 - The document schema accepts both shapes and treats an absent mode as
   correctness and an absent reviewKind as a full review. Shared helpers
   (`reviewModeOf`, `reviewKindOf`) are the single read-side default.
-- A correctness revision that leaves any prior issue unaccounted for is an
-  invalid output; no version or journal event is written.
+- A correctness revision that leaves a prior issue with a still-occurring quote
+  unaccounted for is an invalid output; no version or journal event is written.
+  A prior issue whose exact quote is gone is inferred resolved, and a re-quoted
+  prior issue without `priorIssueId` keeps its prior id.
 - Refinement settle writes one version through the document store and makes no
   journal call. The renderer never calls a model, reads a file, or aggregates.
 - Issues remain the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
@@ -382,6 +398,9 @@ Correctness chrome: `检查错误`, `重新检查`, `查看结果`, `个待修�
 `见过 N 次`, `本轮小结`, `估算等级 X · 仅供参考`,
 `已自动记入错题本 · N 条`, `显示全部标记`, `追问`, `收起`, `发送`.
 The docbar's `写作` workspace tab is the route back to the live editor.
+An empty revision shows
+`上次检查的问题都已解决。这次检查没有发现新的错误。` /
+`The issues from the last check are gone. This check found no new errors.`
 
 Empty review workspaces: `还没有检查错误`, `还没有目标水平示范`, one sentence
 naming what the mode will show, then the explicit `检查错误` /

@@ -610,6 +610,7 @@
     "openIssues_other": "{{count}} to fix",
     "openIssuesShort": "to fix",
     "completionClear": "This check found nothing that needs changing.",
+    "completionRevisionClear": "The issues from the last check are gone. This check found no new errors.",
     "completionOpen": "Fix these clear errors, then check again.",
     "revisionCheck": "Revision check",
     "fullCheck": "Full check",

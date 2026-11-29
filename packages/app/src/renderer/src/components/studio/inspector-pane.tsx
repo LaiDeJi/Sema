@@ -95,7 +95,9 @@ export function InspectorPane({
   const derivedAnnouncement =
     run?.status === 'settled' || run?.status === 'settled-empty'
       ? (run.issueCount ?? 0) === 0
-        ? t('feedback.announceEmpty')
+        ? reviewKindOf(version ?? {}) === 'revision' && (version?.resolvedIssues?.length ?? 0) > 0
+          ? t('feedback.completionRevisionClear')
+          : t('feedback.announceEmpty')
         : t('feedback.announceSettled', { count: run.issueCount ?? 0 })
       : run?.status === 'failed' && failure
         ? t('feedback.announceFailed', {
@@ -227,7 +229,9 @@ export function InspectorPane({
             </p>
             <p className="mt-1.5 text-[11px] leading-[1.65] text-ink-3">
               {version.issues.length === 0
-                ? t('feedback.completionClear')
+                ? reviewKindOf(version) === 'revision' && resolvedCount > 0
+                  ? t('feedback.completionRevisionClear')
+                  : t('feedback.completionClear')
                 : t('feedback.completionOpen')}
             </p>
             {reviewKindOf(version) === 'revision' && (

@@ -945,6 +945,63 @@ describe('correctness revision check', () => {
     expect(h.settled).toEqual([])
     expect(h.logs[0]?.failureKind).toBe('invalid')
   })
+
+  it('infers a missing prior issue resolved when its exact quote is gone', async () => {
+    const revised = 'She walked in that morning and ordered a latte.'
+    const prior = {
+      ...priorIssue,
+      quote: 'entered in that morning',
+      start: 4,
+      end: 24,
+      suggestedFix: 'walked in that morning',
+      explanationL1: '这里的动词搭配更自然。'
+    }
+    const h = harness({
+      snapshot: {
+        text: revised,
+        wordCount: 9,
+        prior: { versionId: 'v1', text: 'She entered in that morning.', issues: [prior] }
+      }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'correctness' })
+    h.control.resolve({
+      issues: [],
+      resolvedIssueIds: [],
+      summaryL1: '上次的问题都已解决，这次没有发现新的错误。',
+      estimatedLevel: 'B1'
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state).toMatchObject({ status: 'settled-empty', issueCount: 0 })
+    expect(h.settled[0]?.reviewKind).toBe('revision')
+    expect(h.settled[0]?.resolvedIssues.map((issue) => issue.id)).toEqual(['i1'])
+  })
+
+  it('keeps the prior id when the model re-quotes the same issue without priorIssueId', async () => {
+    const h = harness({
+      snapshot: { prior: { versionId: 'v1', text, issues: [priorIssue] } }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'correctness' })
+    h.control.resolve({
+      issues: [
+        {
+          quote: 'go',
+          occurrence: 1,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      resolvedIssueIds: [],
+      summaryL1: '还有一处。',
+      estimatedLevel: 'B1'
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.status).toBe('settled')
+    expect(h.settled[0]?.feedback.issues[0]?.id).toBe('i1')
+    expect(h.settled[0]?.resolvedIssues).toEqual([])
+  })
 })
 
 describe('goal-level refinement run', () => {

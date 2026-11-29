@@ -56,6 +56,16 @@ Code: `ConnectionRecord.modelId`, `ConnectionRecord.providerOptions.reasoningEff
 UI: "Model" / 模型 and "Reasoning effort" / 推理强度 in Settings, with
 "Provider default" / 服务商默认 as the empty choice.
 
+## Inferred resolution
+
+A prior correctness issue that the revision output did not list as resolved but
+whose exact quote no longer occurs anywhere in the current text. Main treats it
+as resolved, because the learner visibly fixed it; an issue whose quote still
+occurs must be listed or re-quoted. A re-quoted issue without `priorIssueId`
+keeps its prior id. See ADR-0003.
+
+Code: `revisionIssues` in `src/main/feedback/run-controller.ts`.
+
 ## Prompt contract
 
 One versioned base prompt plus a feature task and a request context. The base

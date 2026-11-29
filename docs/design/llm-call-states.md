@@ -136,9 +136,10 @@ exemplar — so version history always renders fully, and a report never floats
 over text it was not computed on. A correctness run on unchanged text reuses the
 saved report with no call and writes nothing. A changed text is a revision
 check against the latest correctness report: prior issues are either resolved
-(`resolvedIssues`) or quoted again under their prior id. A refinement always
-appends a new version and never carries issues. The latest correctness report is
-canonical:
+(`resolvedIssues`) or quoted again under their prior id; a prior quote that no
+longer occurs is inferred resolved, and a re-quote without `priorIssueId` keeps
+the prior id. A refinement always appends a new version and never carries
+issues. The latest correctness report is canonical:
 
 - an identical report files exactly one `level` event and no issue events;
 - a surviving issue id keeps its original `issue` event address; when only its
@@ -197,7 +198,11 @@ inspector). Drills with an empty journal likewise never call: guard with
   `level` event (#4, #7, #9). An unchanged-text click reuses the saved report
   with no model call and no new event; a revision check files its new errors,
   and a real new error keeps the revision open. A replacement whose corrections
-  changed files only the append-only revision/retraction delta.
+  changed files only the append-only revision/retraction delta. A revision that
+  resolves every prior issue and finds no new error settles as
+  `settled-empty` and says
+  `上次检查的问题都已解决。这次检查没有发现新的错误。` /
+  `The issues from the last check are gone. This check found no new errors.`
 - Refinement always settles one exemplar and 3–5 L1 teaching notes. It has no
   empty/issue state and files no journal event, so mode 2 never adds stats or
   drill records (#7, #9, #10).
@@ -278,31 +283,32 @@ the id simply stops appearing. The record type lives in `src/main`, not
 
 State and action labels (#4):
 
-| zh                    | en                            |
-| --------------------- | ----------------------------- |
-| 等待批改              | Waiting                       |
-| 批改中…               | Reviewing…                    |
-| 已收到 N 个问题       | N issues so far               |
-| 正在生成题目…         | Generating a topic…           |
-| 正在出题…             | Building exercises…           |
-| N 个待修改            | N to fix                      |
-| 没有发现问题          | No issues found               |
-| 已取消                | Cancelled                     |
-| 批改失败              | Review failed                 |
-| 检查错误              | Check errors                  |
-| 目标水平示范          | Goal-level refinement         |
-| 生成目标水平示范      | Generate goal-level model     |
-| 正在生成目标水平示范… | Writing the goal-level model… |
-| 教学提示              | Teaching notes                |
-| 复制示范文本          | Copy model text               |
-| 取消                  | Cancel                        |
-| 重试                  | Retry                         |
-| 重新检查              | Check again                   |
-| 查看结果              | View result                   |
-| 重新生成示范          | Generate another model        |
-| 检查连接              | Check connection              |
-| 写作                  | Writing                       |
-| 批改中 · 正文只读     | Reviewing · Text is read-only |
+| zh                                                 | en                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------ |
+| 等待批改                                           | Waiting                                                                  |
+| 批改中…                                            | Reviewing…                                                               |
+| 已收到 N 个问题                                    | N issues so far                                                          |
+| 正在生成题目…                                      | Generating a topic…                                                      |
+| 正在出题…                                          | Building exercises…                                                      |
+| N 个待修改                                         | N to fix                                                                 |
+| 没有发现问题                                       | No issues found                                                          |
+| 上次检查的问题都已解决。这次检查没有发现新的错误。 | The issues from the last check are gone. This check found no new errors. |
+| 已取消                                             | Cancelled                                                                |
+| 批改失败                                           | Review failed                                                            |
+| 检查错误                                           | Check errors                                                             |
+| 目标水平示范                                       | Goal-level refinement                                                    |
+| 生成目标水平示范                                   | Generate goal-level model                                                |
+| 正在生成目标水平示范…                              | Writing the goal-level model…                                            |
+| 教学提示                                           | Teaching notes                                                           |
+| 复制示范文本                                       | Copy model text                                                          |
+| 取消                                               | Cancel                                                                   |
+| 重试                                               | Retry                                                                    |
+| 重新检查                                           | Check again                                                              |
+| 查看结果                                           | View result                                                              |
+| 重新生成示范                                       | Generate another model                                                   |
+| 检查连接                                           | Check connection                                                         |
+| 写作                                               | Writing                                                                  |
+| 批改中 · 正文只读                                  | Reviewing · Text is read-only                                            |
 
 Failure headlines and sentences are in the table above. The 20 s slow line is
 `比平时久一些… 可以继续等，或取消。` (#4). English copy is written during
