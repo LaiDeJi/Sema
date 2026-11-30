@@ -147,11 +147,11 @@ describe('goal-level refinement prompt', () => {
     scenarios: ['daily diary']
   }
 
-  it('uses the learner-selected level and preserves meaning, facts, and voice', () => {
+  it('uses the learner-selected level and preserves meaning, facts, details, and voice', () => {
     const { system, prompt } = buildRefinementMessages(input)
     expect(system).toContain('CEFR B1')
     expect(system).toContain('selected by the learner')
-    expect(system).toContain('meaning, facts, stance, and voice')
+    expect(system).toContain('meaning, facts, details, stance, and voice')
     expect(system).toContain('Do not add new facts')
     expect(prompt).toContain("learner's own selection, not an estimate")
     expect(prompt).toContain(input.text)
@@ -338,14 +338,15 @@ describe('shared prompt contract', () => {
     expect(system).toContain('list every prior id in resolvedIssueIds')
   })
 
-  it('tells refinement to keep the full length and paragraph structure', () => {
+  it('tells refinement to keep the full length while arranging paragraphs naturally', () => {
     const { system, prompt } = buildRefinementMessages({
       ...input,
       unit: 'word',
       targetWords: 100
     })
     expect(system).toContain('not a summary or an excerpt')
-    expect(system).toContain('paragraph')
+    expect(system).toContain('Combine or split paragraphs')
+    expect(system).toContain('every fact and idea stays')
     expect(prompt).toContain('Source length: 8 words')
     expect(prompt).toContain('Practice target: 100 words')
   })

@@ -11,7 +11,9 @@ import {
   reviewModeOf,
   countWritingUnits,
   emptyWorkingDocument,
-  extractTextFromTipTap
+  extractTextFromTipTap,
+  normalizeTipTapHardBreaks,
+  type TipTapNode
 } from './documents'
 
 const validDocument = {
@@ -228,6 +230,123 @@ describe('TipTap text extraction', () => {
   it('returns an empty string for the blank draft and for missing input', () => {
     expect(extractTextFromTipTap(emptyWorkingDocument())).toBe('')
     expect(extractTextFromTipTap(null)).toBe('')
+  })
+})
+
+describe('TipTap hard-break normalization', () => {
+  const legacy = {
+    type: 'doc' as const,
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { textAlign: 'left' },
+        content: [
+          { type: 'text', text: 'First line', marks: [{ type: 'bold' }] },
+          { type: 'hardBreak' },
+          { type: 'text', text: ' second line' },
+          { type: 'hardBreak' },
+          { type: 'hardBreak' },
+          { type: 'text', text: 'third line' }
+        ]
+      },
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: 'item one' },
+                  { type: 'hardBreak' },
+                  { type: 'text', text: 'item two' }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+
+  function hardBreakCount(node: TipTapNode): number {
+    return (
+      (node.type === 'hardBreak' ? 1 : 0) +
+      (node.content ?? []).reduce((total, child) => total + hardBreakCount(child), 0)
+    )
+  }
+
+  it('splits every paragraph at hard breaks while preserving text, marks and nesting', () => {
+    const beforeText = extractTextFromTipTap(legacy)
+    const normalized = normalizeTipTapHardBreaks(legacy)
+
+    expect(hardBreakCount(normalized)).toBe(0)
+    expect(extractTextFromTipTap(normalized)).toBe(beforeText)
+    expect(normalized.content?.map((node) => node.type)).toEqual([
+      'paragraph',
+      'paragraph',
+      'paragraph',
+      'paragraph',
+      'bulletList'
+    ])
+    expect(normalized.content?.[0]).toEqual({
+      type: 'paragraph',
+      attrs: { textAlign: 'left' },
+      content: [{ type: 'text', text: 'First line', marks: [{ type: 'bold' }] }]
+    })
+    expect(normalized.content?.[1]).toEqual({
+      type: 'paragraph',
+      attrs: { textAlign: 'left' },
+      content: [{ type: 'text', text: ' second line' }]
+    })
+    // A run of two hard breaks leaves one genuinely empty visible line.
+    expect(normalized.content?.[2]).toEqual({ type: 'paragraph', attrs: { textAlign: 'left' } })
+    expect(normalized.content?.[3]).toEqual({
+      type: 'paragraph',
+      attrs: { textAlign: 'left' },
+      content: [{ type: 'text', text: 'third line' }]
+    })
+    expect(normalized.content?.[4]).toEqual({
+      type: 'bulletList',
+      content: [
+        {
+          type: 'listItem',
+          content: [
+            {
+              type: 'paragraph',
+              content: [{ type: 'text', text: 'item one' }]
+            },
+            {
+              type: 'paragraph',
+              content: [{ type: 'text', text: 'item two' }]
+            }
+          ]
+        }
+      ]
+    })
+  })
+
+  it('is idempotent and never mutates the stored document', () => {
+    const snapshot = JSON.stringify(legacy)
+    const once = normalizeTipTapHardBreaks(legacy)
+    const twice = normalizeTipTapHardBreaks(once)
+
+    expect(JSON.stringify(legacy)).toBe(snapshot)
+    expect(twice).toEqual(once)
+    expect(normalizeTipTapHardBreaks(normalizeTipTapHardBreaks(twice))).toEqual(twice)
+  })
+
+  it('leaves a document with no hard breaks structurally unchanged', () => {
+    const current = {
+      type: 'doc' as const,
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'one' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'two' }] }
+      ]
+    }
+
+    expect(normalizeTipTapHardBreaks(current)).toEqual(current)
   })
 })
 

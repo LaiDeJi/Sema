@@ -1059,23 +1059,45 @@ describe('goal-level refinement run', () => {
     expect(h.settledRefinements).toEqual([])
   })
 
-  it('rejects a flattened multi-paragraph refinement', async () => {
-    const source = Array.from(
-      { length: 9 },
-      (_, index) => `Line ${index + 1} keeps ten words here.`
-    ).join('\n')
+  it('settles a flattened 269-word refinement with valid notes', async () => {
+    const paragraphs = Array.from({ length: 9 }, (_, line) =>
+      Array.from({ length: line === 8 ? 29 : 30 }, (__, index) => `line${line}word${index}`).join(
+        ' '
+      )
+    )
+    const source = paragraphs.join('\n')
     const h = harness({
-      snapshot: { mode: 'refinement', text: source, wordCount: 54 }
+      snapshot: { mode: 'refinement', text: source, wordCount: 269 }
     })
     await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
     h.control.resolve({
-      refinedText: source.replace(/\n/gu, ' '),
+      refinedText: paragraphs.join(' '),
       notesL1: ['段落顺序更自然。', '句子衔接更清楚。', '用词更准确。']
     })
 
     const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.status).toBe('settled')
+    expect(h.logs[0]?.providerMessage).toBeNull()
+    expect(h.settledRefinements).toHaveLength(1)
+  })
+
+  it('still rejects a teaching note that quotes text absent from both texts', async () => {
+    const source = 'Last weekend I go to a coffee shop and meet a friend.'
+    const h = harness({ snapshot: { mode: 'refinement', text: source, wordCount: 12 } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    h.control.resolve({
+      refinedText: 'Last weekend I went to a coffee shop and met a friend.',
+      notesL1: [
+        '把「never appears in either text」改成了更自然的表达。',
+        '句子结构清楚。',
+        '衔接更自然。'
+      ]
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
     expect(state?.status).toBe('failed')
-    expect(h.logs[0]?.providerMessage).toContain('source-output-line-loss')
+    expect(state?.failure?.kind).toBe('invalid')
+    expect(h.logs[0]?.providerMessage).toContain('notesL1.0.quote-not-found')
     expect(h.settledRefinements).toEqual([])
   })
 

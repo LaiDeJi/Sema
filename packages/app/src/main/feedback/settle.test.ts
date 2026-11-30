@@ -94,6 +94,29 @@ afterEach(async () => {
 })
 
 describe('settle a feedback run', () => {
+  it('settles a full review even when the caller supplies an empty resolved list', async () => {
+    const f = await fixture()
+    const result = await f.settle({
+      profileId: 'p1',
+      documentId: f.document.id,
+      documentTitle: f.document.meta.title,
+      documentKind: f.document.meta.kind,
+      text,
+      wordCount: 11,
+      framework: 'cefr',
+      modelId: 'deepseek-chat',
+      feedback,
+      reviewKind: 'full',
+      resolvedIssues: [],
+      elapsedMs: 4200
+    })
+
+    expect(result.documentVersionId).toBe('v1')
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[0]?.resolvedIssues).toBeUndefined()
+    expect(stored.versions[0]?.reviewKind).toBeUndefined()
+  })
+
   it('commits the version, one issue event, and exactly one level event', async () => {
     const f = await fixture()
     const result = await f.settle({

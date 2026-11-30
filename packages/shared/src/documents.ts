@@ -301,23 +301,71 @@ const BLOCK_TYPES = new Set(['paragraph', 'heading', 'codeBlock'])
 function inlineText(node: TipTapNode): string {
   if (typeof node.text === 'string') return node.text
   if (node.type === 'hardBreak') return '\n'
-  return (node.content ?? []).map(inlineText).join('')
+  const text = (node.content ?? []).map(inlineText).join('')
+  return node.type !== undefined && BLOCK_TYPES.has(node.type) ? `${text}\n` : text
 }
 
 /**
  * Plain text of a TipTap document, used for word counts and version snapshots.
- * Block content is newline-joined so the last word of one paragraph is never
- * fused with the first word of the next; inline marks are flattened.
+ * Block content is newline-joined at every depth, so the last word of one
+ * paragraph is never fused with the first word of the next; inline marks are
+ * flattened.
  */
 export function extractTextFromTipTap(node: TipTapDocument | TipTapNode | null): string {
   if (!node) return ''
 
   let text = ''
-  for (const child of node.content ?? []) {
-    text += inlineText(child)
-    if (child.type !== undefined && BLOCK_TYPES.has(child.type)) text += '\n'
-  }
+  for (const child of node.content ?? []) text += inlineText(child)
   return text.replace(/\n+$/, '')
+}
+
+/** One clone of a block for each run between its inline hard breaks. */
+function splitBlockAtHardBreaks(node: TipTapNode, content: readonly TipTapNode[]): TipTapNode[] {
+  const segments: TipTapNode[][] = [[]]
+  for (const child of content) {
+    if (child.type === 'hardBreak') segments.push([])
+    else segments[segments.length - 1]!.push(child)
+  }
+
+  return segments.map((segment) => {
+    const next: TipTapNode = { ...node }
+    if (segment.length > 0) next.content = segment
+    else delete next.content
+    return next
+  })
+}
+
+/** Recursively splits one node, keeping every other property as it was. */
+function splitNodeAtHardBreaks(node: TipTapNode): TipTapNode[] {
+  if (!node.content) return [{ ...node }]
+
+  const content: TipTapNode[] = []
+  for (const child of node.content) {
+    if (child.type === 'hardBreak') content.push({ ...child })
+    else content.push(...splitNodeAtHardBreaks(child))
+  }
+
+  if (!content.some((child) => child.type === 'hardBreak')) return [{ ...node, content }]
+  return splitBlockAtHardBreaks(node, content)
+}
+
+/**
+ * Turns every inline `hardBreak` into a real paragraph boundary, recursively
+ * and idempotently. Enter is the one user-facing way to start a new writing
+ * block, so drafts written before that rule must not keep invisible line-break
+ * nodes. Text, marks, attrs, nesting, node order, and every field outside the
+ * working document stay exactly as they were.
+ */
+export function normalizeTipTapHardBreaks(document: TipTapDocument): TipTapDocument {
+  const content: TipTapNode[] = []
+  for (const child of document.content ?? []) {
+    if (child.type === 'hardBreak') content.push({ type: 'paragraph' })
+    else content.push(...splitNodeAtHardBreaks(child))
+  }
+  return {
+    ...document,
+    ...(document.content !== undefined ? { content } : {})
+  }
 }
 
 /**

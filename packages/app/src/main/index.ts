@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
+import { migrateWorkingDraftHardBreaks } from './documents/migrate-working-drafts'
 import { registerIpc } from './ipc'
 import { decideQuit, quitChoice, runActivity } from './runs/activity'
 import { migrateLegacyUserData } from './user-data'
@@ -48,7 +49,20 @@ function createWindow(): void {
   }
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
+  // The editor no longer has an inline hard-break node, so normalize every
+  // stored working draft before the first window can open one.
+  try {
+    const migrated = await migrateWorkingDraftHardBreaks(join(app.getPath('userData'), 'profiles'))
+    if (migrated.rewritten > 0) {
+      console.info(`[sema] normalized hard breaks in ${migrated.rewritten} working draft(s)`)
+    }
+  } catch (error) {
+    // A migration problem must not keep the learner out of the app; the next
+    // save still normalizes the open document.
+    console.warn('[sema] working-draft migration failed', error)
+  }
+
   registerIpc()
   createWindow()
 

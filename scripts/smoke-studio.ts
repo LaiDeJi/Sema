@@ -303,8 +303,8 @@ async function checkMenuRows(label: string, expected: string[]): Promise<void> {
   )
 }
 
-async function pressEnter(shift = false): Promise<void> {
-  const modifiers = shift ? 8 : 0
+async function pressEnter(shift = false, meta = false): Promise<void> {
+  const modifiers = (shift ? 8 : 0) | (meta ? 4 : 0)
   await send('Input.dispatchKeyEvent', {
     type: 'keyDown',
     key: 'Enter',
@@ -371,6 +371,27 @@ async function commitCdpComposition(text: string): Promise<void> {
   await send('Input.insertText', { text })
   await pressEnter()
   await sleep(120)
+}
+
+async function pasteIntoEditor(text: string, html?: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const editor = document.querySelector('.tiptap');
+    if (!editor) return false;
+    editor.focus();
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    const data = new DataTransfer();
+    data.setData('text/plain', ${JSON.stringify(text)});
+    ${html === undefined ? '' : `data.setData('text/html', ${JSON.stringify(html)});`}
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: data });
+    editor.dispatchEvent(event);
+    return true;
+  })()`)
 }
 
 async function commitComposition(text: string, shift = false): Promise<void> {
@@ -526,8 +547,8 @@ await pressEnter()
 await sleep(120)
 const afterPlain = await counts()
 check(
-  afterPlain.paragraphs === beforePlain.paragraphs + 1,
-  'the next plain Enter still starts a paragraph',
+  afterPlain.paragraphs === beforePlain.paragraphs + 1 && afterPlain.breaks === beforePlain.breaks,
+  'the next plain Enter starts a paragraph and adds no hard break',
   JSON.stringify({ beforePlain, afterPlain })
 )
 
@@ -547,9 +568,64 @@ await pressEnter(true)
 await sleep(120)
 const afterShift = await counts()
 check(
-  afterShift.breaks === beforeShift.breaks + 1,
-  'a plain Shift+Enter still inserts a hard break',
+  afterShift.paragraphs === beforeShift.paragraphs + 1 && afterShift.breaks === beforeShift.breaks,
+  'a plain Shift+Enter starts a paragraph and adds no hard break',
   JSON.stringify({ beforeShift, afterShift })
+)
+
+await focusEditorAtEnd()
+const beforeMod = await counts()
+await pressEnter(false, true)
+await sleep(120)
+const afterMod = await counts()
+check(
+  afterMod.paragraphs === beforeMod.paragraphs && afterMod.breaks === beforeMod.breaks,
+  'Cmd+Enter never inserts a hard break',
+  JSON.stringify({ beforeMod, afterMod })
+)
+
+await focusEditorAtEnd()
+const beforePaste = await counts()
+const pastedPlain = await pasteIntoEditor(
+  'first pasted line\nsecond pasted line\nthird pasted line'
+)
+await sleep(160)
+const afterPaste = await counts()
+check(
+  pastedPlain && afterPaste.paragraphs >= beforePaste.paragraphs + 2 && afterPaste.breaks === 0,
+  'multiline plain-text paste creates paragraphs, never hard breaks',
+  JSON.stringify({ beforePaste, afterPaste })
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const text = document.querySelector('.tiptap')?.innerText ?? '';
+    return (
+      text.includes('first pasted line') &&
+      text.includes('second pasted line') &&
+      text.includes('third pasted line')
+    );
+  })()`),
+  'plain-text paste keeps every line'
+)
+
+await focusEditorAtEnd()
+const beforeHtmlPaste = await counts()
+const pastedHtml = await pasteIntoEditor('alpha\nbeta\ngamma', '<p>alpha<br>beta</p><p>gamma</p>')
+await sleep(160)
+const afterHtmlPaste = await counts()
+check(
+  pastedHtml &&
+    afterHtmlPaste.paragraphs >= beforeHtmlPaste.paragraphs + 2 &&
+    afterHtmlPaste.breaks === 0,
+  'HTML paste with line breaks creates paragraphs, never hard breaks',
+  JSON.stringify({ beforeHtmlPaste, afterHtmlPaste })
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const text = document.querySelector('.tiptap')?.innerText ?? '';
+    return text.includes('alpha') && text.includes('beta') && text.includes('gamma');
+  })()`),
+  'HTML paste keeps every line'
 )
 
 const skipLinkProbe = await evaluate<{

@@ -49,9 +49,10 @@ export function buildRefinementMessages(input: RefinementPromptInput): PromptMes
     ],
     requirements: [
       'Improve grammar, clarity, naturalness, and level-appropriate wording so the result reads as a complete model of what this draft can become at the goal level.',
-      'Return the complete text, not a summary or an excerpt. Keep the draft’s full length, every sentence’s meaning, all details, and its paragraph breaks.',
-      'Preserve the learner’s intended meaning, facts, stance, and voice; do not add new material.',
-      'The refined text should stay close to the source length: never collapse a multi-paragraph draft into one sentence or merge its paragraphs.',
+      'Return the complete text, not a summary or an excerpt. Keep the draft’s full length, every sentence’s meaning, all details, and its stance and voice.',
+      'Preserve the learner’s intended meaning, facts, details, stance, and voice; do not add new material.',
+      'Use clear, natural paragraph structure. Combine or split paragraphs when that makes the model read better, as long as every fact and idea stays.',
+      'The refined text should stay close to the source length: never collapse the draft into a short summary or drop whole ideas.',
       'Do not add new facts, opinions, examples, or a different story. Do not turn the text into a different essay.',
       'Do not mention the estimated level, a score, a grade, or this instruction.',
       `Return refinedText as the complete essay in the target language and ${REFINEMENT_NOTE_MIN} to ${REFINEMENT_NOTE_MAX} teaching notes in the learner’s first language.`,

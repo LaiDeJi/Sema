@@ -39,11 +39,12 @@ again on return.
    auto-opens one.
 3. **Refinement is complete or it is not saved.** A shared validator screens
    the model text before commit and again before settle: severe unit collapse,
-   major paragraph loss, implausible target length, or teaching-note quotations
-   absent from both source and model. Provider `finishReason: "length"` is
-   invalid even when the JSON parses. Existing short refinements remain in
-   history without a destructive migration, labelled incomplete with Copy
-   disabled and a regenerate action.
+   implausible target length, or teaching-note quotations absent from both
+   source and model. Paragraph arrangement is the model's to improve: a
+   full-length refinement may combine or split paragraphs freely. Provider
+   `finishReason: "length"` is invalid even when the JSON parses. Existing short
+   refinements remain in history without a destructive migration, labelled
+   incomplete with Copy disabled and a regenerate action.
 
 ## Consequences
 
@@ -56,6 +57,9 @@ again on return.
   saved result restores state without pretending a new run settled.
 - Refinement failures are visible before any version is written. Legacy
   refinements are assessed on read only; their notes and text stay readable.
+- Paragraph arrangement is not a completeness signal. A full-length model may
+  combine, split, or flatten paragraphs when its structure is more natural; a
+  real content collapse still fails the length guard.
 - Prompt composition moves to one versioned base plus a feature task and request
   context, with source prose fenced as data. Safe run metadata may name the
   feature, mode, prompt version, input/output units, and finish reason; prompt

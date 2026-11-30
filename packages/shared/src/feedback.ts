@@ -230,7 +230,7 @@ export const RefinementOutputSchema = z.object({
     .min(1)
     .max(REFINEMENT_TEXT_MAX_CHARS)
     .describe(
-      'The complete goal-level model text, preserving the draft’s full length, details, and paragraph breaks.'
+      'The complete goal-level model text, preserving the draft’s full length, meaning, facts, details, stance, and voice; paragraph structure may be arranged naturally.'
     ),
   notesL1: z
     .array(RefinementNoteSchema)

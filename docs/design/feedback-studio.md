@@ -181,8 +181,10 @@ the draft.
 One complete `refinedText` in the target language and 3–5 teaching notes in the
 learner's L1. The goal level is the **learner's selected profile level**, never
 the model's estimated level. The prompt explicitly asks the model to preserve
-meaning, facts, stance, and voice, and not to add new facts, opinions, examples,
-or a different story.
+meaning, facts, details, stance, and voice, and not to add new facts, opinions,
+examples, or a different story. It also asks for clear, natural paragraph
+structure: the model may combine or split paragraphs when that makes the essay
+read better, as long as no content is lost.
 
 Every refinement starts from the user's original visible draft, not from an
 earlier refined output. The refined text is never written back to the document,
@@ -200,13 +202,15 @@ can store an incomplete result:
 
 - a severe source/output unit collapse (for example 280 words to 38), counted
   with `countWritingUnits` so CJK characters use character counting;
-- major paragraph or line loss, such as a nine-line draft flattened to one line;
 - target-length sanity when the output explodes far beyond the draft;
 - a substantial teaching-note quotation that appears in neither the draft nor
   the returned model.
 
 The thresholds are deliberately conservative; they catch obvious collapse
-without policing normal editing. Provider `finishReason: "length"` is invalid
+without policing normal editing. Paragraph count is not a completeness rule: a
+full-length model may flatten, combine, or split paragraphs when its arrangement
+is more natural, because the learner is judged on the writing, not on preserving
+the draft's paragraph arrangement. Provider `finishReason: "length"` is invalid
 even when the JSON parses, because the endpoint cut the answer off. There is no
 automatic retry; the learner can run the explicit action again.
 

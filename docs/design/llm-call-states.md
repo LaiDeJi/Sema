@@ -206,10 +206,11 @@ inspector). Drills with an empty journal likewise never call: guard with
   `上次检查的问题都已解决。这次检查没有发现新的错误。` /
   `The issues from the last check are gone. This check found no new errors.`
 - Refinement always settles one complete exemplar and 3–5 L1 teaching notes. A
-  shared validator rejects a severe unit collapse, major paragraph loss, an
-  implausible target length, or teaching-note quotations absent from both the
-  draft and the model. It has no empty/issue state and files no journal event, so
-  mode 2 never adds stats or drill records (#7, #9, #10).
+  shared validator rejects a severe unit collapse, an implausible target length,
+  or teaching-note quotations absent from both the draft and the model. A
+  full-length model may combine or split paragraphs freely. It has no
+  empty/issue state and files no journal event, so mode 2 never adds stats or
+  drill records (#7, #9, #10).
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not

@@ -4,9 +4,11 @@ import type { TargetUnit } from './languages'
 /**
  * Conservative completeness checks for a goal-level refinement (docs/design/
  * feedback-studio.md). A refinement is a complete model of the draft, not a
- * summary: it must keep the draft's scale and paragraph structure, and its
- * teaching notes may not invent quoted text. The checks deliberately sit far
- * from normal editing so they reject obvious collapse without policing style.
+ * summary: it must keep the draft's scale, and its teaching notes may not
+ * invent quoted text. Paragraph arrangement may change freely, because a
+ * model essay may combine or split paragraphs more naturally. The checks
+ * deliberately sit far from normal editing so they reject obvious collapse
+ * without policing style.
  */
 export interface RefinementAssessmentInput {
   sourceText: string
@@ -27,18 +29,12 @@ export const REFINEMENT_COLLAPSE_MIN_SOURCE_UNITS = 40
 export const REFINEMENT_MIN_LENGTH_RATIO = 0.4
 /** A complete model may expand, but not beyond three times the draft. */
 export const REFINEMENT_MAX_LENGTH_RATIO = 3
-/** A draft with at least this many lines must keep at least half of them. */
-export const REFINEMENT_LINE_LOSS_MIN_SOURCE_LINES = 3
 
 /** Only substantial quoted phrases are checked; short L1 grammar terms pass. */
 const MIN_QUOTED_FRAGMENT_CHARS = 8
 
 const QUOTED_FRAGMENT =
   /"([^"\n]{2,120})"|“([^”\n]{2,120})”|「([^」\n]{2,120})」|『([^』\n]{2,120})』|`([^`\n]{2,120})`/gu
-
-function nonEmptyLines(text: string): number {
-  return text.split(/\r?\n/u).filter((line) => line.trim().length > 0).length
-}
 
 function compact(value: string): string {
   return value.normalize('NFKC').replace(/\s+/gu, ' ').trim()
@@ -79,15 +75,6 @@ export function assessRefinement(input: RefinementAssessmentInput): RefinementAs
 
   if (sourceUnits > 0 && outputUnits > sourceUnits * REFINEMENT_MAX_LENGTH_RATIO) {
     reasons.push('target-length')
-  }
-
-  const sourceLines = nonEmptyLines(input.sourceText)
-  const outputLines = nonEmptyLines(input.refinedText)
-  if (
-    sourceLines >= REFINEMENT_LINE_LOSS_MIN_SOURCE_LINES &&
-    outputLines < Math.ceil(sourceLines / 2)
-  ) {
-    reasons.push('source-output-line-loss')
   }
 
   const refined = compact(input.refinedText)

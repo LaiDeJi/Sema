@@ -16,6 +16,7 @@ import {
   countWritingUnits,
   emptyWorkingDocument,
   extractTextFromTipTap,
+  normalizeTipTapHardBreaks,
   reviewModeOf,
   targetUnit,
   type DiscussionMessage,
@@ -405,13 +406,16 @@ export function createDocumentStore(
 
     async saveWorking(profileId, documentId, working) {
       await readProfile(profileId)
+      // Defensive boundary: even a caller that still sends a legacy hard break
+      // stores ordinary paragraphs, and the immutable versions stay untouched.
       const parsed = TipTapDocumentSchema.parse(working)
+      const normalized = normalizeTipTapHardBreaks(parsed)
       return serialize(profileId, documentId, async () => {
         const existing = await read(profileId, documentId)
         const updated: Document = {
           ...existing,
           meta: { ...existing.meta, updatedAt: now() },
-          working: parsed,
+          working: normalized,
           versions: existing.versions
         }
         await write(updated, profileId)

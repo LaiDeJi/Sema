@@ -112,7 +112,11 @@ async function settleUnlocked(
     ...(snapshot.effort !== undefined ? { effort: snapshot.effort } : {}),
     ...(snapshot.reviewKind !== undefined ? { reviewKind: snapshot.reviewKind } : {}),
     ...(snapshot.revisionOf !== undefined ? { revisionOf: snapshot.revisionOf } : {}),
-    ...(snapshot.resolvedIssues !== undefined ? { resolvedIssues: snapshot.resolvedIssues } : {}),
+    // Only a revision check resolves prior issues. A full review may carry an
+    // empty list from its caller; the version contract must not receive it.
+    ...(snapshot.reviewKind === 'revision' && snapshot.resolvedIssues !== undefined
+      ? { resolvedIssues: snapshot.resolvedIssues }
+      : {}),
     elapsedMs: snapshot.elapsedMs
   })
 

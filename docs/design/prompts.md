@@ -46,6 +46,7 @@ The revision feature adds the accounting rules: every prior issue is resolved,
 re-quoted with its prior id, or inferred resolved when its exact quote no longer
 occurs. A no-error result returns an empty `issues` array and lists every prior
 id. The refinement feature requires a complete text, not a summary or excerpt,
-and preserves the draft's length and paragraph structure. The shared
-refinement validator enforces the same contract before commit and settle; see
-[feedback-studio.md](feedback-studio.md).
+and preserves the draft's length, meaning, facts, details, stance, and voice. It
+uses clear natural paragraph structure and may combine or split paragraphs. The
+shared refinement validator enforces the same contract before commit and settle;
+see [feedback-studio.md](feedback-studio.md).

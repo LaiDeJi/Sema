@@ -1,7 +1,8 @@
 import StarterKit from '@tiptap/starter-kit'
-import { EditorContent, useEditor } from '@tiptap/react'
+import { EditorContent, Extension, useEditor } from '@tiptap/react'
 import {
   SCENARIOS,
+  normalizeTipTapHardBreaks,
   proseAttributes,
   type Document,
   type ProfileSettings,
@@ -11,8 +12,31 @@ import { useEffect, useRef, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { unitLabel } from '../../lib/documents'
 import { isImeCommitEnter } from '../../lib/editor-ime'
+import { pastedHtmlToParagraphs } from '../../lib/editor-paste'
 import { copyLanguageFor } from '../../lib/languages'
 import { TopicBrief } from './topic-brief'
+
+/**
+ * Enter is the one way to start the next writing block. Shift+Enter means the
+ * same thing, and Mod+Enter never inserts a hidden line break; the HardBreak
+ * extension is disabled below, so Enter and Shift+Enter stay ordinary
+ * paragraph actions.
+ */
+const ParagraphEnter = Extension.create({
+  name: 'paragraphEnter',
+  addKeyboardShortcuts() {
+    return {
+      'Shift-Enter': () => this.editor.commands.splitBlock(),
+      'Mod-Enter': () => {
+        const { $from } = this.editor.state.selection
+        // Keep the base keymap's code-block exit, but consume it everywhere
+        // else instead of falling back to a browser line break.
+        if ($from.parent.type.spec.code) return false
+        return true
+      }
+    }
+  }
+})
 
 export interface EditorPaneProps {
   document: Document
@@ -57,10 +81,13 @@ export function EditorPane({
     : (document.meta.topic?.scenarioLabel ?? null)
 
   const editor = useEditor({
-    extensions: [StarterKit],
-    content: document.working,
+    // No hard-break node exists in the schema, so pasted <br> or a stale
+    // document can never recreate the old line-break model.
+    extensions: [StarterKit.configure({ hardBreak: false }), ParagraphEnter],
+    content: normalizeTipTapHardBreaks(document.working),
     editable: !readOnly,
     editorProps: {
+      transformPastedHTML: (html) => pastedHtmlToParagraphs(html),
       attributes: {
         class: 'doc-prose',
         'aria-label': t('editor.label'),

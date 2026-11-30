@@ -54,11 +54,8 @@ describe('refinement completeness', () => {
     expect(result.reasons).toContain('source-output-collapse')
   })
 
-  it('rejects a flattened nine-line draft returned as one line', () => {
-    const source = Array.from(
-      { length: 9 },
-      (_, index) => `Line ${index + 1} keeps ten words here.`
-    ).join('\n')
+  it('accepts a full-length refinement whose paragraphs are combined freely', () => {
+    const source = Array.from({ length: 9 }, (_, line) => words(30, `line${line}word`)).join('\n')
     const refined = source.replace(/\n/gu, ' ')
 
     const result = assessRefinement({
@@ -68,8 +65,7 @@ describe('refinement completeness', () => {
       unit: 'word'
     })
 
-    expect(result.complete).toBe(false)
-    expect(result.reasons).toContain('source-output-line-loss')
+    expect(result).toEqual({ complete: true, reasons: [] })
   })
 
   it('rejects an output that explodes far beyond the draft', () => {

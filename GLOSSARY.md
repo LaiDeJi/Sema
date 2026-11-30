@@ -80,10 +80,11 @@ Code: `PROMPT_VERSION`, `composePrompt`, `sourceBlock` in
 ## Incomplete refinement
 
 A stored goal-level model that fails the shared completeness guard — for
-example, a severe unit collapse, major paragraph loss, or a note quoting absent
-text. New incomplete refinements are rejected before saving; existing ones stay
-in history, remain readable, disable Copy, and offer regeneration. The source
-document is never rewritten.
+example, a severe unit collapse, an implausible output length, or a note quoting
+absent text. Paragraph arrangement is not part of the guard: a full-length model
+may combine or split paragraphs. New incomplete refinements are rejected before
+saving; existing ones stay in history, remain readable, disable Copy, and offer
+regeneration. The source document is never rewritten.
 
 Code: `assessRefinement` in `packages/shared/src/refinement-check.ts`. See
 ADR-0003.

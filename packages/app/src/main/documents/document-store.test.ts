@@ -365,6 +365,50 @@ describe('document store', () => {
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
   })
 
+  it('splits hard breaks into paragraphs on save and keeps versions untouched', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const review = await store.applyReview('p1', created.id, {
+      text: 'First line\nsecond line.',
+      issues: [],
+      summaryL1: '清楚。',
+      estimatedLevel: { framework: 'cefr', level: 'B1' },
+      wordCount: 4,
+      model: 'm',
+      elapsedMs: 10
+    })
+
+    const saved = await store.saveWorking('p1', created.id, {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'First line' },
+            { type: 'hardBreak' },
+            { type: 'text', text: 'second line.' }
+          ]
+        }
+      ]
+    })
+
+    expect(saved.working).toEqual({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'First line' }]
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'second line.' }]
+        }
+      ]
+    })
+    expect(saved.versions).toEqual(review.document.versions)
+  })
+
   it('ignores legacy per-writing run keys and drops them on the next save', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')
