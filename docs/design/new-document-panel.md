@@ -15,7 +15,7 @@ those belong to [topics.md](topics.md) and
 
 ## Entry points
 
-- `＋新文档` in the studio docbar opens the panel (#7).
+- `新文档` in the studio docbar's `⋯` menu opens the panel (#7).
 - The empty first-document state (`开始第一篇 · 新建文档 · 去选题`) is the
   post-onboarding landing (#3). The ticket does not distinguish `开始第一篇`
   from `新建文档`; both are creation entries and `去选题` leaves for the topics
@@ -54,8 +54,8 @@ the level framework only picks a starting point (#4, #7):
 script class: space-delimited scripts count `词`, Chinese and Japanese count
 `字`, and Korean counts `자` (#7, #8). `开始写作` opens a blank draft at that
 minimum (#7). Below the minimum there is no request: the writing footer shows
-`先写满 N 个词再获取反馈。还差 M 个。` and the primary action is disabled —
-blocked, not failed; write mode has no empty inspector (#4, #7).
+`先写满 N 个词再获取反馈。还差 M 个。` and both of its workspace actions are
+disabled — blocked, not failed; write mode has no empty inspector (#4, #7).
 
 The amended practice table gives B1 100 and A2 50. #11's "B1 150 / A2 100" line
 was a mis-citation of this table and is corrected here (#4, #7, #11).
@@ -85,8 +85,8 @@ existing document for the same `topic.key` (#11).
   surface. The brief is expanded on creation and collapsed when reopening a
   started document (#11).
 - The writing footer starts blocked with `先写满 N 个词再获取反馈。还差 M 个。`;
-  the primary action stays disabled until the practice minimum — blocked, not
-  failed. Write mode has no empty inspector (#7, #11).
+  its `检查错误` and `生成目标水平示范` actions stay disabled until the practice
+  minimum — blocked, not failed. Write mode has no empty inspector (#7, #11).
 - No rewrite, no starter insertion; the example opening on a candidate never
   enters the document and is never auto-inserted (#11). Feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).

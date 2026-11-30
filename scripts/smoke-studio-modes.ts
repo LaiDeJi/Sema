@@ -273,7 +273,7 @@ async function clickEmptyPanelAction(): Promise<boolean> {
 
 async function clickPrimaryAction(): Promise<boolean> {
   return evaluate<boolean>(`(() => {
-    const button = document.querySelector('main header [data-primary-action]');
+    const button = document.querySelector('main [data-primary-action]');
     if (!button || button.disabled) return false;
     button.click();
     return true;
@@ -455,11 +455,11 @@ check(correctnessCalls === 0, 'generation made no correctness call')
 check(await modePressed('improvement'), 'the settled improvement owns the workspace')
 check(
   await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some(
+    `[...document.querySelectorAll('main [data-primary-action]')].some(
       (button) => (button.innerText || '').trim() === '重新生成示范'
     )`
   ),
-  'the docbar offers another goal-level model after a saved improvement'
+  'the improvement workspace offers another goal-level model after a saved improvement'
 )
 await screenshot('studio-modes-improvement-report')
 

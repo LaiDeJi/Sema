@@ -7,51 +7,25 @@ import {
   type KeyboardEvent as ReactKeyboardEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DocumentGate } from '../../lib/documents'
 import type { StudioWorkspace } from '../../lib/review-session'
-import {
-  studioActionMode,
-  studioPrimaryAction,
-  studioPrimaryLabelKey,
-  studioSecondaryAction
-} from '../../lib/studio-primary'
-import { Button, buttonVariants } from '../ui/button'
+import { buttonVariants } from '../ui/button'
 import { StudioIcon } from './studio-icons'
 import { VersionMenu } from './version-menu'
 
 export interface TopBarProps {
   document: Document | null
-  /** Null while no document is open; the gate drives `获取反馈` only. */
-  gate: DocumentGate | null
   onNewDocument: () => void
-  /** The run is streaming: the only exit is 取消 and the text is read-only. */
+  /** The run is streaming: the workspace switch is locked. */
   running: boolean
-  /** The marked snapshot is open in the left pane; `写作` swaps it out. */
-  reviewing: boolean
-  /** At least one saved correctness report exists somewhere in the document. */
-  correctnessReportAvailable: boolean
-  /** The live editor text exactly matches a saved correctness report. */
-  correctnessTextUnchanged: boolean
   /** The version being read; the menu lists every snapshot, newest first. */
   currentVersionId: string | null
   targetLanguage: LanguageId
   onSelectVersion: (versionId: string) => void
-  /** A saved correctness report exists for the correctness workspace. */
-  hasCorrectnessReport: boolean
-  /** A saved improvement exists for the improvement workspace. */
-  hasImprovementReport: boolean
   /** The visible workspace; the segmented control selects it explicitly. */
   workspace: StudioWorkspace
   onModeChange: (mode: ReviewMode) => void
-  /** Starts the explicit mode action; the visible workspace owns the label. */
-  onStart: (mode: ReviewMode) => void
-  onCancel: () => void
   /** 写作: close any report and put the caret back in the live editor. */
   onBackToWriting: () => void
-  /** Reopens the saved correctness snapshot without a paid run. */
-  onViewFeedback: () => void
-  /** 查看结果: open the saved report that matches the live text exactly. */
-  onViewResult: () => void
 }
 
 const MENU_ITEM_CLASS =
@@ -131,34 +105,24 @@ export function MoreActionsMenuItems({
 }
 
 /**
- * The studio's own 54px document bar: document identity and studio actions.
- * Level and the connection stay in the rail's foot card.
+ * The studio's own 54px document bar: identity, the version control, the
+ * workspace switch, and the overflow menu.
  *
- * At narrow widths the bar keeps the title, the version selector, one actions
- * menu and the primary action. Secondary actions and the read-only notice live
- * inside that menu instead of competing for a pill; the full-surface review
- * state is rendered by the studio surface, not here.
+ * The visible workspace owns its action and renders it in the workspace itself
+ * (docs/adr/0004): Writing in its footer, correctness in the report summary,
+ * improvement in its pane. The bar therefore never repeats or chooses one. At
+ * narrow widths the version selector moves into the overflow menu.
  */
 export function TopBar({
   document,
-  gate,
   onNewDocument,
   running,
-  reviewing,
-  correctnessReportAvailable,
-  correctnessTextUnchanged,
   currentVersionId,
   targetLanguage,
   onSelectVersion,
-  hasCorrectnessReport,
-  hasImprovementReport,
   workspace,
   onModeChange,
-  onStart,
-  onCancel,
-  onBackToWriting,
-  onViewFeedback,
-  onViewResult
+  onBackToWriting
 }: TopBarProps): JSX.Element {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -171,31 +135,6 @@ export function TopBar({
       ? t('doc.practice')
       : t('doc.free')
     : null
-  const primaryState = {
-    running,
-    workspace,
-    hasCorrectnessReport,
-    hasImprovementReport,
-    correctnessTextUnchanged,
-    reviewing
-  }
-  const primaryAction = studioPrimaryAction(primaryState)
-  const secondaryAction = studioSecondaryAction(primaryState)
-  const primaryLabel = t(studioPrimaryLabelKey(primaryAction, primaryState))
-  const blocked = !running && (gate === null || !gate.met)
-
-  function runPrimary(): void {
-    if (primaryAction === 'cancel') {
-      onCancel()
-      return
-    }
-    if (primaryAction === 'view-result') {
-      onViewResult()
-      return
-    }
-    const mode = studioActionMode(primaryAction)
-    if (mode) onStart(mode)
-  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -284,8 +223,8 @@ export function TopBar({
         )}
       </div>
 
-      <div className="max-[760px]:hidden">
-        {document && !running && document.versions.length > 0 && currentVersionId && (
+      {document && !running && document.versions.length > 0 && currentVersionId && (
+        <div className="max-[760px]:hidden">
           <VersionMenu
             versions={document.versions}
             currentVersionId={currentVersionId}
@@ -293,13 +232,7 @@ export function TopBar({
             unit={document.meta.unit}
             onSelect={onSelectVersion}
           />
-        )}
-      </div>
-
-      {document && !running && workspace === 'writing' && correctnessReportAvailable && (
-        <Button variant="outline" size="sm" onClick={onViewFeedback}>
-          {t('feedback.viewFeedback')}
-        </Button>
+        </div>
       )}
 
       <div className="ms-auto flex shrink-0 items-center gap-[10px]">
@@ -381,21 +314,6 @@ export function TopBar({
             </div>
           )}
         </div>
-
-        {secondaryAction === 'improve' && (
-          <Button
-            data-secondary-action=""
-            variant="outline"
-            disabled={blocked}
-            onClick={() => onStart('improvement')}
-          >
-            {t('feedback.improve')}
-          </Button>
-        )}
-
-        <Button data-primary-action="" disabled={blocked} onClick={runPrimary}>
-          {primaryLabel}
-        </Button>
       </div>
     </header>
   )

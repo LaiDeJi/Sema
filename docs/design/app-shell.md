@@ -55,9 +55,9 @@ The rail's pinned foot card holds all three; none is repeated in the studio
 document bar (#2).
 
 - The foot card is exactly `--chrome-footer` (44px) tall and ends at the window
-  bottom. The studio's count-only writing footer uses the same token and bottom
-  position, so their 1px top borders form one continuous horizontal rule
-  expanded or collapsed. Review mode hides the writing footer.
+  bottom. The studio's writing footer uses the same token and bottom position,
+  so their 1px top borders form one continuous horizontal rule expanded or
+  collapsed. Review mode hides the writing footer.
 - Avatar disc: 26px, ink ground, initials in `--accent-ink` (#2).
 - Profile name: 13px (#2).
 - `L1 → L2 · level`: 10.5px in `--text-3` (#2). The level is the
@@ -78,27 +78,27 @@ shortcuts in this menu. The full popover behaviour is in
 
 ## Studio document bar
 
-The studio keeps a 54px document bar so document identity and feedback actions
-stay in the studio's layer (#2). The baseline contents are document identity —
-one kind label plus `title` — the three-way workspace switch
-(`写作 / 检查错误 / 目标水平示范`), and the visible workspace's own action:
-Writing shows two explicit actions, `检查错误` and `生成目标水平示范`; correctness
-shows `检查错误` / `重新检查` / `查看结果`; improvement shows
-`生成目标水平示范` / `重新生成示范`. The action is never derived from the hidden
-remembered mode or seeded from the newest saved version. Level is not repeated
-there (#2). At narrow widths the bar keeps the title, the workspace switch, one
-overflow menu, and the primary action; New Document lives in the overflow, the
-read-only state is folded into that menu rather than shown as a separate pill,
-and `查看反馈` stays a visible secondary action beside the version control while
-the live editor is open. Later settled additions are part of the studio, not
-replacements for the bar's role:
+The studio keeps a 54px document bar so document identity and navigation stay
+in the studio's layer (#2). The baseline contents are document identity — one
+kind label plus `title` — the three-way workspace switch
+(`写作 / 检查错误 / 目标水平示范`), the version control in review, and the `⋯`
+overflow menu with New document. The visible workspace's action lives inside
+that workspace, never in the bar: Writing puts `检查错误` and
+`生成目标水平示范` in its fixed footer, correctness puts `重新检查` in its
+report summary, and improvement puts `重新生成示范` beside Copy. The action is
+never derived from the hidden remembered mode or seeded from the newest saved
+version. Level is not repeated there (#2). At narrow widths the bar keeps the
+title, the workspace switch, and one overflow menu; the version selector and
+New document live in that menu, and the read-only state is folded into it
+rather than shown as a separate pill. Later settled additions are part of the
+studio, not replacements for the bar's role:
 
 - the read-only pill `批改中 · 正文只读` while a feedback run streams (#4);
 - the version control `v3 ▾` in review, which swaps the whole snapshot and its
   mode (#7);
-- the blocked state, where the primary action is disabled until the essay's
-  practice minimum is met; the writing footer carries the remaining-count
-  guard because write mode has no inspector (#4, #7).
+- the blocked state, where each workspace's action is disabled until the
+  essay's practice minimum is met; the writing footer carries the
+  remaining-count guard because write mode has no inspector (#4, #7).
 
 The studio itself is specified in [feedback-studio.md](feedback-studio.md).
 
@@ -201,10 +201,10 @@ that; profile and connection channels are specified in
 Settled Chinese labels (#2): rail items `写作`, `写作记录`, `错题本`, `专项练习`,
 `选题`; title-bar panel control `收起侧栏` / `展开侧栏`; foot-card state example
 `DeepSeek · 已保存`; unverified state `未验证`; popover entries `设置…`; studio
-actions `检查错误` / `重新检查` / `查看结果`, `生成目标水平示范` /
-`重新生成示范`, and `查看反馈`; workspace labels `写作` / `检查错误` /
-`目标水平示范`. Writing carries both `检查错误` and `生成目标水平示范` as visible
-actions; correctness and improvement each carry their own primary. Read-only pill
+actions `检查错误` / `重新检查`, `生成目标水平示范` / `重新生成示范`; workspace
+labels `写作` / `检查错误` / `目标水平示范`. Writing carries both `检查错误` and
+`生成目标水平示范` in its footer; correctness carries `重新检查` in its report
+summary; improvement carries `重新生成示范` in its pane. Read-only pill
 `批改中 · 正文只读` (#2, #4, #12).
 The English rail label for 写作记录 is `History`. English navigation labels are
 written during implementation; `en` is the fallback language.
@@ -266,3 +266,8 @@ Still unspecified on this surface:
   `Quit anyway` warning, and closing the window is not quitting. The studio bar
   keeps one kind label and folds secondary actions plus the read-only state into
   one narrow-width overflow.
+- **Amendment (2026-12-01):** the studio bar no longer carries the workspace
+  action. Writing's actions sit in its footer, correctness's `重新检查` in the
+  report summary, and improvement's `重新生成示范` in its pane; the bar keeps
+  identity, version, the workspace switch, and `⋯`. See
+  [ADR 0004](../adr/0004-workspace-actions-live-in-the-workspace.md).

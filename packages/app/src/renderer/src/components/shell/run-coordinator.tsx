@@ -8,6 +8,7 @@ import type {
   TopicRunState
 } from '@sema/shared'
 import { useEffect, useRef } from 'react'
+import { cleanCheckDue } from '../../lib/clean-check'
 import {
   createRunNoticeTracker,
   type RunKind,
@@ -23,6 +24,8 @@ export interface RunCoordinatorProps {
   /** Replaces App's old duplicate feedback subscription. */
   onFeedbackSettled: () => void
   onNotice: (notice: RunNotice) => void
+  /** A fresh, zero-issue correctness check settled in foreground Writing. */
+  onCleanCheck: (profileId: string) => void
 }
 
 interface PublishedRun {
@@ -32,6 +35,10 @@ interface PublishedRun {
   failure?: { kind: string } | null
   /** Studio runs split completion copy between correctness and improvement. */
   mode?: ReviewMode
+  /** Reused correctness reports are reads, never fresh checks. */
+  reused?: boolean
+  /** Zero is a real, successful correctness result. */
+  issueCount?: number | null
   /** Topic runs report a failed cache write here. */
   cacheSaved?: boolean
 }
@@ -46,16 +53,17 @@ export function RunCoordinator({
   profileId,
   surface,
   onFeedbackSettled,
-  onNotice
+  onNotice,
+  onCleanCheck
 }: RunCoordinatorProps): null {
   const foreground = useRef({ surface, profileId: profileId ?? '' })
-  const callbacks = useRef({ onFeedbackSettled, onNotice })
+  const callbacks = useRef({ onFeedbackSettled, onNotice, onCleanCheck })
   const trackerRef = useRef(createRunNoticeTracker())
 
   useEffect(() => {
     foreground.current = { surface, profileId: profileId ?? '' }
-    callbacks.current = { onFeedbackSettled, onNotice }
-  }, [surface, profileId, onFeedbackSettled, onNotice])
+    callbacks.current = { onFeedbackSettled, onNotice, onCleanCheck }
+  }, [surface, profileId, onFeedbackSettled, onNotice, onCleanCheck])
 
   useEffect(() => {
     const tracker = trackerRef.current
@@ -75,10 +83,23 @@ export function RunCoordinator({
         failure: state.failure,
         ...(state.cacheSaved === false ? { sessionOnly: true } : {})
       }
-      const notice = tracker.observe(observation, current)
-      if (notice) callbacks.current.onNotice(notice)
+      const outcome = tracker.observeOutcome(observation, current)
+      if (outcome.notice) callbacks.current.onNotice(outcome.notice)
       if (kind === 'feedback' && (state.status === 'settled' || state.status === 'settled-empty')) {
         callbacks.current.onFeedbackSettled()
+        if (
+          cleanCheckDue({
+            kind: runKind,
+            status: state.status,
+            issueCount: state.issueCount ?? null,
+            reused: state.reused === true,
+            freshSettle: outcome.freshSettle,
+            runProfileId: state.profileId,
+            foreground: current
+          })
+        ) {
+          callbacks.current.onCleanCheck(state.profileId)
+        }
       }
     }
 

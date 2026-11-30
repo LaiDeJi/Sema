@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
 import { improvementDiff, type DiffRun } from '../../lib/improvement-diff'
+import { mirroredScrollTop } from '../../lib/scroll-sync'
 import { Button } from '../ui/button'
 
 export interface ImprovementPaneProps {
@@ -17,6 +18,10 @@ export interface ImprovementPaneProps {
   version: DocumentVersion
   profile: ProfileSettings
   onAnnounce: (message: string) => void
+  /** Below the practice minimum: a fresh improvement is blocked. */
+  blocked?: boolean
+  /** Runs a fresh improvement from this complete exemplar. */
+  onImproveAgain?: () => void
   /** Improves again; offered for a stored incomplete improvement. */
   onRegenerate?: () => void
 }
@@ -75,6 +80,8 @@ export function ImprovementPane({
   version,
   profile,
   onAnnounce,
+  blocked = false,
+  onImproveAgain,
   onRegenerate
 }: ImprovementPaneProps): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -82,10 +89,58 @@ export function ImprovementPane({
   const [notesOpen, setNotesOpen] = useState(true)
   const [copied, setCopied] = useState<'text' | 'notes' | null>(null)
   const timer = useRef<number | null>(null)
+  const originalRef = useRef<HTMLElement | null>(null)
+  const improvedRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     return () => {
       if (timer.current !== null) window.clearTimeout(timer.current)
+    }
+  }, [])
+
+  // One reader, two columns: whichever column they drive (pointer, wheel,
+  // touch, or focus inside) mirrors its scroll fraction onto the other. A
+  // mirrored scroll never pushes back, so the columns cannot bounce.
+  useEffect(() => {
+    const original = originalRef.current
+    const improved = improvedRef.current
+    if (!original || !improved) return
+    const columns = { original, improved }
+    const other = { original: 'improved', improved: 'original' } as const
+    type Column = keyof typeof columns
+    let driver: Column = 'original'
+    const cleanups: (() => void)[] = []
+
+    for (const name of ['original', 'improved'] as const) {
+      const column = columns[name]
+      const drive = (): void => {
+        driver = name
+      }
+      const onScroll = (): void => {
+        if (driver !== name) return
+        const target = columns[other[name]]
+        const next = mirroredScrollTop(column, target)
+        if (Math.abs(target.scrollTop - next) <= 1) return
+        target.scrollTop = next
+      }
+      column.addEventListener('pointerenter', drive)
+      column.addEventListener('pointerdown', drive)
+      column.addEventListener('wheel', drive, { passive: true })
+      column.addEventListener('touchstart', drive, { passive: true })
+      column.addEventListener('focusin', drive)
+      column.addEventListener('scroll', onScroll, { passive: true })
+      cleanups.push(() => {
+        column.removeEventListener('pointerenter', drive)
+        column.removeEventListener('pointerdown', drive)
+        column.removeEventListener('wheel', drive)
+        column.removeEventListener('touchstart', drive)
+        column.removeEventListener('focusin', drive)
+        column.removeEventListener('scroll', onScroll)
+      })
+    }
+
+    return () => {
+      for (const cleanup of cleanups) cleanup()
     }
   }, [])
 
@@ -145,6 +200,11 @@ export function ImprovementPane({
         <p className="min-w-0 flex-1 text-[11px] leading-[1.6] text-ink-3">
           {t('improvement.legend')}
         </p>
+        {!incomplete && onImproveAgain && (
+          <Button data-primary-action="" disabled={blocked} onClick={onImproveAgain}>
+            {t('feedback.improveAgain')}
+          </Button>
+        )}
         <Button variant="outline" size="sm" disabled={incomplete} onClick={() => void copy('text')}>
           {copied === 'text' ? t('feedback.copied') : t('improvement.copyText')}
         </Button>
@@ -172,6 +232,7 @@ export function ImprovementPane({
 
       <div className="flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto">
         <article
+          ref={originalRef}
           aria-label={t('improvement.originalLabel')}
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-line max-[620px]:overflow-visible max-[620px]:border-e-0 max-[620px]:border-b"
         >
@@ -190,6 +251,7 @@ export function ImprovementPane({
         </article>
 
         <article
+          ref={improvedRef}
           aria-label={t('improvement.improvedLabel')}
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto max-[620px]:overflow-visible"
         >

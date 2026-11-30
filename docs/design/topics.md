@@ -138,12 +138,14 @@ idempotent for the same `topic.key` (#11).
 ## Studio after handoff
 
 - Docbar: `练习 / title / 练习`; kicker:
-  `练习 · scenario · 最低 N 词 · 0 词` (#11).
+  `练习 · scenario · 最低 N 词 · 0 词` (#11). The bar carries identity, the
+  workspace switch, the version control, and `⋯`; the workspace's action lives
+  in the workspace itself.
 - The prompt and why sit in a collapsible `题目` block above the writing
   surface; the brief is expanded on creation and collapsed when reopening a
   started document (#11).
 - The writing footer starts blocked with `先写满 N 个词再获取反馈。还差 M 个。` and
-  the primary action stays disabled until the practice minimum — blocked, not
+  both of its actions stay disabled until the practice minimum — blocked, not
   failed; write mode has no empty inspector (#7, #11).
 - No rewrite, no starter insertion; feedback remains #7
   ([feedback-studio.md](feedback-studio.md)).

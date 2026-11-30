@@ -517,6 +517,49 @@ html[data-input-modality='pointer'] .doc-editor .tiptap:focus-visible {
   }
 }
 
+/*
+  Clean-check congratulations. Ink and grey only: green already means improved
+  wording and red means an issue, so neither belongs in celebration confetti.
+  The card itself is static; under prefers-reduced-motion the particles are
+  dropped and the card stays, the same rule as .run-hairline.
+*/
+.congrats-particle {
+  position: absolute;
+  top: 0;
+  left: var(--congrats-x);
+  width: 5px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--text-ink);
+  opacity: 0;
+  animation: congrats-fall 1.8s ease-out var(--congrats-delay) forwards;
+}
+
+.congrats-particle[data-tone='grey'] {
+  background: var(--text-3);
+}
+
+@keyframes congrats-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--congrats-drift), 116px, 0) rotate(var(--congrats-spin));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .congrats-particle {
+    display: none;
+    animation: none;
+  }
+}
+
 .review-prose p {
   margin: 0;
 }

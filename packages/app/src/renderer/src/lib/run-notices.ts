@@ -85,9 +85,20 @@ export function isRunLive(status: string): boolean {
 export interface RunNoticeTracker {
   /** Returns a notice only for an off-surface, non-cancelled settle. */
   observe(observation: RunObservation, foreground: Foreground): RunNotice | null
+  /**
+   * The same observation plus whether this was a fresh settle: the run was seen
+   * live in this app session before its terminal event. Rehydration is not
+   * fresh. Clean-check uses this without duplicating the was-live rule.
+   */
+  observeOutcome(observation: RunObservation, foreground: Foreground): RunObservationOutcome
   /** Called when the user dismisses a notice, making room for a later run. */
   forget(key: string): void
   reset(): void
+}
+
+export interface RunObservationOutcome {
+  notice: RunNotice | null
+  freshSettle: boolean
 }
 
 export function createRunNoticeTracker(): RunNoticeTracker {
@@ -96,31 +107,35 @@ export function createRunNoticeTracker(): RunNoticeTracker {
   /** Emitted notices, so a repeated broadcast cannot stack two toasts. */
   const emitted = new Set<string>()
 
-  return {
-    observe(observation, foreground) {
-      const key = runKey(observation)
-      if (isRunLive(observation.status)) {
-        live.add(key)
-        emitted.delete(key)
-        return null
-      }
-      if (isRunCancellation(observation.status)) {
-        live.delete(key)
-        emitted.delete(key)
-        return null
-      }
-      if (!isRunTerminal(observation.status)) return null
-      const wasLive = live.has(key)
+  function observeOutcome(
+    observation: RunObservation,
+    foreground: Foreground
+  ): RunObservationOutcome {
+    const key = runKey(observation)
+    if (isRunLive(observation.status)) {
+      live.add(key)
+      emitted.delete(key)
+      return { notice: null, freshSettle: false }
+    }
+    if (isRunCancellation(observation.status)) {
       live.delete(key)
-      // A terminal event without a preceding live event is a rehydration read,
-      // not a fresh settle. It must not produce a notification.
-      if (!wasLive || emitted.has(key)) return null
-      const surface = ownerSurface(observation.kind)
-      if (foreground.profileId === observation.profileId && foreground.surface === surface) {
-        return null
-      }
-      emitted.add(key)
-      return {
+      emitted.delete(key)
+      return { notice: null, freshSettle: false }
+    }
+    if (!isRunTerminal(observation.status)) return { notice: null, freshSettle: false }
+    const wasLive = live.has(key)
+    live.delete(key)
+    // A terminal event without a preceding live event is a rehydration read,
+    // not a fresh settle. It must not produce a notification.
+    if (!wasLive || emitted.has(key)) return { notice: null, freshSettle: false }
+    const surface = ownerSurface(observation.kind)
+    if (foreground.profileId === observation.profileId && foreground.surface === surface) {
+      return { notice: null, freshSettle: true }
+    }
+    emitted.add(key)
+    return {
+      freshSettle: true,
+      notice: {
         id: key,
         runId: observation.runId,
         kind: observation.kind,
@@ -129,7 +144,15 @@ export function createRunNoticeTracker(): RunNoticeTracker {
         outcome: observation.failure?.kind ? 'failure' : 'success',
         ...(observation.sessionOnly ? { sessionOnly: true } : {})
       }
+    }
+  }
+
+  return {
+    observe(observation, foreground) {
+      return observeOutcome(observation, foreground).notice
     },
+
+    observeOutcome,
 
     forget(key) {
       emitted.delete(key)

@@ -1,4 +1,4 @@
-import type { DocumentVersion } from '@sema/shared'
+import type { Document, DocumentVersion, RunState } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
@@ -31,12 +31,48 @@ const version: DocumentVersion = {
   elapsedMs: 4200
 }
 
-function render(input: { version: DocumentVersion | null; reviewUnavailable?: boolean }): string {
+const document: Document = {
+  schemaVersion: 1,
+  id: 'd1',
+  meta: {
+    title: 'A Late Latte',
+    kind: 'free',
+    targetWords: 20,
+    unit: 'word',
+    createdAt: '2026-11-21T07:00:00.000Z',
+    updatedAt: '2026-11-21T08:00:00.000Z'
+  },
+  working: { type: 'doc' },
+  versions: [version]
+}
+
+const failedRun: RunState = {
+  runId: 'r1',
+  profileId: 'p1',
+  documentId: 'd1',
+  mode: 'correctness',
+  status: 'failed',
+  issuesReceived: 0,
+  elapsedMs: 900,
+  slow: false,
+  failure: { kind: 'invalid' },
+  documentVersionId: null,
+  issueCount: null,
+  filedIssueCount: null
+}
+
+function render(input: {
+  version: DocumentVersion | null
+  reviewUnavailable?: boolean
+  document?: Document | null
+  wordCount?: number
+  run?: RunState | null
+}): string {
   return renderToStaticMarkup(
     <InspectorPane
-      document={null}
-      wordCount={6}
-      run={null}
+      document={input.document ?? null}
+      wordCount={input.wordCount ?? 6}
+      run={input.run ?? null}
       version={input.version}
       reviewUnavailable={input.reviewUnavailable}
       profileId="p1"
@@ -65,6 +101,7 @@ describe('inspector unavailable review', () => {
     expect(html).toContain('这次批改暂不可用')
     expect(html).toContain('正文没有改动')
     expect(html).toContain('重新检查')
+    expect(html).toContain('data-primary-action')
     expect(html).not.toContain('本轮小结')
     expect(html).not.toContain('用词')
   })
@@ -83,6 +120,24 @@ describe('inspector unavailable review', () => {
     expect(html).toContain('1')
     expect(html).toContain('个待修改')
     expect(html).toContain('完整检查')
+  })
+
+  it('offers Check again as the saved report summary action', () => {
+    const html = render({ version })
+    expect(html).toContain('重新检查')
+    expect(html).toMatch(/<button[^>]*data-primary-action[^>]*>重新检查<\/button>/)
+  })
+
+  it('disables Check again below the practice minimum and explains why', () => {
+    const html = render({ version, document, wordCount: 6 })
+    expect(html).toContain('先写满 20 个词再获取反馈。还差 14 个。')
+    expect(html).toMatch(/<button[^>]*data-primary-action[^>]*disabled=""[^>]*>重新检查<\/button>/)
+  })
+
+  it('names the failure state in the pane aria-label', () => {
+    const html = render({ version: null, run: failedRun })
+    expect(html).toContain('aria-label="反馈内容不可用"')
+    expect(html).toContain('反馈内容不可用')
   })
 
   it('lists the prior issues a revision check resolved', () => {

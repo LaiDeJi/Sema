@@ -89,14 +89,12 @@ Status only (#4):
 
 ## Cancel
 
-The surface's primary action becomes `取消` while running — no second link, no
-confirmation, and Esc never cancels. Cancel aborts the request, discards partial
-content, commits nothing, and restores the previous settled state. The slot
-reads `已取消` until the next run; the button immediately returns to
-`检查错误 / 重新检查 / 查看结果` or `生成目标水平示范 / 重新生成示范`,
-depending on the mode and whether the live text matches a saved correctness
-report.
-Cancel after the settle is a no-op (#4). Cancel names a
+The run overlay's `取消` is the only cancel control while a run streams — no
+second link, no confirmation, and Esc never cancels. Cancel aborts the request,
+discards partial content, commits nothing, and restores the previous settled
+state. The slot reads `已取消` until the next run; the workspace's own action
+(`检查错误` / `重新检查`, `生成目标水平示范` / `重新生成示范`) returns after the
+run ends. Cancel after the settle is a no-op (#4). Cancel names a
 run id: only that run aborts, and a cancel for a settled or unknown run id is a
 no-op. There is no global task center and no global cancel UI; a run is
 cancelled from its owning surface, and its state is restored there on return.
@@ -316,7 +314,6 @@ State and action labels (#4):
 | 取消                                               | Cancel                                                                   |
 | 重试                                               | Retry                                                                    |
 | 重新检查                                           | Check again                                                              |
-| 查看结果                                           | View result                                                              |
 | 重新生成示范                                       | Improve to goal level again                                              |
 | 检查连接                                           | Check connection                                                         |
 | 写作                                               | Writing                                                                  |

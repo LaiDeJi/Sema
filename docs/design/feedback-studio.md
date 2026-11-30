@@ -42,19 +42,20 @@ come from shared constants. See [prompts.md](prompts.md).
 ## Write mode
 
 The live working draft is the only thing regular editing touches (#4). The
-54px docbar carries document identity, the three-way workspace switch
-(`写作 / 检查错误 / 目标水平示范`), the version control, the primary action, and
-(when a saved correctness report exists and the live editor is open) a visible
-`查看反馈` secondary action. Write mode is **one focused manuscript column**;
-there is no empty inspector. `写作` in the switch is the direct route back to
-the live editor; it replaces the old overflow-menu row. `查看反馈` is a visible
-secondary action beside the version control only while the live editor is open;
-it is hidden while that report is already being viewed. More actions now keeps
-truly secondary items: New document, the narrow-width version selector, and the
-read-only notice. The fixed footer below the scrolling prose carries only the
-live count and, below the practice minimum, the existing guard
-`先写满 N 个词再获取反馈。还差 M 个。` The primary action stays disabled until
-the minimum is met — blocked, not failed (#4, #7).
+54px docbar carries document identity, the version control, the three-way
+workspace switch (`写作 / 检查错误 / 目标水平示范`), and the `⋯` overflow menu
+with New document; it does not carry a workspace action. Each visible workspace
+renders its own action in the workspace itself: Writing puts `检查错误` and
+`生成目标水平示范` in the fixed footer beside the count, correctness puts
+`重新检查` in the report summary, and improvement puts `重新生成示范` beside
+Copy. Write mode is **one focused manuscript column**; there is no empty
+inspector. `写作` in the switch is the direct route back to the live editor; it
+replaces the old overflow-menu row. More actions keeps truly secondary items:
+New document, the narrow-width version selector, and the read-only notice. The
+fixed footer below the scrolling prose carries the live count, the practice
+guard when the minimum is not met, and Writing's two actions. Both actions stay
+disabled until the minimum is met — blocked, not failed (#4, #7). The run
+overlay's `取消` is the only cancel control while a run streams.
 
 Model and reasoning-effort configuration remain one app-wide default owned by
 Settings › 模型与连接. They are not document state.
@@ -63,9 +64,9 @@ Settings › 模型与连接. They are not document state.
 
 The visible workspace is explicit state — `writing`, `correctness`, or
 `improvement` — and is never inferred from whether a report snapshot happens to
-be open. It also owns the primary action: the hidden or remembered review mode
-must never decide what the docbar's main button does. The mode tabs behave
-accordingly:
+be open. It also owns its primary action, which sits in the workspace itself:
+the hidden or remembered review mode must never decide what another workspace's
+button does. The mode tabs behave accordingly:
 
 - Clicking a mode tab always selects that workspace. The tabs are disabled only
   while a run streams.
@@ -78,14 +79,13 @@ accordingly:
   report. Clicking that mode again reopens it, even when its snapshot was
   closed. A selected mode must therefore never read as Writing just because no
   snapshot is open.
-- Writing always shows two explicit actions — `检查错误` and
-  `生成目标水平示范` — regardless of the last remembered mode. Correctness owns
-  `重新检查` (or `查看结果` for unchanged text); improvement owns
-  `重新生成示范`.
+- Writing always shows its two explicit actions in its footer — `检查错误` and
+  `生成目标水平示范` — regardless of the last remembered mode. Correctness shows
+  `重新检查` in the report summary; improvement shows `重新生成示范` in its pane.
 - A document opens with the correctness task remembered; the newest saved
-  version never seeds the primary action. A run rehydrated after navigation is
-  a read of an already-settled state, not a fresh settle, so it never auto-opens
-  a workspace.
+  version never seeds an action. A run rehydrated after navigation is a read of
+  an already-settled state, not a fresh settle, so it never auto-opens a
+  workspace.
 
 ## Mode 1 — correctness
 
@@ -124,11 +124,14 @@ The run planner is deterministic:
    and suggested fix, plus the prior text as context.
 4. **No prior correctness report** is a full review.
 
-The correctness primary action is `检查错误` on the first pass, `重新检查`
-when the live text has changed since a saved correctness report, and
-`查看结果` when the live text exactly matches one. `查看结果` opens that saved
-snapshot directly and makes no model call. While the report is already open,
-the primary reads `重新检查` and the visible `查看反馈` is hidden.
+The correctness action is `检查错误` on the first pass and `重新检查` when the
+live text has changed since a saved correctness report. When the live text
+exactly matches one, `重新检查` still starts the action: main reuses that saved
+report with no model call and settles immediately. The report summary keeps the
+same `重新检查` control while a report is open; there is no separate `查看结果`
+or `查看反馈` action. The practice minimum can be below the minimum after an
+edit, so the report's action is disabled with the blocked line rather than
+hidden.
 
 A revision check returns `resolvedIssueIds` plus the current `issues`. Every
 prior issue is accounted for exactly once:
@@ -263,10 +266,13 @@ A full-width pane below the docbar:
 - a collapsible `教学提示` strip with the note count, each note in L1 prose, and
   `复制教学提示`.
 
-The only improvement actions are Copy. There is no Accept, Apply, or
-insert-into-document control. The docbar's primary action is
-`生成目标水平示范` on the first pass and `重新生成示范` after a saved improvement;
-Writing keeps its own `检查错误` primary and `生成目标水平示范` secondary action.
+The only improvement actions are Copy and Improve again. There is no Accept,
+Apply, or insert-into-document control. The pane carries `生成目标水平示范` on
+the first pass and `重新生成示范` after a complete saved improvement, beside
+`复制示范文本`; the action is disabled below the practice minimum. Writing keeps
+its own `检查错误` and `生成目标水平示范` actions in its footer. An incomplete
+saved improvement keeps its own `重新生成示范` in the incomplete banner and
+hides the complete-pane action.
 
 ## Layout and responsive behaviour
 
@@ -400,8 +406,8 @@ pass. Journal events and historical logs are never rewritten.
 
 ## New essay
 
-`＋新文档` opens the new-document panel: title, type (`自由写作 | 练习`), and
-the practice minimum. It is specified in
+`＋新文档` in the docbar's `⋯` menu opens the new-document panel: title, type
+(`自由写作 | 练习`), and the practice minimum. It is specified in
 [new-document-panel.md](new-document-panel.md) (#7, #11).
 
 ## Accessibility
@@ -459,14 +465,15 @@ weight 600 and ink alone (#7, #8, #9).
 
 ## Copy
 
-Correctness chrome: `检查错误`, `重新检查`, `查看结果`, `个待修改`,
+Correctness chrome: `检查错误`, `重新检查`, `个待修改`,
 `完整检查`, `修订检查`,
 `正文未变 · 已复用上次检查`, `已解决 N 条上次的问题`, `上次未改完`,
 `显示全部标记`,
 `见过 N 次`, `本轮小结`, `估算等级 X · 仅供参考`,
 `已自动记入错题本 · N 条`, `显示全部标记`, `追问`, `收起`, `发送`.
-The docbar's `写作` workspace tab is the route back to the live editor.
-An empty revision shows
+The docbar's `写作` workspace tab is the route back to the live editor; the
+report's `重新检查` sits in its summary, and Writing's `检查错误` sits in its
+footer. An empty revision shows
 `上次检查的问题都已解决。这次检查没有发现新的错误。` /
 `The issues from the last check are gone. This check found no new errors.`
 
@@ -512,3 +519,9 @@ Still unspecified or deferred on this surface:
 - **Additive:** #2's docbar "only document identity and studio actions" is the
   baseline; the mode switch, version control, and #4's read-only pill are studio
   state, not a reopening of #2's role for the bar.
+- **Amendment (2026-12-01):** the visible workspace still owns its action, but
+  the action now sits inside that workspace — Writing's footer, the correctness
+  summary, the improvement pane — not in the docbar. The docbar keeps identity,
+  version, workspace switch, and `⋯` only; `查看结果` and `查看反馈` are gone,
+  and `重新检查` covers unchanged text by reusing the saved report with no model
+  call. See [ADR 0004](../adr/0004-workspace-actions-live-in-the-workspace.md).

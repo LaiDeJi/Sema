@@ -92,6 +92,35 @@ describe('off-surface run completion notices', () => {
     ).toBeNull()
   })
 
+  it('marks a foreground settle fresh without emitting a notice', () => {
+    const tracker = createRunNoticeTracker()
+    tracker.observe(
+      { profileId: 'p1', runId: 'r1', kind: 'feedback', status: 'running' },
+      here('writing', 'p1')
+    )
+    const settled = {
+      profileId: 'p1',
+      runId: 'r1',
+      kind: 'feedback' as const,
+      status: 'settled-empty'
+    }
+    expect(tracker.observeOutcome(settled, here('writing', 'p1'))).toEqual({
+      notice: null,
+      freshSettle: true
+    })
+    expect(tracker.observeOutcome(settled, here('writing', 'p1')).freshSettle).toBe(false)
+  })
+
+  it('does not mark a rehydrated terminal state fresh', () => {
+    const tracker = createRunNoticeTracker()
+    expect(
+      tracker.observeOutcome(
+        { profileId: 'p1', runId: 'r1', kind: 'feedback', status: 'settled' },
+        here('writing', 'p1')
+      ).freshSettle
+    ).toBe(false)
+  })
+
   it('does not notify for an explicit cancellation', () => {
     const tracker = createRunNoticeTracker()
     tracker.observe(

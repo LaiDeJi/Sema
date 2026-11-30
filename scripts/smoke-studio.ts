@@ -239,26 +239,9 @@ async function counts(): Promise<{ paragraphs: number; breaks: number }> {
 }
 
 /**
- * Wide-window studio actions live in the one document-bar overflow menu; the
+ * Wide-window studio controls live in the one document-bar overflow menu; the
  * menu is opened first so the same driver works at every viewport width.
  */
-async function clickChromeAction(label: string): Promise<boolean> {
-  await openChromeMenu()
-  await waitFor(chromeActionVisible(label), `chrome action ${label}`, 4000)
-  return evaluate<boolean>(`(() => {
-    const item = [...document.querySelectorAll('main header [role="menuitem"]')].find(
-      (entry) => (entry.innerText || '').trim() === ${JSON.stringify(label)}
-    );
-    if (!item || item.getAttribute('aria-disabled') === 'true') return false;
-    item.click();
-    return true;
-  })()`)
-}
-
-function chromeActionVisible(label: string): string {
-  return `[...document.querySelectorAll('main header [role="menuitem"]')].some((entry) => (entry.innerText || '').trim() === ${JSON.stringify(label)})`
-}
-
 async function openChromeMenu(): Promise<void> {
   // A saved report adds a version menu and the actions menu nests its own
   // version selector, so target the labelled actions trigger explicitly.
@@ -732,12 +715,19 @@ check(
     const footer = document.querySelector('main [data-footer="writing"]');
     if (!footer) return false;
     const text = footer.innerText || '';
+    const primary = footer.querySelector('[data-primary-action]');
+    const secondary = footer.querySelector('[data-secondary-action]');
     return (
-      footer.querySelectorAll('button, input, [role="listbox"]').length === 0 &&
-      /\\d/.test(text)
+      footer.querySelectorAll('input, [role="listbox"]').length === 0 &&
+      !text.includes('写作模型') &&
+      !text.includes('推理强度') &&
+      /\\d/.test(text) &&
+      Boolean(primary) &&
+      (primary?.innerText || '').trim().includes('检查错误') &&
+      Boolean(secondary)
     );
   })()`),
-  'the writing footer shows only the count, with no model or effort controls'
+  'the writing footer carries the count and the workspace actions, with no model or effort controls'
 )
 check(
   await evaluate<boolean>(`(() => {
@@ -1052,7 +1042,7 @@ await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'writing editor remo
 
 await waitFor(
   `(() => {
-    const button = document.querySelector('main header [data-primary-action]');
+    const button = document.querySelector('main [data-primary-action]');
     return Boolean(button) && !button.disabled;
   })()`,
   'the feedback action becomes ready after reload'
@@ -1062,7 +1052,7 @@ const primaryStyle = await evaluate<{
   color: string
   background: string
 } | null>(`(() => {
-  const button = document.querySelector('main header [data-primary-action]');
+  const button = document.querySelector('main [data-primary-action]');
   if (!button) return null;
   const style = getComputedStyle(button);
   return { fontSize: style.fontSize, color: style.color, background: style.backgroundColor };
@@ -1072,28 +1062,35 @@ check(
   'the default primary button keeps its 13px size and accent ink',
   JSON.stringify(primaryStyle)
 )
-const controlMetrics = await evaluate<{
-  primaryHeight: number
-  moreHeight: number
-  primaryFont: string
-  moreFont: string
+const docbarShape = await evaluate<{
+  headerPrimary: boolean
+  headerSecondary: boolean
+  modes: number
+  more: boolean
+  title: string
+  footerPrimary: boolean
 } | null>(`(() => {
-  const primary = document.querySelector('main header [data-primary-action]');
-  const more = document.querySelector('main header button[aria-label="更多操作"]');
-  if (!primary || !more) return null;
+  const header = document.querySelector('main header');
+  const footer = document.querySelector('main [data-footer="writing"]');
+  if (!header || !footer) return null;
   return {
-    primaryHeight: primary.getBoundingClientRect().height,
-    moreHeight: more.getBoundingClientRect().height,
-    primaryFont: getComputedStyle(primary).fontSize,
-    moreFont: getComputedStyle(more).fontSize
+    headerPrimary: Boolean(header.querySelector('[data-primary-action]')),
+    headerSecondary: Boolean(header.querySelector('[data-secondary-action]')),
+    modes: header.querySelectorAll('button[data-mode]').length,
+    more: Boolean(header.querySelector('button[aria-label="更多操作"]')),
+    title: (header.innerText || '').trim(),
+    footerPrimary: Boolean(footer.querySelector('[data-primary-action]'))
   };
 })()`)
 check(
-  controlMetrics !== null &&
-    Math.abs(controlMetrics.primaryHeight - controlMetrics.moreHeight) <= 0.5 &&
-    controlMetrics.primaryFont === controlMetrics.moreFont,
-  'the primary action and More actions share one control height and type size',
-  JSON.stringify(controlMetrics)
+  docbarShape !== null &&
+    !docbarShape.headerPrimary &&
+    !docbarShape.headerSecondary &&
+    docbarShape.modes === 3 &&
+    docbarShape.more &&
+    docbarShape.footerPrimary,
+  'the document bar keeps identity, the workspace switch and More actions; Writing owns its action in the footer',
+  JSON.stringify(docbarShape)
 )
 // The connection is the single source of model/effort; no document carries an override.
 const documentHasNoRunSettings = await evaluate<boolean>(
@@ -1107,7 +1104,7 @@ check(documentHasNoRunSettings, 'no document carries per-writing model or effort
 
 feedbackDelayMs = 3000
 const startedFeedback = await evaluate<boolean>(`(() => {
-  const button = document.querySelector('main header [data-primary-action]');
+  const button = document.querySelector('main [data-primary-action]');
   if (!button || button.disabled) return false;
   button.click();
   return true;
@@ -1131,7 +1128,7 @@ interface ReviewDialogGeometry {
   horizontallyCentered: boolean
   verticallyCentered: boolean
   clearsInspector: boolean
-  inspectorStreaming: boolean
+  inspectorPresent: boolean
   dimmed: boolean
   busy: boolean
   editorReadOnly: boolean
@@ -1194,7 +1191,7 @@ const reviewDialogGeometry = `(() => {
       overlayRect.bottom <= inspectorRect.top + 1 ||
       overlayRect.left >= inspectorRect.right - 1 ||
       overlayRect.top >= inspectorRect.bottom - 1,
-    inspectorStreaming: (inspector?.innerText || '').includes('批改中'),
+    inspectorPresent: Boolean(inspector),
     dimmed,
     busy: Boolean(document.querySelector('[aria-busy="true"]')),
     editorReadOnly:
@@ -1224,8 +1221,8 @@ check(
   JSON.stringify(loading)
 )
 check(
-  loading.clearsInspector && loading.inspectorStreaming,
-  'the inspector stays outside the overlay and shows its streaming status',
+  loading.clearsInspector && !loading.inspectorPresent,
+  'the writing run shows no inspector; the overlay is the only surface status',
   JSON.stringify(loading)
 )
 check(
@@ -1243,7 +1240,7 @@ check(loading.activeCancel, 'Cancel holds focus while the review streams')
 check(loading.railUsable, 'the rail stays usable while the review streams')
 
 // The stacked layout keeps the same editor-pane center and leaves the
-// inspector's streaming status below the dialog uncovered.
+// inspector absent in the writing workspace.
 await send('Emulation.setDeviceMetricsOverride', {
   width: 680,
   height: 820,
@@ -1257,8 +1254,8 @@ check(
     narrowLoading.horizontallyCentered &&
     narrowLoading.verticallyCentered &&
     narrowLoading.clearsInspector &&
-    narrowLoading.inspectorStreaming,
-  'the stacked layout centers the dialog over the editor pane and keeps the inspector visible',
+    !narrowLoading.inspectorPresent,
+  'the stacked layout centers the dialog over the editor pane with no inspector',
   JSON.stringify(narrowLoading)
 )
 await send('Emulation.clearDeviceMetricsOverride')
@@ -1273,40 +1270,53 @@ await waitFor(
 const blockedActions = await evaluate<{
   readOnly: boolean
   newDisabled: boolean
-  primary: string[]
+  headerPrimary: boolean
+  overlayCancel: string
 }>(`(() => {
   const items = [...document.querySelectorAll('main header [role="menu"] [role="menuitem"]')];
   const newItem = items.find((entry) => (entry.innerText || '').includes('新文档'));
+  const overlayCancel = document.querySelector('[data-review-dialog] button');
   return {
     readOnly: items.some(
       (entry) =>
         entry.getAttribute('aria-disabled') === 'true' && (entry.innerText || '').includes('只读')
     ),
     newDisabled: Boolean(newItem && newItem.hasAttribute('disabled')),
-    primary: [...document.querySelectorAll('main header button')]
-      .map((entry) => (entry.innerText || '').trim())
-      .filter(Boolean)
+    headerPrimary: Boolean(document.querySelector('main header [data-primary-action]')),
+    overlayCancel: (overlayCancel?.innerText || '').trim()
   };
 })()`)
 check(blockedActions.readOnly, 'the document menu marks the review as read-only')
 check(blockedActions.newDisabled, 'New document is disabled during review')
+check(!blockedActions.headerPrimary, 'the docbar carries no primary action during review')
 check(
-  blockedActions.primary.includes('取消'),
-  'the top bar primary action is Cancel during review',
-  JSON.stringify(blockedActions.primary)
+  blockedActions.overlayCancel === '取消',
+  'Cancel lives in the run overlay as the only cancel control',
+  JSON.stringify(blockedActions.overlayCancel)
 )
 await checkMenuRows('every row in the More actions menu carries an icon', ['只读', '新文档'])
 await evaluate(
   `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`
 )
 feedbackDelayMs = 0
+await waitFor(
+  `Boolean(document.querySelector('main .review-mark[data-issue-id]'))`,
+  'review opens after the run settles',
+  20_000
+)
+check(
+  (await evaluate<string | null>(
+    `document.querySelector('main header button[data-mode="correctness"]')?.getAttribute('aria-pressed')`
+  )) === 'true',
+  'the settled check owns the correctness workspace'
+)
 await openChromeMenu()
-await waitFor(chromeActionVisible('回到写作'), 'review opens after the run settles', 20_000)
-await checkMenuRows('every reviewed-document menu row carries an icon', [
-  'v1',
-  '回到写作',
-  '新文档'
-])
+await waitFor(
+  `Boolean(document.querySelector('main header [role="menu"][aria-label="更多操作"]'))`,
+  'the document menu opens after the settle',
+  2000
+)
+await checkMenuRows('every reviewed-document menu row carries an icon', ['v1', '新文档'])
 check(
   (await menuRowReport()).hasVersionMenu,
   'the reviewed-document menu nests the version selector as an icon row'
@@ -1466,8 +1476,13 @@ await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }]
 })
 
-const backToWriting = await clickChromeAction('回到写作')
-check(backToWriting, 'back to writing is available')
+const backToWriting = await evaluate<boolean>(`(() => {
+  const button = document.querySelector('main header button[data-mode="writing"]');
+  if (!button || button.disabled) return false;
+  button.click();
+  return true;
+})()`)
+check(backToWriting, 'the 写作 tab returns to the live editor')
 await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'writing editor returns')
 await sleep(200)
 check(
@@ -1487,20 +1502,25 @@ check(
   'the footers stay aligned in writing mode with a saved report'
 )
 check(
-  await evaluate<boolean>(
-    `(document.querySelector('main aside')?.innerText || '').includes('用词')`
-  ),
-  'back to writing keeps the report in the inspector'
+  await evaluate<boolean>(`(() => {
+    const footer = document.querySelector('main [data-footer="writing"]');
+    return Boolean(footer?.querySelector('[data-primary-action]')) && !document.querySelector('main aside');
+  })()`),
+  'Writing shows its own footer actions instead of the report inspector'
 )
 
-await openChromeMenu()
-await waitFor(chromeActionVisible('查看反馈'), 'View feedback is available after Back to writing')
-await checkMenuRows('the writing-mode menu rows all carry an icon', ['查看反馈', '新文档'])
-const viewFeedbackClicked = await clickChromeAction('查看反馈')
-check(viewFeedbackClicked, 'View feedback is available after Back to writing')
-await openChromeMenu()
-await waitFor(chromeActionVisible('回到写作'), 'the saved snapshot reopens')
-check(feedbackCalls === 1, 'View feedback restores the report with zero feedback calls')
+const reopenedReport = await evaluate<boolean>(`(() => {
+  const button = document.querySelector('main header button[data-mode="correctness"]');
+  if (!button || button.disabled) return false;
+  button.click();
+  return true;
+})()`)
+check(reopenedReport, '检查错误 reopens the saved report from Writing')
+await waitFor(
+  `Boolean(document.querySelector('main .review-mark[data-issue-id]'))`,
+  'the saved snapshot reopens'
+)
+check(feedbackCalls === 1, 'reopening the saved report makes no feedback call')
 
 const askClicked = await evaluate<boolean>(`(() => {
   const button = [...document.querySelectorAll('main aside button')].find(
@@ -1574,19 +1594,30 @@ check(versionProvenance, 'the settled version records the app-wide model and eff
 
 // A review started before navigating away settles under its own run id. The
 // report rehydrates when the writing surface returns, with no second call.
-check(await clickChromeAction('回到写作'), 'writing is available before the rehydration run')
-await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'the editor returns before rehydration')
-feedbackDelayMs = 1200
 check(
   await evaluate<boolean>(`(() => {
-    const button = [...document.querySelectorAll('main header button')].find(
-      (entry) => (entry.innerText || '').trim() === '重新批改'
-    );
+    const button = document.querySelector('main header button[data-mode="writing"]');
     if (!button || button.disabled) return false;
     button.click();
     return true;
   })()`),
-  'a second review starts before leaving the surface'
+  '写作 is available before the rehydration run'
+)
+await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'the editor returns before rehydration')
+check(
+  await pasteIntoEditor(' newword'),
+  'the draft changes before the second review so it is not a reuse'
+)
+await sleep(200)
+feedbackDelayMs = 1200
+check(
+  await evaluate<boolean>(`(() => {
+    const button = document.querySelector('main [data-primary-action]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`),
+  'a second review starts from the writing footer before leaving the surface'
 )
 await evaluate(`document.querySelector('aside nav button[data-surface="journal"]')?.click()`)
 await waitFor(
@@ -1626,13 +1657,26 @@ check(
   })()`),
   'the View Writing action returns to the settled review'
 )
-await openChromeMenu()
-await waitFor(chromeActionVisible('回到写作'), 'the settled review rehydrates on return', 12_000)
-check(feedbackCalls === 2, 'rehydration makes no further feedback call', String(feedbackCalls))
-check(
-  await evaluate<boolean>(`Boolean(document.querySelector('.review-mark[data-issue-id]'))`),
-  'the rehydrated review shows its marked snapshot'
+await waitFor(
+  `Boolean(document.querySelector('.tiptap'))`,
+  'Writing returns after the notice',
+  12_000
 )
+check(
+  await evaluate<boolean>(`(() => {
+    const button = document.querySelector('main header button[data-mode="correctness"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`),
+  '检查错误 opens the rehydrated review from Writing'
+)
+await waitFor(
+  `Boolean(document.querySelector('main .review-mark[data-issue-id]'))`,
+  'the rehydrated review shows its marked snapshot',
+  12_000
+)
+check(feedbackCalls === 2, 'rehydration makes no further feedback call', String(feedbackCalls))
 
 await screenshot('studio')
 ws.close()

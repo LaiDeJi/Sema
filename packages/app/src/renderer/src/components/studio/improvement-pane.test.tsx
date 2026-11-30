@@ -51,13 +51,22 @@ const version: DocumentVersion = {
   }
 }
 
-function render(): string {
+function render(
+  overrides: {
+    document?: Document
+    version?: DocumentVersion
+    blocked?: boolean
+    onImproveAgain?: () => void
+  } = {}
+): string {
   return renderToStaticMarkup(
     <ImprovementPane
-      document={document}
-      version={version}
+      document={overrides.document ?? document}
+      version={overrides.version ?? version}
       profile={profile}
+      blocked={overrides.blocked}
       onAnnounce={() => undefined}
+      onImproveAgain={overrides.onImproveAgain ?? (() => undefined)}
     />
   )
 }
@@ -132,7 +141,7 @@ describe('goal-level improvement pane', () => {
     expect(deletedHtml.replace(/<[^>]*>/g, '')).toContain('I really enjoy tea.')
   })
 
-  it('offers copy-only actions with a collapsible teaching-notes strip', () => {
+  it('offers Copy and a collapsible teaching-notes strip', () => {
     const html = render()
     expect(html).toContain('复制示范文本')
     expect(html).toContain('教学提示')
@@ -142,6 +151,20 @@ describe('goal-level improvement pane', () => {
     expect(html).not.toContain('接受')
     expect(html).not.toContain('应用')
     expect(html).not.toContain('错题本')
+  })
+
+  it('offers Improve to goal level again beside Copy for a complete improvement', () => {
+    const html = render()
+    expect(html).toContain('重新生成示范')
+    expect(html).toMatch(/<button[^>]*data-primary-action[^>]*>重新生成示范<\/button>/)
+    expect(html).not.toContain('示范不完整')
+  })
+
+  it('disables Improve to goal level again below the practice minimum', () => {
+    const html = render({ blocked: true })
+    expect(html).toMatch(
+      /<button[^>]*data-primary-action[^>]*disabled=""[^>]*>重新生成示范<\/button>/
+    )
   })
 
   it('labels an existing short improvement incomplete and disables copying', () => {

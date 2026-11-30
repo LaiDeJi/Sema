@@ -63,24 +63,14 @@ function renderTopBar(overrides: Partial<TopBarProps> = {}): string {
   return renderToStaticMarkup(
     <TopBar
       document={document}
-      gate={{ minimum: 20, current: 100, remaining: 0, met: true }}
       onNewDocument={noop}
       running={false}
-      reviewing={false}
-      correctnessReportAvailable
-      correctnessTextUnchanged={false}
       currentVersionId="v1"
       targetLanguage="en"
       onSelectVersion={noop}
-      hasCorrectnessReport
-      hasImprovementReport
       workspace="writing"
       onModeChange={noop}
-      onStart={noop}
-      onCancel={noop}
       onBackToWriting={noop}
-      onViewFeedback={noop}
-      onViewResult={noop}
       {...overrides}
     />
   )
@@ -123,6 +113,7 @@ describe('More actions menu', () => {
     expect(html).toContain('新文档')
     expect(html).not.toContain('回到写作')
     expect(html).not.toContain('查看反馈')
+    expect(html).not.toContain('检查错误')
   })
 
   it('shows the read-only notice while a run streams', () => {
@@ -155,141 +146,59 @@ describe('studio workspace switch', () => {
     const writing = renderTopBar({ workspace: 'writing' })
     expect(modeButtonTag(writing, 'writing')).toContain('aria-pressed="true"')
 
-    const viewing = renderTopBar({ workspace: 'correctness', reviewing: true })
+    const viewing = renderTopBar({ workspace: 'correctness' })
     expect(modeButtonTag(viewing, 'writing')).toContain('aria-pressed="false"')
     expect(modeButtonTag(viewing, 'correctness')).toContain('aria-pressed="true"')
 
-    // A selected mode with no saved result still owns the workspace.
-    const empty = renderTopBar({
-      workspace: 'improvement',
-      reviewing: false,
-      hasImprovementReport: false
-    })
+    const empty = renderTopBar({ workspace: 'improvement' })
     expect(modeButtonTag(empty, 'writing')).toContain('aria-pressed="false"')
     expect(modeButtonTag(empty, 'improvement')).toContain('aria-pressed="true"')
   })
-})
 
-describe('primary action labels', () => {
-  it('gives Writing both Check errors and Improve to goal level', () => {
-    const html = renderTopBar({
-      workspace: 'writing',
-      hasCorrectnessReport: true,
-      hasImprovementReport: true
-    })
-    expect(html).toContain('data-primary-action=""')
-    expect(html).toContain('data-secondary-action=""')
-    expect(html).toContain('检查错误')
-    expect(html).toContain('生成目标水平示范')
-    expect(html).not.toContain('重新检查')
-    expect(html).not.toContain('重新生成示范')
-  })
-
-  it('uses 检查错误 for the first correctness pass', () => {
-    const html = renderTopBar({
-      workspace: 'correctness',
-      hasCorrectnessReport: false,
-      correctnessReportAvailable: false
-    })
-    expect(html).toContain('检查错误')
-    expect(html).not.toContain('重新检查')
-    expect(html).not.toContain('查看结果')
-  })
-
-  it('uses 重新检查 when the text changed after a correctness report', () => {
-    const html = renderTopBar({
-      workspace: 'correctness',
-      hasCorrectnessReport: true,
-      reviewing: false,
-      correctnessTextUnchanged: false
-    })
-    expect(html).toContain('重新检查')
-    expect(html).not.toContain('查看结果')
-  })
-
-  it('uses 查看结果 for unchanged live text and hides it while viewing the report', () => {
-    const live = renderTopBar({
-      workspace: 'correctness',
-      hasCorrectnessReport: true,
-      reviewing: false,
-      correctnessTextUnchanged: true
-    })
-    expect(live).toContain('查看结果')
-    expect(live).not.toContain('重新检查')
-
-    const viewing = renderTopBar({
-      workspace: 'correctness',
-      hasCorrectnessReport: true,
-      reviewing: true,
-      correctnessTextUnchanged: true
-    })
-    expect(viewing).toContain('重新检查')
-    expect(viewing).not.toContain('查看结果')
-  })
-
-  it('uses improvement-specific labels instead of review copy', () => {
-    const first = renderTopBar({
-      workspace: 'improvement',
-      hasImprovementReport: false
-    })
-    expect(first).toContain('生成目标水平示范')
-    expect(first).not.toContain('重新检查')
-
-    const again = renderTopBar({ workspace: 'improvement', hasImprovementReport: true })
-    expect(again).toContain('重新生成示范')
-    expect(again).not.toContain('重新检查')
-  })
-
-  it('offers only Cancel while a run streams', () => {
+  it('locks every workspace tab while a run streams', () => {
     const html = renderTopBar({ running: true })
-    expect(html).toContain('取消')
-    expect(html).not.toContain('重新检查')
-    expect(html).not.toContain('data-secondary-action')
+    for (const mode of ['writing', 'correctness', 'improvement']) {
+      expect(modeButtonTag(html, mode)).toContain('disabled=""')
+    }
   })
 })
 
-describe('visible View feedback action', () => {
-  it('sits beside the version control while the live editor is open', () => {
-    const html = renderTopBar({
-      reviewing: false,
-      correctnessReportAvailable: true,
-      correctnessTextUnchanged: false
-    })
-    expect(html).toContain('查看反馈')
-    const versionAt = html.indexOf('aria-label="版本 v1"')
-    const viewAt = html.indexOf('查看反馈')
-    const moreAt = html.indexOf('aria-label="更多操作"')
-    expect(versionAt).toBeGreaterThan(-1)
-    expect(viewAt).toBeGreaterThan(versionAt)
-    expect(moreAt).toBeGreaterThan(viewAt)
+describe('reduced document bar', () => {
+  it('keeps identity, the version control, the workspace switch, and More actions', () => {
+    const html = renderTopBar()
+    expect(html).toContain('A Late Latte')
+    expect(html).toContain('自由写作')
+    expect(html).toContain('aria-label="版本 v1"')
+    expect(html).toContain('data-mode="writing"')
+    expect(html).toContain('aria-label="更多操作"')
   })
 
-  it('hides while the report is already open, during a run, or without a correctness report', () => {
-    expect(renderTopBar({ reviewing: true, workspace: 'correctness' })).not.toContain('查看反馈')
-    expect(renderTopBar({ workspace: 'improvement' })).not.toContain('查看反馈')
-    expect(renderTopBar({ running: true })).not.toContain('查看反馈')
-    expect(renderTopBar({ correctnessReportAvailable: false })).not.toContain('查看反馈')
+  it('carries no workspace action of its own', () => {
+    for (const workspace of ['writing', 'correctness', 'improvement'] as const) {
+      const html = renderTopBar({ workspace })
+      expect(html).not.toContain('data-primary-action')
+      expect(html).not.toContain('data-secondary-action')
+      expect(html).not.toContain('查看反馈')
+      expect(html).not.toContain('查看结果')
+      expect(html).not.toContain('重新检查')
+      expect(html).not.toContain('重新生成示范')
+      expect(html).not.toContain('生成目标水平示范')
+      expect(html).not.toContain('取消')
+    }
   })
-})
 
-describe('studio top bar controls', () => {
-  it('gives the More actions trigger and the primary action the same control box', () => {
+  it('gives the More actions trigger the shared control box', () => {
     const html = renderTopBar()
     const more = buttonTag(html, (tag) => tag.includes('aria-label="更多操作"'))
-    const primary = buttonTag(html, (tag) => tag.includes('data-primary-action'))
 
     expect(more).not.toBeNull()
-    expect(primary).not.toBeNull()
-    for (const tag of [more, primary]) {
-      expect(tag).toContain('text-control')
-      expect(tag).toContain('font-medium')
-      expect(tag).toContain('px-3.5')
-      expect(tag).toContain('py-2')
-      expect(tag).toContain('rounded-token')
-      expect(tag).toContain('border')
-    }
+    expect(more).toContain('text-control')
+    expect(more).toContain('font-medium')
+    expect(more).toContain('px-3.5')
+    expect(more).toContain('py-2')
+    expect(more).toContain('rounded-token')
+    expect(more).toContain('border')
     expect(more).toContain('border-line-strong')
-    expect(primary).toContain('bg-accent')
   })
 
   it('keeps the More actions label hidden below the existing breakpoint', () => {

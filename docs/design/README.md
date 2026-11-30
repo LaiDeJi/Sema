@@ -330,13 +330,14 @@ normative form is in [llm-call-states.md](llm-call-states.md),
   focus, and target stay the row identity; the drill summary is one divided
   results band with Fixed primary; the studio top bar carries one kind label,
   keeps New Document and the read-only state in one overflow at narrow widths,
-  keeps title + workspace switch (`写作 / 检查错误 / 目标水平示范`) + overflow +
-  primary action, and shows `查看反馈` beside the version control only while the
-  live editor is open; write mode has one manuscript column and no empty
-  inspector, correctness has text + inspector, and improvement has two manuscript
-  columns + a teaching-notes strip; New Document
-  uses the shared scrim, a viewport-capped height, scrollable fields, and a
-  sticky footer; `.doc-editor .tiptap` has a visible focus ring. A named UI
+  and keeps title + workspace switch (`写作 / 检查错误 / 目标水平示范`) +
+  version + overflow. The workspace action lives in the workspace: Writing's
+  `检查错误` / `生成目标水平示范` in its footer, correctness's `重新检查` in the
+  report summary, and improvement's `重新生成示范` in its pane; write mode has one
+  manuscript column and no empty inspector, correctness has text + inspector,
+  and improvement has two manuscript columns + a teaching-notes strip; New
+  Document uses the shared scrim, a viewport-capped height, scrollable fields,
+  and a sticky footer; `.doc-editor .tiptap` has a visible focus ring. A named UI
   chrome scale (`--type-micro/label/caption/small-control/control/body/section`)
   replaces ad-hoc sizes without increasing button text or padding, with shared
   scrim/focus-ring/small-label recipes; global custom

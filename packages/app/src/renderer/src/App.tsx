@@ -10,6 +10,7 @@ import {
 import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
 import { AppShell } from './components/shell/app-shell'
+import { CongratsOverlay } from './components/shell/congrats-overlay'
 import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
 import { RunCoordinator } from './components/shell/run-coordinator'
 import { WindowFrame } from './components/shell/window-frame'
@@ -80,6 +81,8 @@ export function App(): JSX.Element {
   const [pendingDocumentId, setPendingDocumentId] = useState<string | null>(null)
   /** One off-surface completion notice at a time; owned by the coordinator. */
   const [runNotice, setRunNotice] = useState<RunNotice | null>(null)
+  /** A fresh zero-issue correctness check in foreground Writing. */
+  const [cleanCheck, setCleanCheck] = useState<{ profileId: string; nonce: number } | null>(null)
   /** Settings' inline connection form has edits that would be lost. */
   const [connectionDirty, setConnectionDirty] = useState(false)
   /** What to do after the user confirms discarding the connection draft. */
@@ -283,6 +286,7 @@ export function App(): JSX.Element {
   function switchProfile(profile: ProfileSettings): void {
     setPendingTopic(null)
     setPendingDocumentId(null)
+    setCleanCheck(null)
     applyUiLanguage(profile.uiLanguage)
     setGate((current) =>
       current.status === 'shell'
@@ -497,6 +501,10 @@ export function App(): JSX.Element {
     )
   }, [])
 
+  const dismissCleanCheck = useCallback((): void => {
+    setCleanCheck(null)
+  }, [])
+
   function openConnectionSettings(kind?: RunFailureKind): void {
     setGate((current) =>
       current.status === 'shell'
@@ -627,6 +635,12 @@ export function App(): JSX.Element {
         surface={shellSurface ?? 'writing'}
         onFeedbackSettled={() => setJournalRefresh((token) => token + 1)}
         onNotice={setRunNotice}
+        onCleanCheck={(profileId) =>
+          setCleanCheck((current) => ({
+            profileId,
+            nonce: (current?.nonce ?? 0) + 1
+          }))
+        }
       />
       <AppShell
         profile={gate.profile}
@@ -658,6 +672,9 @@ export function App(): JSX.Element {
       />
       {pendingLeave && (
         <DiscardConnectionDialog onStay={stayOnSettings} onDiscard={discardConnectionDraft} />
+      )}
+      {cleanCheck && cleanCheck.profileId === gate.profile.id && (
+        <CongratsOverlay key={cleanCheck.nonce} onDone={dismissCleanCheck} />
       )}
     </>
   )

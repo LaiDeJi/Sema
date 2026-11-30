@@ -13,8 +13,6 @@ import type { TopicHandoff } from '../../lib/topics'
 import { documentGate } from '../../lib/documents'
 import {
   categoryFilterAfterSelection,
-  correctnessReportForText,
-  latestCorrectnessReport,
   orderIssues,
   reviewKeyAction,
   versionLabel
@@ -179,10 +177,6 @@ export function StudioSurface({
   const reviewUnavailable = presentation.unavailable
   const correctnessVersion =
     reviewVersion !== null && reviewModeOf(reviewVersion) === 'correctness' ? reviewVersion : null
-  const latestCorrectnessVersion = latestCorrectnessReport(versions)
-  const correctnessReportAvailable = latestCorrectnessVersion !== null
-  const matchedCorrectnessVersion = correctnessReportForText(versions, session.liveText)
-  const correctnessTextUnchanged = matchedCorrectnessVersion !== null
   const currentRun = running || runMode === mode ? run : null
   const defaultIssueId = correctnessVersion
     ? (orderIssues(correctnessVersion.issues)[0]?.id ?? null)
@@ -333,24 +327,6 @@ export function StudioSurface({
     setEditorFocusToken((token) => token + 1)
   }
 
-  function viewFeedback(): void {
-    // The visible secondary action belongs to the saved correctness report, not
-    // to whichever review task happens to be remembered.
-    if (latestCorrectnessVersion) {
-      selectVersion(latestCorrectnessVersion.id)
-      return
-    }
-    dispatchReview({ type: 'view-feedback' })
-  }
-
-  function viewResult(): void {
-    if (matchedCorrectnessVersion) {
-      selectVersion(matchedCorrectnessVersion.id)
-      return
-    }
-    void startRun('correctness')
-  }
-
   function selectVersion(versionId: string): void {
     if (!session.document || !documentId) return
     const version = session.document.versions.find((entry) => entry.id === versionId)
@@ -484,24 +460,14 @@ export function StudioSurface({
 
       <TopBar
         document={session.document}
-        gate={gate}
         onNewDocument={() => openNewDocument()}
         running={running}
-        reviewing={reviewing}
-        correctnessReportAvailable={correctnessReportAvailable}
-        correctnessTextUnchanged={correctnessTextUnchanged}
         currentVersionId={reviewVersion?.id ?? latestSavedVersion?.id ?? null}
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
-        hasCorrectnessReport={correctnessReportAvailable}
-        hasImprovementReport={versions.some((version) => reviewModeOf(version) === 'improvement')}
         workspace={workspace}
         onModeChange={changeMode}
-        onStart={(nextMode) => void startRun(nextMode)}
-        onCancel={() => void cancelRun()}
         onBackToWriting={backToWriting}
-        onViewFeedback={viewFeedback}
-        onViewResult={viewResult}
       />
 
       <div
@@ -514,7 +480,9 @@ export function StudioSurface({
               document={session.document!}
               version={reviewVersion}
               profile={profile}
+              blocked={gate !== null && !gate.met}
               onAnnounce={announce}
+              onImproveAgain={() => void startRun('improvement')}
               onRegenerate={() => void startRun('improvement')}
             />
           ) : (
@@ -737,6 +705,9 @@ export function StudioSurface({
                 targetLanguage={profile.targetLanguage}
                 kind={session.document.meta.kind}
                 blocked={gate !== null && !gate.met ? gate : null}
+                running={running}
+                onCheckErrors={() => void startRun('correctness')}
+                onImproveToGoalLevel={() => void startRun('improvement')}
               />
             </div>
           )}

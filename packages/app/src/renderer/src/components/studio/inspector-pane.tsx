@@ -123,7 +123,7 @@ export function InspectorPane({
 
   return (
     <aside
-      aria-label={t('inspector.label')}
+      aria-label={failure ? failureCopy(failure, i18n.language).headline : t('inspector.label')}
       className="flex w-[356px] shrink-0 flex-col border-s border-line bg-panel max-[620px]:max-h-[50%] max-[620px]:w-full max-[620px]:border-s-0 max-[620px]:border-t"
     >
       <div className="border-b border-line px-4 pb-3 pt-[18px] max-[760px]:px-3 max-[760px]:pb-2.5 max-[760px]:pt-3.5">
@@ -213,7 +213,7 @@ export function InspectorPane({
             <p className="mt-1 text-caption leading-[1.8] text-ink-2">
               {t('feedback.unavailableBody')}
             </p>
-            <Button size="sm" className="mt-2.5" onClick={onStart}>
+            <Button size="sm" className="mt-2.5" data-primary-action="" onClick={onStart}>
               {t('feedback.checkAgain')}
             </Button>
           </div>
@@ -234,6 +234,20 @@ export function InspectorPane({
                   : t('feedback.completionClear')
                 : t('feedback.completionOpen')}
             </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <Button data-primary-action="" disabled={blocked} onClick={onStart}>
+                {t('feedback.checkAgain')}
+              </Button>
+            </div>
+            {blocked && document && gate && (
+              <p className="mt-1.5 text-[11px] leading-[1.65] text-ink-3 tabular-nums">
+                {t('inspector.blocked', {
+                  target: gate.minimum,
+                  unit,
+                  remaining: gate.remaining
+                })}
+              </p>
+            )}
             {reviewKindOf(version) === 'revision' && (
               <p className="mt-1 text-[10.5px] leading-[1.6] text-ink-3 tabular-nums">
                 {t('feedback.revisionBreakdown', {
