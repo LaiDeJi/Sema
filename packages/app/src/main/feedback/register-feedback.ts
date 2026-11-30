@@ -132,7 +132,10 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
               text,
               ...language,
               unit: document.meta.unit,
-              targetWords: document.meta.targetWords
+              targetWords: document.meta.targetWords,
+              ...(document.meta.topic !== undefined
+                ? { topicPrompt: document.meta.topic.prompt }
+                : {})
             })
           : prior
             ? buildRevisionFeedbackMessages({

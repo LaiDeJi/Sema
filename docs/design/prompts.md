@@ -1,7 +1,7 @@
 # Prompt contract
 
 Source: the feedback-studio regressions of 2026-11-29 and ADR-0003. Applies to
-every model feature in Sema, not only review and refinement.
+every model feature in Sema, not only review and improvement.
 
 ## Shape
 
@@ -12,7 +12,7 @@ One prompt is exactly three layers:
    fidelity, placeholder, and source-data rules. It also states that every
    rewrite is a copyable suggestion and that the app never applies it.
 2. **Feature** — the task, positive requirements, output shape, and limits for
-   feedback, revision, refinement, follow-up Q&A, drill generation, drill
+   feedback, revision, improvement, follow-up Q&A, drill generation, drill
    judging, second opinion, or topics.
 3. **Request** — the document-specific context: target length and unit, practice
    brief, prior errors, thread history, and the source prose itself.
@@ -29,9 +29,9 @@ contract. It is safe run metadata; prompts, source prose, headers, request
 bodies, and keys are never logged.
 
 Limits that both a prompt and its Zod schema enforce come from shared constants:
-`FEEDBACK_SUMMARY_MAX_CHARS`, `REFINEMENT_NOTE_MIN`, `REFINEMENT_NOTE_MAX`,
-`REFINEMENT_NOTE_MAX_CHARS`, and `REFINEMENT_TEXT_MAX_CHARS`. Schema field
-descriptions restate the output contract where the model sees it.
+`FEEDBACK_SUMMARY_MAX_CHARS`, `IMPROVEMENT_NOTE_MAX_CHARS`, and
+`IMPROVEMENT_TEXT_MAX_CHARS`. Schema field descriptions restate the output
+contract where the model sees it.
 
 ## Feature modules
 
@@ -40,13 +40,20 @@ descriptions restate the output contract where the model sees it.
 APIs. Main builds the prompt at run start and is the only layer that calls a
 provider.
 
-## Revision and refinement
+## Revision and improvement
 
 The revision feature adds the accounting rules: every prior issue is resolved,
 re-quoted with its prior id, or inferred resolved when its exact quote no longer
 occurs. A no-error result returns an empty `issues` array and lists every prior
-id. The refinement feature requires a complete text, not a summary or excerpt,
-and preserves the draft's length, meaning, facts, details, stance, and voice. It
-uses clear natural paragraph structure and may combine or split paragraphs. The
-shared refinement validator enforces the same contract before commit and settle;
-see [feedback-studio.md](feedback-studio.md).
+id. The improvement feature requires a complete text, not a summary or excerpt.
+On free writing it preserves the draft's length, meaning, facts, details,
+stance, and voice, and adds no new material. When a practice document carries a
+topic assignment, the assignment defines the essay requirements: the model
+satisfies every explicit content, reasoning, structure, length, and tone
+requirement, adds missing required content, and checks the result against every
+requirement before returning, while preserving existing facts and stance and
+inventing no personal or real-world material. Both paths use clear natural
+paragraph structure and may combine or split paragraphs. Teaching notes have no
+fixed count: the model includes distinct high-value points in importance order
+and may return none. The shared improvement validator enforces the completeness
+contract before commit and settle; see [feedback-studio.md](feedback-studio.md).

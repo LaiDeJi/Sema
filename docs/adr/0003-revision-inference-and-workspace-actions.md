@@ -14,8 +14,8 @@ morning`. The exact quote was gone, but the model omitted the prior id from
 
 The studio also derived its docbar action from the remembered review mode,
 which is hidden in Writing. Returning from a correctness check could leave
-`重新检查` (Check again) in Writing; returning from refinement could leave
-`重新生成示范` (Generate another model). The learner could not tell which action
+`重新检查` (Check again) in Writing; returning from improvement could leave
+`重新生成示范` (Improve to goal level again). The learner could not tell which action
 the button would start, and a rehydrated settled run could pop a workspace open
 again on return.
 
@@ -32,19 +32,21 @@ again on return.
    distinct completion notice.
 2. **The visible workspace owns the primary action.** Writing shows two
    explicit actions, `检查错误` and `生成目标水平示范`; correctness owns
-   `重新检查` (or `查看结果` for unchanged text); refinement owns
+   `重新检查` (or `查看结果` for unchanged text); improvement owns
    `重新生成示范`. The remembered mode never chooses the button, and the newest
    saved version never seeds it. A run that settles during the current mount may
    open its workspace; a rehydrated settled run is only a read and never
    auto-opens one.
-3. **Refinement is complete or it is not saved.** A shared validator screens
+3. **Improvement is complete or it is not saved.** A shared validator screens
    the model text before commit and again before settle: severe unit collapse,
    implausible target length, or teaching-note quotations absent from both
    source and model. Paragraph arrangement is the model's to improve: a
-   full-length refinement may combine or split paragraphs freely. Provider
+   full-length improvement may combine or split paragraphs freely. Provider
    `finishReason: "length"` is invalid even when the JSON parses. Existing short
-   refinements remain in history without a destructive migration, labelled
-   incomplete with Copy disabled and a regenerate action.
+   improvements remain in history, labelled incomplete with Copy disabled and a
+   regenerate action. A startup migration renames the old `refinement` mode and
+   payload key to `improvement` without changing any text, note, id, timestamp,
+   goal level, or unknown field; a read-time fallback covers a skipped pass.
 
 ## Consequences
 
@@ -55,8 +57,10 @@ again on return.
   entries and saved follow-up threads keep pointing at the same issue.
 - The docbar has one predictable meaning per workspace. Navigation back from a
   saved result restores state without pretending a new run settled.
-- Refinement failures are visible before any version is written. Legacy
-  refinements are assessed on read only; their notes and text stay readable.
+- Improvement failures are visible before any version is written. Legacy
+  improvements are assessed on read only; their notes and text stay readable.
+- The `refinement` -> `improvement` rename rewrites document version names only.
+  Journal events and historical logs keep their original values.
 - Paragraph arrangement is not a completeness signal. A full-length model may
   combine, split, or flatten paragraphs when its structure is more natural; a
   real content collapse still fails the length guard.

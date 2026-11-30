@@ -26,8 +26,6 @@ export const REVIEW_KINDS = ['full', 'revision'] as const
 export const ReviewKindSchema = z.enum(REVIEW_KINDS)
 export type ReviewKind = (typeof REVIEW_KINDS)[number]
 
-export const IMPROVEMENT_NOTE_MIN = 3
-export const IMPROVEMENT_NOTE_MAX = 5
 export const IMPROVEMENT_NOTE_MAX_CHARS = 400
 export const IMPROVEMENT_TEXT_MAX_CHARS = 60_000
 export const FEEDBACK_SUMMARY_MAX_CHARS = 200
@@ -219,9 +217,9 @@ const ImprovementNoteSchema = z
   .describe('A concrete teaching note in the learner’s first language.')
 
 /**
- * Mode 2's model payload: one complete improved essay and 3-5 concrete teaching
- * notes in the learner's L1. It carries no issue list, so improvement can never
- * file a mistake, a stat, or a drill record.
+ * Mode 2's model payload: one complete improved essay and zero or more concrete
+ * teaching notes in the learner's L1. It carries no issue list, so improvement
+ * can never file a mistake, a stat, or a drill record.
  */
 export const ImprovementOutputSchema = z.object({
   improvedText: z
@@ -234,9 +232,7 @@ export const ImprovementOutputSchema = z.object({
     ),
   notesL1: z
     .array(ImprovementNoteSchema)
-    .min(IMPROVEMENT_NOTE_MIN)
-    .max(IMPROVEMENT_NOTE_MAX)
-    .describe('3-5 concrete teaching notes in the learner’s first language.')
+    .describe('Zero or more concrete teaching notes in the learner’s first language.')
 })
 export type ImprovementOutput = z.infer<typeof ImprovementOutputSchema>
 

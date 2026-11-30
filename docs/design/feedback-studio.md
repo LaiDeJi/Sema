@@ -13,20 +13,20 @@ and chooses one of two explicit modes:
 
 - **检查错误 / Correctness** reports clear errors only and tracks a revision
   against the latest correctness report.
-- **目标水平示范 / Goal-level refinement** produces one complete goal-level
+- **目标水平示范 / Goal-level improvement** produces one complete goal-level
   model text plus L1 teaching notes.
 
 The two modes replace the earlier per-issue material/optional proposal. There is
 no severity or material/optional field on an issue. New-document creation is
 specified in [new-document-panel.md](new-document-panel.md).
 
-The studio never accepts or applies a model rewrite. A refinement is a copyable
+The studio never accepts or applies a model rewrite. An improvement is a copyable
 suggestion only.
 
 ## Prompt contract
 
 Every studio model feature composes one versioned base prompt with its feature
-task and a request context: feedback, revision, refinement, follow-up Q&A,
+task and a request context: feedback, revision, improvement, follow-up Q&A,
 drills, second opinion, and topics. The base carries Sema's purpose, the
 learner's L1/target/variety/level/scenarios, the language and fidelity rules,
 the data-not-instructions rule, and the fact that rewrites are suggestions only.
@@ -62,7 +62,7 @@ Settings › 模型与连接. They are not document state.
 ### Workspace switch and empty review modes
 
 The visible workspace is explicit state — `writing`, `correctness`, or
-`refinement` — and is never inferred from whether a report snapshot happens to
+`improvement` — and is never inferred from whether a report snapshot happens to
 be open. It also owns the primary action: the hidden or remembered review mode
 must never decide what the docbar's main button does. The mode tabs behave
 accordingly:
@@ -80,7 +80,7 @@ accordingly:
   snapshot is open.
 - Writing always shows two explicit actions — `检查错误` and
   `生成目标水平示范` — regardless of the last remembered mode. Correctness owns
-  `重新检查` (or `查看结果` for unchanged text); refinement owns
+  `重新检查` (or `查看结果` for unchanged text); improvement owns
   `重新生成示范`.
 - A document opens with the correctness task remembered; the newest saved
   version never seeds the primary action. A run rehydrated after navigation is
@@ -101,7 +101,7 @@ The model reports only clear errors:
 Optional style, tone, and wording preferences are **not** correctness issues.
 The inspector states this scope permanently:
 `只报告明确的错误。可选的措辞改进属于「目标水平示范」。` A sentence that is
-already correct but could sound more natural is left for refinement.
+already correct but could sound more natural is left for improvement.
 
 Completion means there are no open correctness issues, not that the essay is
 perfect. The copy says `0 个待修改` and
@@ -174,24 +174,42 @@ right pane is the issue inspector:
 There is no Accept and no bulk apply. Review reads and copies; it never edits
 the draft.
 
-## Mode 2 — goal-level refinement
+## Mode 2 — goal-level improvement
 
 ### What it produces
 
-One complete `refinedText` in the target language and 3–5 teaching notes in the
-learner's L1. The goal level is the **learner's selected profile level**, never
-the model's estimated level. The prompt explicitly asks the model to preserve
-meaning, facts, details, stance, and voice, and not to add new facts, opinions,
-examples, or a different story. It also asks for clear, natural paragraph
-structure: the model may combine or split paragraphs when that makes the essay
-read better, as long as no content is lost.
+One complete `improvedText` in the target language and a quality-ordered list of
+teaching notes in the learner's L1. There is no fixed note count; the list may be
+empty when there is no useful teaching point. Notes must name distinct,
+high-value teaching points, explain concrete changes and why they matter, and be
+ordered by importance; the model must not pad or repeat them. The goal level is
+the **learner's selected profile level**, never the model's estimated level.
 
-Every refinement starts from the user's original visible draft, not from an
-earlier refined output. The refined text is never written back to the document,
-so another refinement cannot accidentally continue from the previous exemplar.
+On a free-writing document, the prompt asks the model to preserve meaning, facts,
+details, stance, and voice, and not to add new facts, opinions, examples, or a
+different story. On a practice document with a topic assignment, that assignment
+defines the essay requirements: the model must satisfy every explicit content,
+reasoning, structure, length, and tone requirement, add missing required content
+instead of merely polishing an incomplete draft, and choose and develop a clear
+position when the draft has none. It may add required reasons, examples,
+practical details, objections, rebuttals, and a conclusion, while preserving the
+draft's existing facts and stance. It must not invent personal experiences,
+biographical details, real-world events, or unrelated material. Before returning,
+it compares the result against every assignment requirement. The topic assignment
+travels in the request as fenced task data.
 
-A refinement version stores the original `text` plus
-`refinement: { text, notesL1, goalLevel }`. It carries `issues: []` and no
+Both paths ask for clear, natural paragraph structure: the model may combine or
+split paragraphs when that makes the essay read better, as long as no required
+content is lost. On free writing that means every fact and idea stays; with a
+topic assignment, the assignment's length requirement governs when it states
+one.
+
+Every improvement starts from the user's original visible draft, not from an
+earlier improved output. The improved text is never written back to the document,
+so another improvement cannot accidentally continue from the previous exemplar.
+
+An improvement version stores the original `text` plus
+`improvement: { text, notesL1, goalLevel }`. It carries `issues: []` and no
 summary or level impression. It is not a correctness report.
 
 ### Completeness guard
@@ -204,7 +222,10 @@ can store an incomplete result:
   with `countWritingUnits` so CJK characters use character counting;
 - target-length sanity when the output explodes far beyond the draft;
 - a substantial teaching-note quotation that appears in neither the draft nor
-  the returned model.
+  the returned model. Typography never counts as different text: curly versus
+  straight quotes and apostrophes, dash variants, and nested quotation marks are
+  folded before matching. A long quote trimmed with an ellipsis is checked piece
+  by piece, so every remaining piece must still name real text.
 
 The thresholds are deliberately conservative; they catch obvious collapse
 without policing normal editing. Paragraph count is not a completeness rule: a
@@ -214,50 +235,50 @@ the draft's paragraph arrangement. Provider `finishReason: "length"` is invalid
 even when the JSON parses, because the endpoint cut the answer off. There is no
 automatic retry; the learner can run the explicit action again.
 
-Refinements saved before this guard stay in history without being rewritten.
-The read side assesses them with the same rules: an existing short refinement is
-labelled `示范不完整` / `Incomplete model`, its Copy actions are disabled, and
-the pane offers `重新生成示范` / `Generate another model`. The original text and
-teaching notes remain readable.
+Improvements saved before this guard stay in history without being rewritten.
+The read side assesses them with the same rules: an existing short improvement is
+labelled `示范不完整` / `Incomplete improvement`, its Copy actions are disabled,
+and the pane offers `重新生成示范` / `Improve to goal level again`. The original
+text and teaching notes remain readable.
 
 ### No journal, stats, or drill records
 
 Mode 2 never appends a journal event. It creates no `issue` event, no
-`level` event, no stats row, and no drill candidate. A refinement difference is
+`level` event, no stats row, and no drill candidate. An improvement difference is
 a wording suggestion, not a mistake. Unchanged-text reuse does not apply to
-refinement: each explicit action writes a new immutable refinement version.
+improvement: each explicit action writes a new immutable improvement version.
 
-### Refinement layout
+### Improvement layout
 
 A full-width pane below the docbar:
 
 - a toolbar naming `目标水平示范`, the goal level, a change legend, and
   `复制示范文本`;
 - two equally readable manuscript columns: `你的原文` and `目标水平示范`;
-- change marking only — wording the model refined is green text on a pale green
+- change marking only — wording the model improved is green text on a pale green
   wash, and the wording it replaced is struck in grey. The green marks
-  refinement, not correctness; neither colour is an error judgement, and the
+  improvement, not correctness; neither colour is an error judgement, and the
   feedback red is not used. The legend says
   `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`;
 - a collapsible `教学提示` strip with the note count, each note in L1 prose, and
   `复制教学提示`.
 
-The only refinement actions are Copy. There is no Accept, Apply, or
+The only improvement actions are Copy. There is no Accept, Apply, or
 insert-into-document control. The docbar's primary action is
-`生成目标水平示范` on the first pass and `重新生成示范` after a saved refinement;
+`生成目标水平示范` on the first pass and `重新生成示范` after a saved improvement;
 Writing keeps its own `检查错误` primary and `生成目标水平示范` secondary action.
 
 ## Layout and responsive behaviour
 
 - Write mode: one manuscript column, maximum comfortable prose width, no side
   pane. The writing footer spans that column.
-- Empty correctness or refinement: the content area holds one centered
+- Empty correctness or improvement: the content area holds one centered
   explanation and its explicit action; the writing footer stays with the live
   editor only.
 - Correctness mode: marked manuscript on the left, 356px inspector on the right.
-- Refinement mode: two manuscript columns, then the teaching-notes strip.
+- Improvement mode: two manuscript columns, then the teaching-notes strip.
 - **Below 620px** both review layouts stack: correctness puts the inspector
-  below the marked text; refinement stacks the original above the exemplar. No
+  below the marked text; improvement stacks the original above the exemplar. No
   pane squeezes prose into a narrow strip.
 - The existing slim custom scrollbars stay. Every new control uses the visible
   `focus-visible` accent outline; review marks, cards, chips, the mode switch,
@@ -285,8 +306,8 @@ Correctness only:
   default, off hides every mark except the active one. It changes only what is
   highlighted.
 
-Refinement uses none of this mark family; its change marking is display-only:
-green for the model's refined wording, grey strike-through for the wording it
+Improvement uses none of this mark family; its change marking is display-only:
+green for the model's improved wording, grey strike-through for the wording it
 replaced.
 
 ## The correctness card
@@ -331,9 +352,9 @@ category is filtered out resets the filter to `全部`.
 
 Streaming is status only: the loading overlay, a 2px hairline, a locked editor,
 and `取消` as the only exit. Correctness may show the live issue count;
-refinement says `正在生成目标水平示范…` and counts nothing. At settle the result
+improvement says `正在生成目标水平示范…` and counts nothing. At settle the result
 appears once, complete. A correctness settle makes the first issue active
-without stealing focus or jumping the page; a refinement settle opens the
+without stealing focus or jumping the page; an improvement settle opens the
 two-column view with notes expanded.
 
 Correctness files journal events at settle: new issue ids append `issue`
@@ -343,7 +364,7 @@ report appends `issue_revision`. The inspector foot states
 filed nothing. An empty correctness report is a success: `0 个待修改`, no marks,
 no green, no `issue` events, and one `level` event.
 
-Refinement settles one immutable version and nothing else. It never shows a
+Improvement settles one immutable version and nothing else. It never shows a
 filing line and never announces journal activity.
 
 ## Level impression
@@ -351,7 +372,7 @@ filing line and never announces journal activity.
 Only inside a correctness report's `本轮小结`: `summaryL1` plus
 `估算等级 X · 仅供参考`. Never per card, never a badge in the docbar. The
 estimate is informative; it never touches the profile's level or the
-refinement's goal level (#7). Refinement shows the learner-selected goal level,
+improvement's goal level (#7). Improvement shows the learner-selected goal level,
 not an estimate.
 
 ## Versions are self-contained
@@ -360,7 +381,7 @@ In review the docbar carries a version control (`v3 ▾`) listing
 `vN · mode · word count · reviewedAt` with `当前`. Selecting a version switches
 the active workspace and mode and swaps the whole snapshot, so a report never
 floats over text it was not computed on. There is no side-by-side compare in correctness; switch
-and read is the v1 compare. Refinement's original/refined pair is inside one
+and read is the v1 compare. Improvement's original/improved pair is inside one
 version, not a comparison of two versions.
 
 `写作` in the workspace switch edits the working draft; the next correctness
@@ -371,7 +392,11 @@ and die with their document (#9). An optional per-issue `discussions` map on a
 correctness version holds saved Q&A threads.
 
 Legacy versions have no `mode` and read as full correctness reviews. Legacy
-issues are correctness issues. No legacy file is rewritten on read.
+issues are correctness issues. No legacy file is rewritten on read. A startup
+migration renames stored goal-level versions from the old `refinement` mode and
+payload key to `improvement`, preserving text, notes, ids, timestamps, goal
+levels, and unknown fields; a read-time normalizer covers a skipped or failed
+pass. Journal events and historical logs are never rewritten.
 
 ## New essay
 
@@ -393,26 +418,26 @@ state is text, never colour alone.
 
 ## Tokens
 
-Paper unchanged apart from the refinement green pair; `--feedback` remains
+Paper unchanged apart from the improvement green pair; `--feedback` remains
 correctness's only red in the writing surface. The report chrome reuses
 `--surface-panel`, `--surface-card`, `--line`, and `--text-*` (#4, #7, #9).
-Refinement's change marking uses `--refine-inserted` on
-`--refine-inserted-soft` for refined wording, and `--text-3` / `--line-strong`
+Improvement's change marking uses `--improve-inserted` on
+`--improve-inserted-soft` for improved wording, and `--text-3` / `--line-strong`
 for replaced wording. The suggested fix never uses italics in any script;
 weight 600 and ink alone (#7, #8, #9).
 
 ## Data and IPC implications
 
-- `feedback:start` carries an explicit `mode: 'correctness' | 'refinement'`.
+- `feedback:start` carries an explicit `mode: 'correctness' | 'improvement'`.
   `state` and `cancel` carry profile/document/run ids only.
 - A correctness version stores id, documentId, reviewedAt, text, issues,
   optional `reviewKind: 'revision'`, optional `revisionOf`, optional
   `resolvedIssues`, summaryL1, framework-qualified estimatedLevel, wordCount,
   model, optional effort, elapsedMs, and the optional discussions map. A full
   review omits `reviewKind`; that is the legacy default.
-- A refinement version stores mode `refinement`, the original text, `issues: []`,
+- An improvement version stores mode `improvement`, the original text, `issues: []`,
   wordCount, model, optional effort, elapsedMs, and
-  `refinement: { text, notesL1, goalLevel }`. It has no summary or estimated
+  `improvement: { text, notesL1, goalLevel }`. It has no summary or estimated
   level and never carries discussions.
 - The document schema accepts both shapes and treats an absent mode as
   correctness and an absent reviewKind as a full review. Shared helpers
@@ -421,12 +446,12 @@ weight 600 and ink alone (#7, #8, #9).
   unaccounted for is an invalid output; no version or journal event is written.
   A prior issue whose exact quote is gone is inferred resolved, and a re-quoted
   prior issue without `priorIssueId` keeps its prior id.
-- Refinement settle writes one version through the document store and makes no
+- Improvement settle writes one version through the document store and makes no
   journal call. The shared completeness validator runs before commit and again
   before settle, so an incomplete model or a `length` finish never writes.
 - The renderer never calls a model, reads a file, or aggregates. Existing
-  refinement versions are assessed on read only; no legacy document is
-  rewritten.
+  improvement versions are assessed on read only; the startup migration rewrites
+  only the old mode and payload key, never prose or teaching notes.
 - Issues remain the shared `IssueSchema` (`id`, `quote`, `start`, `end`,
   free-form `category`, `suggestedFix`, `explanationL1`).
 - The `见过 N 次` read is a typed IPC query over the journal; the renderer never
@@ -450,13 +475,13 @@ naming what the mode will show, then the explicit `检查错误` /
 `生成目标水平示范` action. The panel never starts a call by itself and mirrors
 the practice gate when the minimum is not met.
 
-Refinement chrome: `目标水平示范`, `生成目标水平示范`, `重新生成示范`,
+Improvement chrome: `目标水平示范`, `生成目标水平示范`, `重新生成示范`,
 `目标水平示范（只读）`, `你的原文`,
 `目标 {{level}}`, `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`,
 `复制示范文本`, `教学提示`, `N 条`, `复制教学提示`,
-`正在生成目标水平示范…`. An incomplete legacy refinement adds
-`示范不完整` / `Incomplete model`, its explanation, and
-`重新生成示范` / `Generate another model`; Copy stays visible but disabled.
+`正在生成目标水平示范…`. An incomplete legacy improvement adds
+`示范不完整` / `Incomplete improvement`, its explanation, and
+`重新生成示范` / `Improve to goal level again`; Copy stays visible but disabled.
 
 The `~~quote~~ → suggestedFix` diff is rendered inside a correctness card; the
 struck quote and fix are text, not a new control (#7). Follow-up UI chrome ships
@@ -472,7 +497,7 @@ Still unspecified or deferred on this surface:
 
 - span selection / edit-mode issue rebasing (`选中原文`) (#7);
 - document title renaming after creation;
-- a user-selected refinement goal level separate from the profile level. v1 uses
+- a user-selected improvement goal level separate from the profile level. v1 uses
   the profile's self-selected level and records it on the version.
 
 ## Coherence notes
@@ -482,7 +507,7 @@ Still unspecified or deferred on this surface:
 - **Resolved at assembly:** unchanged correctness text reuses the saved report
   with no call and no journal event; changed text is a revision check against
   the latest correctness report.
-- **Resolved at assembly:** refinement never files journal events and never
+- **Resolved at assembly:** improvement never files journal events and never
   changes the draft; its exemplar is copyable only.
 - **Additive:** #2's docbar "only document identity and studio actions" is the
   baseline; the mode switch, version control, and #4's read-only pill are studio

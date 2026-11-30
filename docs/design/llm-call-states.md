@@ -81,7 +81,7 @@ Status only (#4):
   action, and the left rail stays usable. The studio keeps draft text
   selectable/copyable while its controls are disabled.
 - Studio feedback has two explicit modes. **Correctness** streams the issue
-  count and settles into a marked report. **Goal-level refinement** streams no
+  count and settles into a marked report. **Goal-level improvement** streams no
   count and says `正在生成目标水平示范…`; it settles into one exemplar plus L1
   teaching notes. Neither mode renders partial content, and neither flashes the
   red mark layer.
@@ -125,10 +125,10 @@ profiles/<id>/documents/<essayId>.json
                 { id, documentId, reviewedAt, text, issues, summaryL1,
                   estimatedLevel, wordCount, model, elapsedMs,
                   reviewKind?, revisionOf?, resolvedIssues?, discussions? }
-              refinement:
-                { id, documentId, reviewedAt, mode: 'refinement', text,
+              improvement:
+                { id, documentId, reviewedAt, mode: 'improvement', text,
                   issues: [], wordCount, model, elapsedMs,
-                  refinement: { text, notesL1, goalLevel } }
+                  improvement: { text, notesL1, goalLevel } }
 ```
 
 Every version is self-contained — its text, word count, its own report or
@@ -138,7 +138,7 @@ saved report with no call and writes nothing. A changed text is a revision
 check against the latest correctness report: prior issues are either resolved
 (`resolvedIssues`) or quoted again under their prior id; a prior quote that no
 longer occurs is inferred resolved, and a re-quote without `priorIssueId` keeps
-the prior id. A refinement always appends a new version and never carries
+the prior id. An improvement always appends a new version and never carries
 issues. It is screened by the shared completeness validator before commit and
 again before settle; `finishReason: "length"` is invalid even if the object
 parses. The latest correctness report is canonical:
@@ -159,9 +159,13 @@ Reports and journal events address the version by `documentVersionId` (#4, #7,
 `elapsedMs`, satisfying #12's provenance rule. An unchanged re-review keeps
 follow-up threads for issue ids that survive; a changed draft starts a new
 version without them and leaves the old threads on their original version.
-A refinement version appends no `issue`, `level`, or other journal event and
+An improvement version appends no `issue`, `level`, or other journal event and
 therefore cannot enter stats or drill candidates; it writes only the document
-file. Review-mode presentation, the version list, and compare affordances are
+file. A startup migration renames stored versions from the old `refinement` mode
+and payload key to `improvement` before any schema-validating pass; it preserves
+all version content and unknown fields, and a read-time normalizer covers a
+skipped or failed pass. Journal events and historical logs keep their original
+values. Review-mode presentation, the version list, and compare affordances are
 #7's ([feedback-studio.md](feedback-studio.md)).
 
 A follow-up commits in two atomic steps. The learner's question is appended to
@@ -205,12 +209,12 @@ inspector). Drills with an empty journal likewise never call: guard with
   `settled-empty` and says
   `上次检查的问题都已解决。这次检查没有发现新的错误。` /
   `The issues from the last check are gone. This check found no new errors.`
-- Refinement always settles one complete exemplar and 3–5 L1 teaching notes. A
-  shared validator rejects a severe unit collapse, an implausible target length,
-  or teaching-note quotations absent from both the draft and the model. A
-  full-length model may combine or split paragraphs freely. It has no
-  empty/issue state and files no journal event, so mode 2 never adds stats or
-  drill records (#7, #9, #10).
+- Improvement always settles one complete exemplar and a quality-ordered list of
+  L1 teaching notes, possibly empty. A shared validator rejects a severe unit
+  collapse, an implausible target length, or teaching-note quotations absent
+  from both the draft and the model. A full-length model may combine or split
+  paragraphs freely. It has no empty/issue state and files no journal event, so
+  mode 2 never adds stats or drill records (#7, #9, #10).
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not
@@ -300,20 +304,20 @@ State and action labels (#4):
 | N 个待修改                                         | N to fix                                                                 |
 | 没有发现问题                                       | No issues found                                                          |
 | 上次检查的问题都已解决。这次检查没有发现新的错误。 | The issues from the last check are gone. This check found no new errors. |
-| 示范不完整                                         | Incomplete model                                                         |
+| 示范不完整                                         | Incomplete improvement                                                   |
 | 已取消                                             | Cancelled                                                                |
 | 批改失败                                           | Review failed                                                            |
 | 检查错误                                           | Check errors                                                             |
-| 目标水平示范                                       | Goal-level refinement                                                    |
-| 生成目标水平示范                                   | Generate goal-level model                                                |
-| 正在生成目标水平示范…                              | Writing the goal-level model…                                            |
+| 目标水平示范                                       | Goal-level improvement                                                   |
+| 生成目标水平示范                                   | Improve to goal level                                                    |
+| 正在生成目标水平示范…                              | Writing the goal-level improvement…                                      |
 | 教学提示                                           | Teaching notes                                                           |
-| 复制示范文本                                       | Copy model text                                                          |
+| 复制示范文本                                       | Copy goal-level text                                                     |
 | 取消                                               | Cancel                                                                   |
 | 重试                                               | Retry                                                                    |
 | 重新检查                                           | Check again                                                              |
 | 查看结果                                           | View result                                                              |
-| 重新生成示范                                       | Generate another model                                                   |
+| 重新生成示范                                       | Improve to goal level again                                              |
 | 检查连接                                           | Check connection                                                         |
 | 写作                                               | Writing                                                                  |
 | 批改中 · 正文只读                                  | Reviewing · Text is read-only                                            |

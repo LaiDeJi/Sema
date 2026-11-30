@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   FeedbackOutputSchema,
   FeedbackSchema,
+  IMPROVEMENT_NOTE_MAX_CHARS,
+  ImprovementOutputSchema,
+  ImprovementSchema,
   RevisionFeedbackOutputSchema,
   IssueSchema,
   anchorFeedbackIssues,
@@ -84,6 +87,45 @@ describe('feedback output (the model payload)', () => {
         issues: [{ ...modelOutput.issues[0], occurrence: -1 }]
       }).success
     ).toBe(false)
+  })
+})
+
+describe('improvement output (the model payload)', () => {
+  const improved = {
+    improvedText: 'Last weekend I went to a coffee shop.',
+    notesL1: [] as string[]
+  }
+  const goalLevel = { framework: 'cefr', level: 'B1' } as const
+
+  it('accepts zero, one, or more than five teaching notes', () => {
+    for (const count of [0, 1, 6]) {
+      const notesL1 = Array.from({ length: count }, (_, index) => `第${index + 1}条具体修改说明。`)
+      expect(ImprovementOutputSchema.parse({ ...improved, notesL1 }).notesL1).toHaveLength(count)
+      expect(
+        ImprovementSchema.parse({ text: improved.improvedText, notesL1, goalLevel }).notesL1
+      ).toHaveLength(count)
+    }
+  })
+
+  it('keeps the 400-character limit on each teaching note', () => {
+    expect(
+      ImprovementOutputSchema.safeParse({
+        ...improved,
+        notesL1: ['字'.repeat(IMPROVEMENT_NOTE_MAX_CHARS)]
+      }).success
+    ).toBe(true)
+    expect(
+      ImprovementOutputSchema.safeParse({
+        ...improved,
+        notesL1: ['字'.repeat(IMPROVEMENT_NOTE_MAX_CHARS + 1)]
+      }).success
+    ).toBe(false)
+  })
+
+  it('still rejects an empty improved text', () => {
+    expect(ImprovementOutputSchema.safeParse({ ...improved, improvedText: ' ' }).success).toBe(
+      false
+    )
   })
 })
 

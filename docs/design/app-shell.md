@@ -83,7 +83,7 @@ stay in the studio's layer (#2). The baseline contents are document identity —
 one kind label plus `title` — the three-way workspace switch
 (`写作 / 检查错误 / 目标水平示范`), and the visible workspace's own action:
 Writing shows two explicit actions, `检查错误` and `生成目标水平示范`; correctness
-shows `检查错误` / `重新检查` / `查看结果`; refinement shows
+shows `检查错误` / `重新检查` / `查看结果`; improvement shows
 `生成目标水平示范` / `重新生成示范`. The action is never derived from the hidden
 remembered mode or seeded from the newest saved version. Level is not repeated
 there (#2). At narrow widths the bar keeps the title, the workspace switch, one
@@ -204,7 +204,7 @@ Settled Chinese labels (#2): rail items `写作`, `写作记录`, `错题本`, `
 actions `检查错误` / `重新检查` / `查看结果`, `生成目标水平示范` /
 `重新生成示范`, and `查看反馈`; workspace labels `写作` / `检查错误` /
 `目标水平示范`. Writing carries both `检查错误` and `生成目标水平示范` as visible
-actions; correctness and refinement each carry their own primary. Read-only pill
+actions; correctness and improvement each carry their own primary. Read-only pill
 `批改中 · 正文只读` (#2, #4, #12).
 The English rail label for 写作记录 is `History`. English navigation labels are
 written during implementation; `en` is the fallback language.

@@ -36,23 +36,48 @@ const MIN_QUOTED_FRAGMENT_CHARS = 8
 const QUOTED_FRAGMENT =
   /"([^"\n]{2,120})"|“([^”\n]{2,120})”|「([^」\n]{2,120})」|『([^』\n]{2,120})』|`([^`\n]{2,120})`/gu
 
-function compact(value: string): string {
-  return value.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+/**
+ * A note may quote with typographic apostrophes, curly quotation marks, dashes,
+ * or a Unicode ellipsis where the draft has the ASCII form. Those are
+ * presentation, not different words, so fold them before comparing.
+ */
+function comparable(value: string): string {
+  return value
+    .normalize('NFKC')
+    .replace(/[\u2018\u2019\u201B\u2032]/gu, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/gu, '"')
+    .replace(/[\u2010-\u2015\u2212]/gu, '-')
+    .replace(/\u2026/gu, '...')
+    .replace(/\s+/gu, ' ')
+    .trim()
 }
 
+/** Quotation marks nest and delimit; they are layout around the quoted words. */
+function searchable(value: string): string {
+  return comparable(value)
+    .replace(/["「」『』`]/gu, '')
+    .trim()
+}
+
+/**
+ * A long quote is often trimmed with an ellipsis. Each remaining piece is
+ * checked on its own, so a trimmed quote still has to name real draft text.
+ */
 function quotedFragments(note: string): string[] {
   const fragments: string[] = []
   for (const match of note.matchAll(QUOTED_FRAGMENT)) {
     const value = match.slice(1).find((part) => part !== undefined)
     if (!value) continue
-    const normalized = compact(value)
-    if (
-      Array.from(normalized).filter((character) => !/\s/u.test(character)).length <
-      MIN_QUOTED_FRAGMENT_CHARS
-    ) {
-      continue
+    for (const piece of comparable(value).split(/\.{3,}/u)) {
+      const normalized = searchable(piece)
+      if (
+        Array.from(normalized).filter((character) => !/\s/u.test(character)).length <
+        MIN_QUOTED_FRAGMENT_CHARS
+      ) {
+        continue
+      }
+      fragments.push(normalized)
     }
-    fragments.push(normalized)
   }
   return fragments
 }
@@ -77,8 +102,8 @@ export function assessImprovement(input: ImprovementAssessmentInput): Improvemen
     reasons.push('target-length')
   }
 
-  const improved = compact(input.improvedText)
-  const source = compact(input.sourceText)
+  const improved = searchable(input.improvedText)
+  const source = searchable(input.sourceText)
   input.notesL1.forEach((note, index) => {
     for (const fragment of quotedFragments(note)) {
       if (!improved.includes(fragment) && !source.includes(fragment)) {

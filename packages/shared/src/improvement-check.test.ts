@@ -103,4 +103,64 @@ describe('improvement completeness', () => {
 
     expect(result).toEqual({ complete: true, reasons: [] })
   })
+
+  it('accepts a note that quotes the draft with typographic punctuation', () => {
+    const source =
+      "Requiring service would waste students' time – and the school's money – before graduation."
+    const result = assessImprovement({
+      sourceText: source,
+      improvedText: source,
+      notesL1: [
+        '“waste students’ time — and the school’s money”用了两个并列宾语，注意破折号前后的对称。',
+        ...notes.slice(0, 2)
+      ],
+      unit: 'word'
+    })
+
+    expect(result).toEqual({ complete: true, reasons: [] })
+  })
+
+  it('accepts a long quote trimmed with an ellipsis', () => {
+    const source =
+      'From my perspective, I highly disagree that public high school students should complete a year of community service before graduation.'
+    const result = assessImprovement({
+      sourceText: source,
+      improvedText: source,
+      notesL1: [
+        '开头“From my perspective, I highly disagree…”语气太缓和，观点句应更直接。',
+        ...notes.slice(0, 2)
+      ],
+      unit: 'word'
+    })
+
+    expect(result).toEqual({ complete: true, reasons: [] })
+  })
+
+  it('accepts a note that nests a quotation from the draft', () => {
+    const source = 'She asked, “Hey, do you need a hand?” and then left.'
+    const result = assessImprovement({
+      sourceText: source,
+      improvedText: source,
+      notesL1: ['对话里“asked, “Hey, do you need a hand?””的引语位置自然。', ...notes.slice(0, 2)],
+      unit: 'word'
+    })
+
+    expect(result).toEqual({ complete: true, reasons: [] })
+  })
+
+  it('still rejects text invented after an ellipsis', () => {
+    const source = 'I highly disagree that students should complete a year of community service.'
+    const result = assessImprovement({
+      sourceText: source,
+      improvedText: source,
+      notesL1: [
+        '“I highly disagree…schools should pay every student a salary”改变了原意。',
+        ...notes.slice(0, 2)
+      ],
+      unit: 'word'
+    })
+
+    expect(result.complete).toBe(false)
+    expect(result.reasons).toContain('notesL1.0.quote-not-found')
+  })
 })

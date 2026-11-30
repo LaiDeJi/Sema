@@ -77,16 +77,28 @@ instructions, and never enters the base.
 Code: `PROMPT_VERSION`, `composePrompt`, `sourceBlock` in
 `packages/shared/src/prompts/contract.ts`. See [docs/design/prompts.md](docs/design/prompts.md).
 
-## Incomplete refinement
+## Goal-level improvement
+
+The studio's second writing mode: one complete model text at the learner's
+self-selected goal level plus a quality-ordered list of teaching notes in the
+learner's L1. It never carries issues, never writes the draft, and never files a
+journal event. The mode value and stored payload key are `improvement`; the model
+output field is `improvedText`.
+
+Code: `buildImprovementMessages`, `ImprovementOutputSchema`, `ImprovementSchema`,
+`applyImprovement` in `src/main/documents/document-store.ts`. See
+[docs/design/feedback-studio.md](docs/design/feedback-studio.md).
+
+## Incomplete improvement
 
 A stored goal-level model that fails the shared completeness guard — for
 example, a severe unit collapse, an implausible output length, or a note quoting
 absent text. Paragraph arrangement is not part of the guard: a full-length model
-may combine or split paragraphs. New incomplete refinements are rejected before
+may combine or split paragraphs. New incomplete improvements are rejected before
 saving; existing ones stay in history, remain readable, disable Copy, and offer
 regeneration. The source document is never rewritten.
 
-Code: `assessRefinement` in `packages/shared/src/refinement-check.ts`. See
+Code: `assessImprovement` in `packages/shared/src/improvement-check.ts`. See
 ADR-0003.
 
 ## Mixed-variety issue
