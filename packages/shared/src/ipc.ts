@@ -257,7 +257,7 @@ export interface FeedbackIdentity {
 export interface FeedbackStartRequest extends FeedbackIdentity {
   /**
    * The explicit mode. Correctness reuses a saved report for unchanged text
-   * without a call; refinement always starts from the live original draft.
+   * without a call; improvement always starts from the live original draft.
    */
   mode: ReviewMode
 }

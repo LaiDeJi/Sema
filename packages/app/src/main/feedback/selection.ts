@@ -7,7 +7,7 @@ import { invalidFeedbackFields, reviewModeOf, type DocumentVersion } from '@sema
  * - other changed text is a revision check against the latest such report;
  * - with no usable prior report it is a full review.
  *
- * Refinement versions are invisible here: they are not a correctness report
+ * Improvement versions are invisible here: they are not a correctness report
  * and must never become the base of a revision check. Legacy versions have no
  * mode and count as full correctness reviews.
  */

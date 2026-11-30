@@ -242,20 +242,20 @@ describe('saved correctness report lookup', () => {
     expect(correctnessReportForText([older, latest], 'Third draft.')).toBeNull()
   })
 
-  it('never treats a refinement version as a correctness result', () => {
-    const refinement = version({
+  it('never treats an improvement version as a correctness result', () => {
+    const improvement = version({
       id: 'v2',
-      mode: 'refinement',
+      mode: 'improvement',
       summaryL1: undefined,
       estimatedLevel: undefined,
-      refinement: {
+      improvement: {
         text: 'A polished late latte.',
         notesL1: ['提示一。', '提示二。', '提示三。'],
         goalLevel: { framework: 'cefr', level: 'B1' }
       }
     })
-    expect(correctnessReportForText([refinement], 'A late latte.')).toBeNull()
-    expect(latestCorrectnessReport([refinement])).toBeNull()
+    expect(correctnessReportForText([improvement], 'A late latte.')).toBeNull()
+    expect(latestCorrectnessReport([improvement])).toBeNull()
   })
 
   it('skips an invalid stored report and finds the latest valid one', () => {

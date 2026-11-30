@@ -1,6 +1,6 @@
 export * from './contract'
 export * from './feedback'
-export * from './refinement'
+export * from './improvement'
 export * from './discussion'
 export * from './drills'
 export * from './second-opinion'

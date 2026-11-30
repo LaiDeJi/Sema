@@ -4,7 +4,7 @@ import type {
   Feedback,
   FeedbackOutput,
   Issue,
-  RefinementOutput,
+  ImprovementOutput,
   ReviewKind,
   RunState
 } from '@sema/shared'
@@ -12,7 +12,7 @@ import { mapProviderFailure } from '../llm/failure'
 import type { RunTimers } from '../llm/run-timers'
 import type { VerificationOutcome } from '../llm/verification'
 import type { LogRecord } from '../logging/log-writer'
-import { createFeedbackProvider, createRefinementProvider, type StudioRunOutput } from './provider'
+import { createFeedbackProvider, createImprovementProvider, type StudioRunOutput } from './provider'
 import {
   createFeedbackRunController,
   type FeedbackProvider,
@@ -161,7 +161,7 @@ interface Harness {
     reviewKind: ReviewKind
     elapsedMs: number
   }>
-  settledRefinements: Array<{ refinement: RefinementOutput; elapsedMs: number }>
+  settledImprovements: Array<{ improvement: ImprovementOutput; elapsedMs: number }>
   verifications: VerificationOutcome[]
 }
 
@@ -184,7 +184,7 @@ function harness(
   const states: RunState[] = []
   const logs: LogRecord[] = []
   const settled: Harness['settled'] = []
-  const settledRefinements: Harness['settledRefinements'] = []
+  const settledImprovements: Harness['settledImprovements'] = []
   const verifications: VerificationOutcome[] = []
   let issueCounter = 0
   let runCounter = 0
@@ -200,8 +200,8 @@ function harness(
         provider: overrides.modelProvider ?? control.provider
       }),
     settle: (input) => {
-      if (input.mode === 'refinement') {
-        settledRefinements.push({ refinement: input.refinement, elapsedMs: input.elapsedMs })
+      if (input.mode === 'improvement') {
+        settledImprovements.push({ improvement: input.improvement, elapsedMs: input.elapsedMs })
         return Promise.resolve({
           documentVersionId: 'v1',
           issueCount: null,
@@ -237,7 +237,7 @@ function harness(
     }
   })
 
-  return { controller, clock, control, states, logs, settled, settledRefinements, verifications }
+  return { controller, clock, control, states, logs, settled, settledImprovements, verifications }
 }
 
 async function flush(): Promise<void> {
@@ -1004,12 +1004,12 @@ describe('correctness revision check', () => {
   })
 })
 
-describe('goal-level refinement run', () => {
+describe('goal-level improvement run', () => {
   it('settles one exemplar and files no correctness report', async () => {
-    const h = harness({ snapshot: { mode: 'refinement' } })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    const h = harness({ snapshot: { mode: 'improvement' } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: 'Last weekend I went to a coffee shop.',
+      improvedText: 'Last weekend I went to a coffee shop.',
       notesL1: ['过去时保持一致。', '地点表达更自然。', '句子结构清楚。']
     })
 
@@ -1021,34 +1021,34 @@ describe('goal-level refinement run', () => {
       documentVersionId: 'v1'
     })
     expect(h.settled).toEqual([])
-    expect(h.settledRefinements[0]?.refinement.refinedText).toBe(
+    expect(h.settledImprovements[0]?.improvement.improvedText).toBe(
       'Last weekend I went to a coffee shop.'
     )
-    expect(h.settledRefinements[0]?.refinement.notesL1).toHaveLength(3)
+    expect(h.settledImprovements[0]?.improvement.notesL1).toHaveLength(3)
   })
 
   it('rejects placeholder teaching notes before the document is written', async () => {
-    const h = harness({ snapshot: { mode: 'refinement' } })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    const h = harness({ snapshot: { mode: 'improvement' } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: 'A clean version.',
+      improvedText: 'A clean version.',
       notesL1: ['test', '提示二。', '提示三。']
     })
 
     const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
     expect(state?.status).toBe('failed')
     expect(state?.failure?.kind).toBe('invalid')
-    expect(h.settledRefinements).toEqual([])
+    expect(h.settledImprovements).toEqual([])
   })
 
   it('rejects the observed 280-word draft reduced to 38 words', async () => {
     const longText = Array.from({ length: 280 }, (_, index) => `word${index}`).join(' ')
     const h = harness({
-      snapshot: { mode: 'refinement', text: longText, wordCount: 280 }
+      snapshot: { mode: 'improvement', text: longText, wordCount: 280 }
     })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' '),
+      improvedText: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' '),
       notesL1: ['过去时保持一致。', '句子结构清楚。', '衔接更自然。']
     })
 
@@ -1056,10 +1056,10 @@ describe('goal-level refinement run', () => {
     expect(state?.status).toBe('failed')
     expect(state?.failure?.kind).toBe('invalid')
     expect(h.logs[0]?.providerMessage).toContain('source-output-collapse')
-    expect(h.settledRefinements).toEqual([])
+    expect(h.settledImprovements).toEqual([])
   })
 
-  it('settles a flattened 269-word refinement with valid notes', async () => {
+  it('settles a flattened 269-word improvement with valid notes', async () => {
     const paragraphs = Array.from({ length: 9 }, (_, line) =>
       Array.from({ length: line === 8 ? 29 : 30 }, (__, index) => `line${line}word${index}`).join(
         ' '
@@ -1067,26 +1067,26 @@ describe('goal-level refinement run', () => {
     )
     const source = paragraphs.join('\n')
     const h = harness({
-      snapshot: { mode: 'refinement', text: source, wordCount: 269 }
+      snapshot: { mode: 'improvement', text: source, wordCount: 269 }
     })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: paragraphs.join(' '),
+      improvedText: paragraphs.join(' '),
       notesL1: ['段落顺序更自然。', '句子衔接更清楚。', '用词更准确。']
     })
 
     const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
     expect(state?.status).toBe('settled')
     expect(h.logs[0]?.providerMessage).toBeNull()
-    expect(h.settledRefinements).toHaveLength(1)
+    expect(h.settledImprovements).toHaveLength(1)
   })
 
   it('still rejects a teaching note that quotes text absent from both texts', async () => {
     const source = 'Last weekend I go to a coffee shop and meet a friend.'
-    const h = harness({ snapshot: { mode: 'refinement', text: source, wordCount: 12 } })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    const h = harness({ snapshot: { mode: 'improvement', text: source, wordCount: 12 } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: 'Last weekend I went to a coffee shop and met a friend.',
+      improvedText: 'Last weekend I went to a coffee shop and met a friend.',
       notesL1: [
         '把「never appears in either text」改成了更自然的表达。',
         '句子结构清楚。',
@@ -1098,16 +1098,16 @@ describe('goal-level refinement run', () => {
     expect(state?.status).toBe('failed')
     expect(state?.failure?.kind).toBe('invalid')
     expect(h.logs[0]?.providerMessage).toContain('notesL1.0.quote-not-found')
-    expect(h.settledRefinements).toEqual([])
+    expect(h.settledImprovements).toEqual([])
   })
 
   it('counts CJK characters for the same collapse guard', async () => {
     const h = harness({
-      snapshot: { mode: 'refinement', text: '字'.repeat(280), wordCount: 280, unit: 'character' }
+      snapshot: { mode: 'improvement', text: '字'.repeat(280), wordCount: 280, unit: 'character' }
     })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: '短'.repeat(38),
+      improvedText: '短'.repeat(38),
       notesL1: ['过去时保持一致。', '句子结构清楚。', '衔接更自然。']
     })
 
@@ -1116,21 +1116,21 @@ describe('goal-level refinement run', () => {
     expect(h.logs[0]?.providerMessage).toContain('source-output-collapse')
   })
 
-  it('settles a complete refinement and logs safe prompt and unit metadata', async () => {
+  it('settles a complete improvement and logs safe prompt and unit metadata', async () => {
     const source = 'Last weekend I go to a coffee shop and meet a friend.'
-    const h = harness({ snapshot: { mode: 'refinement', text: source, wordCount: 12 } })
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    const h = harness({ snapshot: { mode: 'improvement', text: source, wordCount: 12 } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     h.control.resolve({
-      refinedText: 'Last weekend I went to a coffee shop and met a friend.',
+      improvedText: 'Last weekend I went to a coffee shop and met a friend.',
       notesL1: ['过去时保持一致。', '句子结构清楚。', '衔接更自然。']
     })
 
     const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
     expect(state?.status).toBe('settled')
-    expect(h.settledRefinements).toHaveLength(1)
+    expect(h.settledImprovements).toHaveLength(1)
     expect(h.logs[0]).toMatchObject({
-      feature: 'refinement',
-      mode: 'refinement',
+      feature: 'improvement',
+      mode: 'improvement',
       promptVersion: 'test-version',
       inputUnits: 12,
       outputUnits: 12,
@@ -1141,10 +1141,10 @@ describe('goal-level refinement run', () => {
 
   it('rejects provider finishReason length even when the JSON parsed', async () => {
     const modelOutput = {
-      refinedText: 'Last weekend I went to a coffee shop and met a friend.',
+      improvedText: 'Last weekend I went to a coffee shop and met a friend.',
       notesL1: ['过去时保持一致。', '句子结构清楚。', '衔接更自然。']
     }
-    const provider = createRefinementProvider(
+    const provider = createImprovementProvider(
       {
         name: 'Mock',
         baseUrl: 'https://api.example.com/v1',
@@ -1166,17 +1166,17 @@ describe('goal-level refinement run', () => {
     const h = harness({
       modelProvider: provider,
       snapshot: {
-        mode: 'refinement',
+        mode: 'improvement',
         text: 'Last weekend I go to a coffee shop and meet a friend.',
         wordCount: 12
       }
     })
 
-    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'refinement' })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
     const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
     expect(state?.status).toBe('failed')
     expect(state?.failure?.kind).toBe('invalid')
     expect(h.logs[0]?.finishReason).toBe('length')
-    expect(h.settledRefinements).toEqual([])
+    expect(h.settledImprovements).toEqual([])
   })
 })

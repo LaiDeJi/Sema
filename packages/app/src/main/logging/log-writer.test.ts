@@ -95,8 +95,8 @@ describe('log records', () => {
     const { dir, writer } = await writerAtTemp()
     await writer.writeCall({
       ...record,
-      feature: 'refinement',
-      mode: 'refinement',
+      feature: 'improvement',
+      mode: 'improvement',
       promptVersion: '2026-11-29.1',
       inputUnits: 280,
       outputUnits: 38,
@@ -105,8 +105,8 @@ describe('log records', () => {
 
     const [line] = await readLines(dir)
     expect(line).toMatchObject({
-      feature: 'refinement',
-      mode: 'refinement',
+      feature: 'improvement',
+      mode: 'improvement',
       promptVersion: '2026-11-29.1',
       inputUnits: 280,
       outputUnits: 38,

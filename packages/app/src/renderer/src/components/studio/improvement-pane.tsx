@@ -1,5 +1,5 @@
 import {
-  assessRefinement,
+  assessImprovement,
   estimatedLevelLabel,
   proseAttributes,
   type Document,
@@ -9,15 +9,15 @@ import {
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
-import { refinementDiff, type DiffRun } from '../../lib/refine-diff'
+import { improvementDiff, type DiffRun } from '../../lib/improvement-diff'
 import { Button } from '../ui/button'
 
-export interface RefinementPaneProps {
+export interface ImprovementPaneProps {
   document: Document
   version: DocumentVersion
   profile: ProfileSettings
   onAnnounce: (message: string) => void
-  /** Generates another model; offered for a stored incomplete refinement. */
+  /** Improves again; offered for a stored incomplete improvement. */
   onRegenerate?: () => void
 }
 
@@ -27,7 +27,7 @@ function DiffProse({
   ...attributes
 }: {
   runs: readonly DiffRun[]
-  side: 'original' | 'refined'
+  side: 'original' | 'improved'
   lang: string
   dir: 'ltr' | 'rtl'
 }): JSX.Element {
@@ -49,7 +49,7 @@ function DiffProse({
             run.changed ? (
               <span
                 key={runIndex}
-                className={side === 'original' ? 'refine-removed' : 'refine-inserted'}
+                className={side === 'original' ? 'improve-removed' : 'improve-inserted'}
               >
                 {run.text}
               </span>
@@ -65,20 +65,20 @@ function DiffProse({
 
 /**
  * Mode 2's two-column manuscript. The original and the goal-level exemplar are
- * equally readable; green marks the exemplar's refined wording and grey marks
+ * equally readable; green marks the exemplar's improved wording and grey marks
  * what it replaced, so the marking only explains what moved.
  * Teaching notes are L1 prose in a collapsible strip. Copy is the only action:
  * there is no Accept, no Apply, and no path back into the live draft.
  */
-export function RefinementPane({
+export function ImprovementPane({
   document,
   version,
   profile,
   onAnnounce,
   onRegenerate
-}: RefinementPaneProps): JSX.Element {
+}: ImprovementPaneProps): JSX.Element {
   const { t, i18n } = useTranslation()
-  const refinement = version.refinement
+  const improvement = version.improvement
   const [notesOpen, setNotesOpen] = useState(true)
   const [copied, setCopied] = useState<'text' | 'notes' | null>(null)
   const timer = useRef<number | null>(null)
@@ -89,10 +89,10 @@ export function RefinementPane({
     }
   }, [])
 
-  if (!refinement) {
+  if (!improvement) {
     return (
       <section
-        aria-label={t('refinement.label')}
+        aria-label={t('improvement.label')}
         className="grid min-w-0 flex-1 place-items-center px-6 py-10"
       >
         <p className="text-[12.5px] text-ink-3">{t('feedback.unavailableTitle')}</p>
@@ -100,18 +100,18 @@ export function RefinementPane({
     )
   }
 
-  const payload = refinement
+  const payload = improvement
   const copyLanguage = copyLanguageFor(i18n.language)
   const labelLanguage = copyLanguage === 'zh-CN' ? 'zh' : 'en'
-  const diff = refinementDiff(version.text, payload.text)
+  const diff = improvementDiff(version.text, payload.text)
   const target = proseAttributes(profile.targetLanguage)
   const l1 = proseAttributes(profile.l1)
   const goal = estimatedLevelLabel(payload.goalLevel, labelLanguage)
-  // Legacy short refinements stay readable in history, but never look like a
-  // complete model or offer copying. New refinements are screened before save.
-  const assessment = assessRefinement({
+  // Legacy short improvements stay readable in history, but never look like a
+  // complete model or offer copying. New improvements are screened before save.
+  const assessment = assessImprovement({
     sourceText: version.text,
-    refinedText: payload.text,
+    improvedText: payload.text,
     notesL1: payload.notesL1,
     unit: document.meta.unit
   })
@@ -124,7 +124,7 @@ export function RefinementPane({
     try {
       await navigator.clipboard.writeText(value)
       setCopied(kind)
-      onAnnounce(t(kind === 'text' ? 'refinement.copiedText' : 'refinement.copiedNotes'))
+      onAnnounce(t(kind === 'text' ? 'improvement.copiedText' : 'improvement.copiedNotes'))
       if (timer.current !== null) window.clearTimeout(timer.current)
       timer.current = window.setTimeout(() => setCopied(null), 1600)
     } catch {
@@ -134,19 +134,19 @@ export function RefinementPane({
 
   return (
     <section
-      aria-label={t('refinement.label')}
+      aria-label={t('improvement.label')}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5 max-[620px]:px-3">
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="text-control font-medium text-ink">{t('refinement.title')}</h2>
+          <h2 className="text-control font-medium text-ink">{t('improvement.title')}</h2>
           <span className="text-micro tabular-nums text-ink-3">{goal}</span>
         </div>
         <p className="min-w-0 flex-1 text-[11px] leading-[1.6] text-ink-3">
-          {t('refinement.legend')}
+          {t('improvement.legend')}
         </p>
         <Button variant="outline" size="sm" disabled={incomplete} onClick={() => void copy('text')}>
-          {copied === 'text' ? t('feedback.copied') : t('refinement.copyText')}
+          {copied === 'text' ? t('feedback.copied') : t('improvement.copyText')}
         </Button>
       </div>
 
@@ -154,14 +154,16 @@ export function RefinementPane({
         <div className="shrink-0 border-b border-line bg-panel px-4 py-2.5 max-[620px]:px-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-0 flex-1">
-              <p className="text-caption font-medium text-ink">{t('refinement.incompleteTitle')}</p>
+              <p className="text-caption font-medium text-ink">
+                {t('improvement.incompleteTitle')}
+              </p>
               <p className="mt-0.5 text-[11px] leading-[1.7] text-ink-2">
-                {t('refinement.incompleteBody')}
+                {t('improvement.incompleteBody')}
               </p>
             </div>
             {onRegenerate && (
               <Button variant="outline" size="sm" onClick={onRegenerate}>
-                {t('refinement.incompleteRegenerate')}
+                {t('improvement.incompleteRegenerate')}
               </Button>
             )}
           </div>
@@ -170,12 +172,12 @@ export function RefinementPane({
 
       <div className="flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto">
         <article
-          aria-label={t('refinement.originalLabel')}
+          aria-label={t('improvement.originalLabel')}
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-line max-[620px]:overflow-visible max-[620px]:border-e-0 max-[620px]:border-b"
         >
           <div className="mx-auto w-full max-w-[640px] px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
             <p className="mb-2 text-label tracking-[0.02em] text-ink-3">
-              {t('refinement.originalLabel')}
+              {t('improvement.originalLabel')}
             </p>
             <h1
               {...target}
@@ -188,16 +190,16 @@ export function RefinementPane({
         </article>
 
         <article
-          aria-label={t('refinement.refinedLabel')}
+          aria-label={t('improvement.improvedLabel')}
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto max-[620px]:overflow-visible"
         >
           <div className="mx-auto w-full max-w-[640px] px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <p className="text-label tracking-[0.02em] text-ink-3">
-                {t('refinement.refinedLabel')}
+                {t('improvement.improvedLabel')}
               </p>
               <span className="text-micro tabular-nums text-ink-3">
-                {t('refinement.goal', { level: goal })}
+                {t('improvement.goal', { level: goal })}
               </span>
             </div>
             <h1
@@ -206,7 +208,7 @@ export function RefinementPane({
             >
               {document.meta.title}
             </h1>
-            <DiffProse runs={diff.refined} side="refined" {...target} />
+            <DiffProse runs={diff.improved} side="improved" {...target} />
           </div>
         </article>
       </div>
@@ -219,9 +221,9 @@ export function RefinementPane({
             className="flex items-baseline gap-2 rounded px-1 py-0.5 text-start text-control font-medium text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => setNotesOpen((open) => !open)}
           >
-            <span>{t('refinement.notesTitle')}</span>
+            <span>{t('improvement.notesTitle')}</span>
             <span className="text-micro tabular-nums text-ink-3">
-              {t('refinement.notesCount', { count: payload.notesL1.length })}
+              {t('improvement.notesCount', { count: payload.notesL1.length })}
             </span>
             <span aria-hidden="true" className="text-[9px] text-ink-3">
               {notesOpen ? '▾' : '▸'}
@@ -233,7 +235,7 @@ export function RefinementPane({
             className="ms-auto rounded px-1.5 py-0.5 text-micro text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45"
             onClick={() => void copy('notes')}
           >
-            {copied === 'notes' ? t('feedback.copied') : t('refinement.copyNotes')}
+            {copied === 'notes' ? t('feedback.copied') : t('improvement.copyNotes')}
           </button>
         </div>
         {notesOpen && (

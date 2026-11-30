@@ -30,7 +30,7 @@ interface PublishedRun {
   profileId: string
   status: string
   failure?: { kind: string } | null
-  /** Studio runs split completion copy between correctness and refinement. */
+  /** Studio runs split completion copy between correctness and improvement. */
   mode?: ReviewMode
   /** Topic runs report a failed cache write here. */
   cacheSaved?: boolean
@@ -66,7 +66,7 @@ export function RunCoordinator({
       // One feedback channel carries both studio modes; the notice follows the
       // mode the run started with, never the mode selected after a settle.
       const runKind: RunKind =
-        kind === 'feedback' && state.mode === 'refinement' ? 'refinement' : kind
+        kind === 'feedback' && state.mode === 'improvement' ? 'improvement' : kind
       const observation: RunObservation = {
         kind: runKind,
         runId: state.runId,

@@ -207,9 +207,9 @@ export function planJournalReconciliation(input: JournalReconciliationInput): Jo
     for (const version of document.versions) {
       const key = versionKey(document.id, version.id)
       const versionEvents = issueEventsByVersion.get(key) ?? []
-      // Refinement versions carry no issues and never filed a journal event.
+      // Improvement versions carry no issues and never filed a journal event.
       const invalidFields =
-        reviewModeOf(version) === 'refinement' || version.summaryL1 === undefined
+        reviewModeOf(version) === 'improvement' || version.summaryL1 === undefined
           ? []
           : invalidFeedbackFields({
               summaryL1: version.summaryL1,

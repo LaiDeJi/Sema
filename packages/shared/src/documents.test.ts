@@ -103,35 +103,35 @@ describe('document version modes', () => {
     expect(reviewKindOf(parsed)).toBe('full')
   })
 
-  it('parses a refinement version without correctness-only fields', () => {
+  it('parses an improvement version without correctness-only fields', () => {
     const parsed = DocumentVersionSchema.parse({
       id: 'v2',
       documentId: 'd1',
       reviewedAt: '2026-11-21T08:20:00.000Z',
-      mode: 'refinement',
+      mode: 'improvement',
       text: 'Last weekend I go to a coffee shop.',
       issues: [],
       wordCount: 8,
       model: 'deepseek-chat',
       elapsedMs: 900,
-      refinement: {
+      improvement: {
         text: 'Last weekend I went to a coffee shop.',
         notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
         goalLevel: { framework: 'cefr', level: 'B1' }
       }
     })
 
-    expect(reviewModeOf(parsed)).toBe('refinement')
+    expect(reviewModeOf(parsed)).toBe('improvement')
     expect(parsed.summaryL1).toBeUndefined()
     expect(parsed.estimatedLevel).toBeUndefined()
-    expect(parsed.refinement?.notesL1).toHaveLength(3)
+    expect(parsed.improvement?.notesL1).toHaveLength(3)
   })
 
-  it('refuses a refinement that carries issues or misses its narrative', () => {
+  it('refuses an improvement that carries issues or misses its narrative', () => {
     expect(
       DocumentVersionSchema.safeParse({
         ...validVersion,
-        mode: 'refinement',
+        mode: 'improvement',
         summaryL1: undefined,
         estimatedLevel: undefined,
         issues: [validVersion.issues[0]]
@@ -140,7 +140,7 @@ describe('document version modes', () => {
     expect(
       DocumentVersionSchema.safeParse({
         ...validVersion,
-        mode: 'refinement',
+        mode: 'improvement',
         summaryL1: undefined,
         estimatedLevel: undefined,
         issues: []

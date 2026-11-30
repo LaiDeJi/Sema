@@ -8,7 +8,7 @@ import { join } from 'node:path'
  *
  * Expects a seeded profile (`scripts/smoke-seed.ts`) and the app running with
  * CDP. The seeded `A Late Latte` draft already has saved correctness reports
- * and no refinement, which covers both saved-result and no-result switching.
+ * and no improvement, which covers both saved-result and no-result switching.
  * A fresh draft at the end covers an empty correctness workspace.
  *
  * It checks:
@@ -16,8 +16,8 @@ import { join } from 'node:path'
  *   - clicking the same empty mode again keeps that panel and makes no call;
  *   - 检查错误 from that panel opens the saved report, not Writing;
  *   - 写作 remembers the report and clicking the mode again reopens it;
- *   - a saved refinement reopens the same way after 写作 (the reported bug);
- *   - a short 100-to-38 word refinement fails as unusable and writes no version;
+ *   - a saved improvement reopens the same way after 写作 (the reported bug);
+ *   - a short 100-to-38 word improvement fails as unusable and writes no version;
  *   - a fresh draft's empty 检查错误 workspace stays selected instead of Writing;
  *   - no tab click ever starts a model call.
  *
@@ -51,11 +51,11 @@ const outDir =
 await mkdir(outDir, { recursive: true })
 
 let correctnessCalls = 0
-let refinementCalls = 0
+let improvementCalls = 0
 /** Delay the next response so the live-run lock is observable. */
 let feedbackDelayMs = 0
-/** The next refinement returns a short, invalid model to exercise the guard. */
-let shortRefinement = false
+/** The next improvement returns a short, invalid model to exercise the guard. */
+let shortImprovement = false
 
 const correctnessOutput = JSON.stringify({
   issues: [
@@ -73,12 +73,12 @@ const correctnessOutput = JSON.stringify({
 const fullDraftWords = Array.from({ length: 100 }, (_, index) =>
   index % 7 === 0 ? 'walked' : index % 5 === 0 ? 'morning' : 'word'
 )
-const refinementOutput = JSON.stringify({
-  refinedText: fullDraftWords.join(' '),
+const improvementOutput = JSON.stringify({
+  improvedText: fullDraftWords.join(' '),
   notesL1: ['第一条教学提示。', '第二条教学提示。', '第三条教学提示。']
 })
-const shortRefinementOutput = JSON.stringify({
-  refinedText: Array.from({ length: 38 }, () => 'short').join(' '),
+const shortImprovementOutput = JSON.stringify({
+  improvedText: Array.from({ length: 38 }, () => 'short').join(' '),
   notesL1: ['第一条教学提示。', '第二条教学提示。', '第三条教学提示。']
 })
 
@@ -99,15 +99,15 @@ const feedbackServer = createServer((request, response) => {
   request.on('end', () => {
     void (async () => {
       const body = Buffer.concat(chunks).toString('utf8')
-      const refinement = body.includes('refinedText')
-      if (refinement) refinementCalls += 1
+      const improvement = body.includes('improvedText')
+      if (improvement) improvementCalls += 1
       else correctnessCalls += 1
-      const short = refinement && shortRefinement
-      if (short) shortRefinement = false
-      const output = refinement
+      const short = improvement && shortImprovement
+      if (short) shortImprovement = false
+      const output = improvement
         ? short
-          ? shortRefinementOutput
-          : refinementOutput
+          ? shortImprovementOutput
+          : improvementOutput
         : correctnessOutput
       if (feedbackDelayMs > 0) {
         await new Promise<void>((resolve) => setTimeout(resolve, feedbackDelayMs))
@@ -122,7 +122,7 @@ const feedbackServer = createServer((request, response) => {
       const send = (delta: Record<string, unknown>, finishReason: string | null = null): void => {
         response.write(
           `data: ${JSON.stringify({
-            id: refinement ? 'chatcmpl-refinement' : 'chatcmpl-correctness',
+            id: improvement ? 'chatcmpl-improvement' : 'chatcmpl-correctness',
             object: 'chat.completion.chunk',
             created: 0,
             model: 'mock-model',
@@ -243,7 +243,7 @@ async function screenshot(name: string): Promise<void> {
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data ?? '', 'base64'))
 }
 
-async function clickMode(mode: 'writing' | 'correctness' | 'refinement'): Promise<boolean> {
+async function clickMode(mode: 'writing' | 'correctness' | 'improvement'): Promise<boolean> {
   return evaluate<boolean>(`(() => {
     const button = document.querySelector('main header button[data-mode="${mode}"]');
     if (!button || button.disabled) return false;
@@ -252,13 +252,13 @@ async function clickMode(mode: 'writing' | 'correctness' | 'refinement'): Promis
   })()`)
 }
 
-async function modePressed(mode: 'writing' | 'correctness' | 'refinement'): Promise<boolean> {
+async function modePressed(mode: 'writing' | 'correctness' | 'improvement'): Promise<boolean> {
   return evaluate<boolean>(
     `document.querySelector('main header button[data-mode="${mode}"]')?.getAttribute('aria-pressed') === 'true'`
   )
 }
 
-async function emptyPanel(mode: 'correctness' | 'refinement'): Promise<boolean> {
+async function emptyPanel(mode: 'correctness' | 'improvement'): Promise<boolean> {
   return evaluate<boolean>(`Boolean(document.querySelector('main [data-review-empty="${mode}"]'))`)
 }
 
@@ -293,7 +293,7 @@ async function correctnessReportOpen(): Promise<boolean> {
   )
 }
 
-async function refinementReportOpen(): Promise<boolean> {
+async function improvementReportOpen(): Promise<boolean> {
   return evaluate<boolean>(
     `Boolean(document.querySelector('main section[aria-label="目标水平示范（只读）"]')) &&
      (document.querySelector('main')?.innerText || '').includes('教学提示')`
@@ -339,35 +339,35 @@ if (
 }
 
 check(await modePressed('writing'), 'Writing is the initial workspace with a saved report')
-check(correctnessCalls === 0 && refinementCalls === 0, 'no call is made on open')
+check(correctnessCalls === 0 && improvementCalls === 0, 'no call is made on open')
 
 // No-result switching on a document that has correctness reports only.
-check(await clickMode('refinement'), 'the 目标水平示范 tab is clickable')
+check(await clickMode('improvement'), 'the 目标水平示范 tab is clickable')
 check(
   await waitFor(
-    `Boolean(document.querySelector('main [data-review-empty="refinement"]'))`,
-    'the empty refinement panel opens'
+    `Boolean(document.querySelector('main [data-review-empty="improvement"]'))`,
+    'the empty improvement panel opens'
   ),
   'a mode with no saved result shows its empty panel'
 )
-check(await modePressed('refinement'), 'the empty refinement workspace stays selected')
+check(await modePressed('improvement'), 'the empty improvement workspace stays selected')
 check(!(await modePressed('writing')), 'Writing is no longer the active workspace')
-check(!(await editorOpen()), 'the empty refinement workspace does not show the live editor')
+check(!(await editorOpen()), 'the empty improvement workspace does not show the live editor')
 check(
   await evaluate<boolean>(
-    `(document.querySelector('main [data-review-empty="refinement"]')?.innerText || '').includes('还没有目标水平示范')`
+    `(document.querySelector('main [data-review-empty="improvement"]')?.innerText || '').includes('还没有目标水平示范')`
   ),
   'the empty panel explains which result is missing'
 )
-check(correctnessCalls === 0 && refinementCalls === 0, 'selecting a mode starts no model call')
-await screenshot('studio-modes-refinement-empty')
+check(correctnessCalls === 0 && improvementCalls === 0, 'selecting a mode starts no model call')
+await screenshot('studio-modes-improvement-empty')
 
-check(await clickMode('refinement'), 'the selected empty mode tab is clickable again')
+check(await clickMode('improvement'), 'the selected empty mode tab is clickable again')
 await sleep(150)
-check(await emptyPanel('refinement'), 'clicking the same empty mode keeps its panel')
+check(await emptyPanel('improvement'), 'clicking the same empty mode keeps its panel')
 
 // Saved-result switching: correctness opens without a call.
-check(await clickMode('correctness'), 'the 检查错误 tab is clickable from empty refinement')
+check(await clickMode('correctness'), 'the 检查错误 tab is clickable from empty improvement')
 check(
   await waitFor(
     `Boolean(document.querySelector('main .review-mark[data-issue-id]')) &&
@@ -380,11 +380,11 @@ check(await modePressed('correctness'), 'the saved correctness report owns the w
 check(correctnessCalls === 0, 'opening the saved report makes no model call')
 await screenshot('studio-modes-correctness-report')
 
-check(await clickMode('refinement'), '目标水平示范 is clickable from the saved report')
+check(await clickMode('improvement'), '目标水平示范 is clickable from the saved report')
 check(
   await waitFor(
-    `Boolean(document.querySelector('main [data-review-empty="refinement"]'))`,
-    'empty refinement opens from the saved report'
+    `Boolean(document.querySelector('main [data-review-empty="improvement"]'))`,
+    'empty improvement opens from the saved report'
   ),
   'a mode with no saved result replaces the other mode’s report'
 )
@@ -392,7 +392,7 @@ check(
   !(await correctnessReportOpen()),
   'the correctness report is not left floating under another mode'
 )
-check(correctnessCalls === 0 && refinementCalls === 0, 'mode switching itself starts no call')
+check(correctnessCalls === 0 && improvementCalls === 0, 'mode switching itself starts no call')
 
 // Returning to Writing remembers the report; clicking the mode reopens it.
 check(await clickMode('correctness'), '检查错误 is clickable again')
@@ -421,17 +421,17 @@ check(
 check(await modePressed('correctness'), 'the reopened report owns the workspace')
 check(correctnessCalls === 0, 'reopening from Writing makes no model call')
 
-// Saved refinement: the exact reported path is 写作 followed by reopening the mode.
-check(await clickMode('refinement'), '目标水平示范 is clickable from the correctness report')
+// Saved improvement: the exact reported path is 写作 followed by reopening the mode.
+check(await clickMode('improvement'), '目标水平示范 is clickable from the correctness report')
 check(
   await waitFor(
-    `Boolean(document.querySelector('main [data-review-empty="refinement"]'))`,
-    'the empty refinement panel returns'
+    `Boolean(document.querySelector('main [data-review-empty="improvement"]'))`,
+    'the empty improvement panel returns'
   ),
-  'refinement still has no saved result'
+  'improvement still has no saved result'
 )
 feedbackDelayMs = 1200
-check(await clickEmptyPanelAction(), 'the empty refinement panel starts the explicit generation')
+check(await clickEmptyPanelAction(), 'the empty improvement panel starts the explicit generation')
 check(
   await waitFor(
     `Boolean(document.querySelector('[data-readonly="true"][aria-busy="true"]'))`,
@@ -444,100 +444,103 @@ check(await disabledModeTabs(), 'mode tabs are disabled while a run is live')
 check(
   await waitFor(
     `Boolean(document.querySelector('main section[aria-label="目标水平示范（只读）"]'))`,
-    'the refinement report settles',
+    'the improvement report settles',
     20_000
   ),
-  'the refinement report opens after generation'
+  'the improvement report opens after generation'
 )
 feedbackDelayMs = 0
-check(refinementCalls === 1, 'one explicit generation made one refinement call')
+check(improvementCalls === 1, 'one explicit generation made one improvement call')
 check(correctnessCalls === 0, 'generation made no correctness call')
-check(await modePressed('refinement'), 'the settled refinement owns the workspace')
+check(await modePressed('improvement'), 'the settled improvement owns the workspace')
 check(
   await evaluate<boolean>(
     `[...document.querySelectorAll('main header button')].some(
       (button) => (button.innerText || '').trim() === '重新生成示范'
     )`
   ),
-  'the docbar offers another goal-level model after a saved refinement'
+  'the docbar offers another goal-level model after a saved improvement'
 )
-await screenshot('studio-modes-refinement-report')
+await screenshot('studio-modes-improvement-report')
 
-check(await clickMode('writing'), '写作 is clickable from the saved refinement')
+check(await clickMode('writing'), '写作 is clickable from the saved improvement')
 check(
-  await waitFor(`Boolean(document.querySelector('.tiptap'))`, 'the editor returns from refinement'),
+  await waitFor(
+    `Boolean(document.querySelector('.tiptap'))`,
+    'the editor returns from improvement'
+  ),
   '写作 returns to the editor'
 )
-check(await clickMode('refinement'), 'the remembered 目标水平示范 tab is clickable')
+check(await clickMode('improvement'), 'the remembered 目标水平示范 tab is clickable')
 check(
   await waitFor(
     `Boolean(document.querySelector('main section[aria-label="目标水平示范（只读）"]'))`,
-    'the remembered refinement reopens'
+    'the remembered improvement reopens'
   ),
-  'clicking the remembered refinement reopens its saved result'
+  'clicking the remembered improvement reopens its saved result'
 )
-check(await modePressed('refinement'), 'the reopened refinement owns the workspace')
+check(await modePressed('improvement'), 'the reopened improvement owns the workspace')
 check(
-  correctnessCalls === 0 && refinementCalls === 1,
-  'reopening the refinement makes no model call'
+  correctnessCalls === 0 && improvementCalls === 1,
+  'reopening the improvement makes no model call'
 )
 check(
-  await refinementReportOpen(),
-  'the reopened refinement shows its two columns and teaching notes'
+  await improvementReportOpen(),
+  'the reopened improvement shows its two columns and teaching notes'
 )
 
 // The next explicit generation returns a short model. The validator must fail
-// it before saving, so the saved refinement count does not change.
-const refinementVersionsBefore = await evaluate<number>(`(async () => {
+// it before saving, so the saved improvement count does not change.
+const improvementVersionsBefore = await evaluate<number>(`(async () => {
   const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
-  return document.versions.filter((version) => version.mode === 'refinement').length;
+  return document.versions.filter((version) => version.mode === 'improvement').length;
 })()`)
-shortRefinement = true
+shortImprovement = true
 feedbackDelayMs = 1200
-check(await clickPrimaryAction(), '重新生成示范 starts the explicit refinement action')
+check(await clickPrimaryAction(), '重新生成示范 starts the explicit improvement action')
 check(
   await waitFor(
     `Boolean(document.querySelector('[data-readonly="true"][aria-busy="true"]'))`,
-    'the short refinement opens the live-run surface',
+    'the short improvement opens the live-run surface',
     6000
   ),
-  'the short refinement run shows the live-run loading state'
+  'the short improvement run shows the live-run loading state'
 )
 check(
   await waitFor(
     `(document.querySelector('main')?.innerText || '').includes('反馈内容不可用')`,
-    'the short refinement fails as unusable',
+    'the short improvement fails as unusable',
     20_000
   ),
-  'a 100-to-38 word refinement is rejected instead of stored'
+  'a 100-to-38 word improvement is rejected instead of stored'
 )
-check(await failureVisible(), 'the refinement failure shows its own notice')
+check(await failureVisible(), 'the improvement failure shows its own notice')
 feedbackDelayMs = 0
-const refinementVersionsAfter = await evaluate<number>(`(async () => {
+const improvementVersionsAfter = await evaluate<number>(`(async () => {
   const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
-  return document.versions.filter((version) => version.mode === 'refinement').length;
+  return document.versions.filter((version) => version.mode === 'improvement').length;
 })()`)
 check(
-  refinementVersionsAfter === refinementVersionsBefore,
-  'the rejected short refinement wrote no version',
-  `${refinementVersionsBefore} -> ${refinementVersionsAfter}`
+  improvementVersionsAfter === improvementVersionsBefore,
+  'the rejected short improvement wrote no version',
+  `${improvementVersionsBefore} -> ${improvementVersionsAfter}`
 )
-check(refinementCalls === 2, 'the short-output case made one more refinement call')
-shortRefinement = false
+check(improvementCalls === 2, 'the short-output case made one more improvement call')
+shortImprovement = false
 
-check(await clickMode('refinement'), 'the open refinement tab is clickable again')
-check(await refinementReportOpen(), 'clicking the open refinement keeps its report')
+check(await clickMode('improvement'), 'the open improvement tab is clickable again')
+check(await improvementReportOpen(), 'clicking the open improvement keeps its report')
 
-check(await clickMode('correctness'), '检查错误 is clickable from the saved refinement')
+check(await clickMode('correctness'), '检查错误 is clickable from the saved improvement')
 check(
   await waitFor(
     `Boolean(document.querySelector('main .review-mark[data-issue-id]'))`,
-    'the saved correctness report reopens from refinement'
+    'the saved correctness report reopens from improvement'
   ),
   'saved results switch between modes without a new call'
 )
 check(
-  refinementCalls === 2 && correctnessCalls === 0,
+  improvementCalls === 2 && correctnessCalls === 0,
   'switching between saved results makes no call'
 )
 
@@ -570,15 +573,15 @@ if (
   process.exit(1)
 }
 
-check(await clickMode('refinement'), '目标水平示范 is clickable on the fresh draft')
+check(await clickMode('improvement'), '目标水平示范 is clickable on the fresh draft')
 check(
   await waitFor(
-    `Boolean(document.querySelector('main [data-review-empty="refinement"]'))`,
-    'the fresh draft’s empty refinement panel opens'
+    `Boolean(document.querySelector('main [data-review-empty="improvement"]'))`,
+    'the fresh draft’s empty improvement panel opens'
   ),
-  'a fresh draft shows the empty refinement panel'
+  'a fresh draft shows the empty improvement panel'
 )
-check(await clickMode('correctness'), '检查错误 is clickable from the fresh empty refinement')
+check(await clickMode('correctness'), '检查错误 is clickable from the fresh empty improvement')
 check(
   await waitFor(
     `Boolean(document.querySelector('main [data-review-empty="correctness"]'))`,
@@ -595,7 +598,7 @@ check(
   ),
   'the empty correctness panel explains the missing result'
 )
-check(correctnessCalls === 0 && refinementCalls === 2, 'the fresh-document switch makes no call')
+check(correctnessCalls === 0 && improvementCalls === 2, 'the fresh-document switch makes no call')
 await screenshot('studio-modes-correctness-empty')
 
 check(await clickMode('writing'), '写作 is clickable from the empty correctness panel')

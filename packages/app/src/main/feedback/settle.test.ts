@@ -15,7 +15,7 @@ import { createDocumentStore } from '../documents/document-store'
 import { createJournalStore } from '../journal/journal-store'
 import {
   settleFeedbackRun,
-  settleRefinementRun,
+  settleImprovementRun,
   type SettleDeps,
   type SettleSnapshot
 } from './settle'
@@ -554,14 +554,14 @@ describe('correctness revision settle', () => {
   })
 })
 
-describe('refinement settle', () => {
-  it('appends one immutable refinement version and no journal event', async () => {
+describe('improvement settle', () => {
+  it('appends one immutable improvement version and no journal event', async () => {
     const f = await fixture()
-    const refinement = {
-      refinedText: 'Last weekend I went to a coffee shop.',
+    const improvement = {
+      improvedText: 'Last weekend I went to a coffee shop.',
       notesL1: ['过去时保持一致。', '句子结构清楚。', '补一个具体地点会更生动。']
     }
-    const result = await settleRefinementRun(
+    const result = await settleImprovementRun(
       {
         profileId: 'p1',
         documentId: f.document.id,
@@ -570,7 +570,7 @@ describe('refinement settle', () => {
         unit: 'word',
         goalLevel: { framework: 'cefr', level: 'B1' },
         modelId: 'model-a',
-        refinement,
+        improvement,
         elapsedMs: 900
       },
       { documents: f.documents }
@@ -584,11 +584,11 @@ describe('refinement settle', () => {
     })
     const stored = await f.documents.get('p1', f.document.id)
     expect(stored.versions[0]).toMatchObject({
-      mode: 'refinement',
+      mode: 'improvement',
       text: 'Last weekend I go to a coffee shop.',
-      refinement: {
-        text: refinement.refinedText,
-        notesL1: refinement.notesL1,
+      improvement: {
+        text: improvement.improvedText,
+        notesL1: improvement.notesL1,
         goalLevel: { framework: 'cefr', level: 'B1' }
       }
     })
@@ -600,12 +600,12 @@ describe('refinement settle', () => {
     })
   })
 
-  it('rejects an incomplete refinement before writing a version', async () => {
+  it('rejects an incomplete improvement before writing a version', async () => {
     const f = await fixture()
     const source = Array.from({ length: 280 }, (_, index) => `word${index}`).join(' ')
 
     await expect(
-      settleRefinementRun(
+      settleImprovementRun(
         {
           profileId: 'p1',
           documentId: f.document.id,
@@ -614,15 +614,15 @@ describe('refinement settle', () => {
           unit: 'word',
           goalLevel: { framework: 'cefr', level: 'B1' },
           modelId: 'model-a',
-          refinement: {
-            refinedText: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' '),
+          improvement: {
+            improvedText: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' '),
             notesL1: ['过去时保持一致。', '句子结构清楚。', '补一个具体地点会更生动。']
           },
           elapsedMs: 900
         },
         { documents: f.documents }
       )
-    ).rejects.toThrow('invalid-refinement-content:source-output-collapse')
+    ).rejects.toThrow('invalid-improvement-content:source-output-collapse')
 
     const stored = await f.documents.get('p1', f.document.id)
     expect(stored.versions).toEqual([])
@@ -630,7 +630,7 @@ describe('refinement settle', () => {
 })
 
 describe('optional wording stays out of correctness', () => {
-  it('lets a grammar fix close the revision while wording improvement lives only in refinement', async () => {
+  it('lets a grammar fix close the revision while wording improvement lives only in improvement', async () => {
     const f = await fixture()
     await f.settle({
       profileId: 'p1',
@@ -669,8 +669,8 @@ describe('optional wording stays out of correctness', () => {
     })
     expect(revision).toMatchObject({ issueCount: 0, documentVersionId: 'v2' })
 
-    const beforeRefinement = (await f.journal.read('p1')).events
-    const refinement = await settleRefinementRun(
+    const beforeImprovement = (await f.journal.read('p1')).events
+    const improvement = await settleImprovementRun(
       {
         profileId: 'p1',
         documentId: f.document.id,
@@ -679,15 +679,15 @@ describe('optional wording stays out of correctness', () => {
         unit: 'word',
         goalLevel: { framework: 'cefr', level: 'B1' },
         modelId: 'model-c',
-        refinement: {
-          refinedText: 'Last weekend I went to a café.',
+        improvement: {
+          improvedText: 'Last weekend I went to a café.',
           notesL1: ['咖啡店可以换成更具体的 café。', '过去时保持一致。', '句子结构清楚。']
         },
         elapsedMs: 1100
       },
       { documents: f.documents }
     )
-    expect(refinement.issueCount).toBeNull()
+    expect(improvement.issueCount).toBeNull()
 
     const stored = await f.documents.get('p1', f.document.id)
     expect(stored.versions[1]).toMatchObject({
@@ -695,13 +695,13 @@ describe('optional wording stays out of correctness', () => {
       issues: [],
       resolvedIssues: [{ id: 'i1' }]
     })
-    expect(stored.versions[2]?.refinement?.text).toContain('café')
+    expect(stored.versions[2]?.improvement?.text).toContain('café')
     expect(stored.versions[2]?.issues).toEqual([])
 
-    const afterRefinement = (await f.journal.read('p1')).events
-    expect(afterRefinement).toHaveLength(beforeRefinement.length)
+    const afterImprovement = (await f.journal.read('p1')).events
+    expect(afterImprovement).toHaveLength(beforeImprovement.length)
     expect(
-      afterRefinement.some((event) => event.kind === 'issue' && event.issue.quote === 'café')
+      afterImprovement.some((event) => event.kind === 'issue' && event.issue.quote === 'café')
     ).toBe(false)
   })
 })

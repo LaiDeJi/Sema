@@ -16,7 +16,7 @@ export type StudioWorkspace = 'writing' | ReviewMode
  */
 export interface ReviewSessionState {
   documentId: string | null
-  /** The explicit studio workspace; correctness and refinement never mix panes. */
+  /** The explicit studio workspace; correctness and improvement never mix panes. */
   workspace: StudioWorkspace
   /** The remembered review task; 写作 keeps it for the next reopen. */
   mode: ReviewMode
@@ -68,8 +68,8 @@ export function reviewSessionReducer(
       return { ...state, workspace: 'writing', snapshotOpen: false }
     case 'view-feedback':
       // 查看反馈 is always the saved correctness report, never the remembered
-      // refinement task. A remembered correctness version reopens unchanged; a
-      // refinement id cannot resolve in correctness mode and falls back to the
+      // improvement task. A remembered correctness version reopens unchanged; a
+      // improvement id cannot resolve in correctness mode and falls back to the
       // latest correctness result when rendered.
       return {
         ...state,

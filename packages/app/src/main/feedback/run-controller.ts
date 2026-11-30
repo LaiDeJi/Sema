@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import {
   anchorFeedbackIssues,
-  assessRefinement,
+  assessImprovement,
   attachFramework,
   assignIssueIds,
   countWritingUnits,
   invalidFeedbackFields,
-  invalidRefinementFields,
+  invalidImprovementFields,
   sentenceForSpan,
   validateIssueSpans,
   type DocumentKind,
@@ -16,7 +16,7 @@ import {
   type Issue,
   type LevelRef,
   type ReasoningEffort,
-  type RefinementOutput,
+  type ImprovementOutput,
   type ReviewKind,
   type ReviewMode,
   type RevisionFeedbackOutput,
@@ -52,7 +52,7 @@ export interface FeedbackRunSnapshot {
   documentId: string
   documentTitle: string
   documentKind: DocumentKind
-  /** Correctness or refinement; absent legacy runs read as correctness. */
+  /** Correctness or improvement; absent legacy runs read as correctness. */
   mode?: ReviewMode
   /** Correctness revisions only: the report the new text is checked against. */
   prior?: {
@@ -63,7 +63,7 @@ export interface FeedbackRunSnapshot {
   /** The immutable reviewed text. */
   text: string
   wordCount: number
-  /** The document's counting class, for refinement unit checks. */
+  /** The document's counting class, for improvement unit checks. */
   unit: TargetUnit
   framework: FrameworkId
   level: LevelRef
@@ -93,18 +93,18 @@ export interface CorrectnessSettleInput {
   elapsedMs: number
 }
 
-export interface RefinementSettleInput {
-  mode: 'refinement'
+export interface ImprovementSettleInput {
+  mode: 'improvement'
   snapshot: FeedbackRunSnapshot
-  refinement: RefinementOutput
+  improvement: ImprovementOutput
   elapsedMs: number
 }
 
-export type RunSettleInput = CorrectnessSettleInput | RefinementSettleInput
+export type RunSettleInput = CorrectnessSettleInput | ImprovementSettleInput
 
 export interface RunSettleResult {
   documentVersionId: string
-  /** The report's issue count; null for a refinement version. */
+  /** The report's issue count; null for an improvement version. */
   issueCount: number | null
   /** How many new `issue` events this run appended; corrections add none. */
   filedIssueCount: number
@@ -187,7 +187,7 @@ function runMetadata(
   const mode = snapshot.mode ?? 'correctness'
   return {
     feature:
-      mode === 'refinement' ? 'refinement' : snapshot.prior !== undefined ? 'revision' : 'review',
+      mode === 'improvement' ? 'improvement' : snapshot.prior !== undefined ? 'revision' : 'review',
     mode,
     ...(snapshot.promptVersion !== undefined ? { promptVersion: snapshot.promptVersion } : {}),
     inputUnits: snapshot.wordCount,
@@ -465,38 +465,38 @@ export function createFeedbackRunController(
     // The response is complete: no timeout can apply to validation or commit.
     clock.stop()
 
-    if (mode === 'refinement') {
-      await commitRefinement(run, snapshot, output as RefinementOutput)
+    if (mode === 'improvement') {
+      await commitImprovement(run, snapshot, output as ImprovementOutput)
       return
     }
 
     await commitCorrectness(run, snapshot, output)
   }
 
-  async function commitRefinement(
+  async function commitImprovement(
     run: ActiveRun,
     snapshot: FeedbackRunSnapshot,
-    output: RefinementOutput
+    output: ImprovementOutput
   ): Promise<void> {
     let outputUnits: number
     try {
-      const invalid = invalidRefinementFields({
-        text: output.refinedText,
+      const invalid = invalidImprovementFields({
+        text: output.improvedText,
         notesL1: output.notesL1
       })
       if (invalid.length > 0) {
-        throw new Error(`invalid-refinement-content:${invalid.join(',')}`)
+        throw new Error(`invalid-improvement-content:${invalid.join(',')}`)
       }
-      const completeness = assessRefinement({
+      const completeness = assessImprovement({
         sourceText: snapshot.text,
-        refinedText: output.refinedText,
+        improvedText: output.improvedText,
         notesL1: output.notesL1,
         unit: snapshot.unit
       })
       if (!completeness.complete) {
-        throw new Error(`invalid-refinement-content:${completeness.reasons.join(',')}`)
+        throw new Error(`invalid-improvement-content:${completeness.reasons.join(',')}`)
       }
-      outputUnits = countWritingUnits(output.refinedText, snapshot.unit)
+      outputUnits = countWritingUnits(output.improvedText, snapshot.unit)
     } catch (error) {
       reportFailure(run, error)
       return
@@ -507,9 +507,9 @@ export function createFeedbackRunController(
     let settlement: RunSettleResult
     try {
       settlement = await deps.settle({
-        mode: 'refinement',
+        mode: 'improvement',
         snapshot,
-        refinement: output,
+        improvement: output,
         elapsedMs
       })
     } catch (error) {

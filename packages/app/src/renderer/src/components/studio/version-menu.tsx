@@ -192,8 +192,8 @@ export function VersionMenu({
                   {row.label}
                 </span>
                 <span className="shrink-0 rounded-full border border-line px-1.5 py-px text-[9px] text-ink-3">
-                  {reviewModeOf(version) === 'refinement'
-                    ? t('feedback.modeRefinementShort')
+                  {reviewModeOf(version) === 'improvement'
+                    ? t('feedback.modeImprovementShort')
                     : t('feedback.modeCorrectnessShort')}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[11px] tabular-nums text-ink-3">

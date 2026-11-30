@@ -841,18 +841,18 @@ describe('document store', () => {
   })
 })
 
-describe('refinement versions', () => {
-  it('appends an immutable refinement without touching the living draft', async () => {
+describe('improvement versions', () => {
+  it('appends an immutable improvement without touching the living draft', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')
     const created = await store.create('p1', freeDraft)
 
-    const result = await store.applyRefinement('p1', created.id, {
+    const result = await store.applyImprovement('p1', created.id, {
       text: 'Last weekend I go to a coffee shop.',
       wordCount: 8,
       model: 'model-a',
       elapsedMs: 900,
-      refinement: {
+      improvement: {
         text: 'Last weekend I went to a coffee shop.',
         notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
         goalLevel: { framework: 'cefr', level: 'B1' }
@@ -860,10 +860,10 @@ describe('refinement versions', () => {
     })
 
     expect(result.version).toMatchObject({
-      mode: 'refinement',
+      mode: 'improvement',
       text: 'Last weekend I go to a coffee shop.',
       issues: [],
-      refinement: {
+      improvement: {
         text: 'Last weekend I went to a coffee shop.',
         notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
         goalLevel: { framework: 'cefr', level: 'B1' }
@@ -874,18 +874,18 @@ describe('refinement versions', () => {
     expect(stored.versions).toHaveLength(1)
   })
 
-  it('never replaces a refinement with a correctness report for the same text', async () => {
+  it('never replaces an improvement with a correctness report for the same text', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')
     const created = await store.create('p1', freeDraft)
     const text = 'Last weekend I go to a coffee shop.'
 
-    const refinement = await store.applyRefinement('p1', created.id, {
+    const improvement = await store.applyImprovement('p1', created.id, {
       text,
       wordCount: 8,
       model: 'model-a',
       elapsedMs: 900,
-      refinement: {
+      improvement: {
         text: 'Last weekend I went to a coffee shop.',
         notesL1: ['过去时保持一致。', '句子结构清楚。', '地点更具体。'],
         goalLevel: { framework: 'cefr', level: 'B1' }
@@ -901,14 +901,14 @@ describe('refinement versions', () => {
       elapsedMs: 1000
     })
 
-    expect(refinement.replaced).toBe(false)
+    expect(improvement.replaced).toBe(false)
     expect(review.replaced).toBe(false)
     const stored = await store.get('p1', created.id)
     expect(stored.versions.map((version) => version.mode ?? 'correctness')).toEqual([
-      'refinement',
+      'improvement',
       'correctness'
     ])
-    expect(stored.versions[0]?.refinement?.text).toBe('Last weekend I went to a coffee shop.')
+    expect(stored.versions[0]?.improvement?.text).toBe('Last weekend I went to a coffee shop.')
   })
 
   it('reads a legacy version without a mode as a full correctness report', async () => {
@@ -945,5 +945,50 @@ describe('refinement versions', () => {
     const loaded = await store.get('p1', created.id)
     expect(loaded.versions[0]?.mode).toBeUndefined()
     expect(loaded.versions[0]?.summaryL1).toBe('整体清楚。')
+  })
+
+  it('reads a legacy refinement version even when the startup migration was skipped', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const file = join(profilesDir, 'p1', 'documents', `${created.id}.json`)
+    const bytes = `${JSON.stringify(
+      {
+        ...created,
+        versions: [
+          {
+            id: 'v-legacy-improvement',
+            documentId: created.id,
+            reviewedAt: '2026-11-21T08:20:00.000Z',
+            mode: 'refinement',
+            text: 'Last weekend I go to a coffee shop.',
+            issues: [],
+            wordCount: 8,
+            model: 'legacy-model',
+            elapsedMs: 900,
+            refinement: {
+              text: 'Last weekend I went to a coffee shop.',
+              notesL1: ['过去时保持一致。'],
+              goalLevel: { framework: 'cefr', level: 'B1' }
+            }
+          }
+        ]
+      },
+      null,
+      2
+    )}\n`
+    await writeFile(file, bytes, 'utf8')
+
+    const loaded = await store.get('p1', created.id)
+
+    expect(loaded.versions[0]?.mode).toBe('improvement')
+    expect(loaded.versions[0]?.improvement).toEqual({
+      text: 'Last weekend I went to a coffee shop.',
+      notesL1: ['过去时保持一致。'],
+      goalLevel: { framework: 'cefr', level: 'B1' }
+    })
+    expect(loaded.versions[0]).not.toHaveProperty('refinement')
+    // A read never rewrites the file; the startup migration owns that write.
+    expect(await readFile(file, 'utf8')).toBe(bytes)
   })
 })

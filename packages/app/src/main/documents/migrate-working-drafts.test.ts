@@ -86,13 +86,13 @@ const legacyDocument = {
       id: 'v2',
       documentId: 'doc-legacy',
       reviewedAt: '2026-11-21T08:20:00.000Z',
-      mode: 'refinement' as const,
+      mode: 'improvement' as const,
       text: 'The bagging area was busy\nand I waited.',
       issues: [],
       wordCount: 7,
       model: 'deepseek-chat',
       elapsedMs: 1300,
-      refinement: {
+      improvement: {
         text: 'The bagging area was busy, and I waited.',
         notesL1: ['过去时保持一致。', '句子衔接更清楚。', '用词更具体。'],
         goalLevel: { framework: 'cefr' as const, level: 'B1' }

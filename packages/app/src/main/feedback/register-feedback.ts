@@ -4,7 +4,7 @@ import {
   IPC,
   ReviewModeSchema,
   buildFeedbackMessages,
-  buildRefinementMessages,
+  buildImprovementMessages,
   buildRevisionFeedbackMessages,
   countWritingUnits,
   extractTextFromTipTap,
@@ -26,7 +26,7 @@ import { createRunVerifier } from '../llm/verification'
 import { observeRun } from '../runs/activity'
 import {
   createFeedbackProvider,
-  createRefinementProvider,
+  createImprovementProvider,
   createRevisionProvider
 } from './provider'
 import {
@@ -35,7 +35,7 @@ import {
   type RunStartInput
 } from './run-controller'
 import { planCorrectnessReview } from './selection'
-import { settleFeedbackRun, settleRefinementRun } from './settle'
+import { settleFeedbackRun, settleImprovementRun } from './settle'
 import { seenCountsForVersion } from '../journal/seen-counts'
 
 /**
@@ -127,8 +127,8 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
           : undefined
 
       const messages =
-        mode === 'refinement'
-          ? buildRefinementMessages({
+        mode === 'improvement'
+          ? buildImprovementMessages({
               text,
               ...language,
               unit: document.meta.unit,
@@ -188,8 +188,8 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         prompt: messages,
         promptVersion: messages.version,
         provider:
-          mode === 'refinement'
-            ? createRefinementProvider(providerSnapshot)
+          mode === 'improvement'
+            ? createImprovementProvider(providerSnapshot)
             : prior
               ? createRevisionProvider(providerSnapshot)
               : createFeedbackProvider(providerSnapshot)
@@ -197,8 +197,8 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
     },
 
     settle: (input) => {
-      if (input.mode === 'refinement') {
-        return settleRefinementRun(
+      if (input.mode === 'improvement') {
+        return settleImprovementRun(
           {
             profileId: input.snapshot.profileId,
             documentId: input.snapshot.documentId,
@@ -208,7 +208,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
             modelId: input.snapshot.modelId,
             ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
             goalLevel: input.snapshot.level,
-            refinement: input.refinement,
+            improvement: input.improvement,
             elapsedMs: input.elapsedMs
           },
           { documents: deps.documentStore }

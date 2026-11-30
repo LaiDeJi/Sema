@@ -8,7 +8,7 @@ import { LevelRefSchema, frameworkById, type FrameworkId, type LevelRef } from '
  * The studio has two explicit modes:
  * - `correctness` reports clear errors only, and a changed draft is checked
  *   against the latest correctness report;
- * - `refinement` produces one complete goal-level model text plus teaching
+ * - `improvement` produces one complete goal-level model text plus teaching
  *   notes, and never creates issue, stats, or drill records.
  *
  * Categories are free-form because the LLM derives them per language pair —
@@ -17,7 +17,7 @@ import { LevelRefSchema, frameworkById, type FrameworkId, type LevelRef } from '
  * against the profile's framework in main.
  */
 
-export const REVIEW_MODES = ['correctness', 'refinement'] as const
+export const REVIEW_MODES = ['correctness', 'improvement'] as const
 export const ReviewModeSchema = z.enum(REVIEW_MODES)
 export type ReviewMode = (typeof REVIEW_MODES)[number]
 
@@ -26,10 +26,10 @@ export const REVIEW_KINDS = ['full', 'revision'] as const
 export const ReviewKindSchema = z.enum(REVIEW_KINDS)
 export type ReviewKind = (typeof REVIEW_KINDS)[number]
 
-export const REFINEMENT_NOTE_MIN = 3
-export const REFINEMENT_NOTE_MAX = 5
-export const REFINEMENT_NOTE_MAX_CHARS = 400
-export const REFINEMENT_TEXT_MAX_CHARS = 60_000
+export const IMPROVEMENT_NOTE_MIN = 3
+export const IMPROVEMENT_NOTE_MAX = 5
+export const IMPROVEMENT_NOTE_MAX_CHARS = 400
+export const IMPROVEMENT_TEXT_MAX_CHARS = 60_000
 export const FEEDBACK_SUMMARY_MAX_CHARS = 200
 
 const FeedbackIssueContentFields = {
@@ -211,43 +211,43 @@ export const FeedbackSchema = z.object({
 })
 export type Feedback = z.infer<typeof FeedbackSchema>
 
-const RefinementNoteSchema = z
+const ImprovementNoteSchema = z
   .string()
   .trim()
   .min(1)
-  .max(REFINEMENT_NOTE_MAX_CHARS)
+  .max(IMPROVEMENT_NOTE_MAX_CHARS)
   .describe('A concrete teaching note in the learner’s first language.')
 
 /**
- * Mode 2's model payload: one complete refined essay and 3-5 concrete teaching
- * notes in the learner's L1. It carries no issue list, so refinement can never
+ * Mode 2's model payload: one complete improved essay and 3-5 concrete teaching
+ * notes in the learner's L1. It carries no issue list, so improvement can never
  * file a mistake, a stat, or a drill record.
  */
-export const RefinementOutputSchema = z.object({
-  refinedText: z
+export const ImprovementOutputSchema = z.object({
+  improvedText: z
     .string()
     .trim()
     .min(1)
-    .max(REFINEMENT_TEXT_MAX_CHARS)
+    .max(IMPROVEMENT_TEXT_MAX_CHARS)
     .describe(
       'The complete goal-level model text, preserving the draft’s full length, meaning, facts, details, stance, and voice; paragraph structure may be arranged naturally.'
     ),
   notesL1: z
-    .array(RefinementNoteSchema)
-    .min(REFINEMENT_NOTE_MIN)
-    .max(REFINEMENT_NOTE_MAX)
+    .array(ImprovementNoteSchema)
+    .min(IMPROVEMENT_NOTE_MIN)
+    .max(IMPROVEMENT_NOTE_MAX)
     .describe('3-5 concrete teaching notes in the learner’s first language.')
 })
-export type RefinementOutput = z.infer<typeof RefinementOutputSchema>
+export type ImprovementOutput = z.infer<typeof ImprovementOutputSchema>
 
-/** The stored refinement on an immutable version. Never auto-applied. */
-export const RefinementSchema = z.object({
+/** The stored improvement on an immutable version. Never auto-applied. */
+export const ImprovementSchema = z.object({
   text: z.string().trim().min(1),
-  notesL1: z.array(RefinementNoteSchema).min(REFINEMENT_NOTE_MIN).max(REFINEMENT_NOTE_MAX),
+  notesL1: z.array(ImprovementNoteSchema),
   /** The learner's self-selected goal level at run time. */
   goalLevel: LevelRefSchema
 })
-export type Refinement = z.infer<typeof RefinementSchema>
+export type Improvement = z.infer<typeof ImprovementSchema>
 
 /**
  * Validates the model's bare code inside the profile's scale and attaches the

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { IssueDiscussionsSchema } from './discussion'
 import {
   IssueSchema,
-  RefinementSchema,
+  ImprovementSchema,
   ReviewKindSchema,
   ReviewModeSchema,
   type ReviewKind,
@@ -140,9 +140,9 @@ export const DocumentVersionSchema = z
     issues: z.array(IssueSchema),
     /** Prior issues the revision check found resolved; history only. */
     resolvedIssues: z.array(IssueSchema).optional(),
-    /** Required for correctness versions; absent on a refinement. */
+    /** Required for correctness versions; absent on an improvement. */
     summaryL1: z.string().trim().min(1).max(200).optional(),
-    /** Required for correctness versions; absent on a refinement. */
+    /** Required for correctness versions; absent on an improvement. */
     estimatedLevel: LevelRefSchema.optional(),
     wordCount: z.number().int().nonnegative(),
     /** The modelId at review time. */
@@ -158,35 +158,35 @@ export const DocumentVersionSchema = z
      */
     discussions: IssueDiscussionsSchema.optional(),
     /** Mode 2's copyable exemplar and L1 teaching notes; never auto-applied. */
-    refinement: RefinementSchema.optional()
+    improvement: ImprovementSchema.optional()
   })
   .superRefine((version, ctx) => {
-    if (reviewModeOf(version) === 'refinement') {
-      if (!version.refinement) {
+    if (reviewModeOf(version) === 'improvement') {
+      if (!version.improvement) {
         ctx.addIssue({
           code: 'custom',
-          message: 'a refinement version needs its refinement payload',
-          path: ['refinement']
+          message: 'an improvement version needs its improvement payload',
+          path: ['improvement']
         })
       }
       if (version.issues.length > 0) {
         ctx.addIssue({
           code: 'custom',
-          message: 'a refinement version never carries issues',
+          message: 'an improvement version never carries issues',
           path: ['issues']
         })
       }
       if (version.reviewKind !== undefined) {
         ctx.addIssue({
           code: 'custom',
-          message: 'a refinement version is not a correctness review',
+          message: 'an improvement version is not a correctness review',
           path: ['reviewKind']
         })
       }
       if (version.resolvedIssues !== undefined) {
         ctx.addIssue({
           code: 'custom',
-          message: 'a refinement version never resolves correctness issues',
+          message: 'an improvement version never resolves correctness issues',
           path: ['resolvedIssues']
         })
       }
@@ -207,11 +207,11 @@ export const DocumentVersionSchema = z
         path: ['estimatedLevel']
       })
     }
-    if (version.refinement !== undefined) {
+    if (version.improvement !== undefined) {
       ctx.addIssue({
         code: 'custom',
-        message: 'a correctness version never carries a refinement',
-        path: ['refinement']
+        message: 'a correctness version never carries an improvement',
+        path: ['improvement']
       })
     }
     if (version.reviewKind === 'revision' && version.revisionOf === undefined) {

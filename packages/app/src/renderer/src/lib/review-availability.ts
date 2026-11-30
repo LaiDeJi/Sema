@@ -1,24 +1,24 @@
 import {
   invalidFeedbackFields,
-  invalidRefinementFields,
+  invalidImprovementFields,
   reviewModeOf,
   type DocumentVersion
 } from '@sema/shared'
 
 type DisplayableVersion = Pick<
   DocumentVersion,
-  'mode' | 'summaryL1' | 'estimatedLevel' | 'issues' | 'refinement'
+  'mode' | 'summaryL1' | 'estimatedLevel' | 'issues' | 'improvement'
 >
 
 /**
  * Whether a stored version may be rendered. Correctness reports keep the
- * invalid-content gate; refinement versions check their own payload. A version
+ * invalid-content gate; improvement versions check their own payload. A version
  * saved before either mode existed has no mode and is a correctness report.
  */
 export function invalidReviewFields(version: DisplayableVersion | null | undefined): string[] {
   if (!version) return []
-  if (reviewModeOf(version) === 'refinement') {
-    return invalidRefinementFields(version.refinement ?? { text: '', notesL1: [] })
+  if (reviewModeOf(version) === 'improvement') {
+    return invalidImprovementFields(version.improvement ?? { text: '', notesL1: [] })
   }
 
   const invalid: string[] = []

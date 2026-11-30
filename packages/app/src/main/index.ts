@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
+import { migrateImprovementModes } from './documents/migrate-improvement-modes'
 import { migrateWorkingDraftHardBreaks } from './documents/migrate-working-drafts'
 import { registerIpc } from './ipc'
 import { decideQuit, quitChoice, runActivity } from './runs/activity'
@@ -50,6 +51,18 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(async () => {
+  // Rename stored goal-level `refinement` versions before any pass that
+  // validates them with the current mode enum. The read path also normalizes
+  // in memory, so a failed pass never locks the learner out of a document.
+  try {
+    const migrated = await migrateImprovementModes(join(app.getPath('userData'), 'profiles'))
+    if (migrated.rewritten > 0) {
+      console.info(`[sema] renamed improvement modes in ${migrated.rewritten} document(s)`)
+    }
+  } catch (error) {
+    console.warn('[sema] improvement-mode migration failed', error)
+  }
+
   // The editor no longer has an inline hard-break node, so normalize every
   // stored working draft before the first window can open one.
   try {

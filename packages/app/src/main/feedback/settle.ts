@@ -1,15 +1,15 @@
 import {
-  assessRefinement,
+  assessImprovement,
   buildLevelJournalEvent,
   invalidFeedbackFields,
-  invalidRefinementFields,
+  invalidImprovementFields,
   type DocumentKind,
   type Feedback,
   type Issue,
   type JournalEvent,
   type LevelRef,
   type ReasoningEffort,
-  type RefinementOutput,
+  type ImprovementOutput,
   type ReviewKind,
   type TargetUnit
 } from '@sema/shared'
@@ -53,7 +53,7 @@ export interface SettleSnapshot {
   elapsedMs: number
 }
 
-export interface RefinementSettleSnapshot {
+export interface ImprovementSettleSnapshot {
   profileId: string
   documentId: string
   text: string
@@ -64,7 +64,7 @@ export interface RefinementSettleSnapshot {
   effort?: ReasoningEffort
   /** The learner's self-selected goal level at run time. */
   goalLevel: LevelRef
-  refinement: RefinementOutput
+  improvement: ImprovementOutput
   elapsedMs: number
 }
 
@@ -170,41 +170,41 @@ async function settleUnlocked(
 }
 
 /**
- * Mode 2 commits one immutable refinement version and nothing else. There is
- * deliberately no journal append: a refinement is a model text, not a mistake,
+ * Mode 2 commits one immutable improvement version and nothing else. There is
+ * deliberately no journal append: an improvement is a model text, not a mistake,
  * so it must not create issue, stats, or drill records. The document write is
- * atomic; no later step can leave a half-committed refinement.
+ * atomic; no later step can leave a half-committed improvement.
  */
-export async function settleRefinementRun(
-  snapshot: RefinementSettleSnapshot,
-  deps: { documents: Pick<DocumentStore, 'applyRefinement'> }
+export async function settleImprovementRun(
+  snapshot: ImprovementSettleSnapshot,
+  deps: { documents: Pick<DocumentStore, 'applyImprovement'> }
 ): Promise<RunSettleResult> {
-  const invalid = invalidRefinementFields({
-    text: snapshot.refinement.refinedText,
-    notesL1: snapshot.refinement.notesL1
+  const invalid = invalidImprovementFields({
+    text: snapshot.improvement.improvedText,
+    notesL1: snapshot.improvement.notesL1
   })
   if (invalid.length > 0) {
-    throw new Error(`invalid-refinement-content:${invalid.join(',')}`)
+    throw new Error(`invalid-improvement-content:${invalid.join(',')}`)
   }
-  const completeness = assessRefinement({
+  const completeness = assessImprovement({
     sourceText: snapshot.text,
-    refinedText: snapshot.refinement.refinedText,
-    notesL1: snapshot.refinement.notesL1,
+    improvedText: snapshot.improvement.improvedText,
+    notesL1: snapshot.improvement.notesL1,
     unit: snapshot.unit
   })
   if (!completeness.complete) {
-    throw new Error(`invalid-refinement-content:${completeness.reasons.join(',')}`)
+    throw new Error(`invalid-improvement-content:${completeness.reasons.join(',')}`)
   }
 
-  const review = await deps.documents.applyRefinement(snapshot.profileId, snapshot.documentId, {
+  const review = await deps.documents.applyImprovement(snapshot.profileId, snapshot.documentId, {
     text: snapshot.text,
     wordCount: snapshot.wordCount,
     model: snapshot.modelId,
     ...(snapshot.effort !== undefined ? { effort: snapshot.effort } : {}),
     elapsedMs: snapshot.elapsedMs,
-    refinement: {
-      text: snapshot.refinement.refinedText,
-      notesL1: snapshot.refinement.notesL1,
+    improvement: {
+      text: snapshot.improvement.improvedText,
+      notesL1: snapshot.improvement.notesL1,
       goalLevel: snapshot.goalLevel
     }
   })

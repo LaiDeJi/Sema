@@ -65,7 +65,7 @@ function correctnessTask(input: FeedbackPromptInput): {
           ]
         : []),
       'Report only clear errors: misspellings, grammar mistakes, punctuation mistakes, and word choices that change the meaning.',
-      'Do not report optional style, tone, or wording preferences. A sentence that is already correct but could sound more natural is not an issue here; goal-level refinement is the separate mode for that.',
+      'Do not report optional style, tone, or wording preferences. A sentence that is already correct but could sound more natural is not an issue here.',
       'If the text has no clear error, return an empty issues array. Completion means no open correctness issues, not that the essay could not be improved.',
       'Write every category name, explanation, and summary in the learner’s first language.',
       'Return structured feedback only: each issue quotes the exact words to change, names their 1-based occurrence in the text, gives a short suggested fix, and one explanation.',

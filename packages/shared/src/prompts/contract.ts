@@ -8,12 +8,12 @@ import { languageName, varietyName } from './naming'
  * never be confused with instructions. The version is safe run metadata; the
  * prompt text itself is never logged.
  */
-export const PROMPT_VERSION = '2026-11-29.2'
+export const PROMPT_VERSION = '2026-11-30.1'
 
 export type PromptFeature =
   | 'feedback'
   | 'revision'
-  | 'refinement'
+  | 'improvement'
   | 'discussion'
   | 'drill-generation'
   | 'drill-judge'

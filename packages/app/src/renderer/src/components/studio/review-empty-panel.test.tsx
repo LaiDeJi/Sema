@@ -31,9 +31,9 @@ describe('empty review workspace', () => {
     expect(html).toContain('检查错误')
   })
 
-  it('explains the missing goal-level model and offers generation', () => {
-    const html = renderPanel({ mode: 'refinement' })
-    expect(html).toContain('data-review-empty="refinement"')
+  it('explains the missing goal-level improvement and offers it', () => {
+    const html = renderPanel({ mode: 'improvement' })
+    expect(html).toContain('data-review-empty="improvement"')
     expect(html).toContain('还没有目标水平示范')
     expect(html).toContain('还没有保存的示范')
     expect(html).toContain('生成目标水平示范')

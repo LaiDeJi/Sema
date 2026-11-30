@@ -79,10 +79,10 @@
   --feedback-soft: #f3e5df;
   --feedback-line: #c08a80;
 
-  /* Goal-level refinement: green marks the model's wording, on a pale wash.
-     It signals refined wording, never success or an error. */
-  --refine-inserted: #2f6b4f;
-  --refine-inserted-soft: #e7f1e9;
+  /* Goal-level improvement: green marks the model's wording, on a pale wash.
+     It signals improved wording, never success or an error. */
+  --improve-inserted: #2f6b4f;
+  --improve-inserted-soft: #e7f1e9;
 
   --radius: 4px;
 
@@ -572,17 +572,17 @@ html[data-input-modality='pointer'] .doc-editor .tiptap:focus-visible {
 }
 
 /*
-  Goal-level refinement: green marks wording the model refined, and grey
+  Goal-level improvement: green marks wording the model improved, and grey
   strike-through marks wording it replaced. Both are change markings, not
   error judgements; the feedback red is never used here.
 */
-.refine-inserted {
+.improve-inserted {
   border-radius: 2px;
-  background: var(--refine-inserted-soft);
-  color: var(--refine-inserted);
+  background: var(--improve-inserted-soft);
+  color: var(--improve-inserted);
 }
 
-.refine-removed {
+.improve-removed {
   color: var(--text-3);
   text-decoration-line: line-through;
   text-decoration-thickness: 1px;

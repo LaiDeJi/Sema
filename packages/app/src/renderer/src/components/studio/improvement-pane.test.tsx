@@ -2,7 +2,7 @@ import type { Document, DocumentVersion, ProfileSettings } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { RefinementPane } from './refinement-pane'
+import { ImprovementPane } from './improvement-pane'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -38,13 +38,13 @@ const version: DocumentVersion = {
   id: 'v1',
   documentId: 'd1',
   reviewedAt: '2026-11-21T08:10:00.000Z',
-  mode: 'refinement',
+  mode: 'improvement',
   text: 'Last weekend I go to a coffee shop.',
   issues: [],
   wordCount: 8,
   model: 'deepseek-chat',
   elapsedMs: 900,
-  refinement: {
+  improvement: {
     text: 'Last weekend I went to a cozy coffee shop.',
     notesL1: ['过去时保持一致。', '地点表达更自然。', '句子结构清楚。'],
     goalLevel: { framework: 'cefr', level: 'B1' }
@@ -53,7 +53,7 @@ const version: DocumentVersion = {
 
 function render(): string {
   return renderToStaticMarkup(
-    <RefinementPane
+    <ImprovementPane
       document={document}
       version={version}
       profile={profile}
@@ -62,7 +62,7 @@ function render(): string {
   )
 }
 
-describe('goal-level refinement pane', () => {
+describe('goal-level improvement pane', () => {
   it('shows the original and the exemplar side by side with the goal level', () => {
     const html = render()
     const text = html.replace(/<[^>]*>/g, '')
@@ -73,11 +73,11 @@ describe('goal-level refinement pane', () => {
     expect(text).toContain('Last weekend I went to a cozy coffee shop.')
   })
 
-  it('marks refined wording in green and replaced wording in grey, never as an error', () => {
+  it('marks improved wording in green and replaced wording in grey, never as an error', () => {
     const html = render()
-    expect(html).toContain('<span class="refine-removed">go</span>')
-    expect(html).toContain('<span class="refine-inserted">went</span>')
-    expect(html).toContain('<span class="refine-inserted">cozy</span>')
+    expect(html).toContain('<span class="improve-removed">go</span>')
+    expect(html).toContain('<span class="improve-inserted">went</span>')
+    expect(html).toContain('<span class="improve-inserted">cozy</span>')
     expect(html).toContain(
       '绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。'
     )
@@ -98,18 +98,18 @@ describe('goal-level refinement pane', () => {
     expect(html).not.toContain('错题本')
   })
 
-  it('labels an existing short refinement incomplete and disables copying', () => {
+  it('labels an existing short improvement incomplete and disables copying', () => {
     const source = Array.from({ length: 280 }, (_, index) => `word${index}`).join(' ')
     const shortVersion: DocumentVersion = {
       ...version,
       text: source,
-      refinement: {
-        ...version.refinement!,
+      improvement: {
+        ...version.improvement!,
         text: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' ')
       }
     }
     const html = renderToStaticMarkup(
-      <RefinementPane
+      <ImprovementPane
         document={{ ...document, meta: { ...document.meta, targetWords: 200 } }}
         version={shortVersion}
         profile={profile}

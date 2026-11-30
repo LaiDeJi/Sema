@@ -22,18 +22,18 @@ function correctness(
   }
 }
 
-function refinement(id: string, text: string): DocumentVersion {
+function improvement(id: string, text: string): DocumentVersion {
   return {
     id,
     documentId: 'd1',
     reviewedAt: '2026-11-21T09:00:00.000Z',
-    mode: 'refinement',
+    mode: 'improvement',
     text,
     issues: [],
     wordCount: 5,
     model: 'model-a',
     elapsedMs: 1000,
-    refinement: {
+    improvement: {
       text: 'A polished version.',
       notesL1: ['提示一。', '提示二。', '提示三。'],
       goalLevel: { framework: 'cefr', level: 'B1' }
@@ -75,16 +75,16 @@ describe('correctness review planning', () => {
 
   it('runs a full review when no prior correctness report exists', () => {
     expect(planCorrectnessReview([], 'A first draft.')).toEqual({ action: 'full' })
-    expect(planCorrectnessReview([refinement('v1', 'A first draft.')], 'A first draft.')).toEqual({
+    expect(planCorrectnessReview([improvement('v1', 'A first draft.')], 'A first draft.')).toEqual({
       action: 'full'
     })
   })
 
-  it('never uses a refinement version as the base of a revision check', () => {
+  it('never uses an improvement version as the base of a revision check', () => {
     const plan = planCorrectnessReview(
       [
         correctness('v1', 'First draft.'),
-        refinement('v2', 'First draft.'),
+        improvement('v2', 'First draft.'),
         correctness('v3', 'Second draft.')
       ],
       'Third draft.'

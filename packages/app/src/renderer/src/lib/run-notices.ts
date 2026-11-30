@@ -13,7 +13,7 @@ import type { SurfaceId } from './shell'
  */
 export type RunKind =
   | 'feedback'
-  | 'refinement'
+  | 'improvement'
   | 'discussion'
   | 'second-opinion'
   | 'topics'
@@ -54,7 +54,7 @@ const CANCELLED = new Set(['cancelled'])
 /** One owner per run kind; the surface a `View …` action returns to. */
 const OWNER_SURFACE: Record<RunKind, SurfaceId> = {
   feedback: 'writing',
-  refinement: 'writing',
+  improvement: 'writing',
   discussion: 'writing',
   'second-opinion': 'journal',
   topics: 'topics',
@@ -153,10 +153,10 @@ export const RUN_NOTICE_COPY: Record<
     failure: 'runNotice.feedbackFailed',
     action: 'runNotice.viewWriting'
   },
-  refinement: {
-    title: 'runNotice.refinementTitle',
-    success: 'runNotice.refinementDone',
-    failure: 'runNotice.refinementFailed',
+  improvement: {
+    title: 'runNotice.improvementTitle',
+    success: 'runNotice.improvementDone',
+    failure: 'runNotice.improvementFailed',
     action: 'runNotice.viewWriting'
   },
   discussion: {

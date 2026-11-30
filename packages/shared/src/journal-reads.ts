@@ -585,7 +585,7 @@ export function resolveJournalSource(
   if (!document) return { available: false, reason: 'document-missing' }
   const version = document.versions.find((entry) => entry.id === documentVersionId)
   if (!version) return { available: false, reason: 'version-missing' }
-  // A refinement version never carries an issue; the journal cannot address it.
+  // An improvement version never carries an issue; the journal cannot address it.
   if (reviewModeOf(version) !== 'correctness') {
     return { available: false, reason: 'issue-missing' }
   }

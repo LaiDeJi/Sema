@@ -244,7 +244,7 @@ export function latestCorrectnessReport(
 
 /**
  * The saved correctness report computed on exactly the live text. This is the
- * only state where 查看结果 may replace the primary review action; a refinement
+ * only state where 查看结果 may replace the primary review action; an improvement
  * version never matches, even when its original text is identical.
  */
 export function correctnessReportForText(

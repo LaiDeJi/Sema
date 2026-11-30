@@ -619,11 +619,11 @@
     "resolved": "已解决",
     "modeGroup": "工作区",
     "modeCorrectness": "检查错误",
-    "modeRefinement": "目标水平示范",
+    "modeImprovement": "目标水平示范",
     "modeCorrectnessShort": "检查",
-    "modeRefinementShort": "示范",
-    "refine": "生成目标水平示范",
-    "refineAgain": "重新生成示范",
+    "modeImprovementShort": "示范",
+    "improve": "生成目标水平示范",
+    "improveAgain": "重新生成示范",
     "revisionBreakdown": "已解决 {{resolved}} 条，仍待修改 {{remaining}} 条，新发现 {{new}} 条。",
     "remainingChip": "上次未改完",
     "modeWriting": "写作",
@@ -632,8 +632,8 @@
     "checkAgain": "重新检查",
     "emptyCorrectnessTitle": "还没有检查错误",
     "emptyCorrectnessBody": "这篇文稿还没有保存的检查结果。检查后会在这里显示明确的错误和逐条讲解。",
-    "emptyRefinementTitle": "还没有目标水平示范",
-    "emptyRefinementBody": "这篇文稿还没有保存的示范。生成后可对照完整的目标水平版本，并查看教学提示。"
+    "emptyImprovementTitle": "还没有目标水平示范",
+    "emptyImprovementBody": "这篇文稿还没有保存的示范。生成后可对照完整的目标水平版本，并查看教学提示。"
   },
   "runNotice": {
     "feedbackTitle": "批改已完成",
@@ -660,11 +660,11 @@
     "viewTopics": "查看选题",
     "viewDrills": "查看专项练习",
     "dismiss": "知道了",
-    "refinementTitle": "示范已完成",
-    "refinementDone": "写作里有新的目标水平示范可以查看。",
-    "refinementFailed": "这次示范没能完成，回到写作可以重试。"
+    "improvementTitle": "示范已完成",
+    "improvementDone": "写作里有新的目标水平示范可以查看。",
+    "improvementFailed": "这次示范没能完成，回到写作可以重试。"
   },
-  "refinement": {
+  "improvement": {
     "label": "目标水平示范（只读）",
     "title": "目标水平示范",
     "legend": "绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。",
@@ -673,7 +673,7 @@
     "copyNotes": "复制教学提示",
     "copiedNotes": "已复制教学提示。",
     "originalLabel": "你的原文",
-    "refinedLabel": "目标水平示范",
+    "improvedLabel": "目标水平示范",
     "goal": "目标 {{level}}",
     "notesTitle": "教学提示",
     "notesCount_one": "{{count}} 条",

@@ -93,31 +93,31 @@ describe('renderer review availability', () => {
   })
 })
 
-describe('refinement availability', () => {
-  const refinement = version({
-    mode: 'refinement',
+describe('improvement availability', () => {
+  const improvement = version({
+    mode: 'improvement',
     issues: [],
     summaryL1: undefined,
     estimatedLevel: undefined,
-    refinement: {
+    improvement: {
       text: 'The library offers its neighbors a quiet reading room.',
       notesL1: ['用 offer 更自然。', '句子结构清楚。', '语气保持克制。'],
       goalLevel: { framework: 'cefr', level: 'B1' }
     }
   })
 
-  it('accepts a complete refinement without correctness-only fields', () => {
-    expect(reviewIsDisplayable(refinement)).toBe(true)
+  it('accepts a complete improvement without correctness-only fields', () => {
+    expect(reviewIsDisplayable(improvement)).toBe(true)
     expect(
-      reviewPresentation(refinement, { snapshotOpen: true, running: false, runFailed: false })
+      reviewPresentation(improvement, { snapshotOpen: true, running: false, runFailed: false })
     ).toMatchObject({ available: true, reviewing: true })
   })
 
   it('rejects placeholder teaching notes', () => {
     const stored = version({
-      ...refinement,
-      refinement: {
-        ...refinement.refinement!,
+      ...improvement,
+      improvement: {
+        ...improvement.improvement!,
         notesL1: ['test', '句子结构清楚。', '语气保持克制。']
       }
     })
@@ -125,12 +125,12 @@ describe('refinement availability', () => {
     expect(invalidReviewFields(stored)).toEqual(['notesL1.0'])
   })
 
-  it('keeps a short legacy refinement displayable so the pane can label it incomplete', () => {
+  it('keeps a short legacy improvement displayable so the pane can label it incomplete', () => {
     const stored = version({
-      ...refinement,
+      ...improvement,
       text: Array.from({ length: 280 }, (_, index) => `word${index}`).join(' '),
-      refinement: {
-        ...refinement.refinement!,
+      improvement: {
+        ...improvement.improvement!,
         text: Array.from({ length: 38 }, (_, index) => `short${index}`).join(' ')
       }
     })

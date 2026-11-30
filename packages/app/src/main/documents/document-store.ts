@@ -35,6 +35,7 @@ import {
 import { writeFileAtomic } from '../connection/atomic-write'
 import { safeId } from '../ids'
 import { createKeyedQueue } from '../keyed-queue'
+import { normalizeLegacyImprovementDocument } from './migrate-improvement-modes'
 
 /**
  * One `profiles/<id>/documents/<documentId>.json` per document
@@ -57,11 +58,11 @@ export interface DocumentStore {
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
   /** Settle: append the version, or replace the latest report for unchanged text. */
   applyReview(profileId: string, documentId: string, review: ReviewInput): Promise<ReviewResult>
-  /** Mode 2: appends one immutable refinement version; never touches the draft. */
-  applyRefinement(
+  /** Mode 2: appends one immutable improvement version; never touches the draft. */
+  applyImprovement(
     profileId: string,
     documentId: string,
-    refinement: RefinementInput
+    improvement: ImprovementInput
   ): Promise<ReviewResult>
   /** Appends one follow-up message to a version's issue thread, atomically. */
   appendDiscussionMessage(
@@ -90,15 +91,15 @@ export interface ReviewInput {
   elapsedMs: number
 }
 
-/** Everything a settled refinement run contributes to one version. */
-export interface RefinementInput {
-  /** The learner's original immutable text, never the refined output. */
+/** Everything a settled improvement run contributes to one version. */
+export interface ImprovementInput {
+  /** The learner's original immutable text, never the improved output. */
   text: string
   wordCount: number
   model: string
   effort?: ReasoningEffort
   elapsedMs: number
-  refinement: {
+  improvement: {
     text: string
     notesL1: string[]
     goalLevel: LevelRef
@@ -237,7 +238,11 @@ export function createDocumentStore(
     } catch (error) {
       throw new Error('document-invalid', { cause: error })
     }
-    const parsed = DocumentSchema.safeParse(stripLegacyRunSettings(raw))
+    // The startup migration normally renames legacy `refinement` versions on
+    // disk. This read-time fallback keeps them readable if that pass was
+    // skipped or failed; it never writes and preserves the canonical payload.
+    const normalized = normalizeLegacyImprovementDocument(stripLegacyRunSettings(raw))
+    const parsed = DocumentSchema.safeParse(normalized.value)
     if (!parsed.success) throw new Error('document-invalid')
     if (parsed.data.id !== documentId) throw new Error('document-invalid')
     return parsed.data
@@ -438,7 +443,7 @@ export function createDocumentStore(
         const latest = existing.versions.at(-1)
         // Unchanged correctness text replaces that version's report; the id and
         // position stay, so journal events already filed for it still address
-        // the same snapshot. A refinement version is a different kind of
+        // the same snapshot. An improvement version is a different kind of
         // snapshot and is never replaced by a correctness report.
         const latestIsCorrectness = latest !== undefined && reviewModeOf(latest) === 'correctness'
         const replaced = latestIsCorrectness && latest.text === review.text
@@ -484,7 +489,7 @@ export function createDocumentStore(
       })
     },
 
-    async applyRefinement(profileId, documentId, review) {
+    async applyImprovement(profileId, documentId, review) {
       await readProfile(profileId)
       return serialize(profileId, documentId, async () => {
         const existing = await read(profileId, documentId)
@@ -492,21 +497,21 @@ export function createDocumentStore(
           id: newVersionId(),
           documentId,
           reviewedAt: now(),
-          mode: 'refinement',
+          mode: 'improvement',
           text: review.text,
           issues: [],
           wordCount: review.wordCount,
           model: review.model,
           ...(review.effort !== undefined ? { effort: review.effort } : {}),
           elapsedMs: review.elapsedMs,
-          refinement: {
-            text: review.refinement.text,
-            notesL1: review.refinement.notesL1,
-            goalLevel: review.refinement.goalLevel
+          improvement: {
+            text: review.improvement.text,
+            notesL1: review.improvement.notesL1,
+            goalLevel: review.improvement.goalLevel
           }
         })
 
-        // A refinement is immutable and new each time; always append. It never
+        // An improvement is immutable and new each time; always append. It never
         // carries issues or discussions, and it never creates a journal event.
         const updated: Document = { ...existing, versions: [...existing.versions, version] }
         await write(updated, profileId)

@@ -1,12 +1,12 @@
 export interface DiffRun {
   text: string
-  /** True for wording the refinement changed; never an error judgement. */
+  /** True for wording the improvement changed; never an error judgement. */
   changed: boolean
 }
 
-export interface RefinementDiff {
+export interface ImprovementDiff {
   original: DiffRun[]
-  refined: DiffRun[]
+  improved: DiffRun[]
 }
 
 /**
@@ -34,12 +34,12 @@ function pushRun(runs: DiffRun[], text: string, changed: boolean): void {
 
 /**
  * Word-level longest-common-subsequence diff between the learner's draft and
- * the refined text. The output is only a reading aid: unchanged prose stays
- * plain, replaced words get a grey strike in the original column, and refined
- * words get green marking in the refined column. The green marks the model's
+ * the improved text. The output is only a reading aid: unchanged prose stays
+ * plain, replaced words get a grey strike in the original column, and improved
+ * words get green marking in the improved column. The green marks the model's
  * wording, not an error.
  */
-export function refinementDiff(before: string, after: string): RefinementDiff {
+export function improvementDiff(before: string, after: string): ImprovementDiff {
   const left = tokenize(before)
   const right = tokenize(after)
   const width = right.length + 1
@@ -55,20 +55,20 @@ export function refinementDiff(before: string, after: string): RefinementDiff {
   }
 
   const original: DiffRun[] = []
-  const refined: DiffRun[] = []
+  const improved: DiffRun[] = []
   let i = 0
   let j = 0
   while (i < left.length && j < right.length) {
     if (left[i] === right[j]) {
       pushRun(original, left[i]!, false)
-      pushRun(refined, right[j]!, false)
+      pushRun(improved, right[j]!, false)
       i += 1
       j += 1
     } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
       pushRun(original, left[i]!, !isWhitespace(left[i]!))
       i += 1
     } else {
-      pushRun(refined, right[j]!, !isWhitespace(right[j]!))
+      pushRun(improved, right[j]!, !isWhitespace(right[j]!))
       j += 1
     }
   }
@@ -77,9 +77,9 @@ export function refinementDiff(before: string, after: string): RefinementDiff {
     i += 1
   }
   while (j < right.length) {
-    pushRun(refined, right[j]!, !isWhitespace(right[j]!))
+    pushRun(improved, right[j]!, !isWhitespace(right[j]!))
     j += 1
   }
 
-  return { original, refined }
+  return { original, improved }
 }

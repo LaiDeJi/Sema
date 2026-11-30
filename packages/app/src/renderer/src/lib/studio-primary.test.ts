@@ -9,7 +9,7 @@ const base: StudioPrimaryState = {
   running: false,
   workspace: 'writing',
   hasCorrectnessReport: true,
-  hasRefinementReport: true,
+  hasImprovementReport: true,
   correctnessTextUnchanged: false,
   reviewing: false
 }
@@ -19,7 +19,7 @@ describe('studio primary action', () => {
     expect(studioPrimaryAction({ ...base, running: true })).toBe('cancel')
   })
 
-  it('keeps Writing on Check errors even when refinement is remembered', () => {
+  it('keeps Writing on Check errors even when improvement is remembered', () => {
     expect(studioPrimaryAction({ ...base, workspace: 'writing' })).toBe('check')
     expect(studioPrimaryLabelKey('check', { ...base, workspace: 'writing' })).toBe(
       'actions.getFeedback'
@@ -31,7 +31,7 @@ describe('studio primary action', () => {
       studioPrimaryAction({
         ...base,
         workspace: 'correctness',
-        hasRefinementReport: true
+        hasImprovementReport: true
       })
     ).toBe('check')
     expect(
@@ -43,21 +43,21 @@ describe('studio primary action', () => {
     ).toBe('feedback.checkAgain')
   })
 
-  it('lets the visible refinement workspace own Generate another model', () => {
+  it('lets the visible improvement workspace own Improve to goal level again', () => {
     expect(
       studioPrimaryAction({
         ...base,
-        workspace: 'refinement',
+        workspace: 'improvement',
         hasCorrectnessReport: true
       })
-    ).toBe('refine')
+    ).toBe('improve')
     expect(
-      studioPrimaryLabelKey('refine', {
+      studioPrimaryLabelKey('improve', {
         ...base,
-        workspace: 'refinement',
-        hasRefinementReport: true
+        workspace: 'improvement',
+        hasImprovementReport: true
       })
-    ).toBe('feedback.refineAgain')
+    ).toBe('feedback.improveAgain')
   })
 
   it('opens a matching saved result only inside correctness', () => {
@@ -78,10 +78,10 @@ describe('studio primary action', () => {
     expect(
       studioPrimaryAction({
         ...base,
-        workspace: 'refinement',
+        workspace: 'improvement',
         correctnessTextUnchanged: true
       })
-    ).toBe('refine')
+    ).toBe('improve')
   })
 
   it('never uses view-result while the report is already open', () => {

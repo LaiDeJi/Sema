@@ -1,9 +1,9 @@
 import {
   FeedbackOutputSchema,
-  RefinementOutputSchema,
+  ImprovementOutputSchema,
   RevisionFeedbackOutputSchema,
   type FeedbackOutput,
-  type RefinementOutput,
+  type ImprovementOutput,
   type RevisionFeedbackOutput
 } from '@sema/shared'
 import {
@@ -20,7 +20,7 @@ import {
  */
 export type FeedbackStreamInput = ObjectStreamInput
 
-export type StudioRunOutput = FeedbackOutput | RevisionFeedbackOutput | RefinementOutput
+export type StudioRunOutput = FeedbackOutput | RevisionFeedbackOutput | ImprovementOutput
 
 export interface FeedbackProvider {
   stream(input: FeedbackStreamInput): Promise<StudioRunOutput>
@@ -55,14 +55,14 @@ export function createRevisionProvider(
   }
 }
 
-export function createRefinementProvider(
+export function createImprovementProvider(
   snapshot: ProviderSnapshot,
   deps: ProviderDeps = {}
 ): FeedbackProvider {
-  const stream = createObjectStream(snapshot, RefinementOutputSchema, deps)
+  const stream = createObjectStream(snapshot, ImprovementOutputSchema, deps)
   return {
     async stream(input) {
-      return RefinementOutputSchema.parse(await stream.stream(input))
+      return ImprovementOutputSchema.parse(await stream.stream(input))
     }
   }
 }

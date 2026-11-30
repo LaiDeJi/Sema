@@ -37,7 +37,7 @@ import {
   type NewDocumentPrefill,
   type NewDocumentSubmission
 } from './new-document-panel'
-import { RefinementPane } from './refinement-pane'
+import { ImprovementPane } from './improvement-pane'
 import { ReviewEmptyPanel } from './review-empty-panel'
 import { ReviewPane } from './review-pane'
 import { TopBar } from './top-bar'
@@ -69,7 +69,7 @@ export interface StudioSurfaceProps {
  *
  * - write mode: one manuscript column, no inspector;
  * - correctness: immutable marked text plus the issue inspector;
- * - refinement: original and goal-level exemplar in two columns, with a
+ * - improvement: original and goal-level exemplar in two columns, with a
  *   collapsible teaching-notes strip.
  *
  * Main is the only durable copy of the document. A feedback run belongs to
@@ -360,10 +360,10 @@ export function StudioSurface({
     dispatchReview({ type: 'select-version', versionId, mode: selectedMode })
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     announce(
-      selectedMode === 'refinement'
-        ? t('refinement.announceVersion', {
+      selectedMode === 'improvement'
+        ? t('improvement.announceVersion', {
             version: versionLabel(session.document.versions, versionId) ?? '',
-            count: version.refinement?.notesL1.length ?? 0
+            count: version.improvement?.notesL1.length ?? 0
           })
         : t('feedback.announceVersion', {
             version: versionLabel(session.document.versions, versionId) ?? '',
@@ -383,10 +383,10 @@ export function StudioSurface({
     dispatchReview({ type: 'change-mode', mode: next, versionId: latest?.id ?? null })
     if (latest) {
       announce(
-        next === 'refinement'
-          ? t('refinement.announceVersion', {
+        next === 'improvement'
+          ? t('improvement.announceVersion', {
               version: versionLabel(versions, latest.id) ?? '',
-              count: latest.refinement?.notesL1.length ?? 0
+              count: latest.improvement?.notesL1.length ?? 0
             })
           : t('feedback.announceVersion', {
               version: versionLabel(versions, latest.id) ?? '',
@@ -494,7 +494,7 @@ export function StudioSurface({
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
         hasCorrectnessReport={correctnessReportAvailable}
-        hasRefinementReport={versions.some((version) => reviewModeOf(version) === 'refinement')}
+        hasImprovementReport={versions.some((version) => reviewModeOf(version) === 'improvement')}
         workspace={workspace}
         onModeChange={changeMode}
         onStart={(nextMode) => void startRun(nextMode)}
@@ -509,13 +509,13 @@ export function StudioSurface({
         aria-busy={running || undefined}
       >
         {reviewing && reviewVersion ? (
-          reviewModeOf(reviewVersion) === 'refinement' ? (
-            <RefinementPane
+          reviewModeOf(reviewVersion) === 'improvement' ? (
+            <ImprovementPane
               document={session.document!}
               version={reviewVersion}
               profile={profile}
               onAnnounce={announce}
-              onRegenerate={() => void startRun('refinement')}
+              onRegenerate={() => void startRun('improvement')}
             />
           ) : (
             <div className="flex min-h-0 flex-1 overflow-hidden max-[620px]:flex-col">
@@ -699,8 +699,8 @@ export function StudioSurface({
                 >
                   <div className="run-hairline" aria-hidden="true" />
                   <p className="mt-3 text-control font-medium text-ink">
-                    {activeMode === 'refinement'
-                      ? t('refinement.generating')
+                    {activeMode === 'improvement'
+                      ? t('improvement.generating')
                       : t('feedback.reviewing')}
                   </p>
                   {activeMode === 'correctness' && (run?.issuesReceived ?? 0) > 0 && (

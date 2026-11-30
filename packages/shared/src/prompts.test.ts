@@ -5,7 +5,7 @@ import {
   buildDrillJudgeMessages,
   buildFeedbackMessages,
   buildIssueDiscussionMessages,
-  buildRefinementMessages,
+  buildImprovementMessages,
   buildRevisionFeedbackMessages,
   buildSecondOpinionMessages,
   buildTopicMessages,
@@ -102,12 +102,12 @@ describe('correctness-only review scope', () => {
     scenarios: ['daily diary']
   }
 
-  it('reports clear errors only and sends optional wording to refinement', () => {
+  it('reports clear errors only without routing to other features', () => {
     const { system } = buildFeedbackMessages(input)
     expect(system).toContain('clear errors')
     expect(system).toContain('misspellings, grammar mistakes, punctuation mistakes')
     expect(system).toContain('Do not report optional style')
-    expect(system).toContain('goal-level refinement')
+    expect(system).not.toContain('goal-level improvement')
     expect(system).toContain('empty issues array')
   })
 
@@ -130,6 +130,7 @@ describe('correctness-only review scope', () => {
     expect(system).toContain('resolvedIssueIds')
     expect(system).toContain('priorIssueId')
     expect(system).toContain('Do not report optional style')
+    expect(system).not.toContain('goal-level improvement')
     expect(prompt).toContain('id: i1')
     expect(prompt).toContain('quote: "go"')
     expect(prompt).toContain('Previous reviewed text (context only')
@@ -138,7 +139,7 @@ describe('correctness-only review scope', () => {
   })
 })
 
-describe('goal-level refinement prompt', () => {
+describe('goal-level improvement prompt', () => {
   const input = {
     text: 'Last weekend I go to a coffee shop.',
     l1: '简体中文',
@@ -147,19 +148,22 @@ describe('goal-level refinement prompt', () => {
     scenarios: ['daily diary']
   }
 
-  it('uses the learner-selected level and preserves meaning, facts, details, and voice', () => {
-    const { system, prompt } = buildRefinementMessages(input)
+  it('keeps free writing faithful to meaning, facts, details, and voice', () => {
+    const { system, prompt } = buildImprovementMessages(input)
     expect(system).toContain('CEFR B1')
     expect(system).toContain('selected by the learner')
     expect(system).toContain('meaning, facts, details, stance, and voice')
+    expect(system).toContain('do not add new material')
     expect(system).toContain('Do not add new facts')
+    expect(system).not.toContain('topic assignment defines the essay requirements')
     expect(prompt).toContain("learner's own selection, not an estimate")
+    expect(prompt).not.toContain('Topic assignment')
     expect(prompt).toContain(input.text)
   })
 
   it('asks for one complete text and 3-5 L1 teaching notes with no issue list', () => {
-    const { system } = buildRefinementMessages(input)
-    expect(system).toContain('refinedText')
+    const { system } = buildImprovementMessages(input)
+    expect(system).toContain('improvedText')
     expect(system).toContain('3 to 5 teaching notes')
     expect(system).toContain('简体中文')
     expect(system).toContain('Never output an issues array')
@@ -276,7 +280,7 @@ describe('shared prompt contract', () => {
     expect(feedback.system).toContain('daily diary')
 
     for (const messages of [
-      buildRefinementMessages(input),
+      buildImprovementMessages(input),
       buildRevisionFeedbackMessages({ ...input, priorIssues: [] }),
       buildIssueDiscussionMessages({
         ...input,
@@ -338,8 +342,8 @@ describe('shared prompt contract', () => {
     expect(system).toContain('list every prior id in resolvedIssueIds')
   })
 
-  it('tells refinement to keep the full length while arranging paragraphs naturally', () => {
-    const { system, prompt } = buildRefinementMessages({
+  it('tells improvement to keep the full length while arranging paragraphs naturally', () => {
+    const { system, prompt } = buildImprovementMessages({
       ...input,
       unit: 'word',
       targetWords: 100

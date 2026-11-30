@@ -73,7 +73,7 @@ function renderTopBar(overrides: Partial<TopBarProps> = {}): string {
       targetLanguage="en"
       onSelectVersion={noop}
       hasCorrectnessReport
-      hasRefinementReport
+      hasImprovementReport
       workspace="writing"
       onModeChange={noop}
       onStart={noop}
@@ -145,7 +145,7 @@ describe('studio workspace switch', () => {
     const html = renderTopBar()
     expect(html).toContain('data-mode="writing"')
     expect(html).toContain('data-mode="correctness"')
-    expect(html).toContain('data-mode="refinement"')
+    expect(html).toContain('data-mode="improvement"')
     expect(html).toContain('写作')
     expect(html).toContain('检查错误')
     expect(html).toContain('目标水平示范')
@@ -161,21 +161,21 @@ describe('studio workspace switch', () => {
 
     // A selected mode with no saved result still owns the workspace.
     const empty = renderTopBar({
-      workspace: 'refinement',
+      workspace: 'improvement',
       reviewing: false,
-      hasRefinementReport: false
+      hasImprovementReport: false
     })
     expect(modeButtonTag(empty, 'writing')).toContain('aria-pressed="false"')
-    expect(modeButtonTag(empty, 'refinement')).toContain('aria-pressed="true"')
+    expect(modeButtonTag(empty, 'improvement')).toContain('aria-pressed="true"')
   })
 })
 
 describe('primary action labels', () => {
-  it('gives Writing both Check errors and Generate goal-level model', () => {
+  it('gives Writing both Check errors and Improve to goal level', () => {
     const html = renderTopBar({
       workspace: 'writing',
       hasCorrectnessReport: true,
-      hasRefinementReport: true
+      hasImprovementReport: true
     })
     expect(html).toContain('data-primary-action=""')
     expect(html).toContain('data-secondary-action=""')
@@ -227,15 +227,15 @@ describe('primary action labels', () => {
     expect(viewing).not.toContain('查看结果')
   })
 
-  it('uses refinement-specific labels instead of review copy', () => {
+  it('uses improvement-specific labels instead of review copy', () => {
     const first = renderTopBar({
-      workspace: 'refinement',
-      hasRefinementReport: false
+      workspace: 'improvement',
+      hasImprovementReport: false
     })
     expect(first).toContain('生成目标水平示范')
     expect(first).not.toContain('重新检查')
 
-    const again = renderTopBar({ workspace: 'refinement', hasRefinementReport: true })
+    const again = renderTopBar({ workspace: 'improvement', hasImprovementReport: true })
     expect(again).toContain('重新生成示范')
     expect(again).not.toContain('重新检查')
   })
@@ -266,7 +266,7 @@ describe('visible View feedback action', () => {
 
   it('hides while the report is already open, during a run, or without a correctness report', () => {
     expect(renderTopBar({ reviewing: true, workspace: 'correctness' })).not.toContain('查看反馈')
-    expect(renderTopBar({ workspace: 'refinement' })).not.toContain('查看反馈')
+    expect(renderTopBar({ workspace: 'improvement' })).not.toContain('查看反馈')
     expect(renderTopBar({ running: true })).not.toContain('查看反馈')
     expect(renderTopBar({ correctnessReportAvailable: false })).not.toContain('查看反馈')
   })

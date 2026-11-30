@@ -38,8 +38,8 @@ export interface TopBarProps {
   onSelectVersion: (versionId: string) => void
   /** A saved correctness report exists for the correctness workspace. */
   hasCorrectnessReport: boolean
-  /** A saved refinement exists for the refinement workspace. */
-  hasRefinementReport: boolean
+  /** A saved improvement exists for the improvement workspace. */
+  hasImprovementReport: boolean
   /** The visible workspace; the segmented control selects it explicitly. */
   workspace: StudioWorkspace
   onModeChange: (mode: ReviewMode) => void
@@ -151,7 +151,7 @@ export function TopBar({
   targetLanguage,
   onSelectVersion,
   hasCorrectnessReport,
-  hasRefinementReport,
+  hasImprovementReport,
   workspace,
   onModeChange,
   onStart,
@@ -175,7 +175,7 @@ export function TopBar({
     running,
     workspace,
     hasCorrectnessReport,
-    hasRefinementReport,
+    hasImprovementReport,
     correctnessTextUnchanged,
     reviewing
   }
@@ -308,20 +308,20 @@ export function TopBar({
           aria-label={t('feedback.modeGroup')}
           className="flex shrink-0 items-center rounded-token border border-line-strong p-0.5"
         >
-          {(['writing', 'correctness', 'refinement'] as const).map((value) => {
+          {(['writing', 'correctness', 'improvement'] as const).map((value) => {
             const active = value === workspace
             const fullLabel =
               value === 'writing'
                 ? t('feedback.modeWriting')
                 : value === 'correctness'
                   ? t('feedback.modeCorrectness')
-                  : t('feedback.modeRefinement')
+                  : t('feedback.modeImprovement')
             const shortLabel =
               value === 'writing'
                 ? t('feedback.modeWritingShort')
                 : value === 'correctness'
                   ? t('feedback.modeCorrectnessShort')
-                  : t('feedback.modeRefinementShort')
+                  : t('feedback.modeImprovementShort')
             return (
               <button
                 key={value}
@@ -382,14 +382,14 @@ export function TopBar({
           )}
         </div>
 
-        {secondaryAction === 'refine' && (
+        {secondaryAction === 'improve' && (
           <Button
             data-secondary-action=""
             variant="outline"
             disabled={blocked}
-            onClick={() => onStart('refinement')}
+            onClick={() => onStart('improvement')}
           >
-            {t('feedback.refine')}
+            {t('feedback.improve')}
           </Button>
         )}
 

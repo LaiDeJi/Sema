@@ -27,11 +27,11 @@ export function ReviewEmptyPanel({
   onStart
 }: ReviewEmptyPanelProps): JSX.Element {
   const { t } = useTranslation()
-  const refinement = mode === 'refinement'
-  const title = refinement
-    ? t('feedback.emptyRefinementTitle')
+  const improvement = mode === 'improvement'
+  const title = improvement
+    ? t('feedback.emptyImprovementTitle')
     : t('feedback.emptyCorrectnessTitle')
-  const body = refinement ? t('feedback.emptyRefinementBody') : t('feedback.emptyCorrectnessBody')
+  const body = improvement ? t('feedback.emptyImprovementBody') : t('feedback.emptyCorrectnessBody')
 
   return (
     <section
@@ -44,7 +44,7 @@ export function ReviewEmptyPanel({
         <p className="mt-2 text-[12.5px] leading-[1.8] text-ink-2">{body}</p>
         <div className="mt-5 flex flex-col items-center gap-2">
           <Button disabled={blocked !== null} onClick={onStart}>
-            {refinement ? t('feedback.refine') : t('feedback.correctnessTitle')}
+            {improvement ? t('feedback.improve') : t('feedback.correctnessTitle')}
           </Button>
           {blocked && (
             <p className="text-micro text-ink-3">
