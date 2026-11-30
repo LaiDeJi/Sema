@@ -86,6 +86,52 @@ describe('goal-level improvement pane', () => {
     expect(html).not.toContain('--feedback')
   })
 
+  it('renders a continuous multiword change as one marked span on each side', () => {
+    const insertedVersion: DocumentVersion = {
+      ...version,
+      text: 'I like tea.',
+      improvement: {
+        ...version.improvement!,
+        text: 'I really enjoy tea.'
+      }
+    }
+    const insertedHtml = renderToStaticMarkup(
+      <ImprovementPane
+        document={{ ...document, meta: { ...document.meta, targetWords: 4 } }}
+        version={insertedVersion}
+        profile={profile}
+        onAnnounce={() => undefined}
+      />
+    )
+
+    expect(insertedHtml).toContain('<span class="improve-inserted">really enjoy</span>')
+    expect(insertedHtml).not.toContain('<span class="improve-inserted">really</span>')
+    expect(insertedHtml).not.toContain('<span class="improve-inserted">enjoy</span>')
+    expect(insertedHtml.replace(/<[^>]*>/g, '')).toContain('I really enjoy tea.')
+
+    const deletedVersion: DocumentVersion = {
+      ...version,
+      text: 'I really enjoy tea.',
+      improvement: {
+        ...version.improvement!,
+        text: 'I like tea.'
+      }
+    }
+    const deletedHtml = renderToStaticMarkup(
+      <ImprovementPane
+        document={{ ...document, meta: { ...document.meta, targetWords: 4 } }}
+        version={deletedVersion}
+        profile={profile}
+        onAnnounce={() => undefined}
+      />
+    )
+
+    expect(deletedHtml).toContain('<span class="improve-removed">really enjoy</span>')
+    expect(deletedHtml).not.toContain('<span class="improve-removed">really</span>')
+    expect(deletedHtml).not.toContain('<span class="improve-removed">enjoy</span>')
+    expect(deletedHtml.replace(/<[^>]*>/g, '')).toContain('I really enjoy tea.')
+  })
+
   it('offers copy-only actions with a collapsible teaching-notes strip', () => {
     const html = render()
     expect(html).toContain('复制示范文本')

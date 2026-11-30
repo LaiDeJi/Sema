@@ -32,6 +32,38 @@ function pushRun(runs: DiffRun[], text: string, changed: boolean): void {
   else runs.push({ text, changed })
 }
 
+function isInlineWhitespaceRun(run: DiffRun): boolean {
+  return !run.changed && /^[ \t]+$/u.test(run.text)
+}
+
+/**
+ * A changed word, inline whitespace, then another changed word is one visual
+ * edit. Fold the whitespace into that changed run so adjacent words share one
+ * highlight or strike, while punctuation and line breaks still split runs.
+ */
+function coalesceChangedRuns(runs: DiffRun[]): DiffRun[] {
+  const coalesced: DiffRun[] = []
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index]!
+    if (!run.changed) {
+      pushRun(coalesced, run.text, false)
+      continue
+    }
+
+    let text = run.text
+    while (
+      index + 2 < runs.length &&
+      isInlineWhitespaceRun(runs[index + 1]!) &&
+      runs[index + 2]!.changed
+    ) {
+      text += runs[index + 1]!.text + runs[index + 2]!.text
+      index += 2
+    }
+    pushRun(coalesced, text, true)
+  }
+  return coalesced
+}
+
 /**
  * Word-level longest-common-subsequence diff between the learner's draft and
  * the improved text. The output is only a reading aid: unchanged prose stays
@@ -81,5 +113,8 @@ export function improvementDiff(before: string, after: string): ImprovementDiff 
     j += 1
   }
 
-  return { original, improved }
+  return {
+    original: coalesceChangedRuns(original),
+    improved: coalesceChangedRuns(improved)
+  }
 }
