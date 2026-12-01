@@ -455,12 +455,13 @@ events.push(
   })
 )
 
-// One review per settle, including the older and current months.
+// One review per settle, including the older and current months. The four
+// recent settlements are separate essays; the two older ones belong to doc1.
 events.push(
-  levelEvent(localIso(2026, 10, 18)),
-  levelEvent(localIso(2026, 10, 10)),
-  levelEvent(localIso(2026, 9, 20)),
-  levelEvent(localIso(2026, 8, 30)),
+  levelEvent(localIso(2026, 10, 18), 'doc-level-1'),
+  levelEvent(localIso(2026, 10, 10), 'doc-level-2'),
+  levelEvent(localIso(2026, 9, 20), 'doc-level-3'),
+  levelEvent(localIso(2026, 8, 30), 'doc-level-4'),
   levelEvent(localIso(2026, 7, 12), 'doc1', 'v1-seed'),
   levelEvent(localIso(2026, 4, 1, 11), 'doc1', 'v1-seed')
 )

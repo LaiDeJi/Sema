@@ -6,6 +6,7 @@ import {
   buildIssueJournalEvent,
   buildLevelJournalEvent,
   type Feedback,
+  type FrameworkId,
   type Issue,
   type JournalEvent,
   type ProfileSettings
@@ -24,7 +25,13 @@ function localIso(year: number, monthIndex: number, day: number, hour = 12): str
 
 async function fixture(
   options: {
-    extraLevels?: { id: string; at: string; level: string; framework: 'cefr' | 'jlpt' }[]
+    extraLevels?: {
+      id: string
+      at: string
+      level: string
+      framework: FrameworkId
+      documentId?: string
+    }[]
     profile?: Partial<ProfileSettings>
   } = {}
 ) {
@@ -136,7 +143,7 @@ async function fixture(
       buildLevelJournalEvent({
         id: entry.id,
         profileId: 'p1',
-        documentId: document.id,
+        documentId: entry.documentId ?? `doc-${entry.id}`,
         documentVersionId: 'v1',
         filedAt: entry.at,
         framework: entry.framework,
@@ -282,7 +289,7 @@ describe('journal reader', () => {
     expect(stored.level).toEqual({ framework: 'cefr', level: 'B1' })
   })
 
-  it('reports 再积累 N 次 under six impressions and a stored dismissal', async () => {
+  it('reports 再积累 N 篇 under six impressions and a stored dismissal', async () => {
     const f = await fixture({
       profile: {
         levelSuggestionDismissal: {

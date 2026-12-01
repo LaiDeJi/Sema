@@ -13,6 +13,7 @@ import {
   buildReviewRetractionJournalEvent,
   type JournalEvent
 } from './journal'
+import type { FrameworkId } from './levels'
 
 const DAY = 24 * 60 * 60 * 1000
 const now = new Date('2026-11-21T12:00:00.000Z')
@@ -136,14 +137,22 @@ describe('level impression thresholds', () => {
   })
 })
 
-function levelEvent(id: string, at: string, level: string, framework = 'cefr'): JournalEvent {
+/** Each id defaults to its own essay; pass documentId + version to model a re-review. */
+function levelEvent(
+  id: string,
+  at: string,
+  level: string,
+  framework: FrameworkId = 'cefr',
+  documentId = `doc-${id}`,
+  documentVersionId = 'v1'
+): JournalEvent {
   return buildLevelJournalEvent({
     id,
     profileId: 'p1',
-    documentId: 'd1',
-    documentVersionId: 'v1',
+    documentId,
+    documentVersionId,
     filedAt: at,
-    framework: framework as 'cefr',
+    framework,
     level
   })
 }
@@ -209,7 +218,7 @@ describe('journal level impressions read', () => {
     expect(LevelImpressionsReadSchema.safeParse(read).success).toBe(true)
   })
 
-  it('shows 再积累 N 次 progress under six impressions', () => {
+  it('shows 再积累 N 篇 progress under six impressions', () => {
     const events = Array.from({ length: 4 }, (_, index) =>
       levelEvent(`e${index}`, daysAgo(index * 5), 'N2', 'jlpt')
     )
@@ -237,7 +246,7 @@ describe('journal level impressions read', () => {
     expect(read.suggestion?.suggestedLevel).toBe('B2')
   })
 
-  it('suppresses the same suggestion while dismissed, and shows it again after five new reviews', () => {
+  it('suppresses the same suggestion while dismissed, and shows it again after five new essays', () => {
     const dismissal = { at: daysAgo(20), framework: 'cefr' as const, level: 'B2' }
     // Six impressions, all before the dismissal and spanning 20 days.
     const before = Array.from({ length: 6 }, (_, index) =>
@@ -293,15 +302,17 @@ describe('journal level impressions read', () => {
     const fresh = Array.from({ length: 5 }, (_, index) =>
       levelEvent(`new-${index}`, daysAgo(index + 1), 'B2')
     )
-    const retraction = buildReviewRetractionJournalEvent({
-      id: 'retract-new',
-      profileId: 'p1',
-      documentId: 'd1',
-      documentVersionId: 'v1',
-      filedAt: daysAgo(0),
-      targetEventIds: fresh.map((event) => event.id),
-      invalidFields: ['summaryL1']
-    })
+    const retractions = fresh.map((event, index) =>
+      buildReviewRetractionJournalEvent({
+        id: `retract-new-${index}`,
+        profileId: 'p1',
+        documentId: `doc-new-${index}`,
+        documentVersionId: 'v1',
+        filedAt: daysAgo(0),
+        targetEventIds: [event.id],
+        invalidFields: ['summaryL1']
+      })
+    )
     const revealed = levelImpressions(
       [...before, ...fresh],
       { framework: 'cefr', level: 'B1' },
@@ -311,7 +322,7 @@ describe('journal level impressions read', () => {
     expect(revealed.dismissed).toBe(false)
 
     const retracted = levelImpressions(
-      [...before, ...fresh, retraction],
+      [...before, ...fresh, ...retractions],
       { framework: 'cefr', level: 'B1' },
       dismissal,
       now
@@ -326,6 +337,150 @@ describe('journal level impressions read', () => {
       'old-1',
       'old-0'
     ])
+  })
+
+  it('counts one essay once, keeping its earliest analysis across re-reviews', () => {
+    const events = [
+      levelEvent('essay-first', daysAgo(20), 'B1', 'cefr', 'essay'),
+      levelEvent('essay-again', daysAgo(2), 'B2', 'cefr', 'essay', 'v2'),
+      ...Array.from({ length: 5 }, (_, index) =>
+        levelEvent(`peer-${index}`, daysAgo(18 - index * 3), 'B2')
+      )
+    ]
+
+    const read = levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)
+    const ids = read.impressions.map((entry) => entry.eventId)
+
+    expect(ids).toContain('essay-first')
+    expect(ids).not.toContain('essay-again')
+    expect(read.impressions).toHaveLength(6)
+    // Counting the re-review would make it six of six; first analyses only is five.
+    expect(read.suggestion?.count).toBe(5)
+    expect(read.suggestion?.evidenceLevel).toBe('B2')
+  })
+
+  it('keeps a document first analysis even when a target change moves it to another framework', () => {
+    const events = [
+      levelEvent('essay-jlpt', daysAgo(20), 'N2', 'jlpt', 'essay'),
+      levelEvent('essay-cefr', daysAgo(2), 'B2', 'cefr', 'essay', 'v2'),
+      ...Array.from({ length: 5 }, (_, index) =>
+        levelEvent(`peer-${index}`, daysAgo(18 - index * 3), 'B2')
+      )
+    ]
+
+    const read = levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)
+    const ids = read.impressions.map((entry) => entry.eventId)
+
+    expect(ids).not.toContain('essay-cefr')
+    expect(read.impressions).toHaveLength(5)
+    expect(read.suggestion).toBeNull()
+  })
+
+  it('hands first place to the next valid analysis after a retracted first review', () => {
+    const retraction = buildReviewRetractionJournalEvent({
+      id: 'retract-essay',
+      profileId: 'p1',
+      documentId: 'essay',
+      documentVersionId: 'v1',
+      filedAt: daysAgo(24),
+      targetEventIds: ['essay-bad'],
+      invalidFields: ['summaryL1']
+    })
+    const events = [
+      levelEvent('essay-bad', daysAgo(25), 'A2', 'cefr', 'essay'),
+      retraction,
+      levelEvent('essay-good', daysAgo(20), 'B2', 'cefr', 'essay', 'v2'),
+      levelEvent('essay-later', daysAgo(2), 'C1', 'cefr', 'essay', 'v3'),
+      ...Array.from({ length: 5 }, (_, index) =>
+        levelEvent(`peer-${index}`, daysAgo(18 - index * 3), 'B2')
+      )
+    ]
+
+    const read = levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)
+    const ids = read.impressions.map((entry) => entry.eventId)
+
+    expect(ids).toContain('essay-good')
+    expect(ids).not.toContain('essay-bad')
+    expect(ids).not.toContain('essay-later')
+    expect(read.impressions).toHaveLength(6)
+    expect(read.suggestion?.count).toBe(6)
+  })
+
+  it('counts five further essays, not five re-reviews of one, after 先不改', () => {
+    const dismissal = { at: daysAgo(20), framework: 'cefr' as const, level: 'B2' }
+    // Six old essays across 20 days, all before the dismissal.
+    const before = Array.from({ length: 6 }, (_, index) =>
+      levelEvent(`old-${index}`, daysAgo(45 - index * 4), 'B2')
+    )
+    // One essay re-reviewed five times after the dismissal.
+    const retried = Array.from({ length: 5 }, (_, index) =>
+      levelEvent(`retry-${index}`, daysAgo(15 - index * 3), 'B2', 'cefr', 'retry', `v${index + 2}`)
+    )
+
+    const suppressed = levelImpressions(
+      [...before, ...retried],
+      { framework: 'cefr', level: 'B1' },
+      dismissal,
+      now
+    )
+    expect(suppressed.impressions).toHaveLength(6)
+    expect(suppressed.dismissed).toBe(true)
+    expect(suppressed.suggestion).toBeNull()
+
+    // Four more essays reach the five further essays the reset waits for.
+    const further = Array.from({ length: 4 }, (_, index) =>
+      levelEvent(`fresh-${index}`, daysAgo(14 - index * 3), 'B2')
+    )
+    const revealed = levelImpressions(
+      [...before, ...retried, ...further],
+      { framework: 'cefr', level: 'B1' },
+      dismissal,
+      now
+    )
+    expect(revealed.dismissed).toBe(false)
+    expect(revealed.suggestion?.suggestedLevel).toBe('B2')
+  })
+
+  it('keeps each essay first analysis when several documents were re-reviewed', () => {
+    const events = [
+      levelEvent('a-first', daysAgo(21), 'B2', 'cefr', 'doc-a'),
+      levelEvent('a-later', daysAgo(3), 'A1', 'cefr', 'doc-a', 'v2'),
+      levelEvent('b-first', daysAgo(19), 'B2', 'cefr', 'doc-b'),
+      levelEvent('b-later', daysAgo(2), 'C1', 'cefr', 'doc-b', 'v2'),
+      ...Array.from({ length: 4 }, (_, index) =>
+        levelEvent(`peer-${index}`, daysAgo(16 - index * 3), 'B2')
+      )
+    ]
+
+    const read = levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)
+    const ids = read.impressions.map((entry) => entry.eventId)
+
+    expect(read.impressions).toHaveLength(6)
+    expect(ids).toContain('a-first')
+    expect(ids).toContain('b-first')
+    expect(ids).not.toContain('a-later')
+    expect(ids).not.toContain('b-later')
+    // Later contrary estimates would have broken the six-way agreement.
+    expect(read.suggestion?.count).toBe(6)
+  })
+
+  it('breaks a same-timestamp tie by event id so the first analysis is deterministic', () => {
+    const events = [
+      levelEvent('b', daysAgo(10), 'C1', 'cefr', 'doc-tie'),
+      levelEvent('a', daysAgo(10), 'B2', 'cefr', 'doc-tie'),
+      ...Array.from({ length: 5 }, (_, index) =>
+        levelEvent(`peer-${index}`, daysAgo(20 - index * 3), 'B2')
+      )
+    ]
+
+    const ids = levelImpressions(
+      events,
+      { framework: 'cefr', level: 'B1' },
+      null,
+      now
+    ).impressions.map((entry) => entry.eventId)
+    expect(ids).toContain('a')
+    expect(ids).not.toContain('b')
   })
 
   it('ignores issue and exclusion events for the evidence', () => {

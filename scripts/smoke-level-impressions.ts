@@ -16,7 +16,7 @@ import type { ProfileSettings } from '../packages/shared/src/profile.ts'
  * Covers: six impressions -> suggestion; zero-issue reviews still count; apply
  * and undo through profile:update only (the journal file is byte-identical);
  * 先不改 stores { at, framework, level } and 重新查看 clears it; the rail and
- * current level refresh; four impressions show 再积累 2 次; JLPT and CEFR
+ * current level refresh; four essays show 再积累 2 篇; JLPT and CEFR
  * evidence never mix; the 14-day span blocks a suggestion.
  */
 const userData = process.env.SEMA_USER_DATA
@@ -266,7 +266,7 @@ try {
   check(p1.includes('0 条错题 · 6 次批改'), 'zero-issue reviews count', '0 issues · 6 reviews')
   check(p1.includes('你现在选的是 B1'), 'the current level is shown')
   check(
-    p1.includes('最近 6 次批改里，有 5 次认为你到了 CEFR B2。你现在选的是 B1。'),
+    p1.includes('最近 6 篇里，有 5 篇的首次估算为 CEFR B2。你现在选的是 B1。'),
     'the evidence names five of six and the framework'
   )
   check(p1.includes('估算仅供参考，不会自动改动你的水平。'), 'the estimate is informative only')
@@ -346,7 +346,7 @@ try {
   await switchProfile('陳')
   await waitText('你现在选的是 N3', 'profile switch reloads the band')
   await waitFor(`${filledSlotsExpr} === 4`, 'only current-framework impressions fill slots')
-  await waitText('再积累 2 次', 'four impressions show progress')
+  await waitText('再积累 2 篇', 'four impressions show progress')
   check(!(await hasButton('改为 N2')), 'four impressions do not fire the rule')
   check((await filledSlots()) === 4, 'only current-framework impressions fill slots')
   check((await emptySlots()) === 2, 'two dashed slots remain')
@@ -359,7 +359,7 @@ try {
 
   // p3: stored 先不改 hides the card; 重新查看 brings it back.
   await switchProfile('佐藤')
-  await waitText('已先不改。再有 5 次批改后，这条建议会重新出现。', 'stored dismissal is shown')
+  await waitText('已先不改。再有 5 篇之后，这条建议会重新出现。', 'stored dismissal is shown')
   await waitButton('重新查看', '重新查看 is available while dismissed')
   check(await hasButton('重新查看'), '重新查看 is available while dismissed')
   check(!(await hasButton('改为 B2')), 'a dismissed suggestion stays hidden')

@@ -140,21 +140,33 @@ This reverses the original resolution's "no marker" note; the revisit condition
 
 One level impression is recorded per settled feedback run, even when the run has
 zero issues or an unchanged text, and it carries the framework (`CEFR B2`,
-`JLPT N2`, …), never a bare level (#7, #9). The band shows the last six impressions within 90 days for the
+`JLPT N2`, …), never a bare level (#7, #9). The band reads only each essay's
+**first settled analysis**: re-reviewing an improved draft files more `level`
+events (and the studio still shows every run's estimate), but those later
+estimates never enter the band, so an improvement loop cannot skew the evidence
+toward the improved text. The journal stays append-only; this is a read-side
+dedupe, and existing ledgers reproject automatically. The dedupe runs on visible
+events, so a review-retracted first analysis hands first place to the essay's
+next valid review. It is per document and runs before the framework filter, so a
+later re-review under a changed target does not replace the essay's first
+analysis.
+
+The band shows the first analyses of the last six essays within 90 days for the
 profile's current framework, alongside the current level. A suggestion appears
 only when at least five of those six point at one band other than the current
 level and the six span at least 14 days. It moves one step only (even when the
 estimates point farther), states the evidence
-(`最近 6 次批改里，有 5 次 … 你现在选的是 B1.`), and offers `改为 B2` /
+(`最近 6 篇里，有 5 篇的首次估算 … 你现在选的是 B1.`), and offers `改为 B2` /
 `先不改` (#9).
 
 Apply is an explicit user action that writes the profile level; `撤销` reverses
-it; `先不改` suppresses the same suggestion until five new reviews, with
-`重新查看` available. Nothing is written without the click. Impressions from
-another framework are excluded (e.g. after a target change); changing the level
-does not rewrite old events. The card says the estimate is informative and that
-it will not move on its own (#9). The 90-day/6-impression/5-of-6/14-day/one-step
-thresholds are confirmed in the settle comment.
+it; `先不改` suppresses the same suggestion until five further essays' first
+analyses, with `重新查看` available. Nothing is written without the click.
+Impressions from another framework are excluded (e.g. after a target change);
+changing the level does not rewrite old events. The card says the estimate is
+informative and that it will not move on its own (#9). The
+90-day/6-essay/5-of-6/14-day/one-step thresholds are confirmed in the settle
+comment.
 
 ## Studio, drills, and topics
 
@@ -188,7 +200,7 @@ thresholds are confirmed in the settle comment.
 - Missing original: the snapshotted title, quote, fix, and explanation remain
   usable, and `练这一类` still works (#9).
 - Examples: 陳 is 中文 → 日本語 on JLPT (four impressions, three N2,
-  `再积累 2 次`); 佐藤 is 日本語 → English on CEFR with a Chinese UI, so Japanese
+  `再积累 2 篇`); 佐藤 is 日本語 → English on CEFR with a Chinese UI, so Japanese
   categories and explanations sit under Chinese chrome, and English target
   prose. That is the content/UI split: chrome follows the UI language,
   categories and explanations the L1, quotes the target. CJK is not
@@ -306,8 +318,8 @@ Settled Chinese strings include: `近 8 周`, `近 6 个月`, `全部`, `按时�
 `类别由批改生成，叫法可能不同；统计按原文分组，不做合并。`,
 `没有符合条件的错题`, `清除筛选`, `原文已不可用 · 记录仍保留`, `打开原文`,
 `练这一类`, `复制改法`, `另有 N 类 · M 条`, `未完整`,
-`最近 6 次批改里，有 5 次 … 你现在选的是 B1.`, `改为 B2`, `先不改`, `撤销`,
-`重新查看`, `再积累 2 次`, `练过 n 次`, `已排除`, `撤销排除`, `标记为误判`,
+`最近 6 篇里，有 5 篇的首次估算 … 你现在选的是 B1.`, `改为 B2`, `先不改`, `撤销`,
+`重新查看`, `再积累 2 篇`, `练过 n 次`, `已排除`, `撤销排除`, `标记为误判`,
 `正在请模型复核…`, `模型认同：不是错误`, `模型坚持：有错`, `仍然排除`,
 `保留这条`, `这次没能复核`, `照样标记`, `已排除 2 条`,
 `计入练习的 40 条（已排除的 2 条不参与）`. English copy is written during

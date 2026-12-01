@@ -47,7 +47,7 @@ function levelEvent(
     id,
     kind: 'level',
     profileId,
-    documentId: 'doc1',
+    documentId: `doc-${id}`,
     documentVersionId: 'v1',
     filedAt: at,
     source: 'feedback',

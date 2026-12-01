@@ -25,11 +25,11 @@ export interface LevelBandProps {
 }
 
 /**
- * The band's level read (#29): the current level, the last six impressions
- * within 90 days for today's framework, and at most one quiet suggestion. The
- * estimates are evidence, not a score: there is no average, no progress bar,
- * and no automatic write. Every action is an explicit click that goes through
- * `profile:update`; the journal itself is never touched.
+ * The band's level read (#29): the current level, the first analyses of the
+ * last six essays within 90 days for today's framework, and at most one quiet
+ * suggestion. The estimates are evidence, not a score: there is no average, no
+ * progress bar, and no automatic write. Every action is an explicit click that
+ * goes through `profile:update`; the journal itself is never touched.
  */
 export function LevelBand({
   read,

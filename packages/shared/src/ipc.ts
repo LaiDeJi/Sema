@@ -90,7 +90,7 @@ export const IPC = {
   journalList: 'journal:list',
   journalStats: 'journal:stats',
   journalCount: 'journal:count',
-  /** The band's level read: six 90-day impressions, suggestion, dismissal. */
+  /** The band's level read: first analyses of six essays within 90 days, suggestion, dismissal. */
   journalLevelImpressions: 'journal:levelImpressions',
   journalResolveSource: 'journal:resolveSource',
   journalTopCategories: 'journal:topCategories',
@@ -439,7 +439,7 @@ export interface JournalApi {
   stats(request: JournalStatsRequest): Promise<JournalStats>
   /** All-time non-excluded and excluded issue counts, plus settled reviews. */
   count(request: JournalCountRequest): Promise<JournalTotals>
-  /** The last six 90-day impressions for the current framework, plus the rule. */
+  /** The first analyses of six essays within 90 days for the current framework, plus the rule. */
   levelImpressions(request: JournalLevelImpressionsRequest): Promise<LevelImpressionsRead>
   /** The exact version + issue, never a fuzzy match. */
   resolveSource(request: JournalResolveSourceRequest): Promise<JournalSourceResolution>

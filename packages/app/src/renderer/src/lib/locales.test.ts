@@ -191,9 +191,9 @@ describe('level impression copy', () => {
   })
 
   it('keeps the settled Chinese evidence and action copy', () => {
-    expect(zh.journal.levelProgress).toBe('再积累 {{n}} 次')
+    expect(zh.journal.levelProgress).toBe('再积累 {{n}} 篇')
     expect(zh.journal.levelSuggestionEvidence).toBe(
-      '最近 6 次批改里，有 {{count}} 次认为你到了 {{evidence}}。你现在选的是 {{current}}。'
+      '最近 6 篇里，有 {{count}} 篇的首次估算为 {{evidence}}。你现在选的是 {{current}}。'
     )
     expect(zh.journal.levelSuggestionApply).toBe('改为 {{level}}')
     expect(zh.journal.levelSuggestionKeep).toBe('先不改')
@@ -204,7 +204,7 @@ describe('level impression copy', () => {
 
   it('authors the English level copy instead of falling back', () => {
     expect(en.journal.levelSuggestionEvidence).toBe(
-      '{{count}} of your last 6 reviews put you at {{evidence}}. You chose {{current}}.'
+      'The first analyses of {{count}} of your last 6 essays put you at {{evidence}}. You chose {{current}}.'
     )
     expect(en.journal.levelSuggestionApply).toBe('Change to {{level}}')
     expect(en.journal.levelSuggestionKeep).toBe('Not now')

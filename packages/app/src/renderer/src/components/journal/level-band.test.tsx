@@ -55,7 +55,7 @@ function render(value: LevelImpressionsRead, props: Partial<Parameters<typeof Le
 }
 
 describe('level impression band', () => {
-  it('shows the six evidence slots and 再积累 N 次 under five impressions', () => {
+  it('shows the six evidence slots and 再积累 N 篇 under five impressions', () => {
     const markup = render(
       read({
         impressions: [impression(0), impression(1), impression(2), impression(3)],
@@ -65,7 +65,7 @@ describe('level impression band', () => {
 
     expect(markup.match(/data-level-slot="filled"/g)).toHaveLength(4)
     expect(markup.match(/data-level-slot="empty"/g)).toHaveLength(2)
-    expect(markup).toContain('再积累 2 次')
+    expect(markup).toContain('再积累 2 篇')
     expect(markup).toContain('你现在选的是 B1')
     expect(markup).not.toContain('改为')
   })
@@ -74,7 +74,7 @@ describe('level impression band', () => {
     const markup = render(read())
 
     expect(markup.match(/data-level-slot="empty"/g)).toHaveLength(6)
-    expect(markup).toContain('再积累 6 次')
+    expect(markup).toContain('再积累 6 篇')
     expect(markup).not.toContain('%')
   })
 
@@ -87,7 +87,7 @@ describe('level impression band', () => {
       })
     )
 
-    expect(markup).toContain('最近 6 次批改里，有 5 次认为你到了 CEFR B2。你现在选的是 B1。')
+    expect(markup).toContain('最近 6 篇里，有 5 篇的首次估算为 CEFR B2。你现在选的是 B1。')
     expect(markup).toContain('改为 B2')
     expect(markup).toContain('先不改')
     expect(markup).toContain('估算仅供参考，不会自动改动你的水平。')
@@ -103,7 +103,7 @@ describe('level impression band', () => {
       })
     )
 
-    expect(markup).toContain('认为你到了 CEFR C1')
+    expect(markup).toContain('有 5 篇的首次估算为 CEFR C1')
     expect(markup).toContain('改为 B2')
     expect(markup).toContain('一次只调一档')
   })
@@ -142,7 +142,7 @@ describe('level impression band', () => {
       { locale: 'en' }
     )
 
-    expect(markup).toContain('5 of your last 6 reviews put you at CEFR B2')
+    expect(markup).toContain('The first analyses of 5 of your last 6 essays put you at CEFR B2')
     expect(markup).toContain('You chose B1.')
     expect(markup).toContain('Change to B2')
     expect(markup).toContain('Not now')
