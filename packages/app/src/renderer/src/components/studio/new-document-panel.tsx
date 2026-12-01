@@ -223,7 +223,7 @@ export function NewDocumentPanel({
           onSubmit={(event) => void handleSubmit(event)}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="min-h-0 flex-1 overflow-y-auto px-5">
+          <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-5">
             <div className="mb-[13px]">
               <label htmlFor={titleId} className="small-label mb-[5px] block">
                 {t('documents.titleLabel')}{' '}

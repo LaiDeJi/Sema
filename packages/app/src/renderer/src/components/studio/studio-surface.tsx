@@ -634,7 +634,7 @@ export function StudioSurface({
               {session.status === 'ready' && !session.document && (
                 <section
                   aria-label={t('editor.label')}
-                  className="grid min-w-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
+                  className="quiet-scroll grid min-w-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
                 >
                   <div className="w-full max-w-[520px] rounded-token border border-dashed border-line-strong px-6 py-9 text-center">
                     <div className="flex flex-wrap items-center justify-center gap-2">

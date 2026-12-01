@@ -37,7 +37,7 @@ export function ReviewEmptyPanel({
     <section
       aria-label={title}
       data-review-empty={mode}
-      className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
+      className="quiet-scroll grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 py-10"
     >
       <div className="w-full max-w-[440px] rounded-token border border-dashed border-line-strong bg-card px-6 py-7 text-center">
         <p className="text-control font-medium text-ink">{title}</p>

@@ -194,6 +194,33 @@ async function waitFor(expression: string, label: string, timeout = 15_000): Pro
   }
 }
 
+/**
+ * The reserved scrollbar strip, in CSS pixels. `forceOverflow` appends a tall
+ * child first so a bounded menu can be measured even when its current content
+ * is short; the spacer is removed before returning.
+ */
+async function scrollbarStripWidth(
+  expression: string,
+  forceOverflow = false
+): Promise<number | null> {
+  return evaluate<number | null>(`(() => {
+    const element = ${expression};
+    if (!element) return null;
+    let spacer = null;
+    if (${forceOverflow}) {
+      spacer = document.createElement('div');
+      spacer.style.height = '3000px';
+      element.appendChild(spacer);
+      void element.offsetHeight;
+    }
+    const style = getComputedStyle(element);
+    const width = element.offsetWidth - element.clientWidth -
+      (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0);
+    spacer?.remove();
+    return Math.round(width);
+  })()`)
+}
+
 async function screenshot(name: string): Promise<void> {
   const result = await send<ScreenshotResponse>('Page.captureScreenshot', { format: 'png' })
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
@@ -887,6 +914,10 @@ check(
   'the profile menu carries Settings'
 )
 check(
+  (await scrollbarStripWidth(`document.querySelector('aside [role="dialog"]')`, true)) === 6,
+  'the profile popover keeps the slim 6px thumb'
+)
+check(
   !(await evaluate<boolean>(`[...document.querySelectorAll('aside nav button')].some(
     (button) => (button.innerText || '').trim() === '设置'
   )`)),
@@ -951,11 +982,15 @@ const scrollerFound = await evaluate<boolean>(`(() => {
   return true;
 })()`)
 check(scrollerFound, 'scroll container is available')
+check(
+  (await scrollbarStripWidth('window.__semaScrollTest')) === 0,
+  'the journal surface reserves no scrollbar strip'
+)
 await sleep(180)
 check(
   (await evaluate<string | null>(`window.__semaScrollTest.getAttribute('data-scroll-edge')`)) ===
     'top',
-  'the scrollbar is hidden at the top'
+  'the scroll-edge attribute marks the top'
 )
 
 await evaluate<number>(`(() => {
@@ -968,7 +1003,7 @@ await sleep(180)
 check(
   (await evaluate<string | null>(`window.__semaScrollTest.getAttribute('data-scroll-edge')`)) ===
     null,
-  'the scrollbar appears in the middle'
+  'the scroll-edge attribute clears in the middle'
 )
 
 await evaluate<number>(`(() => {
@@ -980,7 +1015,7 @@ await sleep(180)
 check(
   (await evaluate<string | null>(`window.__semaScrollTest.getAttribute('data-scroll-edge')`)) ===
     'bottom',
-  'the scrollbar is hidden at the bottom'
+  'the scroll-edge attribute marks the bottom'
 )
 
 const blankTitle = `blank-history-smoke-${Date.now()}`
@@ -1334,6 +1369,13 @@ await waitFor(
   `Boolean(document.querySelector('main header [role="menu"][aria-label="版本"]'))`,
   'the version menu opens',
   2000
+)
+check(
+  (await scrollbarStripWidth(
+    `document.querySelector('main header [role="menu"][aria-label="版本"]')`,
+    true
+  )) === 6,
+  'the version menu keeps the slim 6px thumb'
 )
 const versionRowIcons = await evaluate<{ rows: number; missing: string[] }>(`(() => {
   const rows = [

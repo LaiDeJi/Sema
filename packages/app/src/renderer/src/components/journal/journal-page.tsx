@@ -718,7 +718,10 @@ export function JournalPage({
     }`
 
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-desk">
+    <div
+      ref={scrollRef}
+      className="quiet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-desk"
+    >
       <div className="mx-auto w-full max-w-[1060px] px-9 pb-20 pt-[38px] max-[760px]:px-5 max-[760px]:pt-[30px]">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div className="min-w-0">

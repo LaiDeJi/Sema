@@ -234,11 +234,12 @@ body {
 /*
   Scrollbars — Paper's one global treatment: a slim solid thumb, quiet at rest
   and ink on hover. The renderer is Chromium-only, so the webkit pseudo-elements
-  are the mechanism; the standardized scrollbar-color cannot express hover, and
-  no scrollbar-width rule is set (never scrollbar-width: auto) so this stays the
-  single treatment everywhere. The edge attribute comes from the delegated
-  scroll listener: no thumb is painted while the container sits at its top or
-  bottom.
+  are the mechanism; the standardized scrollbar-color cannot express hover.
+  There is no global scrollbar-width rule (never scrollbar-width: auto), so the
+  slim thumb stays the single treatment; the quiet-scroll opt-out below is the
+  one scoped exception for surface-filling columns. The edge attribute comes
+  from the delegated scroll listener: no thumb is painted while the container
+  sits at its top or bottom.
 */
 ::-webkit-scrollbar {
   width: 6px;
@@ -265,6 +266,20 @@ body {
 
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/*
+  Surface-filling columns opt out: no thumb and no reserved strip at the window
+  edge, while wheel, trackpad, keys, and focus scrolling all still work. The
+  scoped rule outranks the global treatment above; bounded inner scrollables
+  (menus, popovers, pickers, inspector lists) keep the slim Paper thumb.
+*/
+.quiet-scroll {
+  scrollbar-width: none;
+}
+
+.quiet-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 /*

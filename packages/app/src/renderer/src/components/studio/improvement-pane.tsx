@@ -230,11 +230,11 @@ export function ImprovementPane({
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto">
+      <div className="quiet-scroll flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto">
         <article
           ref={originalRef}
           aria-label={t('improvement.originalLabel')}
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-line max-[620px]:overflow-visible max-[620px]:border-e-0 max-[620px]:border-b"
+          className="quiet-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-line max-[620px]:overflow-visible max-[620px]:border-e-0 max-[620px]:border-b"
         >
           <div className="mx-auto w-full max-w-[640px] px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
             <p className="mb-2 text-label tracking-[0.02em] text-ink-3">
@@ -253,7 +253,7 @@ export function ImprovementPane({
         <article
           ref={improvedRef}
           aria-label={t('improvement.improvedLabel')}
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto max-[620px]:overflow-visible"
+          className="quiet-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto max-[620px]:overflow-visible"
         >
           <div className="mx-auto w-full max-w-[640px] px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
             <div className="mb-2 flex items-baseline justify-between gap-3">

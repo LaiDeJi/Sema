@@ -7,7 +7,7 @@ export interface PageSurfaceProps {
 /** The scrolling column every non-studio surface opens with. */
 export function PageSurface({ children }: PageSurfaceProps): JSX.Element {
   return (
-    <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-desk">
+    <div className="quiet-scroll min-h-0 flex-1 overflow-auto overscroll-contain bg-desk">
       <div className="mx-auto w-full max-w-[780px] px-9 pb-20 pt-[38px] max-[760px]:px-5 max-[760px]:pt-[30px]">
         {children}
       </div>

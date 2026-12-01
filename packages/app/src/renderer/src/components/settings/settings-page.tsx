@@ -198,7 +198,7 @@ export function SettingsWindow({
             </button>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 max-[760px]:px-4">
+          <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 max-[760px]:px-4">
             <div className="mx-auto w-full max-w-[620px] [&_section>h2]:sr-only">
               {/* Keep every section mounted: switching tabs must not discard an
                   unsaved connection draft or reset the form's focus request. */}

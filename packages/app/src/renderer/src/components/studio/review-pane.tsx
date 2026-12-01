@@ -148,7 +148,7 @@ export function ReviewPane({
     <section
       ref={sectionRef}
       aria-label={t('feedback.reportLabel')}
-      className="min-w-0 flex-1 overflow-y-auto overscroll-contain"
+      className="quiet-scroll min-w-0 flex-1 overflow-y-auto overscroll-contain"
       onScroll={onScroll}
     >
       <div className="mx-auto w-full max-w-[680px] px-11 pb-[110px] pt-[52px] max-[760px]:px-[22px] max-[760px]:pt-8">
