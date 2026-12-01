@@ -144,6 +144,21 @@ body,
   height: 100%;
 }
 
+/*
+  Fixed-viewport shell: every surface scrolls in its own inner column, so the
+  document itself must never scroll. Any 1px overflow in the chrome would
+  otherwise reserve the window-edge scrollbar strip and paint a full-track
+  thumb for a 1px range (the rail's profile foot card was the case that slipped
+  past the inner-column assertions). `clip` rather than `hidden`: both roots
+  are clipped, so no scroll container exists at all — wheel, keys, programmatic
+  scrolling, and focus jumps have nowhere to scroll the document even if a
+  descendant overflows again.
+*/
+html,
+body {
+  overflow: clip;
+}
+
 /* The hidden-inset title bar keeps native traffic lights; this strip moves the
    window, and every interactive control opts out. */
 .window-drag {

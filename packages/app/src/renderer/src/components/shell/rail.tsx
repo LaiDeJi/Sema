@@ -231,6 +231,13 @@ export function Rail({
           if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false)
         }}
       >
+        {/*
+          The two text lines use explicit unitless leading: the inherited
+          `normal` computed to 19.5px + 15.75px and made the trigger 45.25px,
+          overhanging its 44px foot and the viewport bottom. The 18/13 and
+          14/10.5 ratios hold the text column near 34px, so the trigger fits
+          inside the foot.
+        */}
         <button
           ref={triggerRef}
           type="button"
@@ -252,8 +259,10 @@ export function Rail({
               collapsed ? 'max-w-0 opacity-0' : 'max-w-[150px] opacity-100'
             )}
           >
-            <span className="truncate text-control whitespace-nowrap">{profile.name}</span>
-            <span className="truncate text-micro whitespace-nowrap text-ink-3">
+            <span className="truncate text-control leading-[calc(18/13)] whitespace-nowrap">
+              {profile.name}
+            </span>
+            <span className="truncate text-micro leading-[calc(14/10.5)] whitespace-nowrap text-ink-3">
               {profileSubline(profile)}
             </span>
           </span>

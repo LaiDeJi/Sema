@@ -11,7 +11,9 @@ bar. The rail switches surfaces and holds the active profile, its level, and the
 connection state in a pinned foot card. The studio keeps its own document bar;
 the other surfaces open with their own page header. There are no top tabs and no
 command palette. Onboarding is a pre-shell state with no rail and no document
-bar (#2), but keeps the draggable title-bar strip.
+bar (#2), but keeps the draggable title-bar strip. Surfaces fill the window:
+the document itself never scrolls, so every surface scrolls in its own inner
+column and no scrollbar appears at the window edge.
 
 ## Title bar
 
@@ -58,6 +60,8 @@ document bar (#2).
   bottom. The studio's writing footer uses the same token and bottom position,
   so their 1px top borders form one continuous horizontal rule expanded or
   collapsed. Review mode hides the writing footer.
+- The foot-card trigger fits inside that 44px: its name and subline lines carry
+  fixed unitless leading, so the card never overhangs the window bottom.
 - Avatar disc: 26px, ink ground, initials in `--accent-ink` (#2).
 - Profile name: 13px (#2).
 - `L1 → L2 · level`: 10.5px in `--text-3` (#2). The level is the

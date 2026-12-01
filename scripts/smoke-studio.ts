@@ -226,6 +226,42 @@ async function screenshot(name: string): Promise<void> {
   await writeFile(join(outDir, `${name}.png`), Buffer.from(result.data, 'base64'))
 }
 
+interface DocumentScrollReport {
+  scrollbarStrip: number
+  scrollHeight: number
+  clientHeight: number
+  scrollY: number
+}
+
+/**
+ * The document itself must never scroll: the shell is a fixed viewport and
+ * every surface scrolls in its own inner column. The reserved strip is only
+ * one symptom — a 1px range also paints a full-track thumb at the window edge
+ * — so assert the strip, the range, and an actual scroll attempt.
+ */
+async function checkDocumentDoesNotScroll(context: string): Promise<void> {
+  const report = await evaluate<DocumentScrollReport>(`(() => {
+    const root = document.documentElement;
+    const result = {
+      scrollbarStrip: window.innerWidth - root.clientWidth,
+      scrollHeight: root.scrollHeight,
+      clientHeight: root.clientHeight,
+      scrollY: 0
+    };
+    window.scrollTo(0, 5);
+    result.scrollY = window.scrollY;
+    window.scrollTo(0, 0);
+    return result;
+  })()`)
+  check(
+    report.scrollbarStrip === 0 &&
+      report.scrollHeight <= report.clientHeight &&
+      report.scrollY === 0,
+    `the document reserves no window-edge scrollbar and no scroll range (${context})`,
+    JSON.stringify(report)
+  )
+}
+
 /** A viewport-only shot at a narrow width, using the same capture helper. */
 async function narrowShot(name: string, width = 680, height = 820): Promise<void> {
   await send('Emulation.setDeviceMetricsOverride', {
@@ -741,6 +777,19 @@ check(
   await evaluate<boolean>(`(() => {
     const footer = document.querySelector('main [data-footer="writing"]');
     if (!footer) return false;
+    const bounds = footer.getBoundingClientRect();
+    return [...footer.querySelectorAll('*')].every((entry) => {
+      const rect = entry.getBoundingClientRect();
+      return rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5;
+    });
+  })()`),
+  'the writing footer keeps every control inside its 44px row'
+)
+await checkDocumentDoesNotScroll('writing, expanded rail')
+check(
+  await evaluate<boolean>(`(() => {
+    const footer = document.querySelector('main [data-footer="writing"]');
+    if (!footer) return false;
     const text = footer.innerText || '';
     const primary = footer.querySelector('[data-primary-action]');
     const secondary = footer.querySelector('[data-secondary-action]');
@@ -764,6 +813,34 @@ check(
     return !text.includes('测试连接') && !text.includes('已保存') && !text.includes('未连接');
   })()`),
   'the rail foot carries no provider status or inline verify action'
+)
+const railFootGeometry = await evaluate<{
+  triggerHeight: number
+  footHeight: number
+  triggerBottom: number
+  footBottom: number
+  viewportBottom: number
+} | null>(`(() => {
+  const foot = document.querySelector('aside [data-footer="rail"]');
+  const trigger = foot?.querySelector(':scope > button');
+  if (!foot || !trigger) return null;
+  const footRect = foot.getBoundingClientRect();
+  const triggerRect = trigger.getBoundingClientRect();
+  return {
+    triggerHeight: triggerRect.height,
+    footHeight: footRect.height,
+    triggerBottom: triggerRect.bottom,
+    footBottom: footRect.bottom,
+    viewportBottom: window.innerHeight
+  };
+})()`)
+check(
+  railFootGeometry !== null &&
+    railFootGeometry.triggerHeight <= railFootGeometry.footHeight + 0.5 &&
+    railFootGeometry.triggerBottom <= railFootGeometry.footBottom + 0.5 &&
+    railFootGeometry.triggerBottom <= railFootGeometry.viewportBottom + 0.5,
+  'the rail profile trigger fits inside its 44px foot and the window bottom',
+  JSON.stringify(railFootGeometry)
 )
 
 const titleBar = await evaluate<{ left: number; top: number } | null>(`(() => {
@@ -861,6 +938,7 @@ check(
   ),
   'the collapsed rail keeps the expand control'
 )
+await checkDocumentDoesNotScroll('writing, collapsed rail')
 check(
   await evaluate<boolean>(`(() => {
     const writing = document.querySelector('main [data-footer="writing"]');
@@ -1017,6 +1095,7 @@ check(
     'bottom',
   'the scroll-edge attribute marks the bottom'
 )
+await checkDocumentDoesNotScroll('journal, expanded rail')
 
 const blankTitle = `blank-history-smoke-${Date.now()}`
 const createdBlank = await evaluate<boolean>(`(async () => {
@@ -1038,6 +1117,7 @@ const railHistory = await evaluate<boolean>(`(() => {
 check(railHistory, 'history rail item is available')
 await waitFor(`Boolean(document.querySelector('main h1'))`, 'history surface mounts')
 await sleep(350)
+await checkDocumentDoesNotScroll('history, expanded rail')
 check(
   !(await evaluate<boolean>(
     `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(blankTitle)})`

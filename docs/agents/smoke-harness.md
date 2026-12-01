@@ -31,6 +31,8 @@ For an ad-hoc visual check, reuse the CDP polling and screenshot pattern from an
 
 `SEMA_SMOKE_SHOTS` (or `SHOT_DIR`) overrides the screenshot directory; the default is `$TMPDIR/sema-smoke/<tag>-shots`. Narrow-width CDP screenshots cover Topics, the studio top bar, the drill summary, and New Document. `smoke-drills.ts` reads `USER_DATA`; the other app-driving scripts read `SEMA_USER_DATA`. The restart replay smokes — `smoke-topics-restart`, `smoke-journal-replay`, and `smoke-drill-history` — remain green under the app-lifetime run policy.
 
+`smoke-studio.ts` measures the document as well as the inner columns: on writing (expanded and collapsed rail), journal, and history it requires a zero reserved strip, no document scroll range, and `scrollY` 0 after `window.scrollTo(0, 5)`. The app is a fixed-viewport shell, so a document-level scrollbar is always a regression.
+
 One gotcha seen in a CDP dev session: after a connection record exists, `connection:get`/`connection:save` can block on the main process's `safeStorage` keychain check, leaving a form on `Connecting…` even though `connections.json` was written. The scripts therefore seed connections (see `smoke-seed.ts`) instead of driving save; keep that pattern, and seed `userData` rather than walking the first-run save flow.
 
 ## Mock state between runs
