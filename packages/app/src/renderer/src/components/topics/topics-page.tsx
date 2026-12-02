@@ -241,21 +241,51 @@ export function TopicsPage({
   const announceText =
     announcement && announcement.nonce > 0 ? announcement.text : derivedAnnouncement
 
+  const runOverlay = running ? (
+    <div
+      className="surface-overlay absolute inset-0 z-50 flex flex-col items-center justify-center px-8 py-10 text-center"
+      aria-busy="true"
+    >
+      <div className="relative z-50 w-full max-w-[320px] rounded-token border border-line-strong bg-card px-5 py-4 shadow-[var(--shadow-panel)]">
+        <div className="run-hairline" aria-hidden="true" />
+        <p className="mt-3 text-control font-medium text-ink">
+          {settling ? t('topics.saving') : t('topics.generating')}
+        </p>
+        {run?.slow && !settling && (
+          <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
+        )}
+        {!settling && (
+          <Button size="sm" className="mt-3" onClick={() => void cancel()}>
+            {t('topics.cancel')}
+          </Button>
+        )}
+      </div>
+    </div>
+  ) : undefined
+
   return (
-    <PageSurface>
+    <PageSurface overlay={runOverlay}>
       <div className="relative">
         <div
           className={cn('relative', running && 'pointer-events-none select-none opacity-45')}
           aria-hidden={running || undefined}
+          inert={running || undefined}
         >
           <PageHeader
             title={t('shell.navTopics')}
             sub={t('topics.sub')}
             action={
-              state.previousBatch && !running ? (
-                <button type="button" className={LINK_CLASS} onClick={showPrevious}>
-                  {t('topics.previousBatch')}
-                </button>
+              batch && !running ? (
+                <div className="flex items-center gap-3">
+                  {state.previousBatch && (
+                    <button type="button" className={LINK_CLASS} onClick={showPrevious}>
+                      {t('topics.previousBatch')}
+                    </button>
+                  )}
+                  <Button size="sm" onClick={() => rerollAll()}>
+                    {t('topics.rerollAll')}
+                  </Button>
+                </div>
               ) : undefined
             }
           />
@@ -681,42 +711,10 @@ export function TopicsPage({
                 })}
               </ol>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  className={LINK_CLASS}
-                  disabled={running}
-                  onClick={() => rerollAll()}
-                >
-                  {t('topics.rerollAll')}
-                </button>
-                <span className="text-[11px] text-ink-3">{t('topics.batchNote')}</span>
-              </div>
+              <p className="mt-4 text-[11px] text-ink-3">{t('topics.batchNote')}</p>
             </section>
           )}
         </div>
-
-        {running && (
-          <div
-            className="surface-overlay absolute inset-0 z-50 flex flex-col items-center justify-center px-8 py-10 text-center"
-            aria-busy="true"
-          >
-            <div className="relative z-50 w-full max-w-[320px] rounded-token border border-line-strong bg-card px-5 py-4 shadow-[var(--shadow-panel)]">
-              <div className="run-hairline" aria-hidden="true" />
-              <p className="mt-3 text-control font-medium text-ink">
-                {settling ? t('topics.saving') : t('topics.generating')}
-              </p>
-              {run?.slow && !settling && (
-                <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>
-              )}
-              {!settling && (
-                <Button size="sm" className="mt-3" onClick={() => void cancel()}>
-                  {t('topics.cancel')}
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
       </div>
     </PageSurface>
   )

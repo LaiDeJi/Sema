@@ -458,6 +458,7 @@ await waitFor(
 const topicsOverlay = await evaluate<{
   position: string
   covers: boolean
+  insideScroller: boolean
   text: string
 } | null>(`(() => {
   const overlay = document.querySelector('main .surface-overlay');
@@ -472,14 +473,16 @@ const topicsOverlay = await evaluate<{
       Math.abs(rect.top - bounds.top) <= 1 &&
       Math.abs(rect.right - bounds.right) <= 1 &&
       Math.abs(rect.bottom - bounds.bottom) <= 1,
+    insideScroller: Boolean(overlay.closest('.quiet-scroll')),
     text: overlay.innerText
   };
 })()`)
 check(
   topicsOverlay?.position === 'absolute' &&
     topicsOverlay.covers &&
+    !topicsOverlay.insideScroller &&
     topicsOverlay.text.includes('正在生成题目…'),
-  'the generating dialog covers the topics surface instead of sitting at the bottom',
+  'the generating dialog covers the visible topics surface and stays outside its scroller',
   JSON.stringify(topicsOverlay)
 )
 check((await readRows()).length === 0, 'no partial candidate cards while running')
@@ -542,13 +545,28 @@ const header = await evaluate<HeaderSnapshot>(`(() => ({
   text: document.querySelector('main header')?.innerText ?? ''
 }))()`)
 check(
-  !header.buttons.some((label) => label.includes('重新生成')),
-  'the page header has no primary action'
+  !header.buttons.some((label) => label.includes('上一批')),
+  'the first batch has no one-step undo'
 )
 check(
-  header.buttons.every((label) => label === '上一批'),
-  'the only header action is the one-step undo',
+  header.buttons.some((label) => label === '重新生成'),
+  'the page header carries the primary Regenerate action',
   JSON.stringify(header.buttons)
+)
+const regenerateStyle = await evaluate<{ background: string; color: string } | null>(`(() => {
+  const button = [...document.querySelectorAll('main header button')].find(
+    (entry) => (entry.innerText || '').trim() === '重新生成'
+  );
+  if (!button) return null;
+  const style = getComputedStyle(button);
+  return { background: style.backgroundColor, color: style.color };
+})()`)
+check(
+  regenerateStyle !== null &&
+    regenerateStyle.background !== 'rgba(0, 0, 0, 0)' &&
+    regenerateStyle.background !== regenerateStyle.color,
+  'the header Regenerate action is filled like the other primary actions',
+  JSON.stringify(regenerateStyle)
 )
 await screenshot('topics-first-batch')
 
