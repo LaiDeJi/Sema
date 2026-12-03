@@ -10,7 +10,6 @@ import {
 import { OnboardingScreen } from './components/onboarding/onboarding-screen'
 import { ProfileFormScreen } from './components/onboarding/profile-form-screen'
 import { AppShell } from './components/shell/app-shell'
-import { CongratsOverlay } from './components/shell/congrats-overlay'
 import { DiscardConnectionDialog } from './components/shell/discard-connection-dialog'
 import { RunCoordinator } from './components/shell/run-coordinator'
 import { WindowFrame } from './components/shell/window-frame'
@@ -273,6 +272,7 @@ export function App(): JSX.Element {
 
   function openAddProfile(previous: ShellState): void {
     setPendingTopic(null)
+    setCleanCheck(null)
     setGate({
       status: 'add-profile',
       previous,
@@ -299,6 +299,9 @@ export function App(): JSX.Element {
     if (surface !== 'writing') {
       setPendingTopic(null)
       setPendingDocumentId(null)
+      // The clean-check view belongs to foreground Writing; leaving it ends the
+      // transient celebration instead of replaying it on the next visit.
+      setCleanCheck(null)
     }
     setGate((current) =>
       current.status === 'shell'
@@ -667,14 +670,15 @@ export function App(): JSX.Element {
         onConnectionDirtyChange={setConnectionDirty}
         onConnectionFocusConsumed={clearConnectionFocus}
         onSurfaceFocusConsumed={consumeSurfaceFocus}
+        cleanCheckNonce={
+          cleanCheck && cleanCheck.profileId === gate.profile.id ? cleanCheck.nonce : null
+        }
+        onCleanCheckDone={dismissCleanCheck}
         runNotice={runNotice}
         onViewRunNotice={viewRun}
       />
       {pendingLeave && (
         <DiscardConnectionDialog onStay={stayOnSettings} onDiscard={discardConnectionDraft} />
-      )}
-      {cleanCheck && cleanCheck.profileId === gate.profile.id && (
-        <CongratsOverlay key={cleanCheck.nonce} onDone={dismissCleanCheck} />
       )}
     </>
   )

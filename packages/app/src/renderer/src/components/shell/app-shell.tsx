@@ -53,6 +53,9 @@ export interface AppShellProps {
   onConnectionFocusConsumed: () => void
   /** The studio consumed the one-shot writing focus request. */
   onSurfaceFocusConsumed: () => void
+  /** A fresh clean check for this profile; the studio shows it over the workspace. */
+  cleanCheckNonce?: number | null
+  onCleanCheckDone?: () => void
   /** One polite notice for a run that settled while another surface was shown. */
   runNotice?: RunNotice | null
   onViewRunNotice?: (notice: RunNotice) => void
@@ -87,6 +90,8 @@ export function AppShell({
   onConnectionDirtyChange,
   onConnectionFocusConsumed,
   onSurfaceFocusConsumed,
+  cleanCheckNonce = null,
+  onCleanCheckDone,
   runNotice = null,
   onViewRunNotice
 }: AppShellProps): JSX.Element {
@@ -185,6 +190,8 @@ export function AppShell({
             onProfileUpdated={onProfileUpdated}
             surfaceFocusRequest={navigation.surfaceFocusRequest}
             onSurfaceFocusConsumed={onSurfaceFocusConsumed}
+            cleanCheckNonce={cleanCheckNonce}
+            onCleanCheckDone={onCleanCheckDone}
           />
         </main>
       </div>

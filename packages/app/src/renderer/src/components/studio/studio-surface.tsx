@@ -27,6 +27,7 @@ import {
 import { reviewPresentation } from '../../lib/review-availability'
 import { editorFocusAction } from '../../lib/studio-focus'
 import { cn } from '../../lib/utils'
+import { CongratsView } from '../shell/congrats-view'
 import { Button } from '../ui/button'
 import { EditorPane } from './editor-pane'
 import { InspectorPane } from './inspector-pane'
@@ -60,6 +61,9 @@ export interface StudioSurfaceProps {
   /** A one-shot request from an explicit navigation to Writing. */
   focusRequest?: number
   onFocusConsumed?: () => void
+  /** A fresh clean check for this profile; shown over the workspace below the top bar. */
+  cleanCheckNonce?: number | null
+  onCleanCheckDone?: () => void
 }
 
 /**
@@ -83,7 +87,9 @@ export function StudioSurface({
   onNavigate,
   onCheckConnection,
   focusRequest = 0,
-  onFocusConsumed
+  onFocusConsumed,
+  cleanCheckNonce = null,
+  onCleanCheckDone
 }: StudioSurfaceProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const session = useDocumentSession(profile.id)
@@ -712,6 +718,10 @@ export function StudioSurface({
               />
             </div>
           )}
+
+        {cleanCheckNonce != null && onCleanCheckDone && (
+          <CongratsView key={cleanCheckNonce} onDone={onCleanCheckDone} />
+        )}
       </div>
 
       {panelVisible && (

@@ -555,19 +555,20 @@ html[data-input-modality='pointer'] :is(input, textarea, [contenteditable]):focu
 /*
   Clean-check congratulations. Ink and grey only: green already means improved
   wording and red means an issue, so neither belongs in celebration confetti.
-  The card itself is static; under prefers-reduced-motion the particles are
-  dropped and the card stays, the same rule as .run-hairline.
+  The burst spans the full workspace view, so the fall is longer than the old
+  card-sized one. The message itself is static; under prefers-reduced-motion the
+  particles are dropped and the message stays, the same rule as .run-hairline.
 */
 .congrats-particle {
   position: absolute;
   top: 0;
   left: var(--congrats-x);
-  width: 5px;
-  height: 9px;
+  width: 6px;
+  height: 11px;
   border-radius: 1px;
   background: var(--text-ink);
   opacity: 0;
-  animation: congrats-fall 1.8s ease-out var(--congrats-delay) forwards;
+  animation: congrats-fall 2.6s ease-out var(--congrats-delay) forwards;
 }
 
 .congrats-particle[data-tone='grey'] {
@@ -584,7 +585,7 @@ html[data-input-modality='pointer'] :is(input, textarea, [contenteditable]):focu
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--congrats-drift), 116px, 0) rotate(var(--congrats-spin));
+    transform: translate3d(var(--congrats-drift), min(48vh, 400px), 0) rotate(var(--congrats-spin));
   }
 }
 

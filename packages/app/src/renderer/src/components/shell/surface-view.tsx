@@ -31,6 +31,9 @@ export interface SurfaceViewProps {
   /** Explicit navigation to Writing asks the editor for focus once. */
   surfaceFocusRequest: number
   onSurfaceFocusConsumed: () => void
+  /** A fresh clean check for this profile; only Writing renders it. */
+  cleanCheckNonce?: number | null
+  onCleanCheckDone?: () => void
 }
 
 /**
@@ -53,7 +56,9 @@ export function SurfaceView({
   onCheckConnection,
   onProfileUpdated,
   surfaceFocusRequest,
-  onSurfaceFocusConsumed
+  onSurfaceFocusConsumed,
+  cleanCheckNonce = null,
+  onCleanCheckDone
 }: SurfaceViewProps): JSX.Element {
   switch (surface) {
     case 'writing':
@@ -68,6 +73,8 @@ export function SurfaceView({
           onCheckConnection={onCheckConnection}
           focusRequest={surfaceFocusRequest}
           onFocusConsumed={onSurfaceFocusConsumed}
+          cleanCheckNonce={cleanCheckNonce}
+          onCleanCheckDone={onCleanCheckDone}
         />
       )
     case 'history':
