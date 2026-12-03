@@ -260,6 +260,12 @@ export interface FeedbackStartRequest extends FeedbackIdentity {
    * without a call; improvement always starts from the live original draft.
    */
   mode: ReviewMode
+  /**
+   * Improvement only: optional learner guidance for a re-run. Any language,
+   * trimmed and capped by main. It steers the prompt but never overrides the
+   * fidelity requirements, and it is stored on the settled improvement version.
+   */
+  reason?: string
 }
 
 export interface FeedbackCancelRequest extends FeedbackIdentity {

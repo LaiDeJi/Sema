@@ -65,6 +65,8 @@ export interface ImprovementSettleSnapshot {
   /** The learner's self-selected goal level at run time. */
   goalLevel: LevelRef
   improvement: ImprovementOutput
+  /** The learner's guidance for this re-run; absent when there was none. */
+  reason?: string
   /** Notes the run controller already dropped for invented quotes. */
   notesWithheld?: number
   elapsedMs: number
@@ -212,6 +214,7 @@ export async function settleImprovementRun(
       text: snapshot.improvement.improvedText,
       notesL1,
       goalLevel: snapshot.goalLevel,
+      ...(snapshot.reason !== undefined ? { reason: snapshot.reason } : {}),
       ...(notesWithheld > 0 ? { notesWithheld } : {})
     }
   })

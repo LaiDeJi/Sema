@@ -63,6 +63,8 @@ export interface FeedbackRunSnapshot {
     text: string
     issues: readonly Issue[]
   }
+  /** Improvement re-runs only: normalized learner guidance for this run. */
+  reason?: string
   /** The immutable reviewed text. */
   text: string
   wordCount: number
@@ -100,6 +102,8 @@ export interface ImprovementSettleInput {
   mode: 'improvement'
   snapshot: FeedbackRunSnapshot
   improvement: ImprovementOutput
+  /** The learner's guidance for this re-run; absent when there was none. */
+  reason?: string
   /** Notes the guard dropped for invented quotes; absent means none. */
   notesWithheld?: number
   elapsedMs: number
@@ -137,6 +141,8 @@ export interface RunIdentity {
 export interface RunStartInput extends RunIdentity {
   /** Explicit mode; absent means correctness. */
   mode?: ReviewMode
+  /** Improvement only: optional learner guidance for a re-run. */
+  reason?: string
 }
 
 export interface RunCancelRequest extends RunIdentity {
@@ -547,6 +553,7 @@ export function createFeedbackRunController(
         mode: 'improvement',
         snapshot,
         improvement,
+        ...(snapshot.reason !== undefined ? { reason: snapshot.reason } : {}),
         ...(droppedNotes > 0 ? { notesWithheld: droppedNotes } : {}),
         elapsedMs
       })

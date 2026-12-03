@@ -8,6 +8,7 @@ import {
   buildRevisionFeedbackMessages,
   countWritingUnits,
   extractTextFromTipTap,
+  normalizeImprovementReason,
   type ConnectionView,
   type JournalEvent,
   type JournalSeenCounts,
@@ -65,10 +66,17 @@ function requestIds(raw: unknown): { profileId: string; documentId: string } {
 
 function startRequest(raw: unknown): RunStartInput {
   const body = objectBody(raw, 'feedback-request-invalid')
+  const mode = ReviewModeSchema.parse(body.mode ?? 'correctness') satisfies ReviewMode
+  if (body.reason !== undefined && typeof body.reason !== 'string') {
+    throw new Error('feedback-request-invalid')
+  }
+  // Guidance is any language and never language-checked; only trim/cap it.
+  const reason = mode === 'improvement' ? normalizeImprovementReason(body.reason) : undefined
   return {
     profileId: requiredId(body.profileId, 'profile-id-invalid'),
     documentId: requiredId(body.documentId, 'document-id-invalid'),
-    mode: ReviewModeSchema.parse(body.mode ?? 'correctness') satisfies ReviewMode
+    mode,
+    ...(reason !== undefined ? { reason } : {})
   }
 }
 
@@ -88,7 +96,8 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
     loadSnapshot: async ({
       profileId,
       documentId,
-      mode = 'correctness'
+      mode = 'correctness',
+      reason
     }): Promise<FeedbackRunSnapshot> => {
       const { profiles } = await deps.profileStore.list()
       const profile = profiles.find((entry) => entry.id === profileId)
@@ -133,6 +142,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
               ...language,
               unit: document.meta.unit,
               targetWords: document.meta.targetWords,
+              ...(reason !== undefined ? { reason } : {}),
               ...(document.meta.topic !== undefined
                 ? { topicPrompt: document.meta.topic.prompt }
                 : {})
@@ -176,6 +186,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
         documentTitle: document.meta.title,
         documentKind: document.meta.kind,
         mode,
+        ...(reason !== undefined ? { reason } : {}),
         ...(prior !== undefined ? { prior } : {}),
         text,
         wordCount,
@@ -212,6 +223,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
             ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
             goalLevel: input.snapshot.level,
             improvement: input.improvement,
+            ...(input.reason !== undefined ? { reason: input.reason } : {}),
             ...(input.notesWithheld !== undefined ? { notesWithheld: input.notesWithheld } : {}),
             elapsedMs: input.elapsedMs
           },

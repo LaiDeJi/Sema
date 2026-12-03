@@ -293,7 +293,7 @@ export function StudioSurface({
     closePanel()
   }
 
-  async function startRun(nextMode: ReviewMode): Promise<void> {
+  async function startRun(nextMode: ReviewMode, reason?: string): Promise<void> {
     if (!session.document) return
     const previous = session.document.versions
       .filter((version) => reviewModeOf(version) === nextMode)
@@ -303,7 +303,7 @@ export function StudioSurface({
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
     // Main reviews its persisted copy, so the last keystroke must land first.
     await session.flush()
-    await runSession.start(nextMode)
+    await runSession.start(nextMode, reason)
   }
 
   async function cancelRun(): Promise<void> {
@@ -482,8 +482,8 @@ export function StudioSurface({
               profile={profile}
               blocked={gate !== null && !gate.met}
               onAnnounce={announce}
-              onImproveAgain={() => void startRun('improvement')}
-              onRegenerate={() => void startRun('improvement')}
+              onImproveAgain={(reason) => void startRun('improvement', reason)}
+              onRegenerate={(reason) => void startRun('improvement', reason)}
             />
           ) : (
             <div className="flex min-h-0 flex-1 overflow-hidden max-[620px]:flex-col">

@@ -1,12 +1,14 @@
 import {
   assessImprovement,
   estimatedLevelLabel,
+  normalizeImprovementReason,
   proseAttributes,
+  IMPROVEMENT_REASON_MAX_CHARS,
   type Document,
   type DocumentVersion,
   type ProfileSettings
 } from '@sema/shared'
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useId, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyLanguageFor } from '../../lib/languages'
 import { improvementDiff, type DiffRun } from '../../lib/improvement-diff'
@@ -21,9 +23,72 @@ export interface ImprovementPaneProps {
   /** Below the practice minimum: a fresh improvement is blocked. */
   blocked?: boolean
   /** Runs a fresh improvement from this complete exemplar. */
-  onImproveAgain?: () => void
+  onImproveAgain?: (reason?: string) => void
   /** Improves again; offered for a stored incomplete improvement. */
-  onRegenerate?: () => void
+  onRegenerate?: (reason?: string) => void
+}
+
+export interface ImprovementReasonStripProps {
+  open: boolean
+  onConfirm: (reason: string | undefined) => void
+  onCancel: () => void
+}
+
+/**
+ * The optional re-run guidance. It is part of the pane header, not a modal, and
+ * it never starts a call by itself: confirm runs the improvement, cancel only
+ * collapses the strip. The input accepts any language and is capped, never
+ * language-checked.
+ */
+export function ImprovementReasonStrip({
+  open,
+  onConfirm,
+  onCancel
+}: ImprovementReasonStripProps): JSX.Element | null {
+  const { t } = useTranslation()
+  const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState('')
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
+
+  if (!open) return null
+
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 max-[620px]:px-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onConfirm(normalizeImprovementReason(value))
+      }}
+    >
+      <label htmlFor={inputId} className="shrink-0 text-micro text-ink-3">
+        {t('improvement.reasonLabel')}
+      </label>
+      <input
+        id={inputId}
+        ref={inputRef}
+        type="text"
+        dir="auto"
+        name="improvement-reason"
+        value={value}
+        maxLength={IMPROVEMENT_REASON_MAX_CHARS}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={t('improvement.reasonPlaceholder')}
+        onChange={(event) => setValue(event.target.value)}
+        className="min-w-0 flex-1 rounded-token border border-line-strong bg-card px-2.5 py-1.5 text-caption text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+      />
+      <Button type="submit" size="sm">
+        {t('improvement.reasonConfirm')}
+      </Button>
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        {t('improvement.reasonCancel')}
+      </Button>
+    </form>
+  )
 }
 
 function DiffProse({
@@ -88,6 +153,7 @@ export function ImprovementPane({
   const improvement = version.improvement
   const [notesOpen, setNotesOpen] = useState(true)
   const [copied, setCopied] = useState<'text' | 'notes' | null>(null)
+  const [reasonOpen, setReasonOpen] = useState(false)
   const timer = useRef<number | null>(null)
   const originalRef = useRef<HTMLElement | null>(null)
   const improvedRef = useRef<HTMLElement | null>(null)
@@ -174,6 +240,22 @@ export function ImprovementPane({
   // still contains one stays incomplete rather than presenting it as valid.
   const incomplete = !assessment.complete || assessment.droppedNotes.length > 0
 
+  // The strip is a reveal, never a run: confirm is the only path that calls
+  // the model, and an incomplete saved improvement uses its own regenerate.
+  function beginReason(): void {
+    setReasonOpen(true)
+  }
+
+  function confirmReason(reason: string | undefined): void {
+    setReasonOpen(false)
+    if (incomplete) onRegenerate?.(reason)
+    else onImproveAgain?.(reason)
+  }
+
+  function cancelReason(): void {
+    setReasonOpen(false)
+  }
+
   async function copy(kind: 'text' | 'notes'): Promise<void> {
     if (incomplete) return
     const value =
@@ -194,23 +276,39 @@ export function ImprovementPane({
       aria-label={t('improvement.label')}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5 max-[620px]:px-3">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="text-control font-medium text-ink">{t('improvement.title')}</h2>
-          <span className="text-micro tabular-nums text-ink-3">{goal}</span>
-        </div>
-        <p className="min-w-0 flex-1 text-[11px] leading-[1.6] text-ink-3">
-          {t('improvement.legend')}
-        </p>
-        {!incomplete && onImproveAgain && (
-          <Button data-primary-action="" disabled={blocked} onClick={onImproveAgain}>
-            {t('feedback.improveAgain')}
+      <div className="shrink-0 border-b border-line">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 max-[620px]:px-3">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h2 className="text-control font-medium text-ink">{t('improvement.title')}</h2>
+            <span className="text-micro tabular-nums text-ink-3">{goal}</span>
+          </div>
+          <p className="min-w-0 flex-1 text-[11px] leading-[1.6] text-ink-3">
+            {t('improvement.legend')}
+          </p>
+          {!incomplete && onImproveAgain && (
+            <Button data-primary-action="" disabled={blocked} onClick={beginReason}>
+              {t('feedback.improveAgain')}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={incomplete}
+            onClick={() => void copy('text')}
+          >
+            {copied === 'text' ? t('feedback.copied') : t('improvement.copyText')}
           </Button>
+        </div>
+        {reasonOpen && (
+          <ImprovementReasonStrip open onConfirm={confirmReason} onCancel={cancelReason} />
         )}
-        <Button variant="outline" size="sm" disabled={incomplete} onClick={() => void copy('text')}>
-          {copied === 'text' ? t('feedback.copied') : t('improvement.copyText')}
-        </Button>
       </div>
+
+      {payload.reason && !reasonOpen && (
+        <p className="shrink-0 border-b border-line px-4 py-1.5 text-micro leading-[1.7] text-ink-3 max-[620px]:px-3">
+          {t('improvement.reasonStored', { reason: payload.reason })}
+        </p>
+      )}
 
       {incomplete && (
         <div className="shrink-0 border-b border-line bg-panel px-4 py-2.5 max-[620px]:px-3">
@@ -224,7 +322,7 @@ export function ImprovementPane({
               </p>
             </div>
             {onRegenerate && (
-              <Button variant="outline" size="sm" onClick={onRegenerate}>
+              <Button variant="outline" size="sm" onClick={beginReason}>
                 {t('improvement.incompleteRegenerate')}
               </Button>
             )}

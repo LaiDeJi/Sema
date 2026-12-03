@@ -2,7 +2,7 @@ import type { Document, DocumentVersion, ProfileSettings } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { ImprovementPane } from './improvement-pane'
+import { ImprovementPane, ImprovementReasonStrip } from './improvement-pane'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -179,6 +179,42 @@ describe('goal-level improvement pane', () => {
     expect(html).toContain('重新生成示范')
     expect(html).toMatch(/<button[^>]*data-primary-action[^>]*>重新生成示范<\/button>/)
     expect(html).not.toContain('示范不完整')
+    expect(html).not.toContain('再改提示（可选）')
+  })
+
+  it('shows the stored re-run reason as one quiet line under the header', async () => {
+    const withReason: DocumentVersion = {
+      ...version,
+      improvement: { ...version.improvement!, reason: '更正式一些' }
+    }
+
+    const zh = render({ version: withReason }).replace(/<[^>]*>/g, '')
+    expect(zh).toContain('再改原因：“更正式一些”')
+
+    await i18n.changeLanguage('en')
+    try {
+      const en = render({ version: withReason }).replace(/<[^>]*>/g, '')
+      expect(en).toContain('Re-run reason: “更正式一些”')
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
+  })
+
+  it('offers an optional one-line reason strip with any-language input', () => {
+    const html = renderToStaticMarkup(
+      <ImprovementReasonStrip open onConfirm={() => undefined} onCancel={() => undefined} />
+    )
+    expect(html).toContain('再改提示（可选）')
+    expect(html).toContain('比如：更正式一些，或再短一点')
+    expect(html).toContain('按这个提示重新生成')
+    expect(html).toContain('取消')
+    expect(html).toContain('maxLength="200"')
+    expect(html).toContain('dir="auto"')
+
+    const closed = renderToStaticMarkup(
+      <ImprovementReasonStrip open={false} onConfirm={() => undefined} onCancel={() => undefined} />
+    )
+    expect(closed).toBe('')
   })
 
   it('disables Improve to goal level again below the practice minimum', () => {

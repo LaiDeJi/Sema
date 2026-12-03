@@ -11,7 +11,7 @@ export interface FeedbackRunSession {
    */
   freshSettledRunId: string | null
   /** Starts a run over the persisted working draft; the caller flushes first. */
-  start: (mode: ReviewMode) => Promise<void>
+  start: (mode: ReviewMode, reason?: string) => Promise<void>
   cancel: () => Promise<void>
 }
 
@@ -122,10 +122,15 @@ export function useFeedbackRun(
   }, [run])
 
   const start = useCallback(
-    async (mode: ReviewMode): Promise<void> => {
+    async (mode: ReviewMode, reason?: string): Promise<void> => {
       if (!profileId || !documentId) return
       try {
-        const started = await window.sema.feedback.start({ profileId, documentId, mode })
+        const started = await window.sema.feedback.start({
+          profileId,
+          documentId,
+          mode,
+          ...(reason !== undefined ? { reason } : {})
+        })
         // A separate run id (including an immediate reuse settle) counts as
         // fresh; a rehydrated read never passes through this path.
         liveRunIdsRef.current.add(started.runId)

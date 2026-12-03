@@ -683,6 +683,11 @@
     "incompleteTitle": "Incomplete improvement",
     "incompleteBody": "This saved improvement is much shorter than your draft. It is kept as history, but it is not a complete goal-level improvement.",
     "incompleteRegenerate": "Improve to goal level again",
+    "reasonLabel": "Re-run guidance (optional)",
+    "reasonPlaceholder": "e.g. more formal, or a little shorter",
+    "reasonConfirm": "Regenerate with this guidance",
+    "reasonCancel": "Cancel",
+    "reasonStored": "Re-run reason: “{{reason}}”",
     "announceVersion": "Viewing {{version}}, {{count}} teaching notes."
   }
 }

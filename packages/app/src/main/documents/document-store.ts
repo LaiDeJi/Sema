@@ -103,6 +103,8 @@ export interface ImprovementInput {
     text: string
     notesL1: string[]
     goalLevel: LevelRef
+    /** The learner's guidance for this re-run; absent when there was none. */
+    reason?: string
     /** Notes omitted because their quotes exist in neither text. */
     notesWithheld?: number
   }
@@ -510,6 +512,9 @@ export function createDocumentStore(
             text: review.improvement.text,
             notesL1: review.improvement.notesL1,
             goalLevel: review.improvement.goalLevel,
+            ...(review.improvement.reason !== undefined
+              ? { reason: review.improvement.reason }
+              : {}),
             ...(review.improvement.notesWithheld !== undefined
               ? { notesWithheld: review.improvement.notesWithheld }
               : {})

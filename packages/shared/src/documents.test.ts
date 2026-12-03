@@ -154,6 +154,45 @@ describe('document version modes', () => {
     ).toBe(2)
   })
 
+  it('keeps an optional re-run reason for old and new improvement versions', () => {
+    const base = {
+      id: 'v2',
+      documentId: 'd1',
+      reviewedAt: '2026-11-21T08:20:00.000Z',
+      mode: 'improvement' as const,
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [],
+      wordCount: 8,
+      model: 'deepseek-chat',
+      elapsedMs: 900,
+      improvement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。'],
+        goalLevel: { framework: 'cefr' as const, level: 'B1' }
+      }
+    }
+
+    expect(DocumentVersionSchema.parse(base).improvement?.reason).toBeUndefined()
+    expect(
+      DocumentVersionSchema.parse({
+        ...base,
+        improvement: { ...base.improvement, reason: '  更正式一些  ' }
+      }).improvement?.reason
+    ).toBe('更正式一些')
+    expect(
+      DocumentVersionSchema.safeParse({
+        ...base,
+        improvement: { ...base.improvement, reason: '   ' }
+      }).success
+    ).toBe(false)
+    expect(
+      DocumentVersionSchema.safeParse({
+        ...base,
+        improvement: { ...base.improvement, reason: 'x'.repeat(201) }
+      }).success
+    ).toBe(false)
+  })
+
   it('refuses an improvement that carries issues or misses its narrative', () => {
     expect(
       DocumentVersionSchema.safeParse({

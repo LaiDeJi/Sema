@@ -52,6 +52,8 @@ await mkdir(outDir, { recursive: true })
 
 let correctnessCalls = 0
 let improvementCalls = 0
+/** The last improvement request body, for the re-run reason assertion. */
+let lastImprovementBody = ''
 /** Delay the next response so the live-run lock is observable. */
 let feedbackDelayMs = 0
 /** The next improvement returns a short, invalid model to exercise the guard. */
@@ -99,9 +101,12 @@ const feedbackServer = createServer((request, response) => {
   request.on('end', () => {
     void (async () => {
       const body = Buffer.concat(chunks).toString('utf8')
-      const improvement = body.includes('improvedText')
-      if (improvement) improvementCalls += 1
-      else correctnessCalls += 1
+      const improved = body.includes('improvedText')
+      if (improved) {
+        improvementCalls += 1
+        lastImprovementBody = body
+      } else correctnessCalls += 1
+      const improvement = improved
       const short = improvement && shortImprovement
       if (short) shortImprovement = false
       const output = improvement
@@ -274,6 +279,33 @@ async function clickEmptyPanelAction(): Promise<boolean> {
 async function clickPrimaryAction(): Promise<boolean> {
   return evaluate<boolean>(`(() => {
     const button = document.querySelector('main [data-primary-action]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`)
+}
+
+async function reasonStripOpen(): Promise<boolean> {
+  return evaluate<boolean>(`Boolean(document.querySelector('input[name="improvement-reason"]'))`)
+}
+
+/** Set the controlled input through React's native setter, then fire input. */
+async function typeReason(text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const input = document.querySelector('input[name="improvement-reason"]');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    if (!setter) return false;
+    setter.call(input, ${JSON.stringify(text)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`)
+}
+
+async function confirmReason(): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const form = document.querySelector('input[name="improvement-reason"]')?.closest('form');
+    const button = form?.querySelector('button[type="submit"]');
     if (!button || button.disabled) return false;
     button.click();
     return true;
@@ -489,6 +521,52 @@ check(
   'the reopened improvement shows its two columns and teaching notes'
 )
 
+// Re-run with a reason: the strip reveals, confirm calls, and the reason is
+// stored and shown. The call itself stays one ordinary improvement call.
+check(await clickPrimaryAction(), '重新生成示范 reveals the reason strip')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('input[name="improvement-reason"]'))`,
+    'the reason strip opens'
+  ),
+  'the reason strip opens'
+)
+check(await reasonStripOpen(), 'the reason strip is inline in the pane header')
+check(await typeReason('更正式一些'), 'the reason input accepts a line')
+feedbackDelayMs = 1200
+check(await confirmReason(), 'confirming the reason starts the improvement')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('[data-readonly="true"][aria-busy="true"]'))`,
+    'the reason re-run opens the live-run surface',
+    6000
+  ),
+  'the reason re-run shows the live-run loading state'
+)
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main section[aria-label="目标水平示范（只读）"]'))`,
+    'the reason re-run settles',
+    20_000
+  ),
+  'the reason re-run opens a fresh improvement'
+)
+feedbackDelayMs = 0
+check(lastImprovementBody.includes('更正式一些'), 'the re-run reason reaches the prompt')
+const storedReason = await evaluate<string | null>(`(async () => {
+  const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  const improvementVersions = document.versions.filter((version) => version.mode === 'improvement');
+  return improvementVersions.at(-1)?.improvement?.reason ?? null;
+})()`)
+check(storedReason === '更正式一些', 'the re-run reason is stored on the improvement version')
+check(
+  await evaluate<boolean>(
+    `(document.querySelector('main')?.innerText || '').includes('再改原因：“更正式一些”')`
+  ),
+  'the pane shows the stored reason under the header'
+)
+check(improvementCalls === 2, 'the reason re-run made one more improvement call')
+
 // The next explicit generation returns a short model. The validator must fail
 // it before saving, so the saved improvement count does not change.
 const improvementVersionsBefore = await evaluate<number>(`(async () => {
@@ -497,7 +575,15 @@ const improvementVersionsBefore = await evaluate<number>(`(async () => {
 })()`)
 shortImprovement = true
 feedbackDelayMs = 1200
-check(await clickPrimaryAction(), '重新生成示范 starts the explicit improvement action')
+check(await clickPrimaryAction(), '重新生成示范 opens the strip for the short case')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('input[name="improvement-reason"]'))`,
+    'the reason strip reopens'
+  ),
+  'the short case can confirm with no reason'
+)
+check(await confirmReason(), 'confirming an empty reason starts the improvement')
 check(
   await waitFor(
     `Boolean(document.querySelector('[data-readonly="true"][aria-busy="true"]'))`,
@@ -525,7 +611,7 @@ check(
   'the rejected short improvement wrote no version',
   `${improvementVersionsBefore} -> ${improvementVersionsAfter}`
 )
-check(improvementCalls === 2, 'the short-output case made one more improvement call')
+check(improvementCalls === 3, 'the short-output case made one more improvement call')
 shortImprovement = false
 
 check(await clickMode('improvement'), 'the open improvement tab is clickable again')
@@ -540,7 +626,7 @@ check(
   'saved results switch between modes without a new call'
 )
 check(
-  improvementCalls === 2 && correctnessCalls === 0,
+  improvementCalls === 3 && correctnessCalls === 0,
   'switching between saved results makes no call'
 )
 
@@ -598,7 +684,7 @@ check(
   ),
   'the empty correctness panel explains the missing result'
 )
-check(correctnessCalls === 0 && improvementCalls === 2, 'the fresh-document switch makes no call')
+check(correctnessCalls === 0 && improvementCalls === 3, 'the fresh-document switch makes no call')
 await screenshot('studio-modes-correctness-empty')
 
 check(await clickMode('writing'), '写作 is clickable from the empty correctness panel')

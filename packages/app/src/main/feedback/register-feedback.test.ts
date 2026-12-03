@@ -1,5 +1,5 @@
 import { IPC, type Document, type ProfileSettings, type RunState } from '@sema/shared'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const electron = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, raw: unknown) => unknown>()
@@ -108,6 +108,12 @@ function register(): void {
 }
 
 describe('feedback IPC improvement prompt', () => {
+  beforeEach(() => {
+    captured.input = null
+    improvement.stream.mockReset()
+    settles.settleImprovementRun.mockReset()
+  })
+
   it('passes document.meta.topic.prompt to the improvement request as fenced data', async () => {
     improvement.stream.mockImplementation((input: { system: string; prompt: string }) => {
       captured.input = input
@@ -142,5 +148,41 @@ describe('feedback IPC improvement prompt', () => {
       expect(current?.status).toBe('settled')
     })
     expect(settles.settleImprovementRun).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes a normalized re-run reason into the prompt and the settle', async () => {
+    improvement.stream.mockImplementation((input: { system: string; prompt: string }) => {
+      captured.input = input
+      return Promise.resolve({ improvedText: sourceText, notesL1: [] })
+    })
+    settles.settleImprovementRun.mockResolvedValue({
+      documentVersionId: 'v1',
+      issueCount: null,
+      filedIssueCount: 0,
+      replaced: false
+    })
+    register()
+
+    const start = electron.handlers.get(IPC.feedbackStart)!
+    await start(
+      {},
+      {
+        profileId: profile.id,
+        documentId: 'd1',
+        mode: 'improvement',
+        reason: '  更正式一些  '
+      }
+    )
+
+    await vi.waitFor(() => expect(captured.input).not.toBeNull())
+    expect(captured.input?.system).toContain('The learner added guidance for this re-run')
+    expect(captured.input?.prompt).toContain('Learner guidance for this re-run')
+    expect(captured.input?.prompt).toContain('更正式一些')
+    expect(captured.input?.prompt).not.toContain('  更正式一些  ')
+
+    await vi.waitFor(() => expect(settles.settleImprovementRun).toHaveBeenCalledTimes(1))
+    expect(settles.settleImprovementRun.mock.calls[0]?.[0]).toMatchObject({
+      reason: '更正式一些'
+    })
   })
 })

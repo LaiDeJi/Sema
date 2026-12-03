@@ -593,6 +593,7 @@ describe('improvement settle', () => {
       }
     })
     expect(stored.versions[0]?.issues).toEqual([])
+    expect(stored.versions[0]?.improvement).not.toHaveProperty('reason')
     expect((await f.journal.read('p1')).events).toEqual([])
     expect(journalCount((await f.journal.read('p1')).events)).toMatchObject({
       issues: 0,
@@ -628,6 +629,33 @@ describe('improvement settle', () => {
       notesL1: improvement.notesL1,
       goalLevel: { framework: 'cefr', level: 'B1' },
       notesWithheld: 2
+    })
+  })
+
+  it('stores the re-run reason on the improvement payload', async () => {
+    const f = await fixture()
+    await settleImprovementRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        text: 'Last weekend I go to a coffee shop.',
+        wordCount: 8,
+        unit: 'word',
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        modelId: 'model-a',
+        improvement: {
+          improvedText: 'Last weekend I went to a coffee shop.',
+          notesL1: ['过去时保持一致。']
+        },
+        reason: '更正式一些',
+        elapsedMs: 900
+      },
+      { documents: f.documents }
+    )
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[0]?.improvement).toMatchObject({
+      reason: '更正式一些'
     })
   })
 

@@ -28,6 +28,7 @@ export type ReviewKind = (typeof REVIEW_KINDS)[number]
 
 export const IMPROVEMENT_NOTE_MAX_CHARS = 400
 export const IMPROVEMENT_TEXT_MAX_CHARS = 60_000
+export const IMPROVEMENT_REASON_MAX_CHARS = 200
 export const FEEDBACK_SUMMARY_MAX_CHARS = 200
 
 const FeedbackIssueContentFields = {
@@ -243,9 +244,26 @@ export const ImprovementSchema = z.object({
   /** The learner's self-selected goal level at run time. */
   goalLevel: LevelRefSchema,
   /** Notes withheld because their quotes exist in neither the draft nor the text. */
-  notesWithheld: z.number().int().nonnegative().optional()
+  notesWithheld: z.number().int().nonnegative().optional(),
+  /**
+   * Optional guidance the learner gave to a re-run, kept so the version explains
+   * why it was generated. Any language; legacy versions omit it.
+   */
+  reason: z.string().trim().min(1).max(IMPROVEMENT_REASON_MAX_CHARS).optional()
 })
 export type Improvement = z.infer<typeof ImprovementSchema>
+
+/**
+ * The optional re-run guidance in any language: trim it, treat whitespace as
+ * absent, and cap by code point so a surrogate pair is never cut. It is never
+ * language-checked — the learner may steer in any language they choose.
+ */
+export function normalizeImprovementReason(reason: string | null | undefined): string | undefined {
+  if (reason === null || reason === undefined) return undefined
+  const trimmed = reason.trim()
+  if (trimmed.length === 0) return undefined
+  return Array.from(trimmed).slice(0, IMPROVEMENT_REASON_MAX_CHARS).join('')
+}
 
 /**
  * Validates the model's bare code inside the profile's scale and attaches the

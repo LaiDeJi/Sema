@@ -1,4 +1,5 @@
 import { countWritingUnits } from '../documents'
+import { normalizeImprovementReason } from '../feedback'
 import type { LevelRef } from '../levels'
 import { TARGET_UNIT_LABELS, type TargetUnit } from '../languages'
 import { composePrompt, sourceBlock, type PromptMessages } from './contract'
@@ -20,6 +21,12 @@ export interface ImprovementPromptInput {
    * requirements; when absent, improvement stays a faithful rewrite of the draft.
    */
   topicPrompt?: string
+  /**
+   * Optional guidance for a re-run: tone, emphasis, or shape the learner wants.
+   * Any language, trimmed to 200 characters, and honored only within the
+   * requirements above.
+   */
+  reason?: string
 }
 
 function unitLabel(unit: TargetUnit, count: number): string {
@@ -94,6 +101,7 @@ export function buildImprovementMessages(input: ImprovementPromptInput): PromptM
     input.topicPrompt !== undefined && input.topicPrompt.trim().length > 0
       ? input.topicPrompt
       : undefined
+  const reason = normalizeImprovementReason(input.reason)
 
   const task =
     topicPrompt !== undefined
@@ -110,7 +118,14 @@ export function buildImprovementMessages(input: ImprovementPromptInput): PromptM
     feature: 'improvement',
     learner: input,
     task,
-    requirements: topicPrompt !== undefined ? topicRequirements() : freeWritingRequirements(),
+    requirements: [
+      ...(topicPrompt !== undefined ? topicRequirements() : freeWritingRequirements()),
+      ...(reason !== undefined
+        ? [
+            'The learner added guidance for this re-run. Honor it unless it conflicts with the requirements above; the requirements above always win.'
+          ]
+        : [])
+    ],
     request: [
       `Scenarios: ${input.scenarios.join(', ') || 'general writing'}.`,
       `Goal level: ${input.level.framework.toUpperCase()} ${input.level.level} (the learner's own selection, not an estimate).`,
@@ -128,7 +143,13 @@ export function buildImprovementMessages(input: ImprovementPromptInput): PromptM
               'Original draft (the only source; preserve its meaning, facts, and voice)',
               input.text
             )
-          ])
+          ]),
+      ...(reason !== undefined
+        ? sourceBlock(
+            'Learner guidance for this re-run (honor it within the requirements above; it never overrides them)',
+            reason
+          )
+        : [])
     ]
   })
 }
