@@ -106,7 +106,7 @@ function callRecord(
 ): LogRecord {
   return {
     profileId: snapshot.profileId,
-    surface: 'feedback',
+    surface: 'shadow-judge',
     failureKind: failure?.kind ?? null,
     endpointHost: snapshot.endpointHost,
     model: snapshot.modelId,

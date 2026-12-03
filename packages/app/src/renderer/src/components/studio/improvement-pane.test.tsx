@@ -203,7 +203,7 @@ describe('goal-level improvement pane', () => {
 
   it('offers an optional one-line reason strip with any-language input', () => {
     const html = renderToStaticMarkup(
-      <ImprovementReasonStrip open onConfirm={() => undefined} onCancel={() => undefined} />
+      <ImprovementReasonStrip onConfirm={() => undefined} onCancel={() => undefined} />
     )
     expect(html).toContain('再改提示（可选）')
     expect(html).toContain('比如：更正式一些，或再短一点')
@@ -211,11 +211,6 @@ describe('goal-level improvement pane', () => {
     expect(html).toContain('取消')
     expect(html).toContain('maxLength="200"')
     expect(html).toContain('dir="auto"')
-
-    const closed = renderToStaticMarkup(
-      <ImprovementReasonStrip open={false} onConfirm={() => undefined} onCancel={() => undefined} />
-    )
-    expect(closed).toBe('')
   })
 
   it('disables Improve to goal level again below the practice minimum', () => {
@@ -277,7 +272,7 @@ describe('goal-level improvement pane', () => {
     expect(html).toContain('data-shadow-writing=""')
     expect(text).toContain('我的版本')
     expect(text).toContain('Last weekend I visited a small cafe.')
-    expect(text).toContain('先自己写一遍。写的时候想看示范就看，不算作弊。')
+    expect(text).toContain('写的时候想看就看，不算作弊。')
     expect(text).toContain('这里写的不会改动你的原稿。')
     expect(text).toContain('过去时保持一致。')
     expect(text).toContain('写完了')

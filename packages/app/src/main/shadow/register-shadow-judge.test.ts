@@ -179,7 +179,7 @@ describe('shadow judgement IPC', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({
       profileId: 'p1',
-      surface: 'feedback',
+      surface: 'shadow-judge',
       failureKind: null,
       feature: 'shadow-judge',
       mode: 'improvement',

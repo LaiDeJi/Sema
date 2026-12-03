@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { IMPROVEMENT_TEXT_MAX_CHARS } from './feedback'
+import { IMPROVEMENT_NOTE_MAX_CHARS, IMPROVEMENT_TEXT_MAX_CHARS } from './feedback'
 import type { RunFailure } from './run'
 
 /**
@@ -13,7 +13,7 @@ export const SHADOW_VERDICTS = ['atGoal', 'closeToGoal', 'notYetAtGoal'] as cons
 export type ShadowVerdict = (typeof SHADOW_VERDICTS)[number]
 export const ShadowVerdictSchema = z.enum(SHADOW_VERDICTS)
 
-export const SHADOW_NOTE_MAX_CHARS = 400
+export const SHADOW_NOTE_MAX_CHARS = IMPROVEMENT_NOTE_MAX_CHARS
 
 export const ShadowJudgementSchema = z
   .object({

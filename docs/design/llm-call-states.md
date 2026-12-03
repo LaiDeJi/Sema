@@ -292,7 +292,9 @@ them. Improvement success also carries `droppedNotes` (a count) and, when notes
 were withheld, `droppedNoteEvidence`: up to five `{ index, script, similarity }`
 entries where `script` is `han`, `latin`, or `mixed` and `similarity` is an
 approximate 0–1 ratio. Those are numbers and script tags only — no note, quote,
-draft, or model prose. `surface` includes `discussion` for saved follow-up runs.
+draft, or model prose. `surface` includes `discussion` for saved follow-up runs
+and `shadow-judge` for 自己写一遍's opt-in judgement; improvement re-runs remain
+`feedback` and name their feature in `feature`.
 Keys, headers, bodies, prompts, and raw prose have no field — unrepresentable
 means unleakable (#4).
 

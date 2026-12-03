@@ -40,7 +40,6 @@ export interface ImprovementPaneProps {
 }
 
 export interface ImprovementReasonStripProps {
-  open: boolean
   onConfirm: (reason: string | undefined) => void
   onCancel: () => void
 }
@@ -52,20 +51,17 @@ export interface ImprovementReasonStripProps {
  * language-checked.
  */
 export function ImprovementReasonStrip({
-  open,
   onConfirm,
   onCancel
-}: ImprovementReasonStripProps): JSX.Element | null {
+}: ImprovementReasonStripProps): JSX.Element {
   const { t } = useTranslation()
   const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState('')
 
   useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open])
-
-  if (!open) return null
+    inputRef.current?.focus()
+  }, [])
 
   return (
     <form
@@ -306,7 +302,7 @@ export function ImprovementShadowWriting({
             autoComplete="off"
             aria-describedby={hintId}
             onChange={(event) => onAttemptChange(event.target.value)}
-            className="prose-script min-h-[45vh] w-full flex-1 resize-y rounded-token bg-transparent text-body leading-[1.9] text-ink focus-visible:outline-none"
+            className="prose-script min-h-[45vh] w-full flex-1 resize-y rounded-token bg-transparent text-body leading-[1.9] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           />
           <p id={hintId} className="mt-2 text-micro leading-[1.7] text-ink-3">
             {t('improvement.shadowScratchNote')}
@@ -677,7 +673,7 @@ export function ImprovementPane({
                 <Button variant="outline" size="sm" onClick={() => void judge.cancel()}>
                   {t('feedback.cancel')}
                 </Button>
-              ) : (
+              ) : judge.failure ? null : (
                 <Button
                   data-shadow-judge=""
                   data-primary-action=""
@@ -694,9 +690,7 @@ export function ImprovementPane({
             </>
           )}
         </div>
-        {reasonOpen && (
-          <ImprovementReasonStrip open onConfirm={confirmReason} onCancel={cancelReason} />
-        )}
+        {reasonOpen && <ImprovementReasonStrip onConfirm={confirmReason} onCancel={cancelReason} />}
       </div>
 
       {payload.reason && !reasonOpen && (
@@ -832,9 +826,6 @@ export function ImprovementPane({
             </h3>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="text-caption text-ink-2">{t('improvement.judgingShadow')}</span>
-              <Button variant="outline" size="sm" onClick={() => void judge.cancel()}>
-                {t('feedback.cancel')}
-              </Button>
             </div>
             {judge.slow && (
               <p className="mt-1.5 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>

@@ -689,7 +689,7 @@
     "reasonCancel": "取消",
     "reasonStored": "再改原因：“{{reason}}”",
     "writeOwn": "自己写一遍",
-    "shadowLegend": "先自己写一遍。写的时候想看示范就看，不算作弊。",
+    "shadowLegend": "写的时候想看就看，不算作弊。",
     "peek": "看一眼示范",
     "peekHide": "收起示范",
     "attemptLabel": "我的版本",

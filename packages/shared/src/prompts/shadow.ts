@@ -6,6 +6,8 @@ export interface ShadowJudgePromptInput {
   targetLanguage: string
   targetVariety?: string
   level: LevelRef
+  /** The learner's writing scenarios; part of the shared learner context. */
+  scenarios: string[]
   /** The learner's original draft; context for meaning, never the text to judge. */
   originalText: string
   /** The goal-level model; a reference, never a required wording. */

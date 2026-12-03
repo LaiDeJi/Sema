@@ -86,7 +86,15 @@ export function useShadowJudge(input: {
     void window.sema.improvement
       .shadowJudgeState(runId)
       .then((state) => {
-        if (active && state) applyState(state)
+        if (!active) return
+        if (state) {
+          applyState(state)
+          return
+        }
+        // A run main no longer knows about cannot be followed; clear the
+        // session reference so the cancel control does not hang around.
+        runIdRef.current = null
+        update({ judgeRunId: null })
       })
       .catch(() => {
         if (!active) return

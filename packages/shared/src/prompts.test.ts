@@ -199,6 +199,13 @@ describe('goal-level improvement prompt', () => {
     expect(prompt).not.toContain('😀'.repeat(101))
   })
 
+  it('never language-checks the reason', () => {
+    const reason = 'English (English)'
+    const { prompt } = buildImprovementMessages({ ...input, reason })
+
+    expect(prompt).toContain(reason)
+  })
+
   it('lets a topic assignment define the requirements and require missing content', () => {
     const { system } = buildImprovementMessages({
       ...input,

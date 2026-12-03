@@ -689,7 +689,7 @@
     "reasonCancel": "Cancel",
     "reasonStored": "Re-run reason: “{{reason}}”",
     "writeOwn": "Write your own version",
-    "shadowLegend": "Write it yourself first. Look whenever you want while writing; that is not cheating.",
+    "shadowLegend": "Look whenever you want while writing; that is not cheating.",
     "peek": "Peek at the model",
     "peekHide": "Hide the model",
     "attemptLabel": "Your version",

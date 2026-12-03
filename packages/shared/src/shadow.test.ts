@@ -7,6 +7,7 @@ const input = {
   l1: '简体中文',
   targetLanguage: 'English',
   level: { framework: 'cefr', level: 'B1' } as const,
+  scenarios: ['daily diary'],
   originalText: 'Last weekend I go to a coffee shop.',
   exemplar: 'Last weekend I went to a cozy coffee shop.',
   attempt: 'Last weekend I visited a small cafe.'
@@ -72,6 +73,7 @@ describe('shadow judgement contract', () => {
     expect(system).toContain('one short note in the learner’s first language')
     expect(system).toContain('简体中文')
     expect(system).toContain('CEFR B1')
+    expect(system).toContain('daily diary')
     expect(system).not.toContain('solved')
     expect(system).not.toContain('offTarget')
   })

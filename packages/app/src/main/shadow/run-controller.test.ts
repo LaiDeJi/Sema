@@ -178,7 +178,7 @@ describe('shadow judgement run', () => {
     expect(h.logs).toHaveLength(1)
     expect(h.logs[0]).toMatchObject({
       profileId: 'p1',
-      surface: 'feedback',
+      surface: 'shadow-judge',
       failureKind: null,
       endpointHost: 'api.example.com',
       model: 'deepseek-chat',
