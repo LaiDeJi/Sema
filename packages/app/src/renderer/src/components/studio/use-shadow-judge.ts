@@ -156,7 +156,7 @@ export function useShadowJudge(input: {
       const state = await window.sema.improvement.cancelShadowJudge({ runId })
       // An event may have already applied the terminal state; never overwrite it.
       if (runIdRef.current !== runId) return
-      if (state.status === 'judged') {
+      if (state.status === 'judged' || state.status === 'failed') {
         applyState(state)
         return
       }
