@@ -44,6 +44,10 @@ function noteRequirements(): string[] {
     'Include only distinct, high-value teaching points. Explain each concrete change and why it matters at the goal level, and order the notes by importance.',
     'Do not pad the list or repeat the same point. An empty notesL1 array is allowed when there is no useful teaching point.',
     'Each teaching note names one concrete change or pattern from this draft and explains why it matters at the goal level. Quote only text that really appears in the draft or the returned improvedText. No generic praise and no note about the output format.',
+    'Copy quoted words character for character from the draft or from the improvedText. Never translate a quoted phrase into the learner’s first language, and never put a translated phrase in quotation marks.',
+    'Never write one quote that blends draft wording with improved wording; quote each side separately.',
+    'A short grammar term in the learner’s first language may stand without quotation marks.',
+    'Bad: 把「a more natural expression」改得更好。 Good: 把「go to a coffee shop」改成「went to a coffee shop」，上周末的事要用过去时。',
     'Never output an issues array, a corrected-span list, or a sentence-by-sentence error report.'
   ]
 }

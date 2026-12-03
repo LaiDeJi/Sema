@@ -212,6 +212,7 @@ export function registerFeedbackIpc(deps: FeedbackIpcDeps): void {
             ...(input.snapshot.effort !== undefined ? { effort: input.snapshot.effort } : {}),
             goalLevel: input.snapshot.level,
             improvement: input.improvement,
+            ...(input.notesWithheld !== undefined ? { notesWithheld: input.notesWithheld } : {}),
             elapsedMs: input.elapsedMs
           },
           { documents: deps.documentStore }

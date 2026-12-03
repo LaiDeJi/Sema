@@ -1,6 +1,6 @@
 import { appendFile, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { LogFileInfo, LogsInfo, RunFailureKind } from '@sema/shared'
+import type { ImprovementNoteEvidence, LogFileInfo, LogsInfo, RunFailureKind } from '@sema/shared'
 
 /**
  * One `O_APPEND` log writer in main (docs/design/llm-call-states.md:157-171).
@@ -38,6 +38,13 @@ export interface LogRecord {
   inputUnits?: number
   outputUnits?: number
   finishReason?: string | null
+  /**
+   * Improvement only: teaching notes withheld because their quotes exist in
+   * neither the draft nor the model text. A count, never the notes.
+   */
+  droppedNotes?: number
+  /** Content-free per-note diagnostics; capped, script tags and numbers only. */
+  droppedNoteEvidence?: readonly ImprovementNoteEvidence[]
 }
 
 export interface LogWriter {
@@ -180,7 +187,19 @@ export function createLogWriter(options: LogWriterOptions): LogWriter {
       ...(record.promptVersion !== undefined ? { promptVersion: record.promptVersion } : {}),
       ...(record.inputUnits !== undefined ? { inputUnits: record.inputUnits } : {}),
       ...(record.outputUnits !== undefined ? { outputUnits: record.outputUnits } : {}),
-      ...(record.finishReason !== undefined ? { finishReason: record.finishReason } : {})
+      ...(record.finishReason !== undefined ? { finishReason: record.finishReason } : {}),
+      ...(record.droppedNotes !== undefined ? { droppedNotes: record.droppedNotes } : {}),
+      ...(record.droppedNoteEvidence !== undefined
+        ? {
+            droppedNoteEvidence: record.droppedNoteEvidence.map(
+              ({ index, script, similarity }) => ({
+                index,
+                script,
+                similarity
+              })
+            )
+          }
+        : {})
     })}\n`
 
     const path = join(options.dir, name)

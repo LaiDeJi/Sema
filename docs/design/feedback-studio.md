@@ -212,8 +212,10 @@ earlier improved output. The improved text is never written back to the document
 so another improvement cannot accidentally continue from the previous exemplar.
 
 An improvement version stores the original `text` plus
-`improvement: { text, notesL1, goalLevel }`. It carries `issues: []` and no
-summary or level impression. It is not a correctness report.
+`improvement: { text, notesL1, goalLevel, notesWithheld? }`. It carries
+`issues: []` and no summary or level impression. It is not a correctness report.
+`notesWithheld` is optional, so documents written before the field parse
+unchanged and are never rewritten.
 
 ### Completeness guard
 
@@ -224,25 +226,42 @@ can store an incomplete result:
 - a severe source/output unit collapse (for example 280 words to 38), counted
   with `countWritingUnits` so CJK characters use character counting;
 - target-length sanity when the output explodes far beyond the draft;
-- a substantial teaching-note quotation that appears in neither the draft nor
-  the returned model. Typography never counts as different text: curly versus
-  straight quotes and apostrophes, dash variants, and nested quotation marks are
-  folded before matching. A long quote trimmed with an ellipsis is checked piece
-  by piece, so every remaining piece must still name real text.
+- placeholder or degenerate `improvedText` / teaching-note fields;
+- provider `finishReason: "length"`, even when the JSON parses, because the
+  endpoint cut the answer off.
+
+The first three and a truncated provider response are fatal: they question the
+model text itself, so the run rejects with the same stable reason strings.
+A substantial teaching-note quotation that appears in neither the draft nor the
+returned model is different: only that note is withheld. The model text and
+every good note are kept, and the version records the count in
+`notesWithheld`. Typography never counts as different text: curly versus
+straight quotes and apostrophes, dash variants, and nested quotation marks are
+folded before matching. A long quote trimmed with an ellipsis is checked piece
+by piece, so every remaining piece must still name real text. Dropping every
+note is valid — the prompt already allows an empty `notesL1`.
+
+The guard is not a silent repair pass: when notes are withheld, the pane shows
+`有 N 条教学提示引用了原文中不存在的话，已隐藏。` /
+`Withheld N teaching notes that quoted text that does not exist.` from the
+version field. The calls log records the withheld count plus content-free
+per-note evidence (script tag and an approximate similarity ratio), never the
+note, quote, or draft.
 
 The thresholds are deliberately conservative; they catch obvious collapse
 without policing normal editing. Paragraph count is not a completeness rule: a
 full-length model may flatten, combine, or split paragraphs when its arrangement
 is more natural, because the learner is judged on the writing, not on preserving
-the draft's paragraph arrangement. Provider `finishReason: "length"` is invalid
-even when the JSON parses, because the endpoint cut the answer off. There is no
-automatic retry; the learner can run the explicit action again.
+the draft's paragraph arrangement. There is no automatic retry; the learner can
+run the explicit action again.
 
 Improvements saved before this guard stay in history without being rewritten.
 The read side assesses them with the same rules: an existing short improvement is
 labelled `示范不完整` / `Incomplete improvement`, its Copy actions are disabled,
-and the pane offers `重新生成示范` / `Improve to goal level again`. The original
-text and teaching notes remain readable.
+and the pane offers `重新生成示范` / `Improve to goal level again`. A legacy
+saved note that still invents a quote also keeps the incomplete label rather
+than being presented as valid. The original text and teaching notes remain
+readable.
 
 ### No journal, stats, or drill records
 
@@ -443,8 +462,9 @@ weight 600 and ink alone (#7, #8, #9).
   review omits `reviewKind`; that is the legacy default.
 - An improvement version stores mode `improvement`, the original text, `issues: []`,
   wordCount, model, optional effort, elapsedMs, and
-  `improvement: { text, notesL1, goalLevel }`. It has no summary or estimated
-  level and never carries discussions.
+  `improvement: { text, notesL1, goalLevel, notesWithheld? }`. It has no summary
+  or estimated level and never carries discussions. `notesWithheld` is optional
+  and counts notes dropped for invented quotes; absent means none were dropped.
 - The document schema accepts both shapes and treats an absent mode as
   correctness and an absent reviewKind as a full review. Shared helpers
   (`reviewModeOf`, `reviewKindOf`) are the single read-side default.
@@ -454,7 +474,9 @@ weight 600 and ink alone (#7, #8, #9).
   prior issue without `priorIssueId` keeps its prior id.
 - Improvement settle writes one version through the document store and makes no
   journal call. The shared completeness validator runs before commit and again
-  before settle, so an incomplete model or a `length` finish never writes.
+  before settle, so an incomplete model, a `length` finish, or placeholder
+  content never writes. A per-note quote failure withholds only that note and
+  records the count; the exemplar still commits.
 - The renderer never calls a model, reads a file, or aggregates. Existing
   improvement versions are assessed on read only; the startup migration rewrites
   only the old mode and payload key, never prose or teaching notes.

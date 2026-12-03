@@ -127,6 +127,33 @@ describe('document version modes', () => {
     expect(parsed.improvement?.notesL1).toHaveLength(3)
   })
 
+  it('keeps notesWithheld optional for old and new improvement versions', () => {
+    const base = {
+      id: 'v2',
+      documentId: 'd1',
+      reviewedAt: '2026-11-21T08:20:00.000Z',
+      mode: 'improvement' as const,
+      text: 'Last weekend I go to a coffee shop.',
+      issues: [],
+      wordCount: 8,
+      model: 'deepseek-chat',
+      elapsedMs: 900,
+      improvement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。'],
+        goalLevel: { framework: 'cefr' as const, level: 'B1' }
+      }
+    }
+
+    expect(DocumentVersionSchema.parse(base).improvement?.notesWithheld).toBeUndefined()
+    expect(
+      DocumentVersionSchema.parse({
+        ...base,
+        improvement: { ...base.improvement, notesWithheld: 2 }
+      }).improvement?.notesWithheld
+    ).toBe(2)
+  })
+
   it('refuses an improvement that carries issues or misses its narrative', () => {
     expect(
       DocumentVersionSchema.safeParse({

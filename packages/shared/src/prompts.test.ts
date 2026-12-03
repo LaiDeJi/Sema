@@ -221,6 +221,24 @@ describe('goal-level improvement prompt', () => {
     expect(system).toContain('简体中文')
     expect(system).toContain('Never output an issues array')
   })
+
+  it('requires exact quotes and shows a bad-then-good note example', () => {
+    const { system } = buildImprovementMessages(input)
+    expect(system).toContain(
+      'Copy quoted words character for character from the draft or from the improvedText'
+    )
+    expect(system).toContain('Never translate a quoted phrase into the learner’s first language')
+    expect(system).toContain('never put a translated phrase in quotation marks')
+    expect(system).toContain(
+      'Never write one quote that blends draft wording with improved wording'
+    )
+    expect(system).toContain('quote each side separately')
+    expect(system).toContain(
+      'A short grammar term in the learner’s first language may stand without quotation marks'
+    )
+    expect(system).toContain('Bad:')
+    expect(system).toContain('Good:')
+  })
 })
 
 describe('topic prompt', () => {

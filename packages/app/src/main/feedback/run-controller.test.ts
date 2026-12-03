@@ -161,7 +161,11 @@ interface Harness {
     reviewKind: ReviewKind
     elapsedMs: number
   }>
-  settledImprovements: Array<{ improvement: ImprovementOutput; elapsedMs: number }>
+  settledImprovements: Array<{
+    improvement: ImprovementOutput
+    notesWithheld?: number
+    elapsedMs: number
+  }>
   verifications: VerificationOutcome[]
 }
 
@@ -201,7 +205,11 @@ function harness(
       }),
     settle: (input) => {
       if (input.mode === 'improvement') {
-        settledImprovements.push({ improvement: input.improvement, elapsedMs: input.elapsedMs })
+        settledImprovements.push({
+          improvement: input.improvement,
+          ...(input.notesWithheld !== undefined ? { notesWithheld: input.notesWithheld } : {}),
+          elapsedMs: input.elapsedMs
+        })
         return Promise.resolve({
           documentVersionId: 'v1',
           issueCount: null,
@@ -1081,7 +1089,39 @@ describe('goal-level improvement run', () => {
     expect(h.settledImprovements).toHaveLength(1)
   })
 
-  it('still rejects a teaching note that quotes text absent from both texts', async () => {
+  it('salvages the model text and drops only a teaching note that invents a quote', async () => {
+    const source = 'Last weekend I go to a coffee shop and meet a friend.'
+    const improvedText = 'Last weekend I went to a coffee shop and met a friend.'
+    const invented = 'never appears in either text'
+    const h = harness({ snapshot: { mode: 'improvement', text: source, wordCount: 12 } })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
+    h.control.resolve({
+      improvedText,
+      notesL1: [`把「${invented}」改成了更自然的表达。`, '句子结构清楚。', '衔接更自然。']
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state).toMatchObject({
+      status: 'settled',
+      issueCount: null,
+      filedIssueCount: 0,
+      documentVersionId: 'v1'
+    })
+    expect(h.settledImprovements[0]?.improvement.improvedText).toBe(improvedText)
+    expect(h.settledImprovements[0]?.improvement.notesL1).toEqual([
+      '句子结构清楚。',
+      '衔接更自然。'
+    ])
+    expect(h.settledImprovements[0]?.notesWithheld).toBe(1)
+    expect(h.logs[0]).toMatchObject({ failureKind: null, droppedNotes: 1 })
+    expect(h.logs[0]?.droppedNoteEvidence).toHaveLength(1)
+    expect(h.logs[0]?.droppedNoteEvidence?.[0]).toMatchObject({ index: 0, script: 'latin' })
+    expect(typeof h.logs[0]?.droppedNoteEvidence?.[0]?.similarity).toBe('number')
+    expect(JSON.stringify(h.logs[0])).not.toContain(invented)
+    expect(JSON.stringify(h.logs[0])).not.toContain(source)
+  })
+
+  it('settles when every teaching note is withheld', async () => {
     const source = 'Last weekend I go to a coffee shop and meet a friend.'
     const h = harness({ snapshot: { mode: 'improvement', text: source, wordCount: 12 } })
     await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'improvement' })
@@ -1089,16 +1129,16 @@ describe('goal-level improvement run', () => {
       improvedText: 'Last weekend I went to a coffee shop and met a friend.',
       notesL1: [
         '把「never appears in either text」改成了更自然的表达。',
-        '句子结构清楚。',
-        '衔接更自然。'
+        '另一个「also invented wording here」也不存在。'
       ]
     })
 
     const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
-    expect(state?.status).toBe('failed')
-    expect(state?.failure?.kind).toBe('invalid')
-    expect(h.logs[0]?.providerMessage).toContain('notesL1.0.quote-not-found')
-    expect(h.settledImprovements).toEqual([])
+    expect(state?.status).toBe('settled')
+    expect(h.settledImprovements[0]?.improvement.notesL1).toEqual([])
+    expect(h.settledImprovements[0]?.notesWithheld).toBe(2)
+    expect(h.logs[0]).toMatchObject({ failureKind: null, droppedNotes: 2 })
+    expect(h.logs[0]?.droppedNoteEvidence).toHaveLength(2)
   })
 
   it('counts CJK characters for the same collapse guard', async () => {
@@ -1134,8 +1174,10 @@ describe('goal-level improvement run', () => {
       promptVersion: 'test-version',
       inputUnits: 12,
       outputUnits: 12,
-      finishReason: null
+      finishReason: null,
+      droppedNotes: 0
     })
+    expect(h.logs[0]?.droppedNoteEvidence).toBeUndefined()
     expect(JSON.stringify(h.logs[0])).not.toContain(source)
   })
 

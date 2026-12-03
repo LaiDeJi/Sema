@@ -153,6 +153,27 @@ describe('goal-level improvement pane', () => {
     expect(html).not.toContain('错题本')
   })
 
+  it('shows the withheld-notes notice from the version field in both locales', async () => {
+    const withheldVersion: DocumentVersion = {
+      ...version,
+      improvement: {
+        ...version.improvement!,
+        notesWithheld: 2
+      }
+    }
+
+    const zh = render({ version: withheldVersion }).replace(/<[^>]*>/g, '')
+    expect(zh).toContain('有 2 条教学提示引用了原文中不存在的话，已隐藏。')
+
+    await i18n.changeLanguage('en')
+    try {
+      const en = render({ version: withheldVersion }).replace(/<[^>]*>/g, '')
+      expect(en).toContain('Withheld 2 teaching notes that quoted text that does not exist.')
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
+  })
+
   it('offers Improve to goal level again beside Copy for a complete improvement', () => {
     const html = render()
     expect(html).toContain('重新生成示范')

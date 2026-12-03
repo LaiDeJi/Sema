@@ -874,6 +874,29 @@ describe('improvement versions', () => {
     expect(stored.versions).toHaveLength(1)
   })
 
+  it('stores an optional withheld-note count without rewriting old versions', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+
+    const result = await store.applyImprovement('p1', created.id, {
+      text: 'Last weekend I go to a coffee shop.',
+      wordCount: 8,
+      model: 'model-a',
+      elapsedMs: 900,
+      improvement: {
+        text: 'Last weekend I went to a coffee shop.',
+        notesL1: ['过去时保持一致。'],
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        notesWithheld: 2
+      }
+    })
+
+    expect(result.version.improvement?.notesWithheld).toBe(2)
+    const stored = await store.get('p1', created.id)
+    expect(stored.versions[0]?.improvement?.notesWithheld).toBe(2)
+  })
+
   it('never replaces an improvement with a correctness report for the same text', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')

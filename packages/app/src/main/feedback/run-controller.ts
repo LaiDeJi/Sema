@@ -5,18 +5,21 @@ import {
   attachFramework,
   assignIssueIds,
   countWritingUnits,
+  droppedNoteEvidence,
   invalidFeedbackFields,
   invalidImprovementFields,
+  MAX_DROPPED_NOTE_EVIDENCE,
   sentenceForSpan,
   validateIssueSpans,
   type DocumentKind,
   type Feedback,
   type FeedbackOutput,
   type FrameworkId,
+  type ImprovementNoteEvidence,
+  type ImprovementOutput,
   type Issue,
   type LevelRef,
   type ReasoningEffort,
-  type ImprovementOutput,
   type ReviewKind,
   type ReviewMode,
   type RevisionFeedbackOutput,
@@ -97,6 +100,8 @@ export interface ImprovementSettleInput {
   mode: 'improvement'
   snapshot: FeedbackRunSnapshot
   improvement: ImprovementOutput
+  /** Notes the guard dropped for invented quotes; absent means none. */
+  notesWithheld?: number
   elapsedMs: number
 }
 
@@ -196,11 +201,17 @@ function runMetadata(
   }
 }
 
+interface ImprovementLogMetadata {
+  droppedNotes: number
+  evidence: readonly ImprovementNoteEvidence[]
+}
+
 function successRecord(
   snapshot: FeedbackRunSnapshot,
   elapsedMs: number,
   run: ActiveRun | null = null,
-  outputUnits?: number
+  outputUnits?: number,
+  improvement?: ImprovementLogMetadata
 ): LogRecord {
   return {
     profileId: snapshot.profileId,
@@ -212,7 +223,13 @@ function successRecord(
     providerMessage: null,
     secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
     elapsedMs,
-    ...runMetadata(snapshot, run, outputUnits)
+    ...runMetadata(snapshot, run, outputUnits),
+    ...(improvement !== undefined
+      ? {
+          droppedNotes: improvement.droppedNotes,
+          ...(improvement.evidence.length > 0 ? { droppedNoteEvidence: improvement.evidence } : {})
+        }
+      : {})
   }
 }
 
@@ -479,6 +496,9 @@ export function createFeedbackRunController(
     output: ImprovementOutput
   ): Promise<void> {
     let outputUnits: number
+    let improvement: ImprovementOutput
+    let droppedNotes: number
+    let evidence: ImprovementNoteEvidence[]
     try {
       const invalid = invalidImprovementFields({
         text: output.improvedText,
@@ -496,6 +516,23 @@ export function createFeedbackRunController(
       if (!completeness.complete) {
         throw new Error(`invalid-improvement-content:${completeness.reasons.join(',')}`)
       }
+      const droppedIndices = new Set(completeness.droppedNotes.map((note) => note.index))
+      improvement = {
+        improvedText: output.improvedText,
+        notesL1: output.notesL1.filter((_, index) => !droppedIndices.has(index))
+      }
+      droppedNotes = completeness.droppedNotes.length
+      evidence = completeness.droppedNotes
+        .slice(0, MAX_DROPPED_NOTE_EVIDENCE)
+        .map((note) =>
+          droppedNoteEvidence(
+            note.index,
+            output.notesL1[note.index]!,
+            snapshot.text,
+            output.improvedText
+          )
+        )
+        .filter((entry): entry is ImprovementNoteEvidence => entry !== null)
       outputUnits = countWritingUnits(output.improvedText, snapshot.unit)
     } catch (error) {
       reportFailure(run, error)
@@ -509,7 +546,8 @@ export function createFeedbackRunController(
       settlement = await deps.settle({
         mode: 'improvement',
         snapshot,
-        improvement: output,
+        improvement,
+        ...(droppedNotes > 0 ? { notesWithheld: droppedNotes } : {}),
         elapsedMs
       })
     } catch (error) {
@@ -531,7 +569,9 @@ export function createFeedbackRunController(
       elapsedMs
     )
     void deps.applyVerification('success', snapshot).catch(() => {})
-    void deps.log(successRecord(snapshot, elapsedMs, run, outputUnits)).catch(() => {})
+    void deps
+      .log(successRecord(snapshot, elapsedMs, run, outputUnits, { droppedNotes, evidence }))
+      .catch(() => {})
   }
 
   async function commitCorrectness(

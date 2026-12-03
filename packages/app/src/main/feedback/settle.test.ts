@@ -600,6 +600,64 @@ describe('improvement settle', () => {
     })
   })
 
+  it('passes notesWithheld through to the immutable improvement version', async () => {
+    const f = await fixture()
+    const improvement = {
+      improvedText: 'Last weekend I went to a coffee shop.',
+      notesL1: ['过去时保持一致。', '句子结构清楚。']
+    }
+    await settleImprovementRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        text: 'Last weekend I go to a coffee shop.',
+        wordCount: 8,
+        unit: 'word',
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        modelId: 'model-a',
+        improvement,
+        notesWithheld: 2,
+        elapsedMs: 900
+      },
+      { documents: f.documents }
+    )
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[0]?.improvement).toEqual({
+      text: improvement.improvedText,
+      notesL1: improvement.notesL1,
+      goalLevel: { framework: 'cefr', level: 'B1' },
+      notesWithheld: 2
+    })
+  })
+
+  it('drops an invented-quote note before writing a version', async () => {
+    const f = await fixture()
+    await settleImprovementRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        text: 'Last weekend I go to a coffee shop.',
+        wordCount: 8,
+        unit: 'word',
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        modelId: 'model-a',
+        improvement: {
+          improvedText: 'Last weekend I went to a coffee shop.',
+          notesL1: ['把「never appears in either text」改成了更自然的表达。', '过去时保持一致。']
+        },
+        elapsedMs: 900
+      },
+      { documents: f.documents }
+    )
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[0]?.improvement).toMatchObject({
+      notesL1: ['过去时保持一致。'],
+      notesWithheld: 1
+    })
+  })
+
   it('rejects an incomplete improvement before writing a version', async () => {
     const f = await fixture()
     const source = Array.from({ length: 280 }, (_, index) => `word${index}`).join(' ')

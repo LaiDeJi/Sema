@@ -65,6 +65,8 @@ export interface ImprovementSettleSnapshot {
   /** The learner's self-selected goal level at run time. */
   goalLevel: LevelRef
   improvement: ImprovementOutput
+  /** Notes the run controller already dropped for invented quotes. */
+  notesWithheld?: number
   elapsedMs: number
 }
 
@@ -196,6 +198,10 @@ export async function settleImprovementRun(
     throw new Error(`invalid-improvement-content:${completeness.reasons.join(',')}`)
   }
 
+  const droppedIndices = new Set(completeness.droppedNotes.map((note) => note.index))
+  const notesL1 = snapshot.improvement.notesL1.filter((_, index) => !droppedIndices.has(index))
+  const notesWithheld = (snapshot.notesWithheld ?? 0) + completeness.droppedNotes.length
+
   const review = await deps.documents.applyImprovement(snapshot.profileId, snapshot.documentId, {
     text: snapshot.text,
     wordCount: snapshot.wordCount,
@@ -204,8 +210,9 @@ export async function settleImprovementRun(
     elapsedMs: snapshot.elapsedMs,
     improvement: {
       text: snapshot.improvement.improvedText,
-      notesL1: snapshot.improvement.notesL1,
-      goalLevel: snapshot.goalLevel
+      notesL1,
+      goalLevel: snapshot.goalLevel,
+      ...(notesWithheld > 0 ? { notesWithheld } : {})
     }
   })
 

@@ -126,7 +126,7 @@ profiles/<id>/documents/<essayId>.json
               improvement:
                 { id, documentId, reviewedAt, mode: 'improvement', text,
                   issues: [], wordCount, model, elapsedMs,
-                  improvement: { text, notesL1, goalLevel } }
+                  improvement: { text, notesL1, goalLevel, notesWithheld? } }
 ```
 
 Every version is self-contained — its text, word count, its own report or
@@ -139,7 +139,11 @@ longer occurs is inferred resolved, and a re-quote without `priorIssueId` keeps
 the prior id. An improvement always appends a new version and never carries
 issues. It is screened by the shared completeness validator before commit and
 again before settle; `finishReason: "length"` is invalid even if the object
-parses. The latest correctness report is canonical:
+parses. A severe unit collapse, an implausible target length, or placeholder
+content is fatal and writes nothing. A teaching note whose substantial quotation
+appears in neither the draft nor the model text is withheld instead: the
+exemplar and the remaining notes commit, and `notesWithheld` records the count.
+The latest correctness report is canonical:
 
 - an identical report files exactly one `level` event and no issue events;
 - a surviving issue id keeps its original `issue` event address; when only its
@@ -209,10 +213,14 @@ inspector). Drills with an empty journal likewise never call: guard with
   `The issues from the last check are gone. This check found no new errors.`
 - Improvement always settles one complete exemplar and a quality-ordered list of
   L1 teaching notes, possibly empty. A shared validator rejects a severe unit
-  collapse, an implausible target length, or teaching-note quotations absent
-  from both the draft and the model. A full-length model may combine or split
-  paragraphs freely. It has no empty/issue state and files no journal event, so
-  mode 2 never adds stats or drill records (#7, #9, #10).
+  collapse, an implausible target length, or placeholder content, but a
+  teaching-note quotation absent from both the draft and the model drops only
+  that note: the exemplar and the remaining notes settle, and `notesWithheld`
+  makes the pane show `有 N 条教学提示引用了原文中不存在的话，已隐藏。` /
+  `Withheld N teaching notes that quoted text that does not exist.` Dropping
+  every note leaves a valid empty notes list. A full-length model may combine or
+  split paragraphs freely. It has no empty/issue state and files no journal
+  event, so mode 2 never adds stats or drill records (#7, #9, #10).
 - Topics with 0 topics and drills with 0 exercises are neutral dead ends
   offering `重试`; topics add `换一个`. The surface exists to yield content
   (#4). #10's drill source is the journal, so an empty journal is blocked, not
@@ -226,7 +234,9 @@ everywhere: no modal, no toast-only error, no dead ends. The eight kinds are
 network (with local and remote copy), auth, rate, server, model, timeout,
 invalid/truncated, and endpoint-rejected. The provider's raw response never
 reaches the UI; it goes to the log. Retry is manual only, on the same snapshot;
-there are no automatic retries and no silent repair pass.
+there are no automatic retries and no silent repair pass. A withheld teaching
+note is not a silent repair: the pane names the withheld count from
+`notesWithheld`, and the calls log keeps only content-free evidence.
 A provider `finishReason: "length"` is invalid/truncated even when the JSON
 parses, because the answer was cut off.
 Offline is never pre-empted — every run is attempted because local endpoints
@@ -278,9 +288,13 @@ appVersion, profileId|null, surface, failureKind, endpointHost` (URL host only),
 `model, httpStatus, providerMessage` (secret-redacted, whitespace-collapsed,
 ≤ 300 chars), `elapsedMs`, and the safe run metadata `feature, mode,
 promptVersion, inputUnits, outputUnits, finishReason` when that surface has
-them. `surface` includes `discussion` for saved follow-up runs. Keys, headers,
-bodies, prompts, and raw prose have no field — unrepresentable means unleakable
-(#4).
+them. Improvement success also carries `droppedNotes` (a count) and, when notes
+were withheld, `droppedNoteEvidence`: up to five `{ index, script, similarity }`
+entries where `script` is `han`, `latin`, or `mixed` and `similarity` is an
+approximate 0–1 ratio. Those are numbers and script tags only — no note, quote,
+draft, or model prose. `surface` includes `discussion` for saved follow-up runs.
+Keys, headers, bodies, prompts, and raw prose have no field — unrepresentable
+means unleakable (#4).
 
 One `O_APPEND` writer in the main process, queued and non-fatal: a full disk
 drops the line and the call lives. No time-based deletion; `清除日志` belongs to
@@ -310,6 +324,7 @@ State and action labels (#4):
 | 生成目标水平示范                                   | Improve to goal level                                                    |
 | 正在生成目标水平示范…                              | Writing the goal-level improvement…                                      |
 | 教学提示                                           | Teaching notes                                                           |
+| 有 N 条教学提示引用了原文中不存在的话，已隐藏。    | Withheld N teaching notes that quoted text that does not exist.          |
 | 复制示范文本                                       | Copy goal-level text                                                     |
 | 取消                                               | Cancel                                                                   |
 | 重试                                               | Retry                                                                    |

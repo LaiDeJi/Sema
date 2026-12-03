@@ -677,6 +677,8 @@
     "notesTitle": "Teaching notes",
     "notesCount_one": "{{count}} note",
     "notesCount_other": "{{count}} notes",
+    "notesWithheld_one": "Withheld {{count}} teaching note that quoted text that does not exist.",
+    "notesWithheld_other": "Withheld {{count}} teaching notes that quoted text that does not exist.",
     "generating": "Writing the goal-level improvement…",
     "incompleteTitle": "Incomplete improvement",
     "incompleteBody": "This saved improvement is much shorter than your draft. It is kept as history, but it is not a complete goal-level improvement.",

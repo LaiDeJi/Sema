@@ -170,7 +170,9 @@ export function ImprovementPane({
     notesL1: payload.notesL1,
     unit: document.meta.unit
   })
-  const incomplete = !assessment.complete
+  // Quote failures are droppable for new runs; a legacy saved version that
+  // still contains one stays incomplete rather than presenting it as valid.
+  const incomplete = !assessment.complete || assessment.droppedNotes.length > 0
 
   async function copy(kind: 'text' | 'notes'): Promise<void> {
     if (incomplete) return
@@ -300,6 +302,11 @@ export function ImprovementPane({
             {copied === 'notes' ? t('feedback.copied') : t('improvement.copyNotes')}
           </button>
         </div>
+        {payload.notesWithheld !== undefined && payload.notesWithheld > 0 && (
+          <p className="px-4 pb-2 text-micro leading-[1.7] text-ink-3 max-[620px]:px-3">
+            {t('improvement.notesWithheld', { count: payload.notesWithheld })}
+          </p>
+        )}
         {notesOpen && (
           <ol className="flex flex-col gap-2 px-4 pb-4 max-[620px]:px-3">
             {payload.notesL1.map((note, index) => (

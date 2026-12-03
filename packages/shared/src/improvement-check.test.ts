@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assessImprovement } from './improvement-check'
+import { assessImprovement, droppedNoteEvidence } from './improvement-check'
 
 const notes = ['过去时保持一致。', '段落顺序更自然。', '句子衔接更清楚。']
 
@@ -27,7 +27,7 @@ describe('improvement completeness', () => {
         notesL1: notes,
         unit: 'word'
       })
-    ).toEqual({ complete: true, reasons: [] })
+    ).toEqual({ complete: true, reasons: [], droppedNotes: [] })
   })
 
   it('rejects the observed 280-to-38 word collapse', () => {
@@ -40,6 +40,7 @@ describe('improvement completeness', () => {
 
     expect(result.complete).toBe(false)
     expect(result.reasons).toContain('source-output-collapse')
+    expect(result.droppedNotes).toEqual([])
   })
 
   it('rejects a 280-to-38 CJK character collapse with character counting', () => {
@@ -52,6 +53,7 @@ describe('improvement completeness', () => {
 
     expect(result.complete).toBe(false)
     expect(result.reasons).toContain('source-output-collapse')
+    expect(result.droppedNotes).toEqual([])
   })
 
   it('accepts a full-length improvement whose paragraphs are combined freely', () => {
@@ -65,7 +67,7 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
-    expect(result).toEqual({ complete: true, reasons: [] })
+    expect(result).toEqual({ complete: true, reasons: [], droppedNotes: [] })
   })
 
   it('rejects an output that explodes far beyond the draft', () => {
@@ -78,9 +80,10 @@ describe('improvement completeness', () => {
 
     expect(result.complete).toBe(false)
     expect(result.reasons).toContain('target-length')
+    expect(result.droppedNotes).toEqual([])
   })
 
-  it('rejects a teaching note that quotes text absent from both the draft and the improvement', () => {
+  it('drops a teaching note that quotes text absent from both the draft and the improvement', () => {
     const result = assessImprovement({
       sourceText: 'I walked in that morning and ordered a latte.',
       improvedText: 'I walked in that morning and ordered a latte.',
@@ -88,8 +91,9 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
-    expect(result.complete).toBe(false)
-    expect(result.reasons).toContain('notesL1.0.quote-not-found')
+    expect(result.complete).toBe(true)
+    expect(result.reasons).toEqual([])
+    expect(result.droppedNotes).toEqual([{ index: 0, reason: 'notesL1.0.quote-not-found' }])
   })
 
   it('keeps short quoted L1 grammar terms readable without flagging them', () => {
@@ -101,7 +105,7 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
-    expect(result).toEqual({ complete: true, reasons: [] })
+    expect(result).toEqual({ complete: true, reasons: [], droppedNotes: [] })
   })
 
   it('accepts a note that quotes the draft with typographic punctuation', () => {
@@ -117,7 +121,7 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
-    expect(result).toEqual({ complete: true, reasons: [] })
+    expect(result).toEqual({ complete: true, reasons: [], droppedNotes: [] })
   })
 
   it('accepts a long quote trimmed with an ellipsis', () => {
@@ -133,7 +137,7 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
-    expect(result).toEqual({ complete: true, reasons: [] })
+    expect(result).toEqual({ complete: true, reasons: [], droppedNotes: [] })
   })
 
   it('accepts a note that nests a quotation from the draft', () => {
@@ -145,10 +149,10 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
-    expect(result).toEqual({ complete: true, reasons: [] })
+    expect(result).toEqual({ complete: true, reasons: [], droppedNotes: [] })
   })
 
-  it('still rejects text invented after an ellipsis', () => {
+  it('drops text invented after an ellipsis and keeps the other notes', () => {
     const source = 'I highly disagree that students should complete a year of community service.'
     const result = assessImprovement({
       sourceText: source,
@@ -160,7 +164,85 @@ describe('improvement completeness', () => {
       unit: 'word'
     })
 
+    expect(result.complete).toBe(true)
+    expect(result.reasons).toEqual([])
+    expect(result.droppedNotes).toEqual([{ index: 0, reason: 'notesL1.0.quote-not-found' }])
+  })
+
+  it('keeps fatal reasons and droppable notes separate', () => {
+    const result = assessImprovement({
+      sourceText: words(280),
+      improvedText: words(38, 'short'),
+      notesL1: ['把「never appears in either text」改成了更自然的表达。', ...notes.slice(0, 2)],
+      unit: 'word'
+    })
+
     expect(result.complete).toBe(false)
-    expect(result.reasons).toContain('notesL1.0.quote-not-found')
+    expect(result.reasons).toEqual(['source-output-collapse'])
+    expect(result.droppedNotes).toEqual([{ index: 0, reason: 'notesL1.0.quote-not-found' }])
+  })
+
+  it('accepts an improvement whose notes were all dropped', () => {
+    const result = assessImprovement({
+      sourceText: 'I walked in that morning and ordered a latte.',
+      improvedText: 'I walked in that morning and ordered a latte.',
+      notesL1: [
+        '把「never appears in either text」改成了更自然的表达。',
+        '另一个「also invented wording here」也不存在。'
+      ],
+      unit: 'word'
+    })
+
+    expect(result.complete).toBe(true)
+    expect(result.reasons).toEqual([])
+    expect(result.droppedNotes).toEqual([
+      { index: 0, reason: 'notesL1.0.quote-not-found' },
+      { index: 1, reason: 'notesL1.1.quote-not-found' }
+    ])
+  })
+})
+
+describe('dropped-note evidence', () => {
+  const source =
+    'The school should not require students to complete a year of community service before graduation.'
+
+  it('tags a translated quote as Han and keeps its similarity low', () => {
+    const evidence = droppedNoteEvidence(
+      0,
+      '把「学校不应该要求学生参加社区服务」改成了更直接的表达。',
+      source,
+      source
+    )
+
+    expect(evidence).toMatchObject({ index: 0, script: 'han' })
+    expect(evidence?.similarity).toBeLessThan(0.5)
+  })
+
+  it('reports a high ratio for a paraphrase of the draft', () => {
+    const evidence = droppedNoteEvidence(
+      0,
+      '把「school should not require every student to complete community service」改得更简洁。',
+      source,
+      source
+    )
+
+    expect(evidence).toMatchObject({ index: 0, script: 'latin' })
+    expect(evidence?.similarity).toBeGreaterThan(0.5)
+  })
+
+  it('reports a low ratio for invented wording', () => {
+    const evidence = droppedNoteEvidence(
+      0,
+      '把「purple elephants dance on the moon every Tuesday」改成了更自然的表达。',
+      source,
+      source
+    )
+
+    expect(evidence).toMatchObject({ index: 0, script: 'latin' })
+    expect(evidence?.similarity).toBeLessThan(0.5)
+  })
+
+  it('returns null when every quoted fragment exists in one of the texts', () => {
+    expect(droppedNoteEvidence(0, '“community service”用得自然。', source, source)).toBeNull()
   })
 })

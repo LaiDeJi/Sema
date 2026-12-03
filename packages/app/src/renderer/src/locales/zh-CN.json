@@ -677,6 +677,8 @@
     "notesTitle": "教学提示",
     "notesCount_one": "{{count}} 条",
     "notesCount_other": "{{count}} 条",
+    "notesWithheld_one": "有 {{count}} 条教学提示引用了原文中不存在的话，已隐藏。",
+    "notesWithheld_other": "有 {{count}} 条教学提示引用了原文中不存在的话，已隐藏。",
     "generating": "正在生成目标水平示范…",
     "incompleteTitle": "示范不完整",
     "incompleteBody": "这个示范比原文短很多，已保存作历史记录，但不是完整的目标水平示范。",

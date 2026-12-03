@@ -241,7 +241,9 @@ export const ImprovementSchema = z.object({
   text: z.string().trim().min(1),
   notesL1: z.array(ImprovementNoteSchema),
   /** The learner's self-selected goal level at run time. */
-  goalLevel: LevelRefSchema
+  goalLevel: LevelRefSchema,
+  /** Notes withheld because their quotes exist in neither the draft nor the text. */
+  notesWithheld: z.number().int().nonnegative().optional()
 })
 export type Improvement = z.infer<typeof ImprovementSchema>
 

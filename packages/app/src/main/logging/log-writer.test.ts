@@ -117,6 +117,34 @@ describe('log records', () => {
     )
   })
 
+  it('writes content-free dropped-note evidence without note or quote fields', async () => {
+    const { dir, writer } = await writerAtTemp()
+    await writer.writeCall({
+      ...record,
+      feature: 'improvement',
+      mode: 'improvement',
+      droppedNotes: 2,
+      droppedNoteEvidence: [
+        { index: 0, script: 'han', similarity: 0.12 },
+        { index: 1, script: 'latin', similarity: 0.44 }
+      ]
+    })
+
+    const [line] = await readLines(dir)
+    expect(line).toMatchObject({
+      feature: 'improvement',
+      mode: 'improvement',
+      droppedNotes: 2,
+      droppedNoteEvidence: [
+        { index: 0, script: 'han', similarity: 0.12 },
+        { index: 1, script: 'latin', similarity: 0.44 }
+      ]
+    })
+    expect(Object.keys(line ?? {})).not.toEqual(
+      expect.arrayContaining(['note', 'quote', 'notesL1', 'improvedText', 'sourceText'])
+    )
+  })
+
   it('accepts a null profile for a run outside any profile', async () => {
     const { dir, writer } = await writerAtTemp()
     await writer.writeCall({ ...record, profileId: null, surface: 'second-opinion' })
