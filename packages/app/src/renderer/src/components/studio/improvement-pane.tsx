@@ -17,6 +17,7 @@ import { copyLanguageFor } from '../../lib/languages'
 import { improvementDiff, type DiffRun } from '../../lib/improvement-diff'
 import { mirroredScrollTop } from '../../lib/scroll-sync'
 import {
+  editShadowAttempt,
   exitShadowSession,
   shadowSessionFor,
   updateShadowSession,
@@ -586,7 +587,7 @@ export function ImprovementPane({
 
   function changeAttempt(value: string): void {
     judge.reset()
-    updateShadow({ attempt: value, judgement: null })
+    setShadow(() => editShadowAttempt(version.id, value))
   }
 
   async function copy(kind: 'text' | 'notes'): Promise<void> {
@@ -670,7 +671,12 @@ export function ImprovementPane({
           {shadow.stage === 'compare' && (
             <>
               {judge.judging ? (
-                <Button variant="outline" size="sm" onClick={() => void judge.cancel()}>
+                <Button
+                  data-shadow-cancel=""
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void judge.cancel()}
+                >
                   {t('feedback.cancel')}
                 </Button>
               ) : judge.failure ? null : (
@@ -852,6 +858,18 @@ export function ImprovementPane({
                 {t('improvement.shadowRetry')}
               </Button>
             </div>
+          </div>
+        )}
+
+        {shadow.stage === 'compare' && judge.cancelled && (
+          <div
+            data-shadow-judge-card=""
+            className="mx-4 mt-3 rounded-token border border-line bg-card px-4 py-3 max-[620px]:mx-3"
+          >
+            <h3 className="text-label font-medium text-ink">
+              {t('improvement.shadowJudgementTitle')}
+            </h3>
+            <p className="mt-1 text-caption text-ink-2">{t('feedback.cancelled')}</p>
           </div>
         )}
 

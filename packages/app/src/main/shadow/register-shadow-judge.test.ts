@@ -94,13 +94,15 @@ const document: Document = {
 }
 
 let activeDocument: Document = document
+let activeProfile: ProfileSettings = profile
 const calls: unknown[] = []
 const errors: unknown[] = []
 
 function register(): void {
   registerShadowJudgeIpc({
     profileStore: {
-      list: () => Promise.resolve({ activeId: profile.id, profiles: [profile], warnings: [] })
+      list: () =>
+        Promise.resolve({ activeId: activeProfile.id, profiles: [activeProfile], warnings: [] })
     } as never,
     connectionStore: {
       load: () =>
@@ -134,6 +136,7 @@ function register(): void {
 
 beforeEach(() => {
   activeDocument = document
+  activeProfile = profile
   captured.input = null
   calls.length = 0
   errors.length = 0
@@ -179,13 +182,38 @@ describe('shadow judgement IPC', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({
       profileId: 'p1',
-      surface: 'shadow-judge',
+      surface: 'feedback',
       failureKind: null,
       feature: 'shadow-judge',
       mode: 'improvement',
       inputUnits: 7
     })
     expect(errors).toEqual([])
+  })
+
+  it('judges against the version’s stored goal level, not the current profile level', async () => {
+    activeProfile = { ...profile, level: { framework: 'cefr', level: 'B2' } }
+    shadow.stream.mockImplementation((input: { system: string; prompt: string }) => {
+      captured.input = input
+      return Promise.resolve({ verdict: 'atGoal', noteL1: '已经到位。' })
+    })
+    register()
+
+    const start = electron.handlers.get(IPC.improvementShadowJudge)!
+    await start(
+      {},
+      {
+        profileId: profile.id,
+        documentId: 'd1',
+        documentVersionId: 'v-improvement',
+        attempt: 'Last weekend I visited a small cafe.',
+        runId: 'run-goal'
+      }
+    )
+
+    await vi.waitFor(() => expect(captured.input).not.toBeNull())
+    expect(captured.input?.system).toContain('CEFR B1')
+    expect(captured.input?.system).not.toContain('CEFR B2')
   })
 
   it('rejects a version whose exemplar is not complete without a call', async () => {

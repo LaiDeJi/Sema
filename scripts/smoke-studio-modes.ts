@@ -621,11 +621,17 @@ check(improvementCalls === 2, 'the reason re-run made one more improvement call'
 // 自己写一遍: the exemplar is hidden while writing, compare reuses the diff
 // grammar, and the opt-in judgement returns a verdict plus one L1 note. The
 // attempt never becomes a document version or changes the working draft.
-const shadowBefore = await evaluate<{ versions: number; working: string }>(`(async () => {
+const shadowBefore = await evaluate<{
+  versions: number
+  working: string
+  journal: unknown
+}>(`(async () => {
   const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  const journal = await window.sema.journal.count({ profileId: 'p1' });
   return {
     versions: document.versions.length,
-    working: document.working.content?.[0]?.content?.[0]?.text ?? ''
+    working: document.working.content?.[0]?.content?.[0]?.text ?? '',
+    journal
   };
 })()`)
 check(await clickShadow('entry'), '自己写一遍 enters the activity')
@@ -697,15 +703,25 @@ check(
 )
 check(shadowCalls === 1, 'one opt-in judgement made one call')
 check(lastShadowBody.includes('Last weekend I walk to a cafe.'), 'the attempt reaches the prompt')
-const shadowAfter = await evaluate<{ versions: number; working: string }>(`(async () => {
+const shadowAfter = await evaluate<{
+  versions: number
+  working: string
+  journal: unknown
+}>(`(async () => {
   const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  const journal = await window.sema.journal.count({ profileId: 'p1' });
   return {
     versions: document.versions.length,
-    working: document.working.content?.[0]?.content?.[0]?.text ?? ''
+    working: document.working.content?.[0]?.content?.[0]?.text ?? '',
+    journal
   };
 })()`)
 check(shadowAfter.versions === shadowBefore.versions, 'the activity wrote no document version')
 check(shadowAfter.working === shadowBefore.working, 'the activity never touched the working draft')
+check(
+  JSON.stringify(shadowAfter.journal) === JSON.stringify(shadowBefore.journal),
+  'the activity wrote no journal event'
+)
 await screenshot('studio-modes-shadow-compare')
 
 check(await clickMode('writing'), '写作 is clickable from the shadow compare')
@@ -731,6 +747,27 @@ check(
   ),
   'the judgement survives navigation in renderer session state'
 )
+// A cancelled judgement shows its own state and never leaves a half result.
+feedbackDelayMs = 1500
+check(await clickShadow('judge'), 'a second judgement starts')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-cancel]'))`,
+    'the running judgement offers cancel'
+  ),
+  'the running judgement offers cancel'
+)
+check(await clickShadow('cancel'), '取消 stops the judgement')
+check(
+  await waitFor(
+    `(document.querySelector('main [data-shadow-judge-card]')?.innerText || '').includes('已取消')`,
+    'the cancelled state appears',
+    10_000
+  ),
+  'the cancelled state appears'
+)
+feedbackDelayMs = 0
+check(shadowCalls === 2, 'the cancelled judgement made the second call')
 check(await clickShadow('exit'), '退出 returns to the normal pane')
 check(
   await waitFor(

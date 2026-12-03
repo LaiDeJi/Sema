@@ -52,3 +52,16 @@ export function updateShadowSession(
 export function exitShadowSession(versionId: string): ShadowSession {
   return updateShadowSession(versionId, { stage: null, peekPinned: false })
 }
+
+/**
+ * Editing the attempt invalidates a judgement made on the old text. A no-op
+ * change keeps the judgement, so a controlled input's repeated events do not
+ * discard a result without a real edit.
+ */
+export function editShadowAttempt(versionId: string, attempt: string): ShadowSession {
+  const current = shadowSessionFor(versionId)
+  return updateShadowSession(versionId, {
+    attempt,
+    ...(attempt !== current.attempt ? { judgement: null } : {})
+  })
+}

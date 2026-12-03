@@ -99,7 +99,7 @@ export function registerShadowJudgeIpc(deps: ShadowJudgeIpcDeps): void {
         l1: profile.l1,
         targetLanguage: profile.targetLanguage,
         ...(profile.targetVariety !== undefined ? { targetVariety: profile.targetVariety } : {}),
-        level: profile.level,
+        level: version.improvement.goalLevel,
         scenarios: profile.scenarios.map((scenario) =>
           scenario.kind === 'preset' ? scenario.id : scenario.text
         ),

@@ -106,7 +106,7 @@ function callRecord(
 ): LogRecord {
   return {
     profileId: snapshot.profileId,
-    surface: 'shadow-judge',
+    surface: 'feedback',
     failureKind: failure?.kind ?? null,
     endpointHost: snapshot.endpointHost,
     model: snapshot.modelId,
@@ -160,6 +160,7 @@ export function createShadowJudgeController(
   }
 
   function reportFailure(run: ActiveRun, error: unknown): void {
+    if (run.terminal) return
     const elapsedMs = elapsed(run)
     const mapped = run.snapshot
       ? mapProviderFailure(error, run.snapshot.baseUrl)

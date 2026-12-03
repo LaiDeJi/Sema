@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { exitShadowSession, shadowSessionFor, updateShadowSession } from './shadow-session'
+import {
+  editShadowAttempt,
+  exitShadowSession,
+  shadowSessionFor,
+  updateShadowSession
+} from './shadow-session'
 
 describe('shadow session state', () => {
   it('keeps only the latest attempt per improvement version', () => {
@@ -41,5 +46,18 @@ describe('shadow session state', () => {
       attempt: 'my version',
       judgement: { verdict: 'atGoal', noteL1: '已经到位。' }
     })
+  })
+
+  it('clears a stale judgement only when the attempt really changes', () => {
+    updateShadowSession('v-edit', {
+      stage: 'compare',
+      attempt: 'old attempt',
+      judgement: { verdict: 'closeToGoal', noteL1: '再稳一点。' }
+    })
+
+    expect(editShadowAttempt('v-edit', 'old attempt').judgement).not.toBeNull()
+    const edited = editShadowAttempt('v-edit', 'new attempt')
+    expect(edited.attempt).toBe('new attempt')
+    expect(edited.judgement).toBeNull()
   })
 })

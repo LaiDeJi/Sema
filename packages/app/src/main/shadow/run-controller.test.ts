@@ -178,7 +178,7 @@ describe('shadow judgement run', () => {
     expect(h.logs).toHaveLength(1)
     expect(h.logs[0]).toMatchObject({
       profileId: 'p1',
-      surface: 'shadow-judge',
+      surface: 'feedback',
       failureKind: null,
       endpointHost: 'api.example.com',
       model: 'deepseek-chat',
@@ -234,6 +234,36 @@ describe('shadow judgement run', () => {
     expect(started).toMatchObject({ status: 'failed', failure: { kind: 'invalid' } })
     expect(h.control.calls).toBe(0)
     expect(h.logs).toEqual([])
+  })
+
+  it('keeps a cancel during snapshot loading terminal and does not fail twice', async () => {
+    let rejectLoad!: (error: unknown) => void
+    const logs: LogRecord[] = []
+    const states: ShadowJudgeState[] = []
+    const controller = createShadowJudgeController({
+      loadSnapshot: () =>
+        new Promise((_, reject) => {
+          rejectLoad = reject
+        }),
+      log: (record) => {
+        logs.push(record)
+        return Promise.resolve()
+      },
+      onChanged: (state) => states.push(state)
+    })
+
+    const started = controller.start(start)
+    await flush()
+    expect(controller.state('run-1')?.status).toBe('running')
+
+    expect(await controller.cancel({ runId: 'run-1' })).toMatchObject({ status: 'cancelled' })
+    rejectLoad(new Error('late load failure'))
+    await flush()
+
+    expect(controller.state('run-1')?.status).toBe('cancelled')
+    expect(logs).toEqual([])
+    expect((await started).status).toBe('cancelled')
+    expect(states.at(-1)?.status).toBe('cancelled')
   })
 
   it('cancels once, aborts the request, and never settles afterwards', async () => {

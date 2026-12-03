@@ -7,10 +7,11 @@ import { shadowVerdictKey } from '../../lib/shadow-verdicts'
 export interface ShadowJudgeHandle {
   judging: boolean
   slow: boolean
+  cancelled: boolean
   failure: RunFailure | null
   start: () => Promise<void>
   cancel: () => Promise<void>
-  /** Clear a stale failure/slow line when the attempt changes or the view exits. */
+  /** Clear a stale failure/slow/cancelled line when the attempt changes or the view exits. */
   reset: () => void
 }
 
@@ -31,6 +32,7 @@ export function useShadowJudge(input: {
 }): ShadowJudgeHandle {
   const { t } = useTranslation()
   const [slow, setSlow] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
   const [failure, setFailure] = useState<RunFailure | null>(null)
   const runIdRef = useRef<string | null>(input.session.judgeRunId)
   const update = input.update
@@ -47,6 +49,7 @@ export function useShadowJudge(input: {
       setSlow(false)
       if (state.status === 'judged' && state.judgement) {
         runIdRef.current = null
+        setCancelled(false)
         update({ judgement: state.judgement, judgeRunId: null })
         announce(
           t('improvement.shadowAnnounceJudged', {
@@ -58,6 +61,7 @@ export function useShadowJudge(input: {
       }
       if (state.status === 'failed') {
         runIdRef.current = null
+        setCancelled(false)
         update({ judgeRunId: null })
         setFailure(state.failure ?? { kind: 'invalid' })
         announce(t('improvement.shadowAnnounceFailed'))
@@ -67,6 +71,8 @@ export function useShadowJudge(input: {
       // Cancelled: the attempt stays with the learner and no card is added.
       runIdRef.current = null
       update({ judgeRunId: null })
+      setCancelled(true)
+      announce(t('feedback.cancelled'))
     },
     [announce, t, update]
   )
@@ -114,6 +120,7 @@ export function useShadowJudge(input: {
     runIdRef.current = runId
     setFailure(null)
     setSlow(false)
+    setCancelled(false)
     update({ judgeRunId: runId, judgement: null })
     try {
       const state = await window.sema.improvement.shadowJudge({
@@ -155,21 +162,27 @@ export function useShadowJudge(input: {
       }
       runIdRef.current = null
       update({ judgeRunId: null })
+      setCancelled(true)
+      announce(t('feedback.cancelled'))
     } catch {
       if (runIdRef.current !== runId) return
       runIdRef.current = null
       update({ judgeRunId: null })
+      setCancelled(true)
+      announce(t('feedback.cancelled'))
     }
-  }, [applyState, update])
+  }, [announce, applyState, t, update])
 
   const reset = useCallback((): void => {
     setFailure(null)
     setSlow(false)
+    setCancelled(false)
   }, [])
 
   return {
     judging: input.session.judgeRunId !== null,
     slow,
+    cancelled,
     failure,
     start,
     cancel,
