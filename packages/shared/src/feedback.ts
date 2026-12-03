@@ -255,14 +255,17 @@ export type Improvement = z.infer<typeof ImprovementSchema>
 
 /**
  * The optional re-run guidance in any language: trim it, treat whitespace as
- * absent, and cap by code point so a surrogate pair is never cut. It is never
- * language-checked — the learner may steer in any language they choose.
+ * absent, and cap it to the schema's 200-character limit without splitting a
+ * surrogate pair. It is never language-checked — the learner may steer in any
+ * language they choose.
  */
 export function normalizeImprovementReason(reason: string | null | undefined): string | undefined {
   if (reason === null || reason === undefined) return undefined
   const trimmed = reason.trim()
   if (trimmed.length === 0) return undefined
-  return Array.from(trimmed).slice(0, IMPROVEMENT_REASON_MAX_CHARS).join('')
+  const capped = trimmed.slice(0, IMPROVEMENT_REASON_MAX_CHARS)
+  // A trailing high surrogate would make the stored value malformed.
+  return /[\uD800-\uDBFF]$/u.test(capped) ? capped.slice(0, -1) : capped
 }
 
 /**

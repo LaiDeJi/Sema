@@ -688,6 +688,23 @@
     "reasonConfirm": "按这个提示重新生成",
     "reasonCancel": "取消",
     "reasonStored": "再改原因：“{{reason}}”",
+    "writeOwn": "自己写一遍",
+    "shadowLegend": "先自己写一遍。写的时候想看示范就看，不算作弊。",
+    "peek": "看一眼示范",
+    "peekHide": "收起示范",
+    "attemptLabel": "我的版本",
+    "shadowScratchNote": "这里写的不会改动你的原稿。",
+    "shadowFinish": "写完了",
+    "shadowExit": "退出",
+    "judgeShadow": "让模型点评我的版本",
+    "judgingShadow": "正在点评你的版本…",
+    "shadowJudgementTitle": "模型点评",
+    "shadowVerdictAtGoal": "达到目标",
+    "shadowVerdictCloseToGoal": "接近目标",
+    "shadowVerdictNotYetAtGoal": "还没到目标",
+    "shadowAnnounceJudged": "{{verdict}}。{{note}}",
+    "shadowAnnounceFailed": "这次点评没有完成。你的版本还在，可以再试一次。",
+    "shadowRetry": "再试一次",
     "announceVersion": "已切换到 {{version}}，{{count}} 条教学提示。"
   }
 }

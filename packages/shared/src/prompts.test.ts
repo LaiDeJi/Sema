@@ -191,6 +191,14 @@ describe('goal-level improvement prompt', () => {
     expect(prompt).not.toContain('も'.repeat(201))
   })
 
+  it('caps a reason without splitting a surrogate pair', () => {
+    const reason = '😀'.repeat(150)
+    const { prompt } = buildImprovementMessages({ ...input, reason })
+
+    expect(prompt).toContain('😀'.repeat(100))
+    expect(prompt).not.toContain('😀'.repeat(101))
+  })
+
   it('lets a topic assignment define the requirements and require missing content', () => {
     const { system } = buildImprovementMessages({
       ...input,

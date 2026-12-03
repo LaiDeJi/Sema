@@ -38,6 +38,7 @@ import type { LevelImpressionsRead } from './level-impressions'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
 import type { RunState } from './run'
 import type { SecondOpinionState } from './second-opinion'
+import type { ShadowJudgeState } from './shadow'
 import type {
   TopicGenerateRequest,
   TopicRunState,
@@ -80,6 +81,12 @@ export const IPC = {
   feedbackState: 'feedback:state',
   /** main → renderer; one run's whole renderer-safe state, keyed by run id. */
   feedbackChanged: 'feedback:changed',
+  /** 自己写一遍's opt-in judgement; one attempt, one call, writes nothing. */
+  improvementShadowJudge: 'improvement:shadowJudge',
+  improvementShadowJudgeCancel: 'improvement:shadowJudgeCancel',
+  improvementShadowJudgeState: 'improvement:shadowJudgeState',
+  /** main → renderer; one judgement run's renderer-safe state, keyed by run id. */
+  improvementShadowJudgeChanged: 'improvement:shadowJudgeChanged',
   /** Saved per-issue follow-up; the question is persisted before the call. */
   discussionStart: 'discussion:start',
   discussionCancel: 'discussion:cancel',
@@ -280,6 +287,37 @@ export interface FeedbackApi {
   state(request: FeedbackIdentity): Promise<RunState | null>
   /** Subscribes to every run's state changes; returns the unsubscribe. */
   onChanged(listener: (state: RunState) => void): () => void
+}
+
+/**
+ * 自己写一遍's opt-in judgement. The attempt exists only in the renderer
+ * session; it crosses the bridge for this one call and is never stored. Main
+ * reads the profile, document, improvement version, connection, and key.
+ */
+export interface ShadowJudgeRequest {
+  profileId: string
+  documentId: string
+  /** The complete improvement version the attempt answers. */
+  documentVersionId: string
+  /** The learner's own version; trimmed and capped by main, never persisted. */
+  attempt: string
+  /** Renderer-supplied so cancel can address the call before it settles. */
+  runId: string
+}
+
+export interface ShadowJudgeCancelRequest {
+  runId: string
+}
+
+export interface ImprovementApi {
+  /** One judgement call; settles as judged, cancelled, or failed. */
+  shadowJudge(request: ShadowJudgeRequest): Promise<ShadowJudgeState>
+  /** Aborts a pending judgement; the attempt stays with the learner. */
+  cancelShadowJudge(request: ShadowJudgeCancelRequest): Promise<ShadowJudgeState>
+  /** Null when this app session has no state for the run id. */
+  shadowJudgeState(runId: string): Promise<ShadowJudgeState | null>
+  /** Subscribes to every judgement transition, including terminal ones. */
+  onShadowJudgeChanged(listener: (state: ShadowJudgeState) => void): () => void
 }
 
 /**
@@ -588,6 +626,7 @@ export interface SemaApi {
   logs: LogsApi
   documents: DocumentsApi
   feedback: FeedbackApi
+  improvement: ImprovementApi
   discussion: DiscussionApi
   journal: JournalApi
   drills: DrillsApi

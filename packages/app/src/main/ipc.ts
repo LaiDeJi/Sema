@@ -63,6 +63,7 @@ import { registerLogsIpc } from './logging/register-logs'
 import { createProfileStore } from './profile/profile-store'
 import { runActivity } from './runs/activity'
 import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
+import { registerShadowJudgeIpc } from './shadow/register-shadow-judge'
 import { createTopicBatchStore } from './topics/batch-store'
 import { registerTopicsIpc } from './topics/register-topics'
 
@@ -501,6 +502,15 @@ export function registerIpc(): void {
     connectionStore,
     secretStore,
     journalStore,
+    logWriter,
+    broadcastConnection
+  })
+
+  registerShadowJudgeIpc({
+    profileStore,
+    connectionStore,
+    secretStore,
+    documentStore,
     logWriter,
     broadcastConnection
   })

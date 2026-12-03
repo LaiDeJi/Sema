@@ -9,6 +9,7 @@ import {
   type RunState,
   type SecondOpinionState,
   type SemaApi,
+  type ShadowJudgeState,
   type TopicRunState
 } from '@sema/shared'
 
@@ -58,6 +59,18 @@ const api: SemaApi = {
       ipcRenderer.on(IPC.feedbackChanged, handler)
       return () => {
         ipcRenderer.removeListener(IPC.feedbackChanged, handler)
+      }
+    }
+  },
+  improvement: {
+    shadowJudge: (request) => ipcRenderer.invoke(IPC.improvementShadowJudge, request),
+    cancelShadowJudge: (request) => ipcRenderer.invoke(IPC.improvementShadowJudgeCancel, request),
+    shadowJudgeState: (runId) => ipcRenderer.invoke(IPC.improvementShadowJudgeState, { runId }),
+    onShadowJudgeChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: ShadowJudgeState): void => listener(state)
+      ipcRenderer.on(IPC.improvementShadowJudgeChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.improvementShadowJudgeChanged, handler)
       }
     }
   },

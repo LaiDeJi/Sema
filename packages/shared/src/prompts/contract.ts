@@ -18,6 +18,7 @@ export type PromptFeature =
   | 'drill-generation'
   | 'drill-judge'
   | 'second-opinion'
+  | 'shadow-judge'
   | 'topics'
 
 export interface LearnerPromptContext {

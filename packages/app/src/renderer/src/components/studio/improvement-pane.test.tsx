@@ -2,6 +2,7 @@ import type { Document, DocumentVersion, ProfileSettings } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
+import { updateShadowSession } from '../../lib/shadow-session'
 import { ImprovementPane, ImprovementReasonStrip } from './improvement-pane'
 
 beforeAll(async () => {
@@ -250,5 +251,100 @@ describe('goal-level improvement pane', () => {
     expect(html).toContain('复制示范文本')
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>复制示范文本<\/button>/)
     expect(html).toContain('过去时保持一致。')
+    expect(html).not.toContain('data-shadow-entry')
+  })
+
+  it('offers 自己写一遍 for a complete exemplar, even when a re-run is blocked', () => {
+    const html = render()
+    expect(html).toMatch(/<button[^>]*data-shadow-entry=""[^>]*>自己写一遍<\/button>/)
+
+    const blockedHtml = render({ blocked: true })
+    const entry = blockedHtml.match(
+      /<button[^>]*data-shadow-entry=""[^>]*>自己写一遍<\/button>/
+    )?.[0]
+    expect(entry).toBeDefined()
+    expect(entry).not.toMatch(/\sdisabled(?:="")?[\s>]/)
+  })
+
+  it('writes with the exemplar hidden, the original plain, and the notes open', () => {
+    updateShadowSession('v-shadow-writing', {
+      stage: 'writing',
+      attempt: 'Last weekend I visited a small cafe.'
+    })
+    const html = render({ version: { ...version, id: 'v-shadow-writing' } })
+    const text = html.replace(/<[^>]*>/g, '')
+
+    expect(html).toContain('data-shadow-writing=""')
+    expect(text).toContain('我的版本')
+    expect(text).toContain('Last weekend I visited a small cafe.')
+    expect(text).toContain('先自己写一遍。写的时候想看示范就看，不算作弊。')
+    expect(text).toContain('这里写的不会改动你的原稿。')
+    expect(text).toContain('过去时保持一致。')
+    expect(text).toContain('写完了')
+    expect(text).toContain('退出')
+    expect(text).toContain('看一眼示范')
+    expect(text).not.toContain('Last weekend I went to a cozy coffee shop.')
+    expect(html).not.toContain('improve-removed')
+    expect(html).not.toContain('improve-inserted')
+  })
+
+  it('pins the exemplar as a third column while writing continues', () => {
+    updateShadowSession('v-shadow-peek', {
+      stage: 'writing',
+      peekPinned: true,
+      attempt: 'Last weekend I visited a small cafe.'
+    })
+    const html = render({ version: { ...version, id: 'v-shadow-peek' } })
+    const text = html.replace(/<[^>]*>/g, '')
+
+    expect(html).toContain('data-shadow-writing=""')
+    expect(text).toContain('收起示范')
+    expect(text).toContain('目标水平示范')
+    expect(text).toContain('Last weekend I went to a cozy coffee shop.')
+    expect(text).toContain('Last weekend I visited a small cafe.')
+  })
+
+  it('compares the plain original, the attempt, and the exemplar with change marks', () => {
+    updateShadowSession('v-shadow-compare', {
+      stage: 'compare',
+      attempt: 'Last weekend I go to a cafe.'
+    })
+    const html = render({ version: { ...version, id: 'v-shadow-compare' } })
+    const text = html.replace(/<[^>]*>/g, '')
+
+    expect(html).toContain('data-shadow-compare=""')
+    expect(text).toContain('你的原文')
+    expect(text).toContain('我的版本')
+    expect(text).toContain('目标水平示范')
+    expect(text).toContain('让模型点评我的版本')
+    expect(text).toContain('退出')
+    expect(html).toContain('<span class="improve-removed">go</span>')
+    expect(html).toContain('<span class="improve-inserted">went</span>')
+    expect(html).toContain('<span class="improve-inserted">cozy coffee shop</span>')
+  })
+
+  it('shows the judgement as a verdict chip and one L1 note above the teaching notes', () => {
+    updateShadowSession('v-shadow-judged', {
+      stage: 'compare',
+      attempt: 'Last weekend I visited a small cafe.',
+      judgement: { verdict: 'closeToGoal', noteL1: '意思保住了，搭配还可以再稳一点。' }
+    })
+    const html = render({ version: { ...version, id: 'v-shadow-judged' } })
+    const text = html.replace(/<[^>]*>/g, '')
+
+    expect(html).toContain('data-shadow-judgement=""')
+    expect(text).toContain('模型点评')
+    expect(text).toContain('接近目标')
+    expect(text).toContain('意思保住了，搭配还可以再稳一点。')
+    expect(text.indexOf('意思保住了')).toBeLessThan(text.indexOf('过去时保持一致。'))
+    expect(text).not.toContain('应用')
+    expect(text).not.toContain('接受')
+  })
+
+  it('disables the judgement button for an empty attempt', () => {
+    updateShadowSession('v-shadow-empty', { stage: 'compare', attempt: '' })
+    const html = render({ version: { ...version, id: 'v-shadow-empty' } })
+
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>让模型点评我的版本<\/button>/)
   })
 })

@@ -270,12 +270,49 @@ Mode 2 never appends a journal event. It creates no `issue` event, no
 a wording suggestion, not a mistake. Unchanged-text reuse does not apply to
 improvement: each explicit action writes a new immutable improvement version.
 
+### Re-run reason
+
+`重新生成示范` reveals a compact inline strip in the pane header instead of
+starting immediately. The strip holds one optional line in any language, capped
+at 200 characters, with confirm and cancel. Confirm runs the improvement with
+the reason; cancel collapses the strip without a call. The prompt honors the
+reason unless it conflicts with the fidelity or topic requirements, which always
+win. The settled version stores the trimmed reason as an optional `improvement`
+payload field and the pane shows `再改原因：“…”` / `Re-run reason: “…”` as one
+quiet line under its header. Old versions without a reason parse unchanged; the
+reason text never enters the call log, which continues to record metadata only.
+See ADR-0005.
+
+### 自己写一遍 (write your own version)
+
+A complete saved improvement also offers `自己写一遍` beside the re-run action.
+Entry costs no model call and is not gated by the practice minimum. In the
+writing state the exemplar is hidden, the original is plain (no grey strikes that
+would leak the answer), the teaching notes stay open, and the right column is a
+scratch surface. `看一眼示范` / `Peek at the model` can pin the exemplar open as
+a third column while writing continues; the legend says
+`写的时候想看就看，不算作弊。` / `Look whenever you want while writing; that is
+not cheating.` Peeking is never recorded or scored.
+
+`写完了` opens a three-column compare: plain `你的原文`, `我的版本`, and
+`目标水平示范`. The attempt and exemplar use the improvement green/grey grammar,
+and only those two columns scroll-sync. The compare is local and instant. One
+opt-in button, `让模型点评我的版本` / `Ask the model to review my version`, is
+enabled whenever the attempt is non-empty. Its result is a `模型点评` /
+`Model review` card above the teaching notes: a verdict chip
+(`达到目标` / `接近目标` / `还没到目标`) and one L1 note. It never rewrites the
+attempt. `退出` returns to the normal pane; the latest attempt per version is
+renderer session state only, so back-navigation restores it and app restart
+discards it. There is no attempt history, no document version, no journal event,
+and no drill record.
+
 ### Improvement layout
 
 A full-width pane below the docbar:
 
 - a toolbar naming `目标水平示范`, the goal level, a change legend, and
-  `复制示范文本`;
+  `复制示范文本`; a complete saved improvement also offers `重新生成示范` and
+  `自己写一遍` in that toolbar;
 - two equally readable manuscript columns: `你的原文` and `目标水平示范`;
 - change marking only — wording the model improved is green text on a pale green
   wash, and the wording it replaced is struck in grey. The green marks
@@ -285,13 +322,14 @@ A full-width pane below the docbar:
 - a collapsible `教学提示` strip with the note count, each note in L1 prose, and
   `复制教学提示`.
 
-The only improvement actions are Copy and Improve again. There is no Accept,
-Apply, or insert-into-document control. The pane carries `生成目标水平示范` on
-the first pass and `重新生成示范` after a complete saved improvement, beside
-`复制示范文本`; the action is disabled below the practice minimum. Writing keeps
-its own `检查错误` and `生成目标水平示范` actions in its footer. An incomplete
-saved improvement keeps its own `重新生成示范` in the incomplete banner and
-hides the complete-pane action.
+The improvement pane's actions are Copy, Improve again, and the `自己写一遍`
+practice activity. There is no Accept, Apply, or insert-into-document control.
+The pane carries `生成目标水平示范` on the first pass and `重新生成示范` after a
+complete saved improvement, beside `复制示范文本`; the action is disabled below
+the practice minimum. Writing keeps its own `检查错误` and `生成目标水平示范`
+actions in its footer. An incomplete saved improvement keeps its own
+`重新生成示范` in the incomplete banner and hides the complete-pane actions; the
+practice activity is not offered for it.
 
 ## Layout and responsive behaviour
 
@@ -302,6 +340,9 @@ hides the complete-pane action.
   editor only.
 - Correctness mode: marked manuscript on the left, 356px inspector on the right.
 - Improvement mode: two manuscript columns, then the teaching-notes strip.
+  `自己写一遍` has its own writing state (two columns, or three when the exemplar
+  is pinned) and a three-column compare state; the activity stacks under 620px
+  like the pane.
 - **Below 620px** both review layouts stack: correctness puts the inspector
   below the marked text; improvement stacks the original above the exemplar. No
   pane squeezes prose into a narrow strip.
@@ -454,7 +495,14 @@ weight 600 and ink alone (#7, #8, #9).
 ## Data and IPC implications
 
 - `feedback:start` carries an explicit `mode: 'correctness' | 'improvement'`.
-  `state` and `cancel` carry profile/document/run ids only.
+  An improvement re-run may also carry an optional `reason`; main trims and caps
+  it, sends it to the prompt, and stores it on the settled payload. `state` and
+  `cancel` carry profile/document/run ids only.
+- `improvement:shadowJudge` starts one opt-in judgement for a complete
+  improvement version. The renderer sends the ids, the attempt, and a
+  renderer-generated run id; main reads the version, profile, connection, and key
+  and returns the renderer-safe state. `state` and `cancel` address the run id.
+  The attempt is renderer session state; it is never persisted, filed, or logged.
 - A correctness version stores id, documentId, reviewedAt, text, issues,
   optional `reviewKind: 'revision'`, optional `revisionOf`, optional
   `resolvedIssues`, summaryL1, framework-qualified estimatedLevel, wordCount,
@@ -462,9 +510,12 @@ weight 600 and ink alone (#7, #8, #9).
   review omits `reviewKind`; that is the legacy default.
 - An improvement version stores mode `improvement`, the original text, `issues: []`,
   wordCount, model, optional effort, elapsedMs, and
-  `improvement: { text, notesL1, goalLevel, notesWithheld? }`. It has no summary
-  or estimated level and never carries discussions. `notesWithheld` is optional
-  and counts notes dropped for invented quotes; absent means none were dropped.
+  `improvement: { text, notesL1, goalLevel, notesWithheld?, reason? }`. It has no
+  summary or estimated level and never carries discussions. `notesWithheld` is
+  optional and counts notes dropped for invented quotes; absent means none were
+  dropped. `reason` is the optional trimmed re-run guidance; absent means the
+  learner ran it without one. Both fields are legacy-safe and never rewrite old
+  documents.
 - The document schema accepts both shapes and treats an absent mode as
   correctness and an absent reviewKind as a full review. Shared helpers
   (`reviewModeOf`, `reviewKindOf`) are the single read-side default.
@@ -511,6 +562,21 @@ Improvement chrome: `目标水平示范`, `生成目标水平示范`, `重新生
 `正在生成目标水平示范…`. An incomplete legacy improvement adds
 `示范不完整` / `Incomplete improvement`, its explanation, and
 `重新生成示范` / `Improve to goal level again`; Copy stays visible but disabled.
+
+The re-run strip adds `再改提示（可选）` / `Re-run guidance (optional)`, the
+placeholder `比如：更正式一些，或再短一点` / `e.g. more formal, or a little
+shorter`, `按这个提示重新生成` / `Regenerate with this guidance`, `取消` /
+`Cancel`, and the stored line `再改原因：“{{reason}}”` / `Re-run reason:
+“{{reason}}”`.
+
+`自己写一遍` chrome: `自己写一遍` / `Write your own version`, `我的版本` /
+`Your version`, `看一眼示范` / `Peek at the model`, `收起示范` / `Hide the
+model`, `写的时候想看就看，不算作弊。` / `Look whenever you want while writing;
+that is not cheating.`, `写完了` / `I’m done`, `退出` / `Exit`,
+`让模型点评我的版本` / `Ask the model to review my version`, `正在点评你的版本…`
+/ `Reviewing your version…`, `模型点评` / `Model review`, `达到目标` / `At goal
+level`, `接近目标` / `Close to goal`, `还没到目标` / `Not yet at goal`, and
+`再试一次` / `Try again`.
 
 The `~~quote~~ → suggestedFix` diff is rendered inside a correctness card; the
 struck quote and fix are text, not a new control (#7). Follow-up UI chrome ships

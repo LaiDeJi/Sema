@@ -477,6 +477,7 @@ export function StudioSurface({
         {reviewing && reviewVersion ? (
           reviewModeOf(reviewVersion) === 'improvement' ? (
             <ImprovementPane
+              key={reviewVersion.id}
               document={session.document!}
               version={reviewVersion}
               profile={profile}

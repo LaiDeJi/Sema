@@ -17,6 +17,12 @@ import { join } from 'node:path'
  *   - 检查错误 from that panel opens the saved report, not Writing;
  *   - 写作 remembers the report and clicking the mode again reopens it;
  *   - a saved improvement reopens the same way after 写作 (the reported bug);
+ *   - an optional re-run reason reaches the prompt, is stored on the version,
+ *     and is shown as one quiet line under the pane header;
+ *   - 自己写一遍 hides the exemplar while writing, pins it on peek, compares
+ *     the attempt with the exemplar, and gets one opt-in verdict plus L1 note;
+ *   - the attempt survives navigation and exit in renderer session state, but
+ *     writes no document version, working draft, or journal event;
  *   - a short 100-to-38 word improvement fails as unusable and writes no version;
  *   - a fresh draft's empty 检查错误 workspace stays selected instead of Writing;
  *   - no tab click ever starts a model call.
@@ -52,8 +58,11 @@ await mkdir(outDir, { recursive: true })
 
 let correctnessCalls = 0
 let improvementCalls = 0
+let shadowCalls = 0
 /** The last improvement request body, for the re-run reason assertion. */
 let lastImprovementBody = ''
+/** The last judgement request body, for the attempt-reaches-main assertion. */
+let lastShadowBody = ''
 /** Delay the next response so the live-run lock is observable. */
 let feedbackDelayMs = 0
 /** The next improvement returns a short, invalid model to exercise the guard. */
@@ -83,6 +92,10 @@ const shortImprovementOutput = JSON.stringify({
   improvedText: Array.from({ length: 38 }, () => 'short').join(' '),
   notesL1: ['第一条教学提示。', '第二条教学提示。', '第三条教学提示。']
 })
+const shadowJudgementOutput = JSON.stringify({
+  verdict: 'closeToGoal',
+  noteL1: '意思保住了，搭配还可以再稳一点。'
+})
 
 const feedbackServer = createServer((request, response) => {
   if (request.method === 'GET' && (request.url ?? '').endsWith('/models')) {
@@ -101,19 +114,25 @@ const feedbackServer = createServer((request, response) => {
   request.on('end', () => {
     void (async () => {
       const body = Buffer.concat(chunks).toString('utf8')
-      const improved = body.includes('improvedText')
-      if (improved) {
+      const shadowJudge = body.includes('"verdict"')
+      const improved = !shadowJudge && body.includes('improvedText')
+      if (shadowJudge) {
+        shadowCalls += 1
+        lastShadowBody = body
+      } else if (improved) {
         improvementCalls += 1
         lastImprovementBody = body
       } else correctnessCalls += 1
       const improvement = improved
       const short = improvement && shortImprovement
       if (short) shortImprovement = false
-      const output = improvement
-        ? short
-          ? shortImprovementOutput
-          : improvementOutput
-        : correctnessOutput
+      const output = shadowJudge
+        ? shadowJudgementOutput
+        : improvement
+          ? short
+            ? shortImprovementOutput
+            : improvementOutput
+          : correctnessOutput
       if (feedbackDelayMs > 0) {
         await new Promise<void>((resolve) => setTimeout(resolve, feedbackDelayMs))
       }
@@ -127,7 +146,11 @@ const feedbackServer = createServer((request, response) => {
       const send = (delta: Record<string, unknown>, finishReason: string | null = null): void => {
         response.write(
           `data: ${JSON.stringify({
-            id: improvement ? 'chatcmpl-improvement' : 'chatcmpl-correctness',
+            id: shadowJudge
+              ? 'chatcmpl-shadow'
+              : improvement
+                ? 'chatcmpl-improvement'
+                : 'chatcmpl-correctness',
             object: 'chat.completion.chunk',
             created: 0,
             model: 'mock-model',
@@ -310,6 +333,34 @@ async function confirmReason(): Promise<boolean> {
     button.click();
     return true;
   })()`)
+}
+
+async function clickShadow(action: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const button = document.querySelector('main [data-shadow-${action}]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`)
+}
+
+/** Set the controlled attempt textarea through React's native setter. */
+async function typeAttempt(text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const area = document.querySelector('textarea[name="shadow-attempt"]');
+    if (!area) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    if (!setter) return false;
+    setter.call(area, ${JSON.stringify(text)});
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`)
+}
+
+async function shadowText(stage: 'writing' | 'compare'): Promise<string> {
+  return evaluate<string>(
+    `(document.querySelector('main [data-shadow-${stage}]')?.innerText || '')`
+  )
 }
 
 async function failureVisible(): Promise<boolean> {
@@ -566,6 +617,151 @@ check(
   'the pane shows the stored reason under the header'
 )
 check(improvementCalls === 2, 'the reason re-run made one more improvement call')
+
+// 自己写一遍: the exemplar is hidden while writing, compare reuses the diff
+// grammar, and the opt-in judgement returns a verdict plus one L1 note. The
+// attempt never becomes a document version or changes the working draft.
+const shadowBefore = await evaluate<{ versions: number; working: string }>(`(async () => {
+  const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  return {
+    versions: document.versions.length,
+    working: document.working.content?.[0]?.content?.[0]?.text ?? ''
+  };
+})()`)
+check(await clickShadow('entry'), '自己写一遍 enters the activity')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-writing]'))`,
+    'the writing state opens'
+  ),
+  'the writing state opens'
+)
+const writingText = await shadowText('writing')
+check(!writingText.includes('walked'), 'the exemplar is hidden while writing')
+check(writingText.includes('我的版本'), 'the scratch surface is 我的版本')
+check(
+  await evaluate<boolean>(`(document.querySelector('main')?.innerText || '').includes('教学提示')`),
+  'the teaching notes stay open'
+)
+check(await typeAttempt('Last weekend I walk to a cafe.'), 'the attempt input accepts text')
+check(await clickShadow('peek'), '看一眼示范 pins the exemplar')
+check(
+  await waitFor(
+    `(document.querySelector('main [data-shadow-writing]')?.innerText || '').includes('walked')`,
+    'the pinned exemplar appears'
+  ),
+  'the pinned exemplar appears as a third column'
+)
+await screenshot('studio-modes-shadow-peek')
+check(await clickShadow('peek'), '收起示范 unpins the exemplar')
+check(await clickShadow('finish'), '写完了 opens the compare')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-compare]'))`,
+    'the compare opens'
+  ),
+  'the compare opens'
+)
+const compareText = await shadowText('compare')
+check(
+  compareText.includes('你的原文') &&
+    compareText.includes('我的版本') &&
+    compareText.includes('目标水平示范'),
+  'the compare shows the three columns'
+)
+check(compareText.includes('Last weekend I walk to a cafe.'), 'the attempt is the middle column')
+check(
+  await evaluate<boolean>(
+    `Boolean(document.querySelector('main [data-shadow-compare] .improve-removed')) &&
+     Boolean(document.querySelector('main [data-shadow-compare] .improve-inserted'))`
+  ),
+  'the attempt and exemplar keep the green/grey grammar'
+)
+check(await clickShadow('judge'), '让模型点评我的版本 starts the judgement')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-judgement]'))`,
+    'the judgement settles',
+    20_000
+  ),
+  'the judgement card appears'
+)
+const judgedText = await evaluate<string>(
+  `(document.querySelector('main [data-shadow-judgement]')?.innerText || '')`
+)
+check(
+  judgedText.includes('模型点评') &&
+    judgedText.includes('接近目标') &&
+    judgedText.includes('意思保住了，搭配还可以再稳一点。'),
+  'the judgement is a verdict chip plus one L1 note'
+)
+check(shadowCalls === 1, 'one opt-in judgement made one call')
+check(lastShadowBody.includes('Last weekend I walk to a cafe.'), 'the attempt reaches the prompt')
+const shadowAfter = await evaluate<{ versions: number; working: string }>(`(async () => {
+  const document = await window.sema.documents.get('p1', ${JSON.stringify(seededDocumentId)});
+  return {
+    versions: document.versions.length,
+    working: document.working.content?.[0]?.content?.[0]?.text ?? ''
+  };
+})()`)
+check(shadowAfter.versions === shadowBefore.versions, 'the activity wrote no document version')
+check(shadowAfter.working === shadowBefore.working, 'the activity never touched the working draft')
+await screenshot('studio-modes-shadow-compare')
+
+check(await clickMode('writing'), '写作 is clickable from the shadow compare')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('.tiptap'))`,
+    'the editor returns from the shadow compare'
+  ),
+  '写作 returns to the editor'
+)
+check(await clickMode('improvement'), '目标水平示范 reopens from Writing')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-compare]'))`,
+    'the shadow compare is restored',
+    10_000
+  ),
+  'the session restores the compare after navigation'
+)
+check(
+  await evaluate<boolean>(
+    `(document.querySelector('main [data-shadow-judgement]')?.innerText || '').includes('意思保住了')`
+  ),
+  'the judgement survives navigation in renderer session state'
+)
+check(await clickShadow('exit'), '退出 returns to the normal pane')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-entry]')) &&
+     !document.querySelector('main [data-shadow-compare]')`,
+    'the normal pane returns'
+  ),
+  'the normal pane returns'
+)
+check(await clickShadow('entry'), '自己写一遍 re-enters with the latest attempt')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-writing]'))`,
+    'the writing state reopens'
+  ),
+  'the writing state reopens'
+)
+check(
+  await evaluate<boolean>(
+    `(document.querySelector('textarea[name="shadow-attempt"]')?.value || '') === 'Last weekend I walk to a cafe.'`
+  ),
+  'the latest attempt survives exit and re-entry'
+)
+check(await clickShadow('exit'), '退出 leaves the activity again')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('main [data-shadow-entry]'))`,
+    'the normal pane returns again'
+  ),
+  'the normal pane returns again'
+)
 
 // The next explicit generation returns a short model. The validator must fail
 // it before saving, so the saved improvement count does not change.

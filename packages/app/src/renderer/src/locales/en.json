@@ -688,6 +688,23 @@
     "reasonConfirm": "Regenerate with this guidance",
     "reasonCancel": "Cancel",
     "reasonStored": "Re-run reason: “{{reason}}”",
+    "writeOwn": "Write your own version",
+    "shadowLegend": "Write it yourself first. Look whenever you want while writing; that is not cheating.",
+    "peek": "Peek at the model",
+    "peekHide": "Hide the model",
+    "attemptLabel": "Your version",
+    "shadowScratchNote": "Nothing you write here changes your draft.",
+    "shadowFinish": "I’m done",
+    "shadowExit": "Exit",
+    "judgeShadow": "Ask the model to review my version",
+    "judgingShadow": "Reviewing your version…",
+    "shadowJudgementTitle": "Model review",
+    "shadowVerdictAtGoal": "At goal level",
+    "shadowVerdictCloseToGoal": "Close to goal",
+    "shadowVerdictNotYetAtGoal": "Not yet at goal",
+    "shadowAnnounceJudged": "{{verdict}}. {{note}}",
+    "shadowAnnounceFailed": "The model review did not finish. Your version is still here; try again.",
+    "shadowRetry": "Try again",
     "announceVersion": "Viewing {{version}}, {{count}} teaching notes."
   }
 }

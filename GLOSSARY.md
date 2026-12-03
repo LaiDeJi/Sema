@@ -101,6 +101,36 @@ regeneration. The source document is never rewritten.
 Code: `assessImprovement` in `packages/shared/src/improvement-check.ts`. See
 ADR-0003.
 
+## Re-run reason
+
+Optional learner-authored guidance for one goal-level re-run, shown in an inline
+strip before the run. It steers tone and emphasis within the existing fidelity
+rules: the prompt honors it unless it conflicts with the requirements above, and
+the requirements always win (for example, guidance cannot authorize new facts).
+Any language is accepted; it is trimmed to 200 characters and never
+language-checked. A completed run stores the reason on its improvement payload
+so the version explains why it was generated. Legacy versions omit it.
+
+Code: `Improvement.reason`, `IMPROVEMENT_REASON_MAX_CHARS`,
+`normalizeImprovementReason`, `buildImprovementMessages({ reason })`. See
+ADR-0005.
+
+## Own-version rewrite (自己写一遍)
+
+The improvement pane's practice activity (`Write your own version` in English):
+the learner writes their own goal-level version while the exemplar is hidden,
+may peek at the exemplar (pinned as a third column if they want to follow
+along), then compares the attempt with the exemplar. The attempt never touches
+the draft, becomes a document version, or enters the journal; the latest attempt
+per improvement version lives in renderer session state only. The activity's ELT
+pedigree is dictogloss / the Franklin method. "Shadow rewrite" is not user-facing
+copy: English "shadow writer" means ghostwriter, and shadowing is a
+listening/speaking term. The opt-in review is a verdict plus one L1 note, never a
+rewrite.
+
+Code: `ShadowJudgement`, `buildShadowJudgeMessages`, `shadow-session` in the
+renderer; internal names use "shadow". See ADR-0005.
+
 ## Mixed-variety issue
 
 An LLM-generated feedback issue for text that mixes conventions of another

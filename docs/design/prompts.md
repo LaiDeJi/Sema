@@ -57,3 +57,23 @@ paragraph structure and may combine or split paragraphs. Teaching notes have no
 fixed count: the model includes distinct high-value points in importance order
 and may return none. The shared improvement validator enforces the completeness
 contract before commit and settle; see [feedback-studio.md](feedback-studio.md).
+
+## Re-run guidance
+
+An improvement re-run may carry an optional learner reason, in any language and
+capped at 200 characters. It is rendered as a fenced request block and paired
+with one requirement: honor the guidance unless it conflicts with the
+requirements above; the requirements above always win. The guidance can steer
+tone, emphasis, and shape, but cannot authorize new facts, a different stance, or
+a different target language. It is never language-checked and never enters the
+call log. See ADR-0005.
+
+## Own-version judgement
+
+`自己写一遍` has one optional judgement prompt. It places the original draft, the
+goal-level exemplar, and the learner's attempt in separate fenced blocks, names
+the exemplar as a reference rather than required wording, and keeps meaning
+ahead of wording. The strict output is one verdict (`atGoal`, `closeToGoal`,
+`notYetAtGoal`) and one short L1 note. The requirements forbid rewriting the
+learner's text, returning a replacement, or listing corrections; the schema has
+no field for one. See ADR-0005.

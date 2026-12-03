@@ -14,7 +14,13 @@ import { isRunTerminalStatus } from '@sema/shared'
  */
 
 export type RunActivitySurface =
-  'feedback' | 'discussion' | 'second-opinion' | 'topics' | 'drill-generation' | 'drill-judge'
+  | 'feedback'
+  | 'discussion'
+  | 'second-opinion'
+  | 'topics'
+  | 'drill-generation'
+  | 'drill-judge'
+  | 'shadow-judge'
 
 export interface RunActivityInput {
   runId: string

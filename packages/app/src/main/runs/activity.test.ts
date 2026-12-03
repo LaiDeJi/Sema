@@ -13,7 +13,8 @@ const surfaces: readonly RunActivitySurface[] = [
   'second-opinion',
   'topics',
   'drill-generation',
-  'drill-judge'
+  'drill-judge',
+  'shadow-judge'
 ]
 
 const terminalStatuses: readonly string[] = [
