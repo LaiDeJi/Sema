@@ -216,6 +216,17 @@ body {
   outline-offset: 2px;
 }
 
+/*
+  Pointer focus mute for text-entry controls. Chromium marks input, textarea,
+  and contenteditable `:focus-visible` even after a mouse click; Tab and other
+  keyboard focus keep the shared ring. `input` also matches checkbox, radio,
+  and file, which is inert: those never match :focus-visible on click. App
+  records the last input modality on <html>.
+*/
+html[data-input-modality='pointer'] :is(input, textarea, [contenteditable]):focus-visible {
+  outline: none;
+}
+
 .small-label {
   font-size: var(--type-micro);
   letter-spacing: 0.02em;
@@ -416,10 +427,8 @@ body {
   min-height: 48vh;
 }
 
-/* Keyboard-only ring, using the shared focus recipe (2px accent, offset).
-   Chromium marks a contenteditable `:focus-visible` even after a mouse click,
-   so pointer-originated focus is muted explicitly; Tab and other keyboard
-   focus keeps the ring. App records the last input modality on <html>. */
+/* Keyboard-only ring for the live writing surface, using the shared recipe
+   (2px accent, offset); pointer-originated focus is muted app-wide above. */
 .doc-editor .tiptap:focus {
   outline: none;
 }
@@ -427,10 +436,6 @@ body {
 .doc-editor .tiptap:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-html[data-input-modality='pointer'] .doc-editor .tiptap:focus-visible {
-  outline: none;
 }
 
 .doc-editor .tiptap p {

@@ -344,6 +344,159 @@ async function clickShadow(action: string): Promise<boolean> {
   })()`)
 }
 
+async function openSettings(): Promise<boolean> {
+  const opened = await evaluate<boolean>(`(() => {
+    const trigger = document.querySelector('aside [aria-haspopup="dialog"]');
+    if (!trigger) return false;
+    trigger.click();
+    return true;
+  })()`)
+  if (!opened) return false
+  if (
+    !(await waitFor(
+      `[...document.querySelectorAll('button')].some(
+        (button) => (button.innerText || '').trim() === '设置…'
+      )`,
+      'the profile menu carries Settings'
+    ))
+  ) {
+    return false
+  }
+  return evaluate<boolean>(`(() => {
+    const button = [...document.querySelectorAll('button')].find(
+      (entry) => (entry.innerText || '').trim() === '设置…'
+    );
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`)
+}
+
+/** A real Tab press, so the app's modality tracker sees keyboard input. */
+async function pressTab(): Promise<void> {
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9
+  })
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Tab',
+    code: 'Tab',
+    windowsVirtualKeyCode: 9,
+    nativeVirtualKeyCode: 9
+  })
+}
+
+/** A real click at the element's center; `.click()` never sets pointer modality. */
+async function mouseClickElement(selector: string): Promise<boolean> {
+  const point = await evaluate<{ x: number; y: number } | null>(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) return null;
+    element.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`)
+  if (!point) return false
+  await send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: point.x,
+    y: point.y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1
+  })
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: point.x,
+    y: point.y,
+    button: 'left',
+    buttons: 0,
+    clickCount: 1
+  })
+  return true
+}
+
+/** Tab from the document top until the selector owns focus. */
+async function tabFromTopTo(selector: string, attempts = 80): Promise<boolean> {
+  await evaluate(`(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  })()`)
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await pressTab()
+    if (
+      await evaluate<boolean>(
+        `document.activeElement === document.querySelector(${JSON.stringify(selector)})`
+      )
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+interface OutlineReport {
+  focused: boolean
+  style: string
+  width: string
+  color: string
+}
+
+async function outlineReport(selector: string): Promise<OutlineReport | null> {
+  return evaluate<OutlineReport | null>(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) return null;
+    const style = getComputedStyle(element);
+    return {
+      focused: document.activeElement === element,
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      color: style.outlineColor
+    };
+  })()`)
+}
+
+/** The live --accent value, resolved through a probe so no literal duplicates it. */
+async function accentColor(): Promise<string> {
+  return evaluate<string>(`(() => {
+    const probe = document.createElement('span');
+    probe.style.outlineColor = 'var(--accent)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).outlineColor;
+    probe.remove();
+    return color;
+  })()`)
+}
+
+/**
+ * One text-entry control under both modalities: a real click paints no ring,
+ * Tab paints the shared 2px accent ring, and the expected colour comes from
+ * the live token rather than a hand-converted literal.
+ */
+async function assertFocusRing(selector: string, label: string): Promise<void> {
+  const accent = await accentColor()
+  check(await mouseClickElement(selector), `a real click lands in ${label}`)
+  const pointer = await outlineReport(selector)
+  check(
+    pointer?.focused === true && pointer.style === 'none',
+    `pointer focus leaves ${label} borderless`,
+    JSON.stringify(pointer)
+  )
+  check(await tabFromTopTo(selector), `Tab reaches ${label}`)
+  const keyboard = await outlineReport(selector)
+  check(
+    keyboard?.focused === true &&
+      keyboard.style === 'solid' &&
+      keyboard.width === '2px' &&
+      keyboard.color === accent,
+    `keyboard focus keeps the ink ring on ${label}`,
+    JSON.stringify(keyboard)
+  )
+}
+
 /** Set the controlled attempt textarea through React's native setter. */
 async function typeAttempt(text: string): Promise<boolean> {
   return evaluate<boolean>(`(() => {
@@ -650,6 +803,11 @@ check(
   'the teaching notes stay open'
 )
 check(await typeAttempt('Last weekend I walk to a cafe.'), 'the attempt input accepts text')
+
+// The attempt is borderless: a real click leaves no ring, Tab keeps the
+// shared 2px accent ring.
+await assertFocusRing('textarea[name="shadow-attempt"]', 'the attempt')
+
 check(await clickShadow('peek'), '看一眼示范 pins the exemplar')
 check(
   await waitFor(
@@ -935,6 +1093,29 @@ check(
     'the empty correctness panel reopens'
   ),
   'the remembered empty mode reopens after Writing'
+)
+
+// The pointer-originated mute is app-wide: a settings input keeps the same
+// pointer/keyboard split as the attempt textarea.
+check(await openSettings(), 'Settings opens from the profile menu')
+check(
+  await waitFor(
+    `Boolean(document.querySelector('[role="dialog"][aria-modal="true"] input[name="profile-name"]'))`,
+    'the profile name input mounts'
+  ),
+  'the profile name input mounts'
+)
+await assertFocusRing('input[name="profile-name"]', 'the profile name input')
+check(
+  await evaluate<boolean>(`(() => {
+    const button = document.querySelector(
+      '[role="dialog"][aria-modal="true"] button[aria-label="关闭设置"]'
+    );
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`),
+  'Settings closes from its close control'
 )
 
 await screenshot('studio-modes-final')
