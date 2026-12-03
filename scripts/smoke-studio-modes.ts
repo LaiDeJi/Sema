@@ -737,6 +737,13 @@ check(
 )
 check(await reasonStripOpen(), 'the reason strip is inline in the pane header')
 check(await typeReason('更正式一些'), 'the reason input accepts a line')
+check(
+  await waitFor(
+    `(document.querySelector('input[name="improvement-reason"]')?.closest('form')?.innerText || '').includes('5 / 200')`,
+    'the reason strip shows the cap readout'
+  ),
+  'the reason strip shows 5 / 200'
+)
 feedbackDelayMs = 1200
 check(await confirmReason(), 'confirming the reason starts the improvement')
 check(
@@ -797,6 +804,10 @@ check(
 )
 const writingText = await shadowText('writing')
 check(!writingText.includes('walked'), 'the exemplar is hidden while writing')
+check(
+  !writingText.includes('你的原文') && !writingText.includes('word word word'),
+  'the original is hidden while writing'
+)
 check(writingText.includes('我的版本'), 'the scratch surface is 我的版本')
 check(
   await evaluate<boolean>(`(document.querySelector('main')?.innerText || '').includes('教学提示')`),
@@ -814,7 +825,7 @@ check(
     `(document.querySelector('main [data-shadow-writing]')?.innerText || '').includes('walked')`,
     'the pinned exemplar appears'
   ),
-  'the pinned exemplar appears as a third column'
+  'the pinned exemplar appears as a second column'
 )
 await screenshot('studio-modes-shadow-peek')
 check(await clickShadow('peek'), '收起示范 unpins the exemplar')
@@ -828,12 +839,12 @@ check(
 )
 const compareText = await shadowText('compare')
 check(
-  compareText.includes('你的原文') &&
-    compareText.includes('我的版本') &&
-    compareText.includes('目标水平示范'),
-  'the compare shows the three columns'
+  compareText.includes('我的版本') &&
+    compareText.includes('目标水平示范') &&
+    !compareText.includes('你的原文'),
+  'the compare shows the attempt and the exemplar'
 )
-check(compareText.includes('Last weekend I walk to a cafe.'), 'the attempt is the middle column')
+check(compareText.includes('Last weekend I walk to a cafe.'), 'the attempt is the first column')
 check(
   await evaluate<boolean>(
     `Boolean(document.querySelector('main [data-shadow-compare] .improve-removed')) &&

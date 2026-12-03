@@ -118,15 +118,15 @@ ADR-0005.
 ## Own-version rewrite (自己写一遍)
 
 The improvement pane's practice activity (`Write your own version` in English):
-the learner writes their own goal-level version while the exemplar is hidden,
-may peek at the exemplar (pinned as a third column if they want to follow
-along), then compares the attempt with the exemplar. The attempt never touches
-the draft, becomes a document version, or enters the journal; the latest attempt
-per improvement version lives in renderer session state only. The activity's ELT
-pedigree is dictogloss / the Franklin method. "Shadow rewrite" is not user-facing
-copy: English "shadow writer" means ghostwriter, and shadowing is a
-listening/speaking term. The opt-in review is a verdict plus one L1 note, never a
-rewrite.
+the learner writes their own goal-level version while the original and the
+exemplar are hidden, may peek at the exemplar (pinned as a second column if they
+want to follow along), then compares the attempt with the exemplar. The attempt
+never touches the draft, becomes a document version, or enters the journal; the
+latest attempt per improvement version lives in renderer session state only.
+The activity's ELT pedigree is dictogloss / the Franklin method. "Shadow
+rewrite" is not user-facing copy: English "shadow writer" means ghostwriter,
+and shadowing is a listening/speaking term. The opt-in review is a verdict plus
+one L1 note, never a rewrite.
 
 Code: `ShadowJudgement`, `buildShadowJudgeMessages`, `shadow-session` in the
 renderer; internal names use "shadow". See ADR-0005.

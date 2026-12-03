@@ -75,20 +75,28 @@ export function ImprovementReasonStrip({
       <label htmlFor={inputId} className="shrink-0 text-micro text-ink-3">
         {t('improvement.reasonLabel')}
       </label>
-      <input
-        id={inputId}
-        ref={inputRef}
-        type="text"
-        dir="auto"
-        name="improvement-reason"
-        value={value}
-        maxLength={IMPROVEMENT_REASON_MAX_CHARS}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={t('improvement.reasonPlaceholder')}
-        onChange={(event) => setValue(event.target.value)}
-        className="min-w-0 flex-1 rounded-token border border-line-strong bg-card px-2.5 py-1.5 text-caption text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-      />
+      <div className="relative min-w-0 flex-1">
+        <input
+          id={inputId}
+          ref={inputRef}
+          type="text"
+          dir="auto"
+          name="improvement-reason"
+          value={value}
+          maxLength={IMPROVEMENT_REASON_MAX_CHARS}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={t('improvement.reasonPlaceholder')}
+          onChange={(event) => setValue(event.target.value)}
+          className="w-full rounded-token border border-line-strong bg-card px-2.5 py-1.5 pe-16 text-caption text-ink placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 end-2.5 flex items-center text-micro tabular-nums text-ink-3"
+        >
+          {value.length} / {IMPROVEMENT_REASON_MAX_CHARS}
+        </span>
+      </div>
       <Button type="submit" size="sm">
         {t('improvement.reasonConfirm')}
       </Button>
@@ -216,7 +224,6 @@ function useColumnScrollSync(
 
 export interface ImprovementShadowWritingProps {
   title: string
-  text: string
   exemplar: string
   goal: string
   profile: ProfileSettings
@@ -226,13 +233,12 @@ export interface ImprovementShadowWritingProps {
 }
 
 /**
- * The writing state: the exemplar is hidden unless pinned, the original is
- * plain, and the right column is a scratch surface. Nothing here is the
- * document editor; there is no save or apply path back into the draft.
+ * The writing state: the original and the exemplar are hidden unless the
+ * exemplar is pinned, and the column is a scratch surface. Nothing here is
+ * the document editor; there is no save or apply path back into the draft.
  */
 export function ImprovementShadowWriting({
   title,
-  text,
   exemplar,
   goal,
   profile,
@@ -253,29 +259,20 @@ export function ImprovementShadowWriting({
     area.setSelectionRange(area.value.length, area.value.length)
   }, [])
 
+  // Grow with the text so the writing column scrolls like the document
+  // editor; the textarea itself never gets an internal scrollbar.
+  useEffect(() => {
+    const area = textareaRef.current
+    if (!area) return
+    area.style.height = 'auto'
+    area.style.height = `${area.scrollHeight}px`
+  }, [attempt])
+
   return (
     <div
       data-shadow-writing=""
       className="quiet-scroll flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto"
     >
-      <article
-        aria-label={t('improvement.originalLabel')}
-        className="quiet-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-line max-[620px]:overflow-visible max-[620px]:border-e-0 max-[620px]:border-b"
-      >
-        <div className="mx-auto w-full max-w-[640px] px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
-          <p className="mb-2 text-label tracking-[0.02em] text-ink-3">
-            {t('improvement.originalLabel')}
-          </p>
-          <h1
-            {...target}
-            className="prose-script mb-4 text-[22px] font-medium tracking-[-0.005em] text-balance"
-          >
-            {title}
-          </h1>
-          <PlainProse text={text} {...target} />
-        </div>
-      </article>
-
       <article
         aria-label={t('improvement.attemptLabel')}
         className={`quiet-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto max-[620px]:overflow-visible ${
@@ -303,7 +300,7 @@ export function ImprovementShadowWriting({
             autoComplete="off"
             aria-describedby={hintId}
             onChange={(event) => onAttemptChange(event.target.value)}
-            className="prose-script min-h-[45vh] w-full flex-1 resize-y rounded-token bg-transparent text-body leading-[1.9] text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            className="prose-doc min-h-[48vh] w-full resize-none overflow-hidden rounded-token bg-transparent text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
           <p id={hintId} className="mt-2 text-micro leading-[1.7] text-ink-3">
             {t('improvement.shadowScratchNote')}
@@ -341,7 +338,6 @@ export function ImprovementShadowWriting({
 
 export interface ImprovementShadowCompareProps {
   title: string
-  text: string
   exemplar: string
   goal: string
   profile: ProfileSettings
@@ -349,13 +345,12 @@ export interface ImprovementShadowCompareProps {
 }
 
 /**
- * The compare state: plain original | the attempt | the exemplar, with the
- * existing green/grey change grammar between the attempt and the exemplar.
- * Only those two columns scroll together — they are the reading pair.
+ * The compare state: the attempt | the exemplar, with the existing green/grey
+ * change grammar between them. Only those two columns scroll together — they
+ * are the reading pair.
  */
 export function ImprovementShadowCompare({
   title,
-  text,
   exemplar,
   goal,
   profile,
@@ -373,24 +368,6 @@ export function ImprovementShadowCompare({
       data-shadow-compare=""
       className="quiet-scroll flex min-h-0 flex-1 max-[620px]:flex-col max-[620px]:overflow-y-auto"
     >
-      <article
-        aria-label={t('improvement.originalLabel')}
-        className="quiet-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-line max-[620px]:overflow-visible max-[620px]:border-e-0 max-[620px]:border-b"
-      >
-        <div className="mx-auto w-full max-w-[640px] px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
-          <p className="mb-2 text-label tracking-[0.02em] text-ink-3">
-            {t('improvement.originalLabel')}
-          </p>
-          <h1
-            {...target}
-            className="prose-script mb-4 text-[22px] font-medium tracking-[-0.005em] text-balance"
-          >
-            {title}
-          </h1>
-          <PlainProse text={text} {...target} />
-        </div>
-      </article>
-
       <article
         ref={attemptRef}
         aria-label={t('improvement.attemptLabel')}
@@ -728,7 +705,6 @@ export function ImprovementPane({
       {shadow.stage === 'writing' ? (
         <ImprovementShadowWriting
           title={document.meta.title}
-          text={version.text}
           exemplar={payload.text}
           goal={goal}
           profile={profile}
@@ -739,7 +715,6 @@ export function ImprovementPane({
       ) : shadow.stage === 'compare' ? (
         <ImprovementShadowCompare
           title={document.meta.title}
-          text={version.text}
           exemplar={payload.text}
           goal={goal}
           profile={profile}

@@ -274,10 +274,10 @@ improvement: each explicit action writes a new immutable improvement version.
 
 `重新生成示范` reveals a compact inline strip in the pane header instead of
 starting immediately. The strip holds one optional line in any language, capped
-at 200 characters, with confirm and cancel. Confirm runs the improvement with
-the reason; cancel collapses the strip without a call. The prompt honors the
-reason unless it conflicts with the fidelity or topic requirements, which always
-win. The settled version stores the trimmed reason as an optional `improvement`
+at 200 characters and always showing a live `N / 200` readout, with confirm and
+cancel. Confirm runs the improvement with the reason; cancel collapses the strip
+without a call. The prompt honors the reason unless it conflicts with the
+fidelity or topic requirements, which always win. The settled version stores the trimmed reason as an optional `improvement`
 payload field and the pane shows `再改原因：“…”` / `Re-run reason: “…”` as one
 quiet line under its header. Old versions without a reason parse unchanged; the
 reason text never enters the call log, which continues to record metadata only.
@@ -287,16 +287,17 @@ See ADR-0005.
 
 A complete saved improvement also offers `自己写一遍` beside the re-run action.
 Entry costs no model call and is not gated by the practice minimum. In the
-writing state the exemplar is hidden, the original is plain (no grey strikes that
-would leak the answer), the teaching notes stay open, and the right column is a
-scratch surface. `看一眼示范` / `Peek at the model` can pin the exemplar open as
-a third column while writing continues; the legend says
+writing state the original and the exemplar are both hidden — the learner
+writes from memory, so no plain or struck text can leak the answer — the
+teaching notes stay open, and the column is a scratch surface. `看一眼示范` /
+`Peek at the model` can pin the exemplar open as a second column while writing
+continues; the legend says
 `写的时候想看就看，不算作弊。` / `Look whenever you want while writing; that is
 not cheating.` Peeking is never recorded or scored.
 
-`写完了` opens a three-column compare: plain `你的原文`, `我的版本`, and
-`目标水平示范`. The attempt and exemplar use the improvement green/grey grammar,
-and only those two columns scroll-sync. The compare is local and instant. One
+`写完了` opens a two-column compare: `我的版本` and `目标水平示范`. The attempt
+and exemplar use the improvement green/grey grammar, and only those two columns
+scroll-sync. The compare is local and instant. One
 opt-in button, `让模型点评我的版本` / `Ask the model to review my version`, is
 enabled whenever the attempt is non-empty. Its result is a `模型点评` /
 `Model review` card above the teaching notes: a verdict chip
@@ -340,9 +341,9 @@ practice activity is not offered for it.
   editor only.
 - Correctness mode: marked manuscript on the left, 356px inspector on the right.
 - Improvement mode: two manuscript columns, then the teaching-notes strip.
-  `自己写一遍` has its own writing state (two columns, or three when the exemplar
-  is pinned) and a three-column compare state; the activity stacks under 620px
-  like the pane.
+  `自己写一遍` has its own writing state (one column, or two when the exemplar is
+  pinned) and a two-column compare state; the activity stacks under 620px like
+  the pane.
 - **Below 620px** both review layouts stack: correctness puts the inspector
   below the marked text; improvement stacks the original above the exemplar. No
   pane squeezes prose into a narrow strip.

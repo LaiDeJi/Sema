@@ -211,6 +211,7 @@ describe('goal-level improvement pane', () => {
     expect(html).toContain('取消')
     expect(html).toContain('maxLength="200"')
     expect(html).toContain('dir="auto"')
+    expect(html).toContain('0 / 200')
   })
 
   it('disables Improve to goal level again below the practice minimum', () => {
@@ -261,7 +262,7 @@ describe('goal-level improvement pane', () => {
     expect(entry).not.toMatch(/\sdisabled(?:="")?[\s>]/)
   })
 
-  it('writes with the exemplar hidden, the original plain, and the notes open', () => {
+  it('writes with the original and exemplar hidden, and the notes open', () => {
     updateShadowSession('v-shadow-writing', {
       stage: 'writing',
       attempt: 'Last weekend I visited a small cafe.'
@@ -278,12 +279,14 @@ describe('goal-level improvement pane', () => {
     expect(text).toContain('写完了')
     expect(text).toContain('退出')
     expect(text).toContain('看一眼示范')
+    expect(text).not.toContain('你的原文')
+    expect(text).not.toContain('Last weekend I go to a coffee shop.')
     expect(text).not.toContain('Last weekend I went to a cozy coffee shop.')
     expect(html).not.toContain('improve-removed')
     expect(html).not.toContain('improve-inserted')
   })
 
-  it('pins the exemplar as a third column while writing continues', () => {
+  it('pins the exemplar as a second column while writing continues', () => {
     updateShadowSession('v-shadow-peek', {
       stage: 'writing',
       peekPinned: true,
@@ -299,7 +302,7 @@ describe('goal-level improvement pane', () => {
     expect(text).toContain('Last weekend I visited a small cafe.')
   })
 
-  it('compares the plain original, the attempt, and the exemplar with change marks', () => {
+  it('compares the attempt and the exemplar with change marks', () => {
     updateShadowSession('v-shadow-compare', {
       stage: 'compare',
       attempt: 'Last weekend I go to a cafe.'
@@ -308,7 +311,7 @@ describe('goal-level improvement pane', () => {
     const text = html.replace(/<[^>]*>/g, '')
 
     expect(html).toContain('data-shadow-compare=""')
-    expect(text).toContain('你的原文')
+    expect(text).not.toContain('你的原文')
     expect(text).toContain('我的版本')
     expect(text).toContain('目标水平示范')
     expect(text).toContain('让模型点评我的版本')
