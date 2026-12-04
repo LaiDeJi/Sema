@@ -176,6 +176,21 @@ await new Promise<void>((resolve, reject) => {
 feedbackServer.unref()
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Poll an in-process mock counter. A page control can appear when a run starts
+ * before its HTTP request reaches this script's mock, so the driver waits on
+ * the mock itself rather than on renderer state.
+ */
+async function waitForMock(predicate: () => boolean, timeoutMs = 10_000): Promise<boolean> {
+  const started = Date.now()
+  for (;;) {
+    if (predicate()) return true
+    if (Date.now() - started > timeoutMs) return false
+    await sleep(25)
+  }
+}
+
 const failures: string[] = []
 
 function check(condition: boolean | undefined, label: string, detail = ''): void {
@@ -977,6 +992,14 @@ check(
 // A cancelled judgement shows its own state and never leaves a half result.
 feedbackDelayMs = 1500
 check(await clickShadow('judge'), 'a second judgement starts')
+// The page offers Cancel as soon as the run starts, but the judge request
+// reaches the in-process mock independently. Wait for the mock's counter first
+// so the cancel below provably follows the request it is meant to abort.
+// feedbackDelayMs holds the response, not the record.
+check(
+  await waitForMock(() => shadowCalls === 2),
+  'the second judgement request reaches the mock before cancel'
+)
 check(
   await waitFor(
     `Boolean(document.querySelector('main [data-shadow-cancel]'))`,
