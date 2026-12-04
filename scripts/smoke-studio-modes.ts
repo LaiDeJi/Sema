@@ -21,6 +21,7 @@ import { join } from 'node:path'
  *     and is shown as one quiet line under the pane header;
  *   - 自己写一遍 hides the exemplar while writing, pins it on peek, compares
  *     the attempt with the exemplar, and gets one opt-in verdict plus L1 note;
+ *   - editing a tall attempt keeps the writing column's scroll position;
  *   - the attempt survives navigation and exit in renderer session state, but
  *     writes no document version, working draft, or journal event;
  *   - a short 100-to-38 word improvement fails as unusable and writes no version;
@@ -516,6 +517,24 @@ async function shadowText(stage: 'writing' | 'compare'): Promise<string> {
   )
 }
 
+interface ShadowColumn {
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+}
+
+async function shadowWritingColumn(): Promise<ShadowColumn | null> {
+  return evaluate<ShadowColumn | null>(`(() => {
+    const article = document.querySelector('main [data-shadow-writing] article');
+    if (!article) return null;
+    return {
+      scrollTop: article.scrollTop,
+      scrollHeight: article.scrollHeight,
+      clientHeight: article.clientHeight
+    };
+  })()`)
+}
+
 async function failureVisible(): Promise<boolean> {
   return evaluate<boolean>(
     `(document.querySelector('main')?.innerText || '').includes('反馈内容不可用')`
@@ -829,6 +848,45 @@ check(
 )
 await screenshot('studio-modes-shadow-peek')
 check(await clickShadow('peek'), '收起示范 unpins the exemplar')
+
+// A tall attempt scrolls the writing column like the document editor, and a
+// further keystroke must not clamp that scroll: the old auto-resize effect
+// shrank the textarea to measure it, which collapsed the column toward the top.
+const tallAttempt = Array.from(
+  { length: 40 },
+  (_, index) => `Line ${index + 1} of my own attempt.`
+).join('\n')
+check(await typeAttempt(tallAttempt), 'a tall attempt fills the writing column')
+await sleep(150)
+const tallColumn = await shadowWritingColumn()
+check(
+  tallColumn !== null && tallColumn.scrollHeight > tallColumn.clientHeight,
+  'the tall attempt makes the writing column scroll',
+  JSON.stringify(tallColumn)
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const article = document.querySelector('main [data-shadow-writing] article');
+    if (!article) return false;
+    article.scrollTop = article.scrollHeight;
+    return true;
+  })()`),
+  'the writing column scrolls to its bottom'
+)
+await sleep(50)
+const scrolledBefore = await shadowWritingColumn()
+check(await typeAttempt(`${tallAttempt}\nOne more line.`), 'another edit reaches the tall attempt')
+await sleep(150)
+const scrolledAfter = await shadowWritingColumn()
+check(
+  scrolledBefore !== null &&
+    scrolledAfter !== null &&
+    scrolledAfter.scrollTop >= scrolledBefore.scrollTop - 4,
+  'editing a tall attempt keeps the writing column scroll',
+  `${scrolledBefore?.scrollTop} -> ${scrolledAfter?.scrollTop}`
+)
+check(await typeAttempt('Last weekend I walk to a cafe.'), 'the short attempt returns')
+
 check(await clickShadow('finish'), '写完了 opens the compare')
 check(
   await waitFor(

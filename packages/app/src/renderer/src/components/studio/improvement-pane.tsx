@@ -259,15 +259,6 @@ export function ImprovementShadowWriting({
     area.setSelectionRange(area.value.length, area.value.length)
   }, [])
 
-  // Grow with the text so the writing column scrolls like the document
-  // editor; the textarea itself never gets an internal scrollbar.
-  useEffect(() => {
-    const area = textareaRef.current
-    if (!area) return
-    area.style.height = 'auto'
-    area.style.height = `${area.scrollHeight}px`
-  }, [attempt])
-
   return (
     <div
       data-shadow-writing=""
@@ -289,6 +280,10 @@ export function ImprovementShadowWriting({
           >
             {title}
           </h1>
+          {/* `field-sizing: content` grows the field without a JS
+              shrink-to-measure pass. Measuring from an auto height collapses
+              the writing column's scroll on every keystroke, because the
+              column clamps its scrollTop while the field is temporarily short. */}
           <textarea
             id={attemptId}
             ref={textareaRef}
@@ -300,7 +295,7 @@ export function ImprovementShadowWriting({
             autoComplete="off"
             aria-describedby={hintId}
             onChange={(event) => onAttemptChange(event.target.value)}
-            className="prose-doc min-h-[48vh] w-full resize-none overflow-hidden rounded-token bg-transparent text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="prose-doc min-h-[48vh] w-full resize-none overflow-hidden rounded-token bg-transparent text-ink [field-sizing:content] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
           <p id={hintId} className="mt-2 text-micro leading-[1.7] text-ink-3">
             {t('improvement.shadowScratchNote')}
