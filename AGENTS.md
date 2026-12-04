@@ -114,6 +114,11 @@ CI runs these gates on every push (`.github/workflows/ci.yml`), and
 `.githooks/pre-commit` checks formatting of the staged files — enable it once
 per clone with `git config core.hooksPath .githooks`.
 
+Review gate before push: a diff that changes code goes through the two-axis
+review (`code-review` skill — Standards and Spec) before it is pushed to `main`,
+with its findings addressed first. Docs-only diffs and an explicit user waiver
+skip it.
+
 Lint enforces two of the rules above: `packages/shared` and the renderer may not
 import Node built-ins or `electron` (the renderer goes through typed IPC). Do not
 weaken those rules with disable comments — route the work through the main process.
