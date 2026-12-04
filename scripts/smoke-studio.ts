@@ -19,10 +19,21 @@ const feedbackOutput = JSON.stringify({
   estimatedLevel: 'B1'
 })
 const discussionOutput = JSON.stringify({ answerL1: '因为 last weekend 指过去的时间。' })
+const cleanFeedbackOutput = JSON.stringify({
+  issues: [],
+  summaryL1: '没有发现需要改的地方。',
+  estimatedLevel: 'B1'
+})
+/** The clean draft drops the prior issue's quote, so the revision infers it resolved. */
+const cleanDraft = Array.from({ length: 100 }, (_, index) =>
+  index % 6 === 0 ? 'walked' : index % 4 === 0 ? 'morning' : 'term'
+).join(' ')
 let feedbackCalls = 0
 let discussionCalls = 0
 /** Set by the driver so the full-surface review loading state is observable. */
 let feedbackDelayMs = 0
+/** The next correctness response is clean, for the congrats stage. */
+let zeroIssueFeedback = false
 const feedbackServer = createServer((request, response) => {
   if (request.method === 'GET' && (request.url ?? '').endsWith('/models')) {
     response.writeHead(200, { 'content-type': 'application/json' })
@@ -43,7 +54,11 @@ const feedbackServer = createServer((request, response) => {
       const discussion = body.includes("Learner's new question")
       if (discussion) discussionCalls += 1
       else feedbackCalls += 1
-      const output = discussion ? discussionOutput : feedbackOutput
+      const output = discussion
+        ? discussionOutput
+        : zeroIssueFeedback
+          ? cleanFeedbackOutput
+          : feedbackOutput
       const delay = discussion ? 0 : feedbackDelayMs
       if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay))
       if (response.writableEnded || response.destroyed) return
@@ -436,6 +451,22 @@ async function pasteIntoEditor(text: string, html?: string): Promise<boolean> {
     const event = new Event('paste', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'clipboardData', { value: data });
     editor.dispatchEvent(event);
+    return true;
+  })()`)
+}
+
+/** Replace the whole draft so the clean run cannot keep a prior issue quote. */
+async function replaceEditorText(text: string): Promise<boolean> {
+  return evaluate<boolean>(`(() => {
+    const editor = document.querySelector('.tiptap');
+    if (!editor) return false;
+    editor.focus();
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.execCommand('insertText', false, ${JSON.stringify(text)});
     return true;
   })()`)
 }
@@ -1799,6 +1830,148 @@ await waitFor(
   12_000
 )
 check(feedbackCalls === 2, 'rehydration makes no further feedback call', String(feedbackCalls))
+
+// A clean correctness run in foreground Writing celebrates over the workspace.
+// The view must start below the doc bar, sit right of the rail, span the full
+// writing surface through the status-bar row, stay opaque, add no scrollbar,
+// and dismiss itself on its own three-second timer.
+check(
+  await evaluate<boolean>(`(() => {
+    const button = document.querySelector('main header button[data-mode="writing"]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`),
+  '写作 is available before the clean check'
+)
+await waitFor(
+  `Boolean(document.querySelector('.tiptap'))`,
+  'the editor returns before the clean check'
+)
+check(
+  await replaceEditorText(cleanDraft),
+  'the clean draft replaces the reviewed text so no prior issue quote survives'
+)
+check(
+  await evaluate<boolean>(`(() => {
+    const text = document.querySelector('.tiptap')?.innerText ?? '';
+    return text.includes('walked') && !text.includes('word');
+  })()`),
+  'the clean draft no longer carries the previous issue quote'
+)
+await sleep(200)
+const cleanStatusBar = await evaluate<{ top: number; bottom: number } | null>(`(() => {
+  const bar = document.querySelector('main [data-footer="writing"]');
+  if (!bar) return null;
+  const rect = bar.getBoundingClientRect();
+  return { top: rect.top, bottom: rect.bottom };
+})()`)
+check(
+  cleanStatusBar !== null,
+  'the clean check starts with the writing status bar above the bottom rule'
+)
+zeroIssueFeedback = true
+check(
+  await evaluate<boolean>(`(() => {
+    const button = document.querySelector('main [data-primary-action]');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`),
+  'the clean check starts from the writing footer'
+)
+const congratsMounted = await waitFor(
+  `Boolean(document.querySelector('[data-congrats-view]'))`,
+  'the clean check mounts the congrats view',
+  6000
+)
+check(congratsMounted, 'a zero-issue feedback run shows the congrats view')
+const congratsSeenAt = Date.now()
+
+interface CongratsReport {
+  text: string
+  belowTopBar: boolean
+  rightOfRail: boolean
+  spansWorkspace: boolean
+  coversStatusBar: boolean
+  opaque: boolean
+  noOwnScroll: boolean
+}
+
+const congrats = await evaluate<CongratsReport | null>(`(() => {
+  const view = document.querySelector('[data-congrats-view]');
+  const rail = document.querySelector('aside[data-rail]');
+  const main = document.querySelector('main');
+  const header = document.querySelector('main header');
+  const railFooter = document.querySelector('aside [data-footer="rail"]');
+  if (!view || !rail || !main || !header || !railFooter) return null;
+  const box = view.getBoundingClientRect();
+  const mainBox = main.getBoundingClientRect();
+  const headerBox = header.getBoundingClientRect();
+  const railBox = rail.getBoundingClientRect();
+  const railFooterBox = railFooter.getBoundingClientRect();
+  const style = getComputedStyle(view);
+  return {
+    text: view.innerText || '',
+    belowTopBar: Math.abs(box.top - headerBox.bottom) <= 1,
+    rightOfRail: Math.abs(box.left - mainBox.left) <= 1 && box.left >= railBox.right - 1,
+    spansWorkspace:
+      Math.abs(box.left - mainBox.left) <= 1 && Math.abs(box.right - mainBox.right) <= 1,
+    coversStatusBar:
+      Math.abs(box.bottom - ${cleanStatusBar?.bottom ?? -1}) <= 1 &&
+      Math.abs(box.bottom - railFooterBox.bottom) <= 1 &&
+      box.top <= ${cleanStatusBar?.top ?? -1},
+    opaque: style.backgroundColor.startsWith('rgb('),
+    noOwnScroll:
+      style.overflow === 'hidden' &&
+      view.scrollHeight <= view.clientHeight &&
+      view.scrollWidth <= view.clientWidth
+  };
+})()`)
+check(
+  congrats !== null &&
+    congrats.text.includes('没有发现问题') &&
+    congrats.text.includes('这篇检查通过，继续写下去。'),
+  'the congrats view carries the clean-check copy'
+)
+check(congrats !== null && congrats.belowTopBar, 'the congrats view starts below the doc bar')
+check(congrats !== null && congrats.rightOfRail, 'the congrats view stays right of the rail')
+check(congrats !== null && congrats.spansWorkspace, 'the congrats view spans the writing workspace')
+check(
+  congrats !== null && congrats.coversStatusBar,
+  'the congrats view covers the writing status-bar row'
+)
+check(congrats !== null && congrats.opaque, 'the congrats view is opaque')
+check(congrats !== null && congrats.noOwnScroll, 'the congrats view adds no scroll container')
+await checkDocumentDoesNotScroll('congrats overlay')
+await sleep(1500)
+check(
+  await evaluate<boolean>(`Boolean(document.querySelector('[data-congrats-view]'))`),
+  'the congrats view stays for its full three-second beat'
+)
+const congratsDismissed = await waitFor(
+  `!document.querySelector('[data-congrats-view]')`,
+  'the congrats view dismisses itself',
+  5000
+)
+const congratsElapsedMs = Date.now() - congratsSeenAt
+check(
+  congratsDismissed && congratsElapsedMs >= 2500 && congratsElapsedMs <= 4500,
+  'the congrats view auto-dismisses on its three-second timer',
+  `${congratsElapsedMs}ms`
+)
+zeroIssueFeedback = false
+check(feedbackCalls === 3, 'the clean check made exactly one feedback call', String(feedbackCalls))
+check(
+  await evaluate<boolean>(`(async () => {
+    const documents = await window.sema.documents.list('p1');
+    const selected = documents.find((document) => document.meta.title === ${JSON.stringify(blankTitle)});
+    if (!selected) return false;
+    const document = await window.sema.documents.get('p1', selected.id);
+    return document.versions.at(-1)?.issues.length === 0;
+  })()`),
+  'the clean check stored a zero-issue report'
+)
 
 await screenshot('studio')
 ws.close()
