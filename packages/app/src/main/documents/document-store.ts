@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import {
   DISCUSSION_THREAD_MAX,
   DOCUMENT_SCHEMA_VERSION,
@@ -421,6 +422,9 @@ export function createDocumentStore(
       const normalized = normalizeTipTapHardBreaks(parsed)
       return serialize(profileId, documentId, async () => {
         const existing = await read(profileId, documentId)
+        // Opening a document remounts TipTap and autosaves the same draft;
+        // History may only reorder when the prose actually changed.
+        if (isDeepStrictEqual(existing.working, normalized)) return existing
         const updated: Document = {
           ...existing,
           meta: { ...existing.meta, updatedAt: now() },

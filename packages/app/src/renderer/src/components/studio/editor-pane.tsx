@@ -122,7 +122,9 @@ export function EditorPane({
   })
 
   useEffect(() => {
-    editor?.setEditable(!readOnly)
+    // TipTap's setEditable emits a synthetic update by default, which would
+    // autosave identical prose on mount and readOnly toggles; false suppresses it.
+    editor?.setEditable(!readOnly, false)
   }, [editor, readOnly])
 
   useEffect(() => {

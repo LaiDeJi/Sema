@@ -365,6 +365,43 @@ describe('document store', () => {
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
   })
 
+  it('does not bump updatedAt or change the file when the draft is unchanged', async () => {
+    const { store, profilesDir } = await storeAtTemp({
+      now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z', '2026-11-21T08:20:00.000Z']
+    })
+    await writeProfile(profilesDir, 'p1')
+    const created = await store.create('p1', freeDraft)
+    const file = join(profilesDir, 'p1', 'documents', `${created.id}.json`)
+
+    // Opening a document remounts the editor, which autosaves the same JSON.
+    const blankBefore = await readFile(file, 'utf8')
+    const blankResave = await store.saveWorking('p1', created.id, created.working)
+
+    expect(blankResave).toEqual(created)
+    expect(blankResave.meta.updatedAt).toBe(created.meta.updatedAt)
+    expect(await readFile(file, 'utf8')).toBe(blankBefore)
+
+    // The History repro: reopening a non-empty draft autosaves it unchanged.
+    const working = {
+      type: 'doc' as const,
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Last weekend I went to a coffee shop.' }]
+        }
+      ]
+    }
+    const saved = await store.saveWorking('p1', created.id, working)
+    const before = await readFile(file, 'utf8')
+    const unchanged = await store.saveWorking('p1', created.id, working)
+
+    expect(saved.meta.updatedAt).toBe('2026-11-21T08:10:00.000Z')
+    expect(unchanged).toEqual(saved)
+    expect(unchanged).toEqual(await store.get('p1', created.id))
+    expect(unchanged.meta.updatedAt).toBe(saved.meta.updatedAt)
+    expect(await readFile(file, 'utf8')).toBe(before)
+  })
+
   it('splits hard breaks into paragraphs on save and keeps versions untouched', async () => {
     const { store, profilesDir } = await storeAtTemp()
     await writeProfile(profilesDir, 'p1')

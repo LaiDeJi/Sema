@@ -245,7 +245,10 @@ export interface DocumentsApi {
    */
   openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
-  /** Autosave: replaces only `working` and bumps `updatedAt`. */
+  /**
+   * Autosave: replaces only `working`, and bumps `updatedAt` only when the
+   * draft actually changed (an unchanged autosave is a no-op).
+   */
   saveWorking(profileId: string, documentId: string, working: TipTapDocument): Promise<Document>
 }
 
