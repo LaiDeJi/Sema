@@ -3,9 +3,7 @@ import { randomUUID } from 'node:crypto'
 import {
   IPC,
   TopicGenerateRequestSchema,
-  TopicUndoRequestSchema,
   replaceTopicCandidate,
-  sameTopicRefinement,
   topicBasisMatchesSettings,
   type ConnectionView,
   type DocumentSummary,
@@ -92,16 +90,13 @@ export interface TopicsIpc {
    * Drops a saved batch once a topic-relevant profile setting changes. A live
    * run is never aborted here: it keeps its immutable snapshot and settles
    * once, while the bumped epoch stops that stale settle from being written.
-   * Pass `resetRun = true` only for a deliberate invalidation (e.g. undo).
    */
-  syncProfile(profile: ProfileSettings, resetRun?: boolean): Promise<void>
+  syncProfile(profile: ProfileSettings): Promise<void>
 }
 
 export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
   /** profileId → the one visible batch; main is its only writer. */
   const visible = new Map<string, TopicBatch>()
-  /** Same app session only: the one-step `上一批` undo target. */
-  const previous = new Map<string, TopicBatch>()
   /** One in-flight/resolved cache read per profile, shared by concurrent callers. */
   const loading = new Map<string, Promise<void>>()
   /** False only while a visible batch exists solely in memory. */
@@ -116,12 +111,11 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
   function surfaceFor(profileId: string): TopicSurfaceSnapshot {
     return {
       batch: visible.get(profileId) ?? null,
-      previousBatch: previous.get(profileId) ?? null,
       cacheSaved: durable.get(profileId) ?? true
     }
   }
 
-  /** Every broadcast carries main's authoritative visible/previous pair. */
+  /** Every broadcast carries main's authoritative visible batch. */
   function broadcastRun(state: TopicRunState): void {
     sendTopicState({ ...state, surface: surfaceFor(state.profileId) })
   }
@@ -140,17 +134,13 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
   }
 
   /**
-   * Invalidates the visible surface and the durable cache file. With
-   * `resetRun = false` (syncProfile's default) a live run is left running and
-   * its settle is discarded by the epoch guard in `onSettled`; `true` is kept
-   * for deliberate invalidations that must also drop the run.
+   * Invalidates the visible surface and the durable cache file. A live run is
+   * left running and its settle is discarded by the epoch guard in `onSettled`.
    */
-  async function forget(profileId: string, resetRun = true): Promise<void> {
+  async function forget(profileId: string): Promise<void> {
     epochs.set(profileId, epoch(profileId) + 1)
     visible.delete(profileId)
-    previous.delete(profileId)
     durable.delete(profileId)
-    if (resetRun) controller.reset({ profileId })
     try {
       await deps.batchStore.clear(profileId)
     } catch (error) {
@@ -158,15 +148,12 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
     }
   }
 
-  async function syncProfile(profile: ProfileSettings, resetRun = false): Promise<void> {
+  async function syncProfile(profile: ProfileSettings): Promise<void> {
     await ensureLoaded(profile.id)
     const batch = visible.get(profile.id)
-    if (!batch) {
-      previous.delete(profile.id)
-      return
-    }
+    if (!batch) return
     if (topicBasisMatchesSettings(batch.basis, profile)) return
-    await forget(profile.id, resetRun)
+    await forget(profile.id)
   }
 
   async function profileFor(profileId: string): Promise<ProfileSettings> {
@@ -193,7 +180,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
   const controller = createTopicRunController<RegisteredTopicSnapshot>({
     loadSnapshot: async (request): Promise<RegisteredTopicSnapshot> => {
       const profile = await profileFor(request.profileId)
-      await syncProfile(profile, false)
+      await syncProfile(profile)
       const baseBatch = visible.get(request.profileId) ?? null
       if (request.count === 1 && (!baseBatch || request.replaceIndex === undefined)) {
         throw new Error('topic-batch-missing')
@@ -272,7 +259,7 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
       // controller reports `cacheSaved: false`. TopicRunState already carries
       // both fields we need — `batch` keeps the provider's result for review
       // while `surface` (broadcast by `onChanged`) is the cleared authoritative
-      // visible/previous pair — so no schema change or weakening is needed.
+      // visible batch — so no schema change or weakening is needed.
       if (snapshot.epoch !== epoch(snapshot.profileId)) return false
       await ensureLoaded(snapshot.profileId)
       const current = visible.get(snapshot.profileId)
@@ -282,11 +269,6 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
         if (!current || snapshot.request.replaceIndex === undefined || !replacement) return false
         next = replaceTopicCandidate(current, snapshot.request.replaceIndex, replacement)
       } else {
-        if (current && sameTopicRefinement(current.basis.refinement, batch.basis.refinement)) {
-          previous.set(snapshot.profileId, current)
-        } else {
-          previous.delete(snapshot.profileId)
-        }
         next = batch
       }
       visible.set(snapshot.profileId, next)
@@ -335,31 +317,6 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
   ipcMain.handle(IPC.topicsSurface, async (_event, raw: unknown): Promise<TopicSurfaceSnapshot> => {
     const { profileId } = objectBody(raw, 'topics-request-invalid')
     return currentSurface(requiredId(profileId, 'profile-id-invalid'))
-  })
-
-  ipcMain.handle(IPC.topicsUndo, async (_event, raw: unknown): Promise<TopicSurfaceSnapshot> => {
-    const { profileId, expectedVisibleBatchId } = TopicUndoRequestSchema.parse(raw)
-    const profile = await profileFor(profileId)
-    // Undo is a deliberate user action: a settings mismatch here may drop a run.
-    await syncProfile(profile, true)
-    await ensureLoaded(profileId)
-    const current = visible.get(profileId)
-    const restored = previous.get(profileId)
-    if (!current || !restored || current.id !== expectedVisibleBatchId) {
-      return surfaceFor(profileId)
-    }
-
-    try {
-      await deps.batchStore.save(profileId, restored)
-    } catch (error) {
-      console.warn('[sema] restored topic batch was not saved', error)
-      return surfaceFor(profileId)
-    }
-    visible.set(profileId, restored)
-    previous.delete(profileId)
-    durable.set(profileId, true)
-    controller.reset({ profileId })
-    return { batch: restored, previousBatch: null, cacheSaved: true }
   })
 
   return { syncProfile }

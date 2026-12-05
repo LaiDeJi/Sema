@@ -161,7 +161,6 @@ check((await mockRequests()) === before, 'restart issues no provider request')
 const text = (await evaluate(`document.querySelector('main')?.innerText ?? ''`)) as string
 check(text.includes('重新生成'), 'the whole-batch action reads 重新生成')
 check(!text.includes('生成一批题目'), 'a saved batch does not show the empty Generate state')
-check(!text.includes('上一批'), 'Previous batch undo is session-only')
 const shot = (await send('Page.captureScreenshot', { format: 'png' })) as { data?: string }
 if (shot?.data) {
   await writeFile(join(outDir, 'topics-restart.png'), Buffer.from(shot.data, 'base64'))

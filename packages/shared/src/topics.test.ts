@@ -13,7 +13,6 @@ import {
   normalizeTopicText,
   planTopicSlots,
   replaceTopicCandidate,
-  sameTopicRefinement,
   topicDraftHitLengthCap
 } from './topics'
 
@@ -310,28 +309,6 @@ describe('topic surface helpers', () => {
     expect(next.basis).toEqual(batch.basis)
     expect(next.candidates.map((entry) => entry.key)).toEqual(['topic-3', 'topic-2'])
     expect(replaceTopicCandidate(batch, 9, replacement)).toBe(batch)
-  })
-
-  it('compares refinements by kind and value', () => {
-    expect(sameTopicRefinement(null, null)).toBe(true)
-    expect(
-      sameTopicRefinement(
-        { kind: 'scenario', scenarioId: 'daily' },
-        { kind: 'scenario', scenarioId: 'daily' }
-      )
-    ).toBe(true)
-    expect(
-      sameTopicRefinement(
-        { kind: 'scenario', scenarioId: 'daily' },
-        { kind: 'scenario', scenarioId: 'email' }
-      )
-    ).toBe(false)
-    expect(
-      sameTopicRefinement(
-        { kind: 'request', text: 'one' },
-        { kind: 'scenario', scenarioId: 'daily' }
-      )
-    ).toBe(false)
   })
 })
 

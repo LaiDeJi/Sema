@@ -65,8 +65,8 @@ function refinementLabel(refinement: TopicRefinement, language: 'zh' | 'en'): st
  * is shown first, and an empty profile gets an explicit Generate action. The
  * status line is the only thing that changes while a run is live — candidates
  * appear together at the one settle, always in returned order. A full reroll
- * keeps the old batch visible and dimmed and leaves it as a one-step `上一批`;
- * a single-row reroll is never versioned.
+ * keeps the old batch visible and dimmed while the run is live; once it
+ * settles, the new batch replaces it one-way.
  */
 export function TopicsPage({
   profile,
@@ -74,15 +74,13 @@ export function TopicsPage({
   onCheckConnection
 }: TopicsPageProps): JSX.Element {
   const { t, i18n } = useTranslation()
-  const { state, start, cancel, undo, setRefinement } = useTopicRun(profile.id)
+  const { state, start, cancel, setRefinement } = useTopicRun(profile.id)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const [showBasis, setShowBasis] = useState(false)
   const [openStarters, setOpenStarters] = useState<ReadonlySet<string>>(new Set())
   const [draftScenario, setDraftScenario] = useState<ScenarioId | null>(null)
   const [draftRequest, setDraftRequest] = useState('')
-  const [announcement, setAnnouncement] = useState<{ text: string; nonce: number } | null>(null)
   const [started, setStarted] = useState<ReadonlyMap<string, DocumentSummary>>(new Map())
-  const announceNonce = useRef(0)
   const lastAttempt = useRef<{
     request: ReturnType<typeof initialTopicRequest>
     mode: 'initial' | 'reroll-one' | 'reroll-all'
@@ -136,7 +134,6 @@ export function TopicsPage({
     request: ReturnType<typeof initialTopicRequest>,
     mode: 'initial' | 'reroll-one' | 'reroll-all'
   ): void {
-    setAnnouncement(null)
     lastAttempt.current = { request, mode }
     void start(request, mode)
   }
@@ -168,7 +165,6 @@ export function TopicsPage({
   function retry(): void {
     const attempt = lastAttempt.current
     if (!attempt) return
-    setAnnouncement(null)
     void start(attempt.request, attempt.mode)
   }
 
@@ -207,16 +203,6 @@ export function TopicsPage({
     if (batch) rerollAll(next)
   }
 
-  function showPrevious(): void {
-    void undo().then((restored) => {
-      announceNonce.current += 1
-      setAnnouncement({
-        text: restored ? t('topics.announceUndo') : t('topics.undoFailed'),
-        nonce: announceNonce.current
-      })
-    })
-  }
-
   function toggleStarter(key: string): void {
     setOpenStarters((current) => {
       const next = new Set(current)
@@ -238,8 +224,6 @@ export function TopicsPage({
           : cancelled
             ? t('topics.announceCancelled')
             : ''
-  const announceText =
-    announcement && announcement.nonce > 0 ? announcement.text : derivedAnnouncement
 
   const runOverlay = running ? (
     <div
@@ -276,25 +260,16 @@ export function TopicsPage({
             sub={t('topics.sub')}
             action={
               batch && !running ? (
-                <div className="flex items-center gap-3">
-                  {state.previousBatch && (
-                    <button type="button" className={LINK_CLASS} onClick={showPrevious}>
-                      {t('topics.previousBatch')}
-                    </button>
-                  )}
-                  <Button size="sm" onClick={() => rerollAll()}>
-                    {t('topics.rerollAll')}
-                  </Button>
-                </div>
+                <Button size="sm" onClick={() => rerollAll()}>
+                  {t('topics.rerollAll')}
+                </Button>
               ) : undefined
             }
           />
 
           <p className="sr-only" role="status" aria-live="polite">
-            <span
-              key={`${run?.runId ?? 'idle'}:${run?.status ?? 'idle'}:${announcement?.nonce ?? 0}`}
-            >
-              {announceText}
+            <span key={`${run?.runId ?? 'idle'}:${run?.status ?? 'idle'}`}>
+              {derivedAnnouncement}
             </span>
           </p>
 

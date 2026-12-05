@@ -152,7 +152,6 @@ const api: SemaApi = {
     cancel: (request) => ipcRenderer.invoke(IPC.topicsCancel, request),
     state: (request) => ipcRenderer.invoke(IPC.topicsState, request),
     surface: (request) => ipcRenderer.invoke(IPC.topicsSurface, request),
-    undo: (request) => ipcRenderer.invoke(IPC.topicsUndo, request),
     onChanged: (listener) => {
       const handler = (_event: IpcRendererEvent, state: TopicRunState): void => listener(state)
       ipcRenderer.on(IPC.topicsChanged, handler)

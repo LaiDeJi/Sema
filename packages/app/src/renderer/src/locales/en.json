@@ -274,7 +274,6 @@
     "started": "Started · {{count}} {{unit}}",
     "rerollOne": "Replace",
     "rerollAll": "Regenerate",
-    "previousBatch": "Previous batch",
     "generate": "Generate",
     "idleTitle": "Generate a topic batch",
     "idleBody": "Three fresh topics from your profile and recent mistakes. You can adjust the conditions first.",
@@ -306,9 +305,7 @@
     "announceSettled_other": "Generated {{count}} topics.",
     "announceEmpty": "No topic this time.",
     "announceFailed": "Generation failed: {{headline}}",
-    "announceCancelled": "Generation cancelled.",
-    "announceUndo": "Back to the previous batch.",
-    "undoFailed": "Couldn’t restore the previous batch."
+    "announceCancelled": "Generation cancelled."
   },
   "settings": {
     "sub": "Languages, model and connection · keys stay in the system keychain",

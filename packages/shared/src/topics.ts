@@ -137,13 +137,12 @@ export const TopicBatchSchema = z
 export type TopicBatch = z.infer<typeof TopicBatchSchema>
 
 /**
- * What Topics restores on mount. The visible batch is durable; the previous
- * batch is the same app session's one-step undo and is null after restart.
+ * What Topics restores on mount. The visible batch is durable; there is no
+ * previous-batch undo, so a whole-batch reroll is one-way after it settles.
  */
 export const TopicSurfaceSnapshotSchema = z
   .object({
     batch: TopicBatchSchema.nullable(),
-    previousBatch: TopicBatchSchema.nullable(),
     /** False when the visible batch exists only in main's memory. */
     cacheSaved: z.boolean().optional()
   })
@@ -205,15 +204,6 @@ export const TopicGenerateRequestSchema = z
   })
 export type TopicGenerateRequest = z.infer<typeof TopicGenerateRequestSchema>
 
-/** `上一批` names the visible batch it expects, so a stale click is a no-op. */
-export const TopicUndoRequestSchema = z
-  .object({
-    profileId: z.string().min(1),
-    expectedVisibleBatchId: z.string().min(1)
-  })
-  .strict()
-export type TopicUndoRequest = z.infer<typeof TopicUndoRequestSchema>
-
 /** What the provider returns; main attaches keys, scenario slots, and targets. */
 export const TopicGenerationDraftSchema = z
   .object({
@@ -260,7 +250,7 @@ export function topicDraftHitLengthCap(draft: TopicCappedDraft): boolean {
  * One topic run in the shared envelope: status, elapsed, slow flag, a
  * renderer-safe failure, and the settled batch. There is deliberately no
  * partial candidate field, so nothing can render before the one settle.
- * `surface` is main's authoritative visible/previous pair on terminal states;
+ * `surface` is main's authoritative visible batch on terminal states;
  * `settling` marks provider completion while the durable write is in flight;
  * `cacheSaved` is false when that write failed and the batch is session-only.
  */
@@ -309,18 +299,6 @@ export function topicRefinementOf(request: TopicGenerateRequest): TopicRefinemen
   if (request.scenarioLabel) return { kind: 'customScenario', text: request.scenarioLabel }
   if (request.request) return { kind: 'request', text: request.request }
   return null
-}
-
-export function sameTopicRefinement(
-  left: TopicRefinement | null,
-  right: TopicRefinement | null
-): boolean {
-  if (left === right) return true
-  if (left === null || right === null || left.kind !== right.kind) return false
-  if (left.kind === 'scenario' && right.kind === 'scenario') {
-    return left.scenarioId === right.scenarioId
-  }
-  return 'text' in left && 'text' in right && left.text === right.text
 }
 
 /** `换掉` keeps the visible batch's identity and basis and replaces one row. */

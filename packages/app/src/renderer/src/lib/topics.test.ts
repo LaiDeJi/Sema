@@ -85,8 +85,7 @@ let runCounter = 0
 function settled(
   batchValue: TopicBatch | null,
   surface: TopicRunState['surface'] = {
-    batch: batchValue,
-    previousBatch: null
+    batch: batchValue
   }
 ): TopicRunState {
   runCounter += 1
@@ -107,7 +106,7 @@ function withBatch(value: TopicBatch): TopicSurfaceState {
 }
 
 describe('topic surface reducer', () => {
-  it('keeps the old batch as a one-step undo after a full reroll', () => {
+  it('replaces the whole batch on a full reroll without keeping the old one', () => {
     const first = batch('batch-1')
     const second = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
     let state: TopicSurfaceState = withBatch(first)
@@ -115,17 +114,12 @@ describe('topic surface reducer', () => {
     expect(state.batch?.id).toBe('batch-1')
     state = topicSurfaceReducer(state, {
       type: 'run',
-      run: settled(second, { batch: second, previousBatch: first })
+      run: settled(second, { batch: second })
     })
     expect(state.batch?.id).toBe('batch-2')
-    expect(state.previousBatch?.id).toBe('batch-1')
-
-    state = topicSurfaceReducer(state, { type: 'restore', batch: first, run: null })
-    expect(state.batch?.id).toBe('batch-1')
-    expect(state.previousBatch).toBeNull()
   })
 
-  it('replaces one row in place without versioning it', () => {
+  it('replaces one row in place', () => {
     const first = batch('batch-1')
     const replacementSource = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
     const replacement = TopicBatchSchema.parse({
@@ -137,18 +131,17 @@ describe('topic surface reducer', () => {
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-one' })
     state = topicSurfaceReducer(state, {
       type: 'run',
-      run: settled(replacement, { batch: merged, previousBatch: null })
+      run: settled(replacement, { batch: merged })
     })
     expect(state.batch?.candidates.map((candidate) => candidate.key)).toEqual([
       'candidate-1',
       'candidate-4',
       'candidate-3'
     ])
-    expect(state.previousBatch).toBeNull()
     expect(state.batch?.id).toBe('batch-1')
   })
 
-  it('leaves the batch unchanged on cancel and clears undo when the refinement changes', () => {
+  it('leaves the batch unchanged on cancel and records a refinement change', () => {
     const first = batch('batch-1')
     const second = batch('batch-2', ['candidate-4', 'candidate-5', 'candidate-6'])
     let state = withBatch(first)
@@ -159,23 +152,16 @@ describe('topic surface reducer', () => {
         ...settled(second),
         status: 'cancelled',
         batch: null,
-        surface: { batch: first, previousBatch: null }
+        surface: { batch: first }
       }
     })
     expect(state.batch?.id).toBe('batch-1')
     expect(state.run?.status).toBe('cancelled')
 
-    state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
-    state = topicSurfaceReducer(state, {
-      type: 'run',
-      run: settled(second, { batch: second, previousBatch: first })
-    })
-    expect(state.previousBatch?.id).toBe('batch-1')
     state = topicSurfaceReducer(state, {
       type: 'refinement',
       refinement: { kind: 'request', text: '写一封邮件，说明延期' }
     })
-    expect(state.previousBatch).toBeNull()
     expect(state.refinement).toEqual({ kind: 'request', text: '写一封邮件，说明延期' })
   })
 
@@ -188,12 +174,12 @@ describe('topic surface reducer', () => {
     })
     state = topicSurfaceReducer(state, {
       type: 'run',
-      run: settled(lone, { batch: null, previousBatch: null })
+      run: settled(lone, { batch: null })
     })
     expect(state.batch).toBeNull()
   })
 
-  it('does not version a batch that answered a different brief', () => {
+  it('replaces the batch when the reroll answers a different brief', () => {
     const first = batch('batch-1')
     const secondBase = batch('batch-2')
     const second = TopicBatchSchema.parse({
@@ -207,10 +193,9 @@ describe('topic surface reducer', () => {
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
     state = topicSurfaceReducer(state, {
       type: 'run',
-      run: settled(second, { batch: second, previousBatch: null })
+      run: settled(second, { batch: second })
     })
     expect(state.batch?.id).toBe('batch-2')
-    expect(state.previousBatch).toBeNull()
   })
 
   it('keeps the current batch on a 0-topic settle', () => {
@@ -219,7 +204,7 @@ describe('topic surface reducer', () => {
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
     state = topicSurfaceReducer(state, {
       type: 'run',
-      run: settled(null, { batch: first, previousBatch: null })
+      run: settled(null, { batch: first })
     })
     expect(state.batch?.id).toBe('batch-1')
     expect(state.run?.status).toBe('settled-empty')
@@ -230,7 +215,7 @@ describe('topic surface reducer', () => {
     const second = batch('batch-2')
     let state = withBatch(first)
     state = topicSurfaceReducer(state, { type: 'start', mode: 'reroll-all' })
-    const run = settled(second, { batch: second, previousBatch: first })
+    const run = settled(second, { batch: second })
     state = topicSurfaceReducer(state, { type: 'run', run })
     const after = topicSurfaceReducer(state, { type: 'run', run })
     expect(after).toBe(state)
@@ -295,7 +280,6 @@ describe('topic restore', () => {
     const restored = topicSurfaceReducer(initialTopicSurfaceState, {
       type: 'restore',
       batch: terminal.batch,
-      previousBatch: null,
       cacheSaved: terminal.cacheSaved ?? true,
       run: terminal
     })

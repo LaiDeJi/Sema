@@ -274,7 +274,6 @@
     "started": "已开始 · {{count}} {{unit}}",
     "rerollOne": "换掉",
     "rerollAll": "重新生成",
-    "previousBatch": "上一批",
     "generate": "生成",
     "idleTitle": "生成一批题目",
     "idleBody": "根据档案与最近错题生成三个新题目。也可以先调整条件。",
@@ -306,9 +305,7 @@
     "announceSettled_other": "已生成 {{count}} 个题目。",
     "announceEmpty": "这次没有生成题目。",
     "announceFailed": "生成失败：{{headline}}",
-    "announceCancelled": "已取消生成。",
-    "announceUndo": "已回到上一批。",
-    "undoFailed": "没能恢复上一批。"
+    "announceCancelled": "已取消生成。"
   },
   "settings": {
     "sub": "语言、模型与连接 · 密钥存在系统钥匙串",

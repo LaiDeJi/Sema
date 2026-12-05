@@ -39,12 +39,7 @@ import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges }
 import type { RunState } from './run'
 import type { SecondOpinionState } from './second-opinion'
 import type { ShadowJudgeState } from './shadow'
-import type {
-  TopicGenerateRequest,
-  TopicRunState,
-  TopicSurfaceSnapshot,
-  TopicUndoRequest
-} from './topics'
+import type { TopicGenerateRequest, TopicRunState, TopicSurfaceSnapshot } from './topics'
 
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
@@ -136,10 +131,8 @@ export const IPC = {
   topicsCancel: 'topics:cancel',
   /** Null when this app session has no topic run state for the profile. */
   topicsState: 'topics:state',
-  /** The durable visible batch plus the session-only previous batch. */
+  /** The durable visible batch. */
   topicsSurface: 'topics:surface',
-  /** `上一批`: swap the session-only undo target into the visible batch. */
-  topicsUndo: 'topics:undo',
   /** main → renderer; one topic run's renderer-safe state, keyed by run id. */
   topicsChanged: 'topics:changed'
 } as const
@@ -658,10 +651,8 @@ export interface TopicsApi {
   cancel(request: TopicsCancelRequest): Promise<TopicRunState>
   /** Null when this app session has no topic run state for the profile. */
   state(request: TopicsStateRequest): Promise<TopicRunState | null>
-  /** The durable visible batch plus the session-only `上一批` target. */
+  /** The durable visible batch. */
   surface(request: TopicsStateRequest): Promise<TopicSurfaceSnapshot>
-  /** Swaps in the session-only `上一批`; both rows are null when stale. */
-  undo(request: TopicUndoRequest): Promise<TopicSurfaceSnapshot>
   /** Subscribes to every topic run's state changes; returns the unsubscribe. */
   onChanged(listener: (state: TopicRunState) => void): () => void
 }

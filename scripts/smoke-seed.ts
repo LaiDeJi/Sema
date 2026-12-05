@@ -298,7 +298,7 @@ const usedDoc1 = usedTopicDocument(
   'A used market story',
   'Describe the used market story in detail.',
   'daily',
-  localIso(2026, 10, 21, 9)
+  localIso(2026, 10, 20, 9)
 )
 const usedDoc2 = usedTopicDocument(
   'doc-used-2',
@@ -306,7 +306,7 @@ const usedDoc2 = usedTopicDocument(
   'A used email about a train',
   'Write a used email about a delayed train.',
   'email',
-  localIso(2026, 10, 22, 9)
+  localIso(2026, 10, 21, 9)
 )
 await writeFile(
   join(root, 'profiles', 'p1', 'documents', 'doc-used-1.json'),

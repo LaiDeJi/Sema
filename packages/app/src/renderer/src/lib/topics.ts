@@ -1,6 +1,5 @@
 import {
   SCENARIOS,
-  sameTopicRefinement,
   type DocumentSummary,
   type TopicBatch,
   type TopicCandidate,
@@ -13,17 +12,14 @@ import type { NewDocumentPrefill } from '../components/studio/new-document-panel
 /**
  * The topics surface's visible state (docs/design/topics.md:14-46).
  *
- * Main owns the durable latest batch, the session-only `上一批` target, and
- * every visible row transition. The renderer hydrates both on mount, shows
- * Generate when neither exists, and sends only ids, options, the replacement
- * row, and current keys.
+ * Main owns the durable latest batch and every visible row transition. The
+ * renderer hydrates it on mount, shows Generate when it does not exist, and
+ * sends only ids, options, the replacement row, and current keys.
  */
 export type TopicRunMode = 'initial' | 'reroll-one' | 'reroll-all'
 
 export interface TopicSurfaceState {
   batch: TopicBatch | null
-  /** One-step `上一批`; cleared by a refinement change and after an undo. */
-  previousBatch: TopicBatch | null
   refinement: TopicRefinement | null
   run: TopicRunState | null
   mode: TopicRunMode
@@ -37,7 +33,6 @@ export interface TopicSurfaceState {
 
 export const initialTopicSurfaceState: TopicSurfaceState = {
   batch: null,
-  previousBatch: null,
   refinement: null,
   run: null,
   mode: 'initial',
@@ -52,7 +47,6 @@ export type TopicSurfaceAction =
   | {
       type: 'restore'
       batch: TopicBatch | null
-      previousBatch?: TopicBatch | null
       cacheSaved?: boolean
       run: TopicRunState | null
       /** The reroll mode and refinement survive a remount mid-run. */
@@ -82,7 +76,7 @@ function applyRun(state: TopicSurfaceState, run: TopicRunState): TopicSurfaceSta
   }
 
   // Main owns the visible transition. The terminal state carries its
-  // post-settle surface, including row merges, undo versioning, and failures.
+  // post-settle surface, including row merges and failures.
   if (run.surface) {
     const batch = run.surface.batch
     return {
@@ -91,7 +85,6 @@ function applyRun(state: TopicSurfaceState, run: TopicRunState): TopicSurfaceSta
       blocked: false,
       loading: false,
       batch,
-      previousBatch: run.surface.previousBatch,
       refinement: batch?.basis.refinement ?? state.refinement,
       cacheSaved: run.cacheSaved ?? run.surface.cacheSaved ?? state.cacheSaved,
       mode: 'initial'
@@ -119,7 +112,6 @@ export function topicSurfaceReducer(
       return {
         ...state,
         batch: action.batch,
-        previousBatch: action.previousBatch ?? null,
         refinement: action.refinement ?? action.batch?.basis.refinement ?? null,
         run: action.run,
         mode: action.mode ?? 'initial',
@@ -130,10 +122,7 @@ export function topicSurfaceReducer(
     case 'refinement':
       return {
         ...state,
-        refinement: action.refinement,
-        previousBatch: sameTopicRefinement(state.refinement, action.refinement)
-          ? state.previousBatch
-          : null
+        refinement: action.refinement
       }
     case 'view':
       return { ...state, mode: action.mode, refinement: action.refinement }

@@ -17,8 +17,6 @@ export interface TopicRunSession {
   state: TopicSurfaceState
   start: (request: TopicGenerateRequest, mode: TopicRunMode) => Promise<void>
   cancel: () => Promise<void>
-  /** Main swaps in the session-only `上一批`; false when no undo is available. */
-  undo: () => Promise<boolean>
   setRefinement: (refinement: TopicRefinement | null) => void
 }
 
@@ -82,15 +80,11 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
         return
       }
       const run = runResult.status === 'fulfilled' ? runResult.value : null
-      const surface =
-        surfaceResult.status === 'fulfilled'
-          ? surfaceResult.value
-          : { batch: null, previousBatch: null }
+      const surface = surfaceResult.status === 'fulfilled' ? surfaceResult.value : { batch: null }
       runRef.current = run
       dispatch({
         type: 'restore',
         batch: surface.batch,
-        previousBatch: surface.previousBatch,
         cacheSaved: surface.cacheSaved ?? true,
         run,
         ...(savedView ?? {})
@@ -143,34 +137,10 @@ export function useTopicRun(profileId: string | null): TopicRunSession {
     }
   }, [accept, profileId])
 
-  const undo = useCallback(async (): Promise<boolean> => {
-    if (!profileId || !state.batch) return false
-    try {
-      const surface = await window.sema.topics.undo({
-        profileId,
-        expectedVisibleBatchId: state.batch.id
-      })
-      if (!surface.batch || surface.batch.id === state.batch.id) return false
-      runRef.current = null
-      clearTopicRunView(profileId)
-      dispatch({
-        type: 'restore',
-        batch: surface.batch,
-        previousBatch: surface.previousBatch,
-        cacheSaved: surface.cacheSaved ?? true,
-        run: null
-      })
-      return true
-    } catch {
-      return false
-    }
-  }, [profileId, state.batch])
-
   return {
     state,
     start,
     cancel,
-    undo,
     setRefinement: (refinement) => dispatch({ type: 'refinement', refinement })
   }
 }

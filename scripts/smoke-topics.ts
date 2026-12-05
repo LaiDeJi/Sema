@@ -226,7 +226,7 @@ interface BriefSnapshot {
 
 interface CreatedDocument {
   count: number
-  newest: DocumentSummary
+  createdEntry: DocumentSummary
   document: Document
 }
 
@@ -545,10 +545,6 @@ const header = await evaluate<HeaderSnapshot>(`(() => ({
   text: document.querySelector('main header')?.innerText ?? ''
 }))()`)
 check(
-  !header.buttons.some((label) => label.includes('上一批')),
-  'the first batch has no one-step undo'
-)
-check(
   header.buttons.some((label) => label === '重新生成'),
   'the page header carries the primary Regenerate action',
   JSON.stringify(header.buttons)
@@ -630,7 +626,7 @@ await waitFor(
   'the example opening collapses'
 )
 
-// 5. Same-brief 重新生成 dims the old batch and leaves a one-step undo.
+// 5. Same-brief 重新生成 dims the old batch and replaces it one-way at settle.
 await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
@@ -647,23 +643,6 @@ await waitFor(settledRows(3), 'the full reroll settles')
 check(
   !(await readRows())[0]?.title.includes('Batch 1 topic'),
   'a full reroll replaces all three rows'
-)
-check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === true,
-  'a successful same-brief reroll leaves 上一批'
-)
-await clickText('上一批')
-await waitFor(
-  `document.querySelectorAll('main ol > li')[0]?.innerText.includes('Batch 1 topic 1')`,
-  'undo restores the previous batch'
-)
-check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === false,
-  'undo is one step'
 )
 
 // 6. 调整: one refinement, scenario pin or free text, never both.
@@ -709,12 +688,6 @@ check(
   JSON.stringify(pinned.map((row) => row.chips))
 )
 check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === false,
-  'a changed refinement does not version the old brief'
-)
-check(
   (await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)).includes(
     '本轮条件 · 旅行随笔'
   ),
@@ -729,28 +702,6 @@ check(
   !pinnedRequest.prompt.includes('Refinement request'),
   'a scenario pin never doubles as free text'
 )
-
-// 6b. A same-brief reroll under the pin versions again, and undo restores it.
-await clickText('重新生成')
-await waitFor(
-  `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
-  'the pinned reroll starts'
-)
-await waitFor(settledRows(3), 'the pinned reroll settles')
-check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === true,
-  'a same-brief pinned reroll leaves 上一批'
-)
-await clickText('上一批')
-await waitFor(
-  `document.querySelectorAll('main ol > li')[0]?.innerText.includes(${JSON.stringify(
-    pinned[0]?.title
-  )})`,
-  'undo restores the exact pinned batch'
-)
-check((await readRows())[0]?.title === pinned[0]?.title, 'undo restores the exact pinned batch')
 
 // 7. A free-text request carries its own form; rows become general topics.
 await clickText('调整')
@@ -795,14 +746,8 @@ check(
   'the basis names the applied refinement'
 )
 await clickText('收起依据')
-check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === false,
-  'a free-text refinement does not version the old brief'
-)
 
-// 7b. Clear the refinement: the brief changes again, so still no undo.
+// 7b. Clear the refinement: back to the default scenario spread.
 await clickText('调整')
 await waitFor(
   `Boolean(document.querySelector('main section[aria-label="调整出题条件"]'))`,
@@ -824,14 +769,8 @@ check(
   'clearing the refinement returns to the default scenario spread',
   JSON.stringify(cleared.map((row) => row.chips))
 )
-check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === false,
-  'clearing the refinement does not version either brief'
-)
 
-// 8. 换掉 replaces one row in place, same scenario and focus, never versioned.
+// 8. 换掉 replaces one row in place, same scenario and focus.
 const beforeOne = await readRows()
 await clickRowButton(1, '换掉')
 await waitFor(
@@ -848,12 +787,6 @@ check(
     afterOne[1]?.chips.some((chip) => chip.includes('语序')),
   '换掉 keeps the row scenario and focus',
   JSON.stringify(afterOne[1]?.chips)
-)
-check(
-  (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
-  )) === false,
-  'single-row replacements are not versioned'
 )
 const oneRequest = await mockJson<MockRequest>('/last')
 check(
@@ -958,9 +891,9 @@ await waitFor(
 await waitFor(settledRows(3), 'retry settles a new batch')
 check(
   (await evaluate<boolean>(
-    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '上一批')`
+    `[...document.querySelectorAll('main header button')].some((button) => (button.innerText || '').trim() === '重新生成')`
   )) === true,
-  'a successful retry is a reroll-all with undo'
+  'a successful retry leaves the Regenerate action in the header'
 )
 
 // 11. A short batch renders as returned, never padded.
@@ -1081,9 +1014,10 @@ await waitFor(
 )
 const created =
   await evaluate<CreatedDocument>(`window.sema.documents.list('p1').then(async (list) => {
-  const newest = list[0];
-  const document = await window.sema.documents.get('p1', newest.id);
-  return { count: list.length, newest, document };
+  const createdEntry = list.find((entry) => entry.meta.title === 'My market morning');
+  if (!createdEntry) throw new Error('created document missing from the list');
+  const document = await window.sema.documents.get('p1', createdEntry.id);
+  return { count: list.length, createdEntry, document };
 })`)
 check(
   created.count === documentBeforeCreate + 1,
@@ -1154,20 +1088,20 @@ check(
   'the 题目 block is expanded on creation',
   JSON.stringify(briefState)
 )
-const gateText = await evaluate<string>(`document.querySelector('main aside')?.innerText ?? ''`)
-check(
-  gateText.includes('先写满 150 个词再获取反馈。还差 150 个。'),
-  'the inspector starts blocked with the target gate',
-  gateText
+await waitFor(
+  `document.querySelector('main')?.innerText.includes('先写满 150 个词再获取反馈。还差 150 个。')`,
+  'the writing footer starts blocked with the target gate'
 )
+const gateText = await evaluate<string>(`document.querySelector('main')?.innerText ?? ''`)
 check(
   await evaluate<boolean>(`(() => {
-    const button = [...document.querySelectorAll('main header button')].find(
+    const button = [...document.querySelectorAll('main footer button')].find(
       (entry) => (entry.innerText || '').trim() === '检查错误'
     );
     return Boolean(button?.disabled);
   })()`),
-  '检查错误 stays disabled until the target'
+  'the writing footer keeps 检查错误 disabled until the target',
+  gateText
 )
 check(
   (await evaluate<string>(`document.querySelector('.doc-prose')?.innerText.trim() ?? ''`)) === '',
@@ -1498,9 +1432,8 @@ await waitFor(
 await waitFor(settledRows(3), 'the restarted batch settles')
 check((await readRows()).length === 3, 'the dead end is escapable without leaving 选题')
 
-// 17. Regenerate then Previous batch: the restored batch is what the restart
-// replay must show.
-const restoredTitle = (await readRows())[0]!.title
+// 17. Regenerate is one-way: the new batch is what the restart replay must show.
+const beforeRegenerateTitle = (await readRows())[0]!.title
 await clickText('重新生成')
 await waitFor(
   `document.querySelector('main')?.innerText.includes('正在生成题目…')`,
@@ -1510,17 +1443,23 @@ await waitFor(
   `(() => {
     const head = document.querySelector('main ol > li')?.innerText || '';
     return !document.querySelector('main')?.innerText.includes('正在生成题目…') &&
-      head.length > 0 && !head.includes(${JSON.stringify(restoredTitle)});
+      head.length > 0 && !head.includes(${JSON.stringify(beforeRegenerateTitle)});
   })()`,
   'the restart-replay regeneration settles a different batch'
 )
-await clickText('上一批')
-await waitFor(
-  `document.querySelector('main ol > li')?.innerText.includes(${JSON.stringify(restoredTitle)})`,
-  'undo restores the batch that should reopen after restart'
+const regeneratedTitle = (await readRows())[0]!.title
+const regeneratedSurface = await evaluate<{ first: string }>(
+  `window.sema.topics.surface({ profileId: 'p3' }).then((surface) => ({
+    first: surface?.batch?.candidates?.[0]?.title ?? ''
+  }))`
+)
+check(
+  regeneratedSurface.first === regeneratedTitle,
+  'the regenerated batch is the saved visible batch',
+  `${beforeRegenerateTitle} -> ${regeneratedTitle}`
 )
 
-// 18. Replace one row after undo: the merged visible batch is the one saved.
+// 18. Replace one row after regenerate: the merged visible batch is the one saved.
 const replacedRowTitle = (await readRows())[1]!.title
 await clickRowButton(1, '换掉')
 await waitFor(

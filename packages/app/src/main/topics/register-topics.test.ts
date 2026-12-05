@@ -295,6 +295,24 @@ describe('topic surface persistence', () => {
   })
 })
 
+describe('topic batch settlement', () => {
+  it('a whole-batch reroll replaces the visible batch and saves it', async () => {
+    const test = harness()
+    expect((await surface()).batch?.id).toBe(batch.id)
+
+    await test.start()
+    test.settle()
+    await vi.waitFor(() =>
+      expect(test.broadcasts().filter((state) => state.status === 'settled')).toHaveLength(1)
+    )
+    const terminal = test.broadcasts().find((state) => state.status === 'settled')!
+    expect(terminal.surface?.batch?.id).not.toBe(batch.id)
+    expect(test.save).toHaveBeenCalledTimes(1)
+    expect(test.save).toHaveBeenCalledWith(profile.id, terminal.surface?.batch)
+    expect((await surface()).batch?.id).toBe(terminal.surface?.batch?.id)
+  })
+})
+
 describe('deferred topic-profile invalidation', () => {
   it('does not abort a live run or settle it early on a profile update', async () => {
     const test = harness()
@@ -332,7 +350,6 @@ describe('deferred topic-profile invalidation', () => {
     const terminals = test.broadcasts().filter((state) => state.status === 'settled')
     expect(terminals).toHaveLength(1)
     expect(terminals[0]?.surface?.batch).toBeNull()
-    expect(terminals[0]?.surface?.previousBatch).toBeNull()
   })
 
   it('a late settle cannot repopulate the batch and later reads stay cleared', async () => {
@@ -349,7 +366,6 @@ describe('deferred topic-profile invalidation', () => {
 
     const first = await surface()
     expect(first.batch).toBeNull()
-    expect(first.previousBatch).toBeNull()
     expect(test.save).not.toHaveBeenCalled()
 
     // A second read re-runs syncProfile; the fake store still returns the old
@@ -380,33 +396,5 @@ describe('deferred topic-profile invalidation', () => {
     test.settle()
     await vi.waitFor(async () => expect((await test.state())?.status).toBe('cancelled'))
     expect(test.save).not.toHaveBeenCalled()
-  })
-
-  it('topics:undo still resets a live run deliberately', async () => {
-    const test = harness()
-    await test.start()
-    test.settle()
-    await vi.waitFor(async () => expect((await test.state())?.status).toBe('settled'))
-    const visibleBatchId = (await test.state())!.batch!.id
-
-    // A second run is live when undo restores the previous batch.
-    await test.start()
-    const secondSignal = test.signal()!
-    expect(secondSignal.aborted).toBe(false)
-
-    const handler = electron.handlers.get(IPC.topicsUndo)!
-    const restored = (await handler(
-      {},
-      {
-        profileId: profile.id,
-        expectedVisibleBatchId: visibleBatchId
-      }
-    )) as TopicSurfaceSnapshot
-
-    expect(restored.batch?.id).toBe(batch.id)
-    expect(restored.previousBatch).toBeNull()
-    expect(restored.cacheSaved).toBe(true)
-    expect(secondSignal.aborted).toBe(true)
-    expect(await test.state()).toBeNull()
   })
 })

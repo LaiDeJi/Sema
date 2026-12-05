@@ -273,10 +273,11 @@ open items. Each line is the normative outcome.
 8. **Confidence/severity.** There is no contract field; any gating stays
    UI-level only. This is a recorded stance, not a gap (#5, #7).
 9. **Topics entry and durability.** Opening 选题 waits for `生成`; the latest
-   visible batch survives restart even when unused, while `上一批` remains
-   session-only. Effective level/variety/scenario changes clear the batch only
-   after confirmation. Every candidate carries a required example opening.
-   ADR-0002 and `topics.md` are normative (#11).
+   visible batch survives restart even when unused. Effective
+   level/variety/scenario changes clear the batch only after confirmation.
+   Every candidate carries a required example opening. Regenerate is one-way
+   after settle, with no previous-batch undo. ADR-0002 (as amended by ADR-0007)
+   and `topics.md` are normative (#11, #44).
 
 ## Amendments after assembly
 
@@ -343,13 +344,40 @@ normative form is in [llm-call-states.md](llm-call-states.md),
   scrim/focus-ring/small-label recipes; global custom
   scrollbars and reduced-motion behaviour remain. Paper red stays reserved for
   error marking, failures, pips, and drill target spans; destructive actions
-  use neutral styling, labels, and confirmation or undo.
+  use neutral styling, labels, and confirmation or undo (Topics Regenerate is
+  the explicit exception: one-way after settle, with `取消` during the live run;
+  see the 2026-12-05 amendment).
 - Smoke coverage follows the same boundary: `smoke-topics` inverts the old
   cancel-on-leave assertion, `smoke-drills` replaces navigation-flush with
   navigation-during-generation and navigation-during-judge restoration, and
   `smoke-studio` checks the full-surface review state with a usable rail. The
   restart replay smokes remain green; narrow-width CDP screenshots cover
   Topics, the studio top bar, drill summary, and New Document.
+
+### 2026-12-05 — Topics Regenerate is one-way after settle
+
+The previous-batch `上一批` / "Previous batch" undo is removed from Topics
+([#44](https://github.com/LaiDeJi/Sema/issues/44)). It carried a contract field,
+a dedicated IPC channel, a main-process undo handler with its own run-reset
+semantics, and refinement-comparison bookkeeping for an affordance that was
+rarely used. The normative form is in
+[topics.md](topics.md) and
+[ADR-0007](../adr/0007-regenerate-is-one-way.md), which supersedes ADR-0002
+decision 3 and amends its decision 6 undo clause:
+
+- A settled whole-batch `重新生成` / `Regenerate` replaces the visible batch
+  one-way, with no confirm dialog and no undo. `取消` during the live run remains
+  the only way back, and the old batch stays visible and unchanged until the
+  run is cancelled or replaced.
+- `TopicSurfaceSnapshot` carries only the visible batch; `topics:undo`, its
+  preload member, and `sameTopicRefinement` are gone. Main keeps one visible
+  batch per profile.
+- No data migration: the undo target was session-only memory, while
+  `profiles/<id>/topics/last-batch.json` stores only the visible batch. The
+  durable latest batch from ADR-0002 decisions 1–2 is unchanged.
+- This is the explicit exception to the 2026-11-28 destructive-action rule:
+  after settle the old unused candidates are gone, and the live-run `取消` is
+  the only recovery.
 
 ## Carried to implementation
 

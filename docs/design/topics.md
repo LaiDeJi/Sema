@@ -3,7 +3,7 @@
 Source: [#11](https://github.com/LaiDeJi/Sema/issues/11), including its
 "settled with the user" comment. Cross-references: #4 (call states), #7
 (new-document panel), #9 (8-week top-category read), #10 (drills versus
-topics).
+topics), #44 (previous-batch undo removal).
 
 ## Scope
 
@@ -35,14 +35,13 @@ The latest visible batch is saved per profile at
 `profiles/<id>/topics/last-batch.json`, even when no topic was chosen. It is one
 atomic cache, not an archive. A restart shows that exact batch and starts no
 request. If the atomic write fails, the batch stays usable for the session and
-the page says it is session-only. The previous-batch undo is still session-only. Changing the profile's
-level, written variety, or scenarios clears the saved batch after a
-confirmation that names the loss; writing and practice documents are untouched.
-Selecting the already-effective default variety is not a change. UI language,
-profile name, and the model connection never clear it. A settings change during
-a live topic run does not abort the run: it finishes on its original snapshot,
-and the batch is invalidated/refreshed after the settle or on the next surface
-read (#11).
+the page says it is session-only. Changing the profile's level, written variety,
+or scenarios clears the saved batch after a confirmation that names the loss;
+writing and practice documents are untouched. Selecting the already-effective
+default variety is not a change. UI language, profile name, and the model
+connection never clear it. A settings change during a live topic run does not
+abort the run: it finishes on its original snapshot, and the batch is
+invalidated/refreshed after the settle or on the next surface read (#11).
 
 Empty journal: still three candidates, but the why-line switches to level +
 scenario and no focus chip is shown. No scenarios selected: level-appropriate
@@ -76,7 +75,7 @@ shown in the order returned and never re-sorted. A batch that comes back with
 one or two candidates renders as returned; it is never padded with duplicates.
 A 0-topic batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11).
 
-## Reroll: both, and a run never destroys the old batch
+## Reroll: both, and a live run never destroys the old batch
 
 - `换掉` replaces one row in place, same scenario and focus, with the other two
   untouched (#11). Main applies the merge and saves the resulting visible
@@ -85,11 +84,11 @@ A 0-topic batch is the #4 neutral dead end with `重试` / `换一个` (#4, #11)
   loading state, so the old batch stays visible but dimmed and non-interactive
   under the status card until the new one settles; `取消` is the only surface
   action and restores the batch unchanged (#11).
-- A successful whole-batch regeneration leaves `上一批` in the page header as a
-  one-step undo; single-row replacements are not versioned. `上一批`
-  disappears when the refinement changes, because the old batch answers a
-  different brief (#11). Main owns the undo target for the app session; it is
-  not restored after a restart, while the restored visible batch is.
+- Regenerate is one-way after settle: the settled new batch replaces the old
+  one with no confirm dialog and no previous-batch undo. `取消` during the live
+  run remains the only way back. There is no session-only undo target, and
+  nothing about a replaced batch survives a restart
+  ([ADR-0007](../adr/0007-regenerate-is-one-way.md), #44).
 - Failures keep the current batch usable, name the reason only (raw provider
   text stays in the local log), and offer `重试` / `检查连接`; no partial cards
   (#4, #11).
@@ -153,9 +152,9 @@ idempotent for the same `topic.key` (#11).
 ## States and language
 
 The prototype's scene switcher covers default, first-run/empty journal, first
-generation, batch reroll with the old batch retained, single-row reroll,
-failure with retry, adjustment, a free-text request (the authored 京都旅行
-example), a rerolled batch with undo, the handoff panel, the empty and
+generation, batch reroll with the old batch retained during the run, single-row
+reroll, failure with retry, adjustment, a free-text request (the authored 京都旅行
+example), the handoff panel, the empty and
 in-progress studio, the practice-minimum gate, a return to a started batch, and two
 non-English pairings (佐藤, 日本語 → English A2; Ana, English → 简体中文 HSK 3)
 to prove prompts stay in the target language and why-lines in L1 (#11).
@@ -198,9 +197,10 @@ focus category (that is drill territory) (#11).
   keys, never profile data or stats (#11).
 - IPC: `topics:generate` (invoke) with progress and cancel following #4's
   rules; one settle, status only. Reroll-one is the same call with `count: 1`,
-  `replaceIndex`, and a pinned scenario/focus slot; reroll-all is `count: 3`.
-  `topics:surface` returns the durable visible batch plus the session-only
-  previous batch; `topics:undo` swaps them. A used-topic create is idempotent:
+  `replaceIndex`, and a pinned scenario/focus slot; reroll-all is `count: 3` and
+  replaces the visible batch one-way after settle. `topics:surface` returns the
+  durable visible batch; there is no previous-batch field or undo channel
+  (#44). A used-topic create is idempotent:
   `documents:openOrCreateFromTopic` returns the existing document for the same
   `topic.key` (#11).
 - Document metadata: `kind: practice`, `scenarioId`, `targetWords`, `unit`, and
@@ -225,7 +225,7 @@ focus category (that is drill territory) (#11).
 ## Copy
 
 Settled Chinese strings include: `选题`, `调整`, `生成`, `重新生成`, `换掉`,
-`上一批`, `重试`, `检查连接`, `看一个开头示例`, `用这篇`, `已开始 · N 词`,
+`重试`, `检查连接`, `看一个开头示例`, `用这篇`, `已开始 · N 词`,
 `继续写`, `未选题材`, `不读取你正在写的正文`, `练习 · scenario · 最低 N 词 · 0 词`,
 `先写满 N 个词再获取反馈。还差 M 个。`, `题目`, `正在保存题目…`. English uses
 `Generate`, `Regenerate`, `See an example opening`, and `Saving topics…`; `en`
@@ -256,9 +256,12 @@ Still unspecified or ambiguous:
 - **Resolved at assembly:** the latest settled batch is durable; the run frame
   is shared with feedback and other model-generated actions (#4, #11).
 - **Amendment (2026-11-24):** entry is explicit, the latest visible batch
-  survives restart, `上一批` stays session-only, and level/variety/scenario
-  changes clear the saved batch after confirmation. The required example
-  opening replaces the old optional model sentence.
+  survives restart, and level/variety/scenario changes clear the saved batch
+  after confirmation. The required example opening replaces the old optional
+  model sentence.
+- **Amendment (2026-12-05):** the previous-batch `上一批` undo is removed;
+  Regenerate is one-way after settle, and `取消` during the live run is the only
+  way back. See [ADR-0007](../adr/0007-regenerate-is-one-way.md) and #44.
 - **Resolved at assembly:** chrome is profile-scoped `en` + `zh-CN`; the
   prototype's Chinese copy is not a production rule (#3, #4, #9, #11, #12).
 - **Resolved at assembly:** the word-target table is B1 100 / A2 80; #11's

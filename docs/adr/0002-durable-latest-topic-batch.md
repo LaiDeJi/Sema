@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-24
 - Amends: #11's session-only topic batch decision
+- Superseded in part by: [0007](0007-regenerate-is-one-way.md) — decision 3 and decision 6's `undo` clause
 
 ## Context
 
