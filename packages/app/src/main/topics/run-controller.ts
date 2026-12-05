@@ -8,6 +8,7 @@ import {
 } from '@sema/shared'
 import type { LogRecord } from '../logging/log-writer'
 import { mapProviderFailure, type MappedFailure } from '../llm/failure'
+import type { ObjectStreamInput } from '../llm/provider'
 import {
   createRunTimers,
   defaultRunTimers,
@@ -39,11 +40,8 @@ export interface TopicRunSnapshot {
   baseUrl: string
 }
 
-export interface TopicGenerateInput {
-  signal: AbortSignal
-  /** Bytes arrived; resets the 45 s zero-bytes timeout. */
-  onBytes: () => void
-}
+/** The stream signals the run engine hands to the provider. */
+export type TopicGenerateInput = Pick<ObjectStreamInput, 'signal' | 'onBytes' | 'onFinishReason'>
 
 export type TopicRunTimers = RunTimers
 
@@ -93,9 +91,15 @@ interface ActiveRun<Snapshot extends TopicRunSnapshot> {
   waiters: Array<(state: TopicRunState) => void>
   snapshot: Snapshot | null
   clock: RunTimerSet | null
+  /** The provider's terminal reason, safe to log; null when it sent none. */
+  finishReason: string | null
 }
 
-function successRecord(snapshot: TopicRunSnapshot, elapsedMs: number): LogRecord {
+function successRecord(
+  snapshot: TopicRunSnapshot,
+  elapsedMs: number,
+  finishReason: string | null
+): LogRecord {
   return {
     profileId: snapshot.profileId,
     surface: 'topics',
@@ -105,14 +109,16 @@ function successRecord(snapshot: TopicRunSnapshot, elapsedMs: number): LogRecord
     httpStatus: null,
     providerMessage: null,
     secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
-    elapsedMs
+    elapsedMs,
+    finishReason
   }
 }
 
 function failureRecord(
   snapshot: TopicRunSnapshot,
   elapsedMs: number,
-  mapped: MappedFailure
+  mapped: MappedFailure,
+  finishReason: string | null
 ): LogRecord {
   return {
     profileId: snapshot.profileId,
@@ -123,7 +129,8 @@ function failureRecord(
     httpStatus: mapped.httpStatus,
     providerMessage: mapped.providerMessage,
     secrets: snapshot.apiKey ? [snapshot.apiKey] : [],
-    elapsedMs
+    elapsedMs,
+    finishReason
   }
 }
 
@@ -192,7 +199,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     })
 
     if (!snapshot) return
-    void deps.log(failureRecord(snapshot, elapsedMs, mapped)).catch(() => {})
+    void deps.log(failureRecord(snapshot, elapsedMs, mapped, run.finishReason)).catch(() => {})
     if (mapped.failure.kind === 'auth' || mapped.failure.kind === 'model') {
       void deps.applyVerification(mapped.failure.kind, snapshot).catch(() => {})
     }
@@ -209,7 +216,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     }
     const elapsedMs = elapsed(run)
     finish(run, { status: 'failed', failure: mapped.failure, batch: null })
-    void deps.log(failureRecord(run.snapshot, elapsedMs, mapped)).catch(() => {})
+    void deps.log(failureRecord(run.snapshot, elapsedMs, mapped, run.finishReason)).catch(() => {})
   }
 
   async function execute(run: ActiveRun<Snapshot>, request: TopicGenerateRequest): Promise<void> {
@@ -230,7 +237,10 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
     try {
       generation = deps.generate(snapshot, {
         signal: run.abort.signal,
-        onBytes: () => clock.bytes()
+        onBytes: () => clock.bytes(),
+        onFinishReason: (reason) => {
+          run.finishReason = reason
+        }
       })
     } catch (error) {
       if (!run.terminal) reportFailure(run, error)
@@ -273,7 +283,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
       elapsedMs
     )
     void deps.applyVerification('success', snapshot).catch(() => {})
-    void deps.log(successRecord(snapshot, elapsedMs)).catch(() => {})
+    void deps.log(successRecord(snapshot, elapsedMs, run.finishReason)).catch(() => {})
   }
 
   return {
@@ -305,7 +315,8 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
         started,
         waiters: [],
         snapshot: null,
-        clock: null
+        clock: null,
+        finishReason: null
       }
       runs.set(key, run)
       deps.onChanged(run.state)
@@ -327,7 +338,7 @@ export function createTopicRunController<Snapshot extends TopicRunSnapshot = Top
       const elapsedMs = elapsed(run)
       finish(run, { status: 'cancelled', failure: null, batch: null })
       if (run.snapshot) {
-        void deps.log(successRecord(run.snapshot, elapsedMs)).catch(() => {})
+        void deps.log(successRecord(run.snapshot, elapsedMs, run.finishReason)).catch(() => {})
       }
       return Promise.resolve(run.state)
     },

@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { TopicBatch } from '@sema/shared'
+import { TOPIC_PROMPT_MAX, TOPIC_WHY_MAX, type TopicBatch } from '@sema/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createTopicBatchStore } from './batch-store'
 
@@ -83,6 +83,44 @@ describe('topic batch store', () => {
     await writeFile(join(profilesDir, 'p1', 'topics', 'last-batch.json'), '{ nope', 'utf8')
     expect(await store.load('p1')).toBeNull()
     expect(warnings[0]).toContain('not JSON')
+  })
+
+  it('drops a stored candidate whose brief sits at the length cap', async () => {
+    const { profilesDir } = await fixture()
+    const store = createTopicBatchStore(profilesDir)
+    await store.save('p1', {
+      ...batch,
+      candidates: [
+        { ...batch.candidates[0]!, key: 'topic-corrupt', prompt: 'a'.repeat(TOPIC_PROMPT_MAX) },
+        {
+          ...batch.candidates[0]!,
+          key: 'topic-clean',
+          title: 'An evening at the market',
+          prompt: 'Describe an evening at a busy market.'
+        }
+      ]
+    })
+
+    const loaded = await store.load('p1')
+    expect(loaded?.candidates.map((candidate) => candidate.key)).toEqual(['topic-clean'])
+  })
+
+  it('returns null when every stored candidate sits at a length cap', async () => {
+    const { profilesDir } = await fixture()
+    const store = createTopicBatchStore(profilesDir)
+    await store.save('p1', {
+      ...batch,
+      candidates: [
+        { ...batch.candidates[0]!, prompt: 'a'.repeat(TOPIC_PROMPT_MAX) },
+        {
+          ...batch.candidates[0]!,
+          key: 'topic-corrupt-2',
+          whyL1: 'x'.repeat(TOPIC_WHY_MAX)
+        }
+      ]
+    })
+
+    expect(await store.load('p1')).toBeNull()
   })
 
   it('clears the file without failing when it is already absent', async () => {

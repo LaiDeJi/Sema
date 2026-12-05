@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
 import { createOpenAICompatible, type OpenAICompatibleProvider } from '@ai-sdk/openai-compatible'
-import { streamObject, wrapLanguageModel } from 'ai'
+import { jsonSchema, streamObject, wrapLanguageModel } from 'ai'
+import type { z } from 'zod'
 import {
   RESERVED_REQUEST_BODY_KEYS,
   presetRequiredHeaders,
   stableJson,
   type ConnectionQuirks
 } from '@sema/shared'
+import { wireSchemaOf } from './wire-schema'
 
 /**
  * The shared AI-SDK provider layer (docs/design/llm-call-states.md,
@@ -222,13 +224,15 @@ function isHiddenResponseActivity(part: { type: string }): boolean {
  */
 export function createObjectStream(
   snapshot: ProviderSnapshot,
-  schema: unknown,
+  schema: z.ZodType,
   deps: ProviderDeps = {}
 ): ObjectStream {
   const settings = providerSettingsFor(snapshot)
   const provider = providerFor(snapshot)
   const stream: StreamObjectLike =
     deps.streamObject ?? (streamObject as unknown as StreamObjectLike)
+  // The callers re-validate the terminal object, so the wire needs no validate.
+  const wireSchema = wireSchemaOf(schema)
 
   return {
     async stream(input) {
@@ -254,7 +258,7 @@ export function createObjectStream(
 
       const result = stream({
         model,
-        schema,
+        schema: jsonSchema(wireSchema),
         system: input.system,
         prompt: input.prompt,
         abortSignal: input.signal,

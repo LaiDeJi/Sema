@@ -1,15 +1,19 @@
 import { createServer } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTopicsProvider, type TopicsProviderSnapshot } from './provider'
 
 const servers: Array<ReturnType<typeof createServer>> = []
 
-function streamServer(pieces: string[]): Promise<{ baseUrl: string }> {
+function streamServer(
+  pieces: string[]
+): Promise<{ baseUrl: string; bodies: Record<string, unknown>[] }> {
   return new Promise((resolve) => {
+    const bodies: Record<string, unknown>[] = []
     const server = createServer((req, res) => {
       let body = ''
       req.on('data', (data) => (body += data))
       req.on('end', () => {
+        bodies.push(JSON.parse(body) as Record<string, unknown>)
         res.writeHead(200, {
           'content-type': 'text/event-stream',
           'cache-control': 'no-cache',
@@ -49,7 +53,7 @@ function streamServer(pieces: string[]): Promise<{ baseUrl: string }> {
     server.listen(0, '127.0.0.1', () => {
       const address = server.address()
       if (!address || typeof address === 'string') throw new Error('no port')
-      resolve({ baseUrl: `http://127.0.0.1:${address.port}/v1` })
+      resolve({ baseUrl: `http://127.0.0.1:${address.port}/v1`, bodies })
     })
   })
 }
@@ -74,7 +78,7 @@ const output = {
 
 describe('topics provider over a real HTTP endpoint', () => {
   it('streams structured candidates and reports incoming bytes', async () => {
-    const { baseUrl } = await streamServer([JSON.stringify(output)])
+    const { baseUrl, bodies } = await streamServer([JSON.stringify(output)])
     const snapshot: TopicsProviderSnapshot = {
       name: 'Mock',
       baseUrl,
@@ -84,6 +88,7 @@ describe('topics provider over a real HTTP endpoint', () => {
     }
     const provider = createTopicsProvider(snapshot)
     let bytes = 0
+    const onFinishReason = vi.fn()
     const controller = new AbortController()
     const result = await provider.generate({
       system: 'system',
@@ -91,10 +96,21 @@ describe('topics provider over a real HTTP endpoint', () => {
       signal: controller.signal,
       onBytes: () => {
         bytes += 1
-      }
+      },
+      onFinishReason
     })
     expect(result.candidates).toHaveLength(1)
     expect(result.candidates[0]?.starter?.glossL1).toContain('雨')
     expect(bytes).toBeGreaterThan(0)
+    expect(onFinishReason).toHaveBeenCalledWith('stop')
+
+    // The real adapter serializes the response_format: the string caps must
+    // not reach the endpoint (ADR 0006), while the shape still does.
+    const responseFormat = bodies[0]?.['response_format'] as
+      { json_schema?: { schema?: Record<string, unknown> } } | undefined
+    const wire = responseFormat?.json_schema?.schema
+    expect(wire).toBeDefined()
+    expect(JSON.stringify(wire)).not.toContain('maxLength')
+    expect(wire).toMatchObject({ type: 'object', additionalProperties: false })
   })
 })

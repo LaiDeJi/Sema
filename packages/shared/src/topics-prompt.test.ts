@@ -44,7 +44,27 @@ describe('topic batch prompt', () => {
     expect(system).toContain('English')
     expect(system).toContain('简体中文')
     expect(system).toContain('CEFR B1')
-    expect(prompt).toContain('100 words')
+    expect(prompt).toContain('practice target: 100 words')
+    expect(system).toContain('The learner writes 100 words')
+    expect(system).toContain("not the brief's length")
+  })
+
+  it('keeps each word-counted brief on a soft budget under the validation cap', () => {
+    const { system } = buildTopicBatchMessages(input)
+    expect(system).toMatch(/under about 150 words/iu)
+    expect(system).toContain('900 characters')
+  })
+
+  it('uses a character budget for character-counted targets', () => {
+    const { system } = buildTopicBatchMessages({
+      ...input,
+      targetLanguage: 'zh-Hans',
+      level: { framework: 'hsk', level: '3' },
+      targetWords: 60,
+      unit: 'character'
+    })
+    expect(system).toMatch(/under about 400 characters/iu)
+    expect(system).not.toContain('150 words')
   })
 
   it('lists the visible prompt and used titles as freshness exclusions', () => {

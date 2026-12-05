@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { SecondOpinionOutputSchema } from '@sema/shared'
 import type {
   ProviderSnapshot,
   StreamObjectLike,
@@ -67,9 +66,10 @@ describe('second-opinion provider', () => {
     expect(calls[0]).toMatchObject({
       system: 'system',
       prompt: 'prompt',
-      maxRetries: 0,
-      schema: SecondOpinionOutputSchema
+      maxRetries: 0
     })
+    const wire = calls[0]?.schema as { jsonSchema: Record<string, unknown> }
+    expect(wire.jsonSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
 
   it('forwards the abort signal and rethrows a provider error part', async () => {

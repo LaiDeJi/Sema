@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { DocumentSchema } from './documents'
 import {
+  TOPIC_PROMPT_MAX,
+  TOPIC_STARTER_MAX,
+  TOPIC_TITLE_MAX,
+  TOPIC_WHY_MAX,
   TopicBatchSchema,
   TopicCandidateSchema,
   TopicGenerateRequestSchema,
@@ -9,7 +13,8 @@ import {
   normalizeTopicText,
   planTopicSlots,
   replaceTopicCandidate,
-  sameTopicRefinement
+  sameTopicRefinement,
+  topicDraftHitLengthCap
 } from './topics'
 
 const candidate = {
@@ -65,6 +70,60 @@ describe('topic candidate contract', () => {
   it('keeps the target inside the settled 20-2000 range and rejects unknown units', () => {
     expect(() => TopicCandidateSchema.parse({ ...candidate, targetWords: 19 })).toThrow()
     expect(() => TopicCandidateSchema.parse({ ...candidate, unit: 'words' })).toThrow()
+  })
+})
+
+describe('topic draft length guard', () => {
+  const draft = {
+    title: 'A morning at the market',
+    prompt: 'Describe a morning at a busy market.',
+    whyL1: '用日常叙事。',
+    starter: {
+      text: 'I had just arrived when the rain started.',
+      glossL1: '我刚到，雨就下起来了。'
+    }
+  }
+
+  it('accepts a draft comfortably under every cap', () => {
+    expect(topicDraftHitLengthCap(draft)).toBe(false)
+  })
+
+  it('flags each model-authored field at its cap', () => {
+    expect(topicDraftHitLengthCap({ ...draft, title: 'x'.repeat(TOPIC_TITLE_MAX) })).toBe(true)
+    expect(topicDraftHitLengthCap({ ...draft, prompt: 'x'.repeat(TOPIC_PROMPT_MAX) })).toBe(true)
+    expect(topicDraftHitLengthCap({ ...draft, whyL1: 'x'.repeat(TOPIC_WHY_MAX) })).toBe(true)
+    expect(
+      topicDraftHitLengthCap({
+        ...draft,
+        starter: { ...draft.starter, text: 'x'.repeat(TOPIC_STARTER_MAX) }
+      })
+    ).toBe(true)
+    expect(
+      topicDraftHitLengthCap({
+        ...draft,
+        starter: { ...draft.starter, glossL1: 'x'.repeat(TOPIC_STARTER_MAX) }
+      })
+    ).toBe(true)
+  })
+
+  it('accepts each field one character under its cap', () => {
+    expect(topicDraftHitLengthCap({ ...draft, title: 'x'.repeat(TOPIC_TITLE_MAX - 1) })).toBe(false)
+    expect(topicDraftHitLengthCap({ ...draft, prompt: 'x'.repeat(TOPIC_PROMPT_MAX - 1) })).toBe(
+      false
+    )
+    expect(topicDraftHitLengthCap({ ...draft, whyL1: 'x'.repeat(TOPIC_WHY_MAX - 1) })).toBe(false)
+    expect(
+      topicDraftHitLengthCap({
+        ...draft,
+        starter: { ...draft.starter, text: 'x'.repeat(TOPIC_STARTER_MAX - 1) }
+      })
+    ).toBe(false)
+    expect(
+      topicDraftHitLengthCap({
+        ...draft,
+        starter: { ...draft.starter, glossL1: 'x'.repeat(TOPIC_STARTER_MAX - 1) }
+      })
+    ).toBe(false)
   })
 })
 

@@ -234,6 +234,28 @@ export const TopicGenerationOutputSchema = z
   .strict()
 export type TopicGenerationOutput = z.infer<typeof TopicGenerationOutputSchema>
 
+/** The model-authored fields that carry a length cap, in draft or candidate form. */
+export type TopicCappedDraft = Pick<TopicCandidate, 'title' | 'prompt' | 'whyL1' | 'starter'>
+
+/**
+ * True when any model-authored field sits exactly at its validation cap. One
+ * endpoint enforces a schema's `maxLength` as a generation cap: it hard-cuts
+ * the text mid-word and still reports `stop`, so the cut passes `.max` and the
+ * finish-length guard. Such a row is corrupt; drop it like a duplicate rather
+ * than showing or saving it. Slot-assigned fields (`scenarioLabel`,
+ * `focusCategory`) are main's own data and are never checked.
+ */
+export function topicDraftHitLengthCap(draft: TopicCappedDraft): boolean {
+  const capped: ReadonlyArray<readonly [text: string, cap: number]> = [
+    [draft.title, TOPIC_TITLE_MAX],
+    [draft.prompt, TOPIC_PROMPT_MAX],
+    [draft.whyL1, TOPIC_WHY_MAX],
+    [draft.starter.text, TOPIC_STARTER_MAX],
+    [draft.starter.glossL1, TOPIC_STARTER_MAX]
+  ]
+  return capped.some(([text, cap]) => text.length >= cap)
+}
+
 /**
  * One topic run in the shared envelope: status, elapsed, slow flag, a
  * renderer-safe failure, and the settled batch. There is deliberately no

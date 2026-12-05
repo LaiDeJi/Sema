@@ -260,7 +260,8 @@ export function registerTopicsIpc(deps: TopicsIpcDeps): TopicsIpc {
         system: snapshot.prepared.prompt.system,
         prompt: snapshot.prepared.prompt.prompt,
         signal: input.signal,
-        onBytes: input.onBytes
+        onBytes: input.onBytes,
+        onFinishReason: input.onFinishReason
       })
       return finalizeTopicBatch(snapshot.prepared, output)
     },

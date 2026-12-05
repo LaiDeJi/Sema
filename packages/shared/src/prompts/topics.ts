@@ -78,7 +78,7 @@ export function buildTopicBatchMessages(input: TopicBatchPromptInput): PromptMes
 
   const lines: string[] = []
   lines.push(
-    `Level: ${input.level.framework.toUpperCase()} ${input.level.level}; target: ${input.targetWords} ${unitName(input.unit, input.targetWords)} per brief.`
+    `Level: ${input.level.framework.toUpperCase()} ${input.level.level}; learner practice target: ${input.targetWords} ${unitName(input.unit, input.targetWords)}.`
   )
   lines.push(
     `Profile scenarios: ${
@@ -143,7 +143,13 @@ export function buildTopicBatchMessages(input: TopicBatchPromptInput): PromptMes
     requirements: [
       input.unit === undefined
         ? ''
-        : `Each brief targets ${input.targetWords} ${unitName(input.unit, input.targetWords)}.`,
+        : `The learner writes ${input.targetWords} ${unitName(input.unit, input.targetWords)}; that is the practice target, not the brief's length.`,
+      // A word budget does not translate to character-counted targets (CJK):
+      // 900 characters would dwarf an HSK 3 / JLPT N3 brief. Both stay well
+      // under TOPIC_PROMPT_MAX so a nervous cut cannot land on the cap.
+      input.unit === 'word'
+        ? 'Keep each brief under about 150 words (roughly 900 characters); aim for a tight brief, not a long description.'
+        : 'Keep each brief under about 400 characters; aim for a tight brief, not a long description.',
       ...(variety
         ? [
             `The learner writes ${variety}. Use its spelling and punctuation conventions consistently in every title, prompt, and starter.text; do not mix in another variety.`

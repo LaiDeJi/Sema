@@ -94,6 +94,7 @@ interface Harness {
   resolve(value: TopicBatch | null): void
   reject(error: unknown): void
   bytes(): void
+  finishReason(reason: string | null): void
   calls(): number
 }
 
@@ -107,6 +108,7 @@ function harness(overrides: Partial<TopicRunSnapshot> = {}, settleSucceeds = tru
   let reject!: (error: unknown) => void
   let callCount = 0
   let byteHandler: (() => void) | null = null
+  let finishReasonHandler: ((reason: string | null) => void) | null = null
   const snapshot: TopicRunSnapshot = {
     profileId: 'p1',
     request,
@@ -122,6 +124,7 @@ function harness(overrides: Partial<TopicRunSnapshot> = {}, settleSucceeds = tru
     generate: (_snapshot, input) => {
       callCount += 1
       byteHandler = input.onBytes
+      finishReasonHandler = input.onFinishReason ?? null
       return new Promise<TopicBatch | null>((res, rej) => {
         resolve = res
         reject = rej
@@ -160,6 +163,7 @@ function harness(overrides: Partial<TopicRunSnapshot> = {}, settleSucceeds = tru
       reject(error)
     },
     bytes: () => byteHandler?.(),
+    finishReason: (reason) => finishReasonHandler?.(reason),
     calls: () => callCount
   }
 }
@@ -181,6 +185,15 @@ describe('topic run controller', () => {
     expect(test.settledBatches.map((entry) => entry.id)).toEqual(['batch-1'])
     expect(test.verifications).toEqual(['success'])
     expect(test.logs[0]).toMatchObject({ surface: 'topics', failureKind: null })
+  })
+
+  it('logs the provider finish reason for the topic run', async () => {
+    const test = harness()
+    await test.controller.start(request)
+    test.finishReason('stop')
+    test.resolve(batch)
+    await test.controller.waitFor({ profileId: 'p1' })
+    expect(test.logs[0]?.finishReason).toBe('stop')
   })
 
   it('publishes a cancelled settle when reset aborts a live run', async () => {

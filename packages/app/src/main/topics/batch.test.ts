@@ -1,3 +1,4 @@
+import { TOPIC_PROMPT_MAX } from '@sema/shared'
 import { describe, expect, it } from 'vitest'
 import type { ProfileSettings, TopicGenerationOutput } from '@sema/shared'
 import { finalizeTopicBatch, prepareTopicBatch } from './batch'
@@ -210,6 +211,43 @@ describe('finalizeTopicBatch', () => {
     })
     expect(two?.candidates).toHaveLength(2)
     expect(finalizeTopicBatch(prepareTopicBatch(base), { candidates: [] })).toBeNull()
+  })
+
+  it('drops a draft whose brief sits exactly at the length cap', () => {
+    const prepared = prepareTopicBatch(base)
+    const batch = finalizeTopicBatch(prepared, {
+      candidates: [
+        { ...output.candidates[0]!, prompt: 'a'.repeat(TOPIC_PROMPT_MAX) },
+        ...output.candidates.slice(1)
+      ]
+    })
+    expect(batch?.candidates).toHaveLength(2)
+    expect(batch?.candidates.map((candidate) => candidate.title)).toEqual([
+      'An email about a late project',
+      'A trip I almost took'
+    ])
+  })
+
+  it('keeps a brief one character under the length cap', () => {
+    const prepared = prepareTopicBatch(base)
+    const batch = finalizeTopicBatch(prepared, {
+      candidates: [
+        { ...output.candidates[0]!, prompt: 'a'.repeat(TOPIC_PROMPT_MAX - 1) },
+        ...output.candidates.slice(1)
+      ]
+    })
+    expect(batch?.candidates).toHaveLength(3)
+  })
+
+  it('settles empty when every draft sits at a length cap', () => {
+    const prepared = prepareTopicBatch(base)
+    const batch = finalizeTopicBatch(prepared, {
+      candidates: output.candidates.map((candidate, index) => ({
+        ...candidate,
+        prompt: String.fromCharCode(97 + index).repeat(TOPIC_PROMPT_MAX)
+      }))
+    })
+    expect(batch).toBeNull()
   })
 
   it('drops briefs that duplicate a visible or already-used prompt', () => {

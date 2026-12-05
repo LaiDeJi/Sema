@@ -1,5 +1,10 @@
 import { TopicGenerationOutputSchema, type TopicGenerationOutput } from '@sema/shared'
-import { createObjectStream, type ProviderDeps, type ProviderSnapshot } from '../llm/provider'
+import {
+  createObjectStream,
+  type ObjectStreamInput,
+  type ProviderDeps,
+  type ProviderSnapshot
+} from '../llm/provider'
 
 /**
  * The topic provider uses the shared structured-output adapter, so the quirks,
@@ -8,12 +13,12 @@ import { createObjectStream, type ProviderDeps, type ProviderSnapshot } from '..
  */
 export type TopicsProviderSnapshot = ProviderSnapshot
 
-export interface TopicsGenerateInput {
+export interface TopicsGenerateInput extends Pick<
+  ObjectStreamInput,
+  'signal' | 'onBytes' | 'onFinishReason'
+> {
   system: string
   prompt: string
-  signal: AbortSignal
-  /** Provider activity arrived; resets the topic run's zero-bytes timeout. */
-  onBytes: () => void
 }
 
 export interface TopicsProvider {

@@ -1,6 +1,6 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { TopicBatchSchema, type TopicBatch } from '@sema/shared'
+import { TopicBatchSchema, topicDraftHitLengthCap, type TopicBatch } from '@sema/shared'
 import { writeFileAtomic } from '../connection/atomic-write'
 import { safeId } from '../ids'
 
@@ -73,7 +73,17 @@ export function createTopicBatchStore(
         onWarning(`profiles/${profileId}/topics/last-batch.json: not a valid batch, skipped`)
         return null
       }
-      return parsed.data
+      // A candidate at a length cap was cut by a provider enforcing maxLength
+      // as a generation cap (ADR 0006). Filter it at read time so an already
+      // persisted batch migrates without rewriting the file; the next Generate
+      // replaces it. Nothing left means Topics offers Generate again.
+      const candidates = parsed.data.candidates.filter(
+        (candidate) => !topicDraftHitLengthCap(candidate)
+      )
+      if (candidates.length === 0) return null
+      return candidates.length === parsed.data.candidates.length
+        ? parsed.data
+        : { ...parsed.data, candidates }
     },
 
     async save(profileId, batch) {

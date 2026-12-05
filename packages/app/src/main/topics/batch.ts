@@ -7,6 +7,7 @@ import {
   resolveTargetVariety,
   suggestedPracticeMinimum,
   targetUnit,
+  topicDraftHitLengthCap,
   topicRefinementOf,
   type ProfileScenario,
   type ProfileSettings,
@@ -190,7 +191,9 @@ function candidateKey(prepared: PreparedTopicBatch, batchKeys: Set<string>): str
 /**
  * Turns the provider's drafts into one batch, or null for the 0-topic settle.
  * Duplicates of a visible or already-used prompt are dropped, never padded;
- * a shorter batch renders as returned. Main owns every identity field.
+ * a shorter batch renders as returned. Main owns every identity field. A draft
+ * that sits at a length cap is a silently cut answer and is dropped the same
+ * way, never padded and never retried.
  */
 export function finalizeTopicBatch(
   prepared: PreparedTopicBatch,
@@ -206,6 +209,7 @@ export function finalizeTopicBatch(
   const candidates: TopicCandidate[] = []
 
   drafts.forEach((draft, index) => {
+    if (topicDraftHitLengthCap(draft)) return
     const prompt = normalizeTopicText(draft.prompt)
     if (takenPrompts.has(prompt)) return
     takenPrompts.add(prompt)
