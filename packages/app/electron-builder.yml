@@ -7,6 +7,7 @@ files:
   - package.json
 mac:
   category: public.app-category.productivity
+  icon: icon.icns
   target: dmg
   # Local installs need no secure timestamp; each one is a round trip to
   # Apple's TSA, and osx-sign invokes codesign once per file in the bundle.
@@ -22,6 +23,8 @@ mac:
     - '\.icns$'
     - '\.asar$'
 win:
+  icon: icon.ico
   target: nsis
 linux:
+  icon: icon.png
   target: AppImage

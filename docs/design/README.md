@@ -385,8 +385,9 @@ The settled Quote S identity now appears in the app chrome. This supersedes the
 rail's no-header rule in [app-shell.md](app-shell.md) and the 18px italic
 onboarding wordmark in [onboarding-profiles.md](onboarding-profiles.md):
 
-- The rail opens with a 36px brand row: the 96px horizontal lockup at 208px and
-  the 28px symbol at 64px. The active profile remains in the foot card.
+- The rail opens with a 36px brand row: the 96px horizontal lockup while the
+  rail is expanded (208px), and the 28px symbol while it is collapsed (64px).
+  The active profile remains in the foot card.
 - The onboarding and add-profile headers use the same 96px horizontal lockup.
   The wordmark is an outlined image with `Sema` alt text, not translatable text.
 - Packaged icons come from `packages/app/build/` (`icon.icns`, `icon.ico`,

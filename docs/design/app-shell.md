@@ -34,12 +34,12 @@ custom minimize, maximize, or close controls are added.
 - The rail's width, padding, and labels animate over 220ms; the label fades with
   the width. `prefers-reduced-motion` removes the transition.
 - Ground is `--surface-bar` with a 1px `--line` right border (#2).
-- A 36px brand row opens the rail above the five items: the horizontal lockup
-  at 208px, the symbol at 64px. The active profile stays in the foot card, not
-  in the brand row. The row clips its lockup while the rail width animates, so
-  the mark never paints over the adjacent surface. The control stays in one
-  fixed spot beside the macOS traffic lights whether the rail is expanded or
-  collapsed.
+- A 36px brand row opens the rail above the five items: the 96px horizontal
+  lockup while the rail is expanded (208px), and the 28px symbol while it is
+  collapsed (64px). The active profile stays in the foot card, not in the brand
+  row. The row clips its lockup while the rail width animates, so the mark never
+  paints over the adjacent surface. The control stays in one fixed spot beside
+  the macOS traffic lights whether the rail is expanded or collapsed.
 - Five items at 13px with an 8px rhythm, each with its own line icon in both
   rail states: **写作 · 写作记录 · 错题本 (with a tabular count) · 专项练习 ·
   选题**. The 错题本 badge counts all-time non-excluded `issue` events, matching

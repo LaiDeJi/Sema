@@ -21,7 +21,7 @@ Keep a clear zone of **0.25 × symbol height** on every side of the visible mark
 | Symbol     | 16 px      | 5 mm       |
 | App icon   | 32 px      | —          |
 
-Use `svg/sema-favicon.svg` below 32 px. Do not use the full horizontal lockup below 96 px; switch to the symbol or app icon.
+Use `svg/sema-favicon.svg` for browser and app-icon contexts below 32 px; the standalone symbol remains legible to 16 px on a solid ground. Do not use the full horizontal lockup below 96 px; switch to the symbol or app icon.
 
 ## 4. Colour
 
