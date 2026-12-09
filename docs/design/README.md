@@ -379,6 +379,21 @@ decision 3 and amends its decision 6 undo clause:
   after settle the old unused candidates are gone, and the live-run `取消` is
   the only recovery.
 
+### 2026-12-09 — Sema brand application
+
+The settled Quote S identity now appears in the app chrome. This supersedes the
+rail's no-header rule in [app-shell.md](app-shell.md) and the 18px italic
+onboarding wordmark in [onboarding-profiles.md](onboarding-profiles.md):
+
+- The rail opens with a 36px brand row: the 96px horizontal lockup at 208px and
+  the 28px symbol at 64px. The active profile remains in the foot card.
+- The onboarding and add-profile headers use the same 96px horizontal lockup.
+  The wordmark is an outlined image with `Sema` alt text, not translatable text.
+- Packaged icons come from `packages/app/build/` (`icon.icns`, `icon.ico`,
+  `icon.png`); the full kit and usage rules live in `brand/`.
+
+Source: product decision in the 2026-12-09 branding thread.
+
 ## Carried to implementation
 
 English copy is not a separate design decision. Each surface writes its `en`

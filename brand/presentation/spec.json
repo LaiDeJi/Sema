@@ -1,0 +1,46 @@
+{
+  "brand": "Sema",
+  "tagline": "A calmer way to write better.",
+  "brief": "Sema is a local-first writing coach: it marks what to fix, explains why in the user's first language, and never takes over the page. The identity should feel editorial rather than AI-generic — quiet, precise, and at home in a text editor.",
+  "adjectives": ["calm", "precise", "editorial", "private", "multilingual"],
+  "criteria": "Success: distinct from chat-first AI writing tools, strong as a 16 px symbol, works in one colour, and feels like paper and ink rather than a chatbot.",
+  "industry": "consumer-app",
+  "mockups": ["app-icon", "website", "readme", "social", "favicon-tab", "business-card"],
+  "nav": ["Write", "Journal", "Drills", "Topics"],
+  "brand_color": "#20272c",
+  "tile_color": "#20272c",
+  "greyscale": false,
+  "final": true,
+  "round": 1,
+  "date": "2026-12-09",
+  "designer": "Sema",
+  "deck_title": "Sema logo",
+  "label": "Final design",
+  "concepts": [
+    {
+      "name": "Quote S",
+      "symbol": "../svg/sema-symbol.svg",
+      "lockup": "../svg/sema-horizontal.svg",
+      "stacked": "../svg/sema-stacked.svg",
+      "avatar": "../svg/sema-app-icon.svg",
+      "symbol_on_tile": "../svg/sema-symbol-white.svg",
+      "stacked_on_tile": "../svg/sema-stacked-white.svg",
+      "symbol_on_dark": "../svg/sema-symbol-white.svg",
+      "lockup_on_dark": "../svg/sema-horizontal-white.svg",
+      "stacked_on_dark": "../svg/sema-stacked-white.svg",
+      "idea": "Two quotation marks turn toward each other; the space between them is an S.",
+      "rationale": [
+        "Language and revision in one form: quotation, reply, and the letter S.",
+        "A quiet ink-and-paper palette leaves Sema's semantic feedback colours free.",
+        "The wordmark is set in Newsreader and outlined, so it never depends on an installed font."
+      ]
+    }
+  ],
+  "recommendation": "Quote S — distinctive at app-icon size, editorial without being nostalgic, and specific to a writing tool rather than an AI chatbot.",
+  "next_steps": [
+    "Primary lockup: sema-horizontal.svg.",
+    "Keep clear space of 0.25 × symbol height on all sides.",
+    "Run a trademark and reverse-image search before launch.",
+    "Use the white versions on Ink and the Ink versions on Paper."
+  ]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Sema symbol</title>
+  <g transform="translate(128 128) scale(1.25) translate(-128 -128)">
+    <path fill="#20272c" d="M176 56C140 52 100 64 78 92C56 120 64 146 88 156C104 162 120 158 132 148C116 136 108 120 114 104C120 88 136 78 156 72L176 68Z"/>
+    <path fill="#20272c" d="M80 200C116 204 156 192 178 164C200 136 192 110 168 100C152 94 136 98 124 108C140 120 148 136 142 152C136 168 120 178 100 184L80 188Z"/>
+  </g>
+</svg>

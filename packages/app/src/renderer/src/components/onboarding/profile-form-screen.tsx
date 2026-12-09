@@ -29,6 +29,7 @@ import {
   isPracticeLanguage,
   withTargetLanguage
 } from '../../lib/profile-language-swap'
+import { BrandLockup } from '../brand/brand-lockup'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
 import { VarietyPicker } from '../ui/variety-picker'
@@ -234,9 +235,7 @@ export function ProfileFormScreen({
   return (
     <div className="quiet-scroll h-full overflow-auto bg-desk">
       <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col justify-center px-6 pb-[60px] pt-9">
-        <p className="mb-[22px] text-[18px] italic" translate="no">
-          Sema
-        </p>
+        <BrandLockup className="mb-[22px]" />
 
         {mode === 'add' && (
           <button

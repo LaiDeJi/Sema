@@ -4,6 +4,7 @@ import type { ProfileSettings } from '@sema/shared'
 import { SURFACE_DEFINITIONS, type SurfaceId } from '../../lib/shell'
 import { formatJournalBadge, profileInitials, profileSubline } from '../../lib/shell-display'
 import { cn } from '../../lib/utils'
+import { BrandLockup } from '../brand/brand-lockup'
 import { ProfilePopover } from './profile-popover'
 
 export interface RailProps {
@@ -163,6 +164,15 @@ export function Rail({
         collapsed ? 'w-16 px-1.5' : 'w-[208px] px-2.5 pt-4'
       )}
     >
+      <div
+        className={cn(
+          'mb-3 flex h-9 shrink-0 items-center overflow-hidden',
+          collapsed ? 'justify-center' : 'ps-2'
+        )}
+      >
+        <BrandLockup symbolOnly={collapsed} />
+      </div>
+
       <nav className="flex flex-col gap-px">
         {SURFACE_DEFINITIONS.map((surface) => {
           const active = surface.id === activeSurface

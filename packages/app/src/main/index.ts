@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { migrateImprovementModes } from './documents/migrate-improvement-modes'
 import { migrateWorkingDraftHardBreaks } from './documents/migrate-working-drafts'
@@ -23,6 +23,19 @@ if (userDataOverride) {
   migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'))
 }
 
+// electron-vite sets this only in development. The packaged app gets its icon
+// from the bundle (electron-builder), while the dev dock/taskbar otherwise
+// keeps Electron's default mark.
+const isDev = Boolean(process.env['ELECTRON_RENDERER_URL'])
+const devIconPath = isDev ? join(__dirname, '../../build/icon.png') : null
+const devWindowIconPath = process.platform === 'darwin' ? null : devIconPath
+
+function applyDevDockIcon(): void {
+  if (process.platform !== 'darwin' || devIconPath === null) return
+  const icon = nativeImage.createFromPath(devIconPath)
+  if (!icon.isEmpty()) app.dock?.setIcon(icon)
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -36,6 +49,7 @@ function createWindow(): void {
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } }
       : {}),
+    ...(devWindowIconPath ? { icon: devWindowIconPath } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -75,6 +89,8 @@ void app.whenReady().then(async () => {
     // save still normalizes the open document.
     console.warn('[sema] working-draft migration failed', error)
   }
+
+  applyDevDockIcon()
 
   registerIpc()
   createWindow()

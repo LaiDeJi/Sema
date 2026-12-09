@@ -15,8 +15,9 @@ and connection editing are in [settings.md](settings.md).
 
 ## First run: two screens
 
-One 480px column centred on `--surface-desk`; wordmark 18px italic; page title
-25px/500; sub 12.5px `--text-3`. There is no rail and no document bar (#3).
+One 480px column centred on `--surface-desk`; horizontal brand lockup 96px
+wide; page title 25px/500; sub 12.5px `--text-3`. There is no rail and no
+document bar (#3).
 
 1. **先连接模型** — the gate. Nothing in Sema works without a model, so screen 1
    precedes the profile and has no skip (#3). It carries a compact 界面语言

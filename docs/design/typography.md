@@ -126,9 +126,10 @@ These are post-map changes; this task does not edit code (#1, #8):
 - `text-autospace`, `line-break`, and `text-align` rules on the prose root;
 - the named chrome scale, scrim/focus-ring/small-label recipes, and the single
   global scrollbar treatment in the same stylesheet;
-- page headings use `text-balance`; brand/identifier text (`Sema` in onboarding,
-  `Sema <version>` in Settings) carries `translate="no"` so chrome translation
-  leaves identifiers intact (#3, #12);
+- page headings use `text-balance`; brand/identifier text (`Sema <version>` in
+  Settings) carries `translate="no"` so chrome translation leaves identifiers
+  intact; the onboarding wordmark is the outlined image with `Sema` alt text
+  (#3, #12);
 - keeping the existing Paper tokens and using no new colours.
 
 The current `--prose-size: 19px` / `--prose-leading: 1.85` and the single

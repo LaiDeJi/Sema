@@ -127,6 +127,10 @@ Design tokens live in `packages/app/src/renderer/src/styles.css` (Paper — the
 settled theme). `packages/shared` is consumed as TypeScript source; electron-vite
 bundles it into main and preload, so there is no separate build step for it.
 
+Brand assets live in `brand/`; the wordmark is outlined and must never be retyped.
+The renderer uses `components/brand/brand-lockup.tsx`, and packaged app icons come
+from `packages/app/build/`.
+
 ## Agent skills
 
 ### Issue tracker

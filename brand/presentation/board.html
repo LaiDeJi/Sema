@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sema — Sema logo</title>
+    <style>
+      :root {
+        --ink: #161616;
+        --muted: #6b6b6b;
+        --line: #e6e6e2;
+        --paper: #f7f7f4;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #dcdcd6;
+        font:
+          15px/1.5 system-ui,
+          -apple-system,
+          Segoe UI,
+          sans-serif;
+        color: var(--ink);
+      }
+      .slide {
+        width: 1280px;
+        min-height: 720px;
+        margin: 28px auto;
+        background: #fff;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+        padding: 56px 64px 70px;
+        position: relative;
+        overflow: hidden;
+      }
+      .slide h1 {
+        font-size: 44px;
+        margin: 0 0 8px;
+        letter-spacing: -0.02em;
+      }
+      .slide h2 {
+        font-size: 30px;
+        margin: 0 0 6px;
+        letter-spacing: -0.01em;
+      }
+      .kicker {
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+      .idea {
+        font-size: 22px;
+        max-width: 900px;
+        margin: 6px 0 18px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .foot {
+        position: absolute;
+        left: 64px;
+        right: 64px;
+        bottom: 24px;
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: 1.3fr 1fr;
+        gap: 40px;
+        align-items: center;
+      }
+      .stage {
+        height: 420px;
+        background: var(--paper);
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .stage img {
+        max-width: 70%;
+        max-height: 62%;
+      }
+      ul.rat {
+        padding-left: 18px;
+        margin: 0;
+      }
+      ul.rat li {
+        margin: 6px 0;
+      }
+      .sizes {
+        display: flex;
+        gap: 18px;
+        align-items: flex-end;
+        margin-top: 18px;
+      }
+      .sizes div {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .rev {
+        background: #161616;
+        border-radius: 10px;
+        padding: 18px 22px;
+        display: inline-flex;
+        margin-top: 14px;
+      }
+      .mock {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-top: 10px;
+      }
+      .m {
+        height: 270px;
+        border-radius: 12px;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .m .lbl {
+        position: absolute;
+        left: 12px;
+        bottom: 10px;
+        font-size: 11px;
+        color: rgba(0, 0, 0, 0.6);
+        background: rgba(255, 255, 255, 0.75);
+        padding: 2px 8px;
+        border-radius: 20px;
+      }
+      .bc {
+        width: 250px;
+        height: 143px;
+        background: #fff;
+        border-radius: 5px;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transform: translate(-50px, -38px) rotate(-4deg);
+      }
+      .bc2 {
+        position: absolute;
+        width: 250px;
+        height: 143px;
+        border-radius: 5px;
+        transform: translate(70px, 52px) rotate(6deg);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .bc .t {
+        font-size: 9px;
+        line-height: 1.5;
+        color: #333;
+      }
+      .phone {
+        width: 150px;
+        height: 224px;
+        margin-bottom: 14px;
+        border-radius: 24px;
+        background: #10151c;
+        padding: 9px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+      }
+      .screen {
+        width: 100%;
+        height: 100%;
+        border-radius: 16px;
+        background: linear-gradient(170deg, #e9edf1, #cfd7df);
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 9px;
+        padding: 16px 10px;
+        align-content: start;
+      }
+      .ai {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.08);
+        justify-self: center;
+      }
+      .bigapp {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #333;
+        margin-left: 30px;
+      }
+      .bigapp .bi {
+        width: 108px;
+        height: 108px;
+        border-radius: 25px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.2);
+      }
+      .web {
+        width: 340px;
+        height: 210px;
+        background: #fff;
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+        overflow: hidden;
+      }
+      .web .bar {
+        height: 22px;
+        background: #eceff2;
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        padding: 0 8px;
+      }
+      .web .bar i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #c9ced4;
+      }
+      .web .nav {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+        gap: 14px;
+        font-size: 9px;
+        color: #666;
+        border-bottom: 1px solid #eee;
+      }
+      .web .hero2 {
+        padding: 18px 16px;
+      }
+      .web .hero2 b {
+        display: block;
+        font-size: 17px;
+        line-height: 1.2;
+        margin-bottom: 8px;
+      }
+      .web .hero2 span {
+        display: block;
+        height: 6px;
+        background: #eee;
+        border-radius: 3px;
+        margin: 5px 0;
+        width: 80%;
+      }
+      .sign {
+        width: 300px;
+        height: 190px;
+        background: linear-gradient(#8c8f93, #6f7276);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 18px;
+      }
+      .sign .board {
+        width: 230px;
+        height: 74px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+      }
+      .sign .door {
+        width: 80px;
+        height: 80px;
+        margin-top: 18px;
+        background: #3d4146;
+        border-radius: 3px 3px 0 0;
+      }
+      .tote {
+        width: 180px;
+        height: 210px;
+        background: #efe7d8;
+        border-radius: 4px 4px 10px 10px;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+        margin-top: 40px;
+      }
+      .tote:before {
+        content: '';
+        position: absolute;
+        top: -46px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 84px;
+        height: 70px;
+        border: 9px solid #e3d8c3;
+        border-bottom: none;
+        border-radius: 50px 50px 0 0;
+      }
+      .social {
+        width: 300px;
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+        overflow: hidden;
+      }
+      .social .cover {
+        height: 70px;
+      }
+      .social .av {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        background: #fff;
+        border: 4px solid #fff;
+        margin: -38px 0 0 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        overflow: hidden;
+      }
+      .social .meta {
+        padding: 8px 16px 16px;
+        font-size: 11px;
+        color: #555;
+      }
+      .social .meta b {
+        font-size: 14px;
+        color: #111;
+        display: block;
+      }
+      .cup {
+        position: relative;
+        width: 150px;
+        height: 200px;
+        margin-top: 30px;
+      }
+      .cup .body {
+        position: absolute;
+        inset: 0;
+        background: #f4f1ea;
+        clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: inset -18px 0 24px rgba(0, 0, 0, 0.06);
+      }
+      .cup .lid {
+        position: absolute;
+        left: -8px;
+        right: -8px;
+        top: -22px;
+        height: 24px;
+        border-radius: 8px 8px 3px 3px;
+        background: #2b2b2b;
+      }
+      .cup .sleeve {
+        position: absolute;
+        left: 6%;
+        right: 6%;
+        top: 36%;
+        height: 34%;
+        clip-path: polygon(0 0, 100% 0, 96% 100%, 4% 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .bag {
+        position: relative;
+        width: 170px;
+        height: 230px;
+        background: #e9e2d6;
+        border-radius: 6px 6px 10px 10px;
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.2);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 38px;
+        gap: 14px;
+      }
+      .bag:before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 22px;
+        background: repeating-linear-gradient(
+          90deg,
+          rgba(0, 0, 0, 0.08) 0 4px,
+          transparent 4px 8px
+        );
+        border-radius: 6px 6px 0 0;
+      }
+      .bag .label {
+        width: 118px;
+        height: 118px;
+        border-radius: 50%;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .bag .t {
+        font-size: 8px;
+        letter-spacing: 0.14em;
+        color: #555;
+        text-transform: uppercase;
+        padding: 0 12px;
+        text-align: center;
+        line-height: 1.4;
+      }
+      .sbag {
+        position: relative;
+        width: 180px;
+        height: 210px;
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 30px;
+      }
+      .sbag:before {
+        content: '';
+        position: absolute;
+        top: -40px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 70px;
+        height: 56px;
+        border: 5px solid #333;
+        border-bottom: none;
+        border-radius: 40px 40px 0 0;
+      }
+      .box {
+        width: 220px;
+        height: 150px;
+        background: #f3efe6;
+        box-shadow:
+          14px 14px 0 rgba(0, 0, 0, 0.08),
+          0 12px 26px rgba(0, 0, 0, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-top: 14px solid rgba(0, 0, 0, 0.06);
+      }
+      .readme {
+        width: 360px;
+        background: #0d1117;
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+        padding: 18px 20px;
+        color: #c9d1d9;
+        font-size: 10px;
+      }
+      .readme .rh {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-bottom: 1px solid #30363d;
+        padding-bottom: 12px;
+        margin-bottom: 10px;
+      }
+      .readme .badges {
+        display: flex;
+        gap: 6px;
+        margin: 8px 0;
+      }
+      .readme .badges i {
+        display: block;
+        width: 54px;
+        height: 12px;
+        border-radius: 3px;
+        background: #238636;
+      }
+      .readme .badges i:nth-child(2) {
+        background: #1f6feb;
+      }
+      .readme .badges i:nth-child(3) {
+        background: #6e7681;
+      }
+      .readme .ln {
+        height: 6px;
+        background: #21262d;
+        border-radius: 3px;
+        margin: 6px 0;
+      }
+      .term {
+        width: 360px;
+        background: #1e1e1e;
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+        overflow: hidden;
+        font:
+          10px/1.6 ui-monospace,
+          Menlo,
+          monospace;
+        color: #d4d4d4;
+      }
+      .term .tb {
+        height: 22px;
+        background: #2d2d2d;
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        padding: 0 8px;
+      }
+      .term .tb i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #555;
+      }
+      .term .tbody {
+        padding: 14px 16px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .sticker {
+        width: 250px;
+        height: 170px;
+        background: linear-gradient(135deg, #9aa0a6, #6b7177);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      }
+      .sticker .s {
+        width: 100px;
+        height: 100px;
+        border-radius: 50%;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      }
+      .shirt {
+        width: 210px;
+        height: 220px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+      .shirt svg {
+        position: absolute;
+        inset: 0;
+      }
+      .badge {
+        width: 170px;
+        height: 235px;
+        background: #fff;
+        border-radius: 10px;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 20px 14px;
+        gap: 14px;
+        position: relative;
+        margin-top: 30px;
+      }
+      .badge:before {
+        content: '';
+        position: absolute;
+        top: -60px;
+        left: 50%;
+        width: 22px;
+        height: 62px;
+        transform: translateX(-50%);
+      }
+      .badge .hole {
+        width: 40px;
+        height: 8px;
+        border-radius: 4px;
+        background: #ddd;
+      }
+      .badge .nm {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .badge .rl {
+        font-size: 10px;
+        color: #777;
+      }
+      .pcard {
+        position: relative;
+        width: 300px;
+        height: 189px;
+        border-radius: 14px;
+        box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+        font:
+          600 12px ui-monospace,
+          Menlo,
+          monospace;
+      }
+      .pcard .chip {
+        position: absolute;
+        left: 22px;
+        top: 76px;
+        width: 40px;
+        height: 30px;
+        border-radius: 6px;
+        background: linear-gradient(135deg, #e9d8a6, #c9a95c);
+      }
+      .pcard .num {
+        position: absolute;
+        left: 22px;
+        top: 122px;
+        letter-spacing: 0.12em;
+        font-size: 14px;
+      }
+      .pcard .holder {
+        position: absolute;
+        left: 22px;
+        bottom: 18px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        opacity: 0.85;
+      }
+      .pcard .brandline {
+        position: absolute;
+        right: 20px;
+        bottom: 16px;
+        font:
+          700 13px system-ui,
+          sans-serif;
+        opacity: 0.9;
+      }
+      .tabbar {
+        width: 340px;
+        background: #dfe1e5;
+        border-radius: 10px;
+        padding: 8px 8px 0;
+      }
+      .tab {
+        width: 230px;
+        height: 36px;
+        background: #fff;
+        border-radius: 10px 10px 0 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 12px;
+        font-size: 11px;
+        color: #333;
+      }
+      .addr {
+        height: 40px;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        padding: 0 12px;
+        font-size: 10px;
+        color: #777;
+        border-top: 1px solid #eee;
+      }
+      .cmp {
+        display: grid;
+        gap: 22px;
+        margin-top: 20px;
+      }
+      .cmp .c {
+        background: var(--paper);
+        border-radius: 12px;
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      .cmp img {
+        max-height: 120px;
+        max-width: 80%;
+      }
+      img.g {
+        filter: grayscale(1);
+      }
+      img.w {
+        filter: brightness(0) invert(1);
+      }
+      img.k {
+        filter: brightness(0);
+      }
+      .adj span {
+        display: inline-block;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 4px 14px;
+        margin: 0 8px 8px 0;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="slide">
+      <div class="kicker">Sema logo</div>
+      <h1>Sema</h1>
+      <p class="idea muted">Sema logo · Sema · 2026-12-09</p>
+      <div
+        style="
+          position: absolute;
+          right: 64px;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 520px;
+          height: 300px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        "
+      >
+        <img
+          class=""
+          src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgMjU2IiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGhvcml6b250YWwgbG9nbzwvdGl0bGU+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMCkiPgogICAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyOCkgc2NhbGUoMS4yNSkgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNODAgMjAwQzExNiAyMDQgMTU2IDE5MiAxNzggMTY0QzIwMCAxMzYgMTkyIDExMCAxNjggMTAwQzE1MiA5NCAxMzYgOTggMTI0IDEwOEMxNDAgMTIwIDE0OCAxMzYgMTQyIDE1MkMxMzYgMTY4IDEyMCAxNzggMTAwIDE4NEw4MCAxODhaIi8+CiAgICA8L2c+CiAgPC9nPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI3MC43IDApIj4KICAgIDxwYXRoIGZpbGw9IiMyMDI3MmMiIGQ9Ik04My45NyA3OS43MiA3MC40NyA3Ni44NCA4MS4xOCA2OC40N0g4NC43OEw4OS44MiAxMDkuNzhMODMuNjEgMTEwLjVMNjguNCA4Mi43OEw3Mi45IDg4LjE4UTY4LjA0IDg0Ljc2IDYyLjg2IDgzLjI4UTU3LjY5IDgxLjc5IDUxLjc1IDgxLjc5UTQwLjA1IDgxLjc5IDMzLjg0IDg2LjY1UTI3LjYzIDkxLjUxIDI3LjYzIDEwMC4yNFEyNy42MyAxMDUuOTEgMzAuMTUgMTA5LjczUTMyLjY3IDExMy41NiAzNy4wOCAxMTYuMjJRNDEuNDkgMTE4Ljg3IDQ3LjExIDEyMC44MVE1Mi43NCAxMjIuNzQgNTguODYgMTI0LjcyUTY1LjA3IDEyNi43IDcxLjIzIDEyOS4yMlE3Ny40IDEzMS43NCA4Mi41MyAxMzUuNjFRODcuNjYgMTM5LjQ4IDkwLjc2IDE0NS41MVE5My44NyAxNTEuNTQgOTMuODcgMTYwLjQ1UTkzLjg3IDE3Mi44NyA4Ny45MyAxODEuMTlRODEuOTkgMTg5LjUyIDcxLjUgMTkzLjc1UTYxLjAyIDE5Ny45OCA0Ny4xNiAxOTcuOThRMzcuOCAxOTcuOTggMzAuNDIgMTk2Ljg1UTIzLjA0IDE5NS43MyAxNS4yMSAxOTIuNjdMNy44MyAxNTkuNjRIMTQuNjdMMzYuNjMgMTkyLjQ5TDE5LjE3IDE4MC44OFEyNi40NiAxODQuNjYgMzIuMjcgMTg2LjMyUTM4LjA3IDE4Ny45OSA0NS4wOSAxODcuOTlRNTUuMjYgMTg3Ljk5IDYyLjE5IDE4NS42NVE2OS4xMiAxODMuMzEgNzIuNjggMTc4LjQ1UTc2LjIzIDE3My41OSA3Ni4yMyAxNjYuMjFRNzYuMjMgMTU5LjY0IDczLjEyIDE1NS4zN1E3MC4wMiAxNTEuMDkgNjQuODQgMTQ4LjM0UTU5LjY3IDE0NS42IDUzLjUgMTQzLjYyUTQ3LjM0IDE0MS42NCA0MS4zMSAxMzkuNTdRMzUuMTkgMTM3LjUgMjkuNzQgMTM0Ljg5UTI0LjMgMTMyLjI4IDIwLjEyIDEyOC41NVExNS45MyAxMjQuODEgMTMuNTQgMTE5LjMyUTExLjE2IDExMy44MyAxMS4xNiAxMDZRMTEuMTYgOTUuNTYgMTYuMjQgODhRMjEuMzMgODAuNDQgMzAuODcgNzYuMzlRNDAuNDEgNzIuMzQgNTMuNDYgNzIuMzRRNjEuOTIgNzIuMzQgNjkuMTYgNzQuMDlRNzYuNDEgNzUuODUgODMuOTcgNzkuNzJaIE0xNDEuNDggMTE0LjM3UTE1MS42NSAxMTQuMzcgMTU4LjcxIDExOC42OVExNjUuNzggMTIzLjAxIDE2OS43OCAxMzEuMjlRMTczLjc5IDEzOS41NyAxNzQuNiAxNTEuNDVIMTE2LjU1VjE0My44OUwxNjMuOCAxNDJMMTU2LjI0IDE0NS45NlExNTUuNzkgMTM4LjU4IDE1My45IDEzMy41UTE1Mi4wMSAxMjguNDEgMTQ4LjU5IDEyNS43NVExNDUuMTcgMTIzLjEgMTQwLjA0IDEyMy4xUTEzNC4xIDEyMy4xIDEyOS42NCAxMjYuMjFRMTI1LjE5IDEyOS4zMSAxMjIuNzIgMTM1Ljc1UTEyMC4yNCAxNDIuMTggMTIwLjI0IDE1Mi4wOFExMjAuMjQgMTYyLjQzIDEyMy45NyAxNjkuNTlRMTI3LjcxIDE3Ni43NCAxMzQuNjQgMTgwLjUyUTE0MS41NyAxODQuMyAxNTEuMDIgMTg0LjNRMTU0Ljk4IDE4NC4zIDE1OC42MiAxODMuNDRRMTYyLjI3IDE4Mi41OSAxNjUuNzggMTgwLjkzUTE2OS4yOSAxNzkuMjYgMTcyLjYyIDE3Ni45MkwxNzQuNjkgMTgxLjE1UTE2OS43NCAxODYuNTUgMTY0LjQ3IDE5MC4zM1ExNTkuMjEgMTk0LjExIDE1My41NCAxOTYuMDVRMTQ3Ljg3IDE5Ny45OCAxNDEuNjYgMTk3Ljk4UTEzMC4xNCAxOTcuOTggMTIxLjQxIDE5Mi44MVExMTIuNjggMTg3LjYzIDEwNy43NyAxNzguNDVRMTAyLjg3IDE2OS4yNyAxMDIuODcgMTU3LjM5UTEwMi44NyAxNDUuMzMgMTA3LjUgMTM1LjU2UTExMi4xNCAxMjUuOCAxMjAuNzggMTIwLjA5UTEyOS40MiAxMTQuMzcgMTQxLjQ4IDExNC4zN1ogTTIxMy4zIDEzMS45MlYxODcuNTRMMjI1LjA5IDE5MS42OFYxOTZIMTgyLjQzVjE5MS42OEwxOTUuNTcgMTg3LjM2VjEzNC43MVExOTMuOTUgMTMyLjkxIDE5MC44OSAxMzEuMTZRMTg3LjgzIDEyOS40IDE4Mi4yNSAxMjcuMTVWMTI0LjE4TDIwNyAxMTQuMzdIMjA5LjUyWk0yNjQuMDYgMTM3Ljk1VjE4Ny41NEwyNzUuODUgMTkxLjY4VjE5NkgyMzQuNTRWMTkxLjY4TDI0Ni4zMyAxODcuNTRWMTQzLjA4UTI0Ni4zMyAxMzguNCAyNDQuNDggMTM1LjM4UTI0Mi42NCAxMzIuMzcgMjM5LjEzIDEzMC44OFEyMzUuNjIgMTI5LjQgMjMwLjc2IDEyOS40UTIyNS4wOSAxMjkuNCAyMTkuNzggMTMxLjI5UTIxNC40NyAxMzMuMTggMjExLjc3IDEzNi4wNkwyMDguNzEgMTMyLjI4UTIxNC4xMSAxMjYuOTcgMjE4LjM4IDEyMy40NlEyMjIuNjYgMTE5Ljk1IDIyNi40NCAxMTguMDJRMjMwLjIyIDExNi4wOCAyMzQgMTE1LjIyUTIzNy43OCAxMTQuMzcgMjQyLjAxIDExNC4zN1EyNDkuODQgMTE0LjM3IDI1NC43IDExNy40N1EyNTkuNTYgMTIwLjU4IDI2MS44MSAxMjUuODlRMjY0LjA2IDEzMS4yIDI2NC4wNiAxMzcuOTVaTTMxNC44MiAxNDEuNjRWMTg3LjM2TDMyOC4xNCAxOTEuNjhWMTk2SDI4NS4zVjE5MS42OEwyOTcuMDkgMTg3LjU0VjE0My4wOFEyOTcuMDkgMTM4LjMxIDI5NS4yIDEzNS4zNFEyOTMuMzEgMTMyLjM3IDI4OS44NSAxMzAuODhRMjg2LjM4IDEyOS40IDI4MS40MyAxMjkuNFEyNzUuNzYgMTI5LjQgMjcwLjQ1IDEzMS4yOVEyNjUuMTQgMTMzLjE4IDI2Mi40NCAxMzYuMTVMMjU5LjM4IDEzMi4zN1EyNjQuNzggMTI2Ljk3IDI2OS4wNSAxMjMuNVEyNzMuMzMgMTIwLjA0IDI3Ny4xNSAxMTguMDZRMjgwLjk4IDExNi4wOCAyODQuNzEgMTE1LjIyUTI4OC40NSAxMTQuMzcgMjkyLjc3IDExNC4zN1EzMDQuMzggMTE0LjM3IDMwOS42IDEyMS4zOVEzMTQuODIgMTI4LjQxIDMxNC44MiAxNDEuNjRaIE0zODQuMyAxNDUuNDIgMzg0LjY2IDE1My4xNlEzNzQuNCAxNTUuMjMgMzY3LjkyIDE1Ny40OFEzNjEuNDQgMTU5LjczIDM1Ny44OCAxNjIuMTZRMzU0LjMzIDE2NC41OSAzNTMuMDIgMTY3LjM0UTM1MS43MiAxNzAuMDggMzUxLjcyIDE3My41UTM1MS43MiAxNzkuNTMgMzU1LjA1IDE4Mi41OVEzNTguMzggMTg1LjY1IDM2My42OSAxODUuNjVRMzY3LjgzIDE4NS42NSAzNzEuMiAxODMuNjdRMzc0LjU4IDE4MS42OSAzNzYuNTYgMTc4LjVRMzc4LjU0IDE3NS4zIDM3OC41NCAxNzEuNDNWMTM4LjQ5UTM3OC41NCAxMzEuNzQgMzc1LjIxIDEyNy45NlEzNzEuODggMTI0LjE4IDM2My45NiAxMjQuMThRMzYwLjgxIDEyNC4xOCAzNTcuMzkgMTI0LjlRMzUzLjk3IDEyNS42MiAzNTAuODIgMTI2Ljk3TDM1NS4zMiAxMjEuODRRMzU0Ljg3IDEyNS4yNiAzNTQuMjggMTI4LjA1UTM1My43IDEzMC44NCAzNTIuOTggMTMyLjg3UTM1Mi4yNiAxMzQuODkgMzUxLjI3IDEzNi4yNFEzNDkuODMgMTM4LjEzIDM0Ny40NCAxMzguOTlRMzQ1LjA2IDEzOS44NCAzNDIuMjcgMTM5Ljg0UTMzOC43NiAxMzkuODQgMzM2Ljc4IDEzOC4zNlEzMzQuOCAxMzYuODcgMzM0LjggMTM0LjUzUTMzNC44IDEzMS4zOCAzMzcuODEgMTI3Ljk2UTM0MC44MyAxMjQuNTQgMzQ1Ljk2IDEyMS41N1EzNTEuMDkgMTE4LjYgMzU3LjU3IDExNi43NVEzNjQuMDUgMTE0LjkxIDM3MS4wNyAxMTQuOTFRMzgwLjM0IDExNC45MSAzODUuOTIgMTE3LjdRMzkxLjUgMTIwLjQ5IDM5My45MyAxMjUuNjdRMzk2LjM2IDEzMC44NCAzOTYuMzYgMTM4LjEzVjE3OC44MVEzOTYuMzYgMTgxLjUxIDM5Ny4xNyAxODMuMzFRMzk3Ljk4IDE4NS4xMSAzOTkuNTUgMTg2LjAxUTQwMS4xMyAxODYuOTEgNDAzLjQ3IDE4Ni45MVE0MDUuNDUgMTg2LjkxIDQwNy43IDE4Ni4yNFE0MDkuOTUgMTg1LjU2IDQxMi4yIDE4NC4zVjE4OS43UTQwOC4wNiAxOTMuNjYgNDAzLjQyIDE5NS43M1EzOTguNzkgMTk3LjggMzk0LjY1IDE5Ny44UTM4OS42MSAxOTcuOCAzODYuMSAxOTUuNjRRMzgyLjU5IDE5My40OCAzODAuODMgMTg5LjNRMzc5LjA4IDE4NS4xMSAzNzguOSAxNzkuMzVMMzc5LjYyIDE3OC43MlEzNzguMjcgMTg0LjY2IDM3NC44OSAxODguOThRMzcxLjUyIDE5My4zIDM2Ni43NSAxOTUuNjRRMzYxLjk4IDE5Ny45OCAzNTYuMjIgMTk3Ljk4UTM0Ni4xNCAxOTcuOTggMzM5Ljk4IDE5Mi42N1EzMzMuODEgMTg3LjM2IDMzMy44MSAxNzcuMTlRMzMzLjgxIDE3MS44OCAzMzUuOTIgMTY3LjU2UTMzOC4wNCAxNjMuMjQgMzQzLjUzIDE1OS40NlEzNDkuMDIgMTU1LjY4IDM1OC45MiAxNTIuMjZRMzY4LjgyIDE0OC44NCAzODQuMyAxNDUuNDJaIi8+CiAgPC9nPgo8L3N2Zz4K"
+          style="max-width: 100%; max-height: 100%"
+        />
+      </div>
+      <p class="muted" style="max-width: 720px; margin-top: 120px"></p>
+      <div class="foot"><span>Sema — Sema logo</span><span>1</span></div>
+    </section>
+    <section class="slide">
+      <div class="kicker">What we heard</div>
+      <h2>The brief</h2>
+      <p class="idea">
+        Sema is a local-first writing coach: it marks what to fix, explains why in the user&#x27;s
+        first language, and never takes over the page. The identity should feel editorial rather
+        than AI-generic — quiet, precise, and at home in a text editor.
+      </p>
+      <div class="adj">
+        <span>calm</span><span>precise</span><span>editorial</span><span>private</span
+        ><span>multilingual</span>
+      </div>
+      <p class="muted" style="margin-top: 28px; max-width: 860px">
+        Success: distinct from chat-first AI writing tools, strong as a 16 px symbol, works in one
+        colour, and feels like paper and ink rather than a chatbot.
+      </p>
+      <div class="foot"><span>Sema — Sema logo</span><span>2</span></div>
+    </section>
+    <section class="slide">
+      <div class="kicker">Final design</div>
+      <h2>Quote S</h2>
+      <p class="idea">
+        Two quotation marks turn toward each other; the space between them is an S.
+      </p>
+      <div class="hero">
+        <div class="stage">
+          <img
+            class=""
+            src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgMjU2IiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGhvcml6b250YWwgbG9nbzwvdGl0bGU+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMCkiPgogICAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyOCkgc2NhbGUoMS4yNSkgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNODAgMjAwQzExNiAyMDQgMTU2IDE5MiAxNzggMTY0QzIwMCAxMzYgMTkyIDExMCAxNjggMTAwQzE1MiA5NCAxMzYgOTggMTI0IDEwOEMxNDAgMTIwIDE0OCAxMzYgMTQyIDE1MkMxMzYgMTY4IDEyMCAxNzggMTAwIDE4NEw4MCAxODhaIi8+CiAgICA8L2c+CiAgPC9nPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI3MC43IDApIj4KICAgIDxwYXRoIGZpbGw9IiMyMDI3MmMiIGQ9Ik04My45NyA3OS43MiA3MC40NyA3Ni44NCA4MS4xOCA2OC40N0g4NC43OEw4OS44MiAxMDkuNzhMODMuNjEgMTEwLjVMNjguNCA4Mi43OEw3Mi45IDg4LjE4UTY4LjA0IDg0Ljc2IDYyLjg2IDgzLjI4UTU3LjY5IDgxLjc5IDUxLjc1IDgxLjc5UTQwLjA1IDgxLjc5IDMzLjg0IDg2LjY1UTI3LjYzIDkxLjUxIDI3LjYzIDEwMC4yNFEyNy42MyAxMDUuOTEgMzAuMTUgMTA5LjczUTMyLjY3IDExMy41NiAzNy4wOCAxMTYuMjJRNDEuNDkgMTE4Ljg3IDQ3LjExIDEyMC44MVE1Mi43NCAxMjIuNzQgNTguODYgMTI0LjcyUTY1LjA3IDEyNi43IDcxLjIzIDEyOS4yMlE3Ny40IDEzMS43NCA4Mi41MyAxMzUuNjFRODcuNjYgMTM5LjQ4IDkwLjc2IDE0NS41MVE5My44NyAxNTEuNTQgOTMuODcgMTYwLjQ1UTkzLjg3IDE3Mi44NyA4Ny45MyAxODEuMTlRODEuOTkgMTg5LjUyIDcxLjUgMTkzLjc1UTYxLjAyIDE5Ny45OCA0Ny4xNiAxOTcuOThRMzcuOCAxOTcuOTggMzAuNDIgMTk2Ljg1UTIzLjA0IDE5NS43MyAxNS4yMSAxOTIuNjdMNy44MyAxNTkuNjRIMTQuNjdMMzYuNjMgMTkyLjQ5TDE5LjE3IDE4MC44OFEyNi40NiAxODQuNjYgMzIuMjcgMTg2LjMyUTM4LjA3IDE4Ny45OSA0NS4wOSAxODcuOTlRNTUuMjYgMTg3Ljk5IDYyLjE5IDE4NS42NVE2OS4xMiAxODMuMzEgNzIuNjggMTc4LjQ1UTc2LjIzIDE3My41OSA3Ni4yMyAxNjYuMjFRNzYuMjMgMTU5LjY0IDczLjEyIDE1NS4zN1E3MC4wMiAxNTEuMDkgNjQuODQgMTQ4LjM0UTU5LjY3IDE0NS42IDUzLjUgMTQzLjYyUTQ3LjM0IDE0MS42NCA0MS4zMSAxMzkuNTdRMzUuMTkgMTM3LjUgMjkuNzQgMTM0Ljg5UTI0LjMgMTMyLjI4IDIwLjEyIDEyOC41NVExNS45MyAxMjQuODEgMTMuNTQgMTE5LjMyUTExLjE2IDExMy44MyAxMS4xNiAxMDZRMTEuMTYgOTUuNTYgMTYuMjQgODhRMjEuMzMgODAuNDQgMzAuODcgNzYuMzlRNDAuNDEgNzIuMzQgNTMuNDYgNzIuMzRRNjEuOTIgNzIuMzQgNjkuMTYgNzQuMDlRNzYuNDEgNzUuODUgODMuOTcgNzkuNzJaIE0xNDEuNDggMTE0LjM3UTE1MS42NSAxMTQuMzcgMTU4LjcxIDExOC42OVExNjUuNzggMTIzLjAxIDE2OS43OCAxMzEuMjlRMTczLjc5IDEzOS41NyAxNzQuNiAxNTEuNDVIMTE2LjU1VjE0My44OUwxNjMuOCAxNDJMMTU2LjI0IDE0NS45NlExNTUuNzkgMTM4LjU4IDE1My45IDEzMy41UTE1Mi4wMSAxMjguNDEgMTQ4LjU5IDEyNS43NVExNDUuMTcgMTIzLjEgMTQwLjA0IDEyMy4xUTEzNC4xIDEyMy4xIDEyOS42NCAxMjYuMjFRMTI1LjE5IDEyOS4zMSAxMjIuNzIgMTM1Ljc1UTEyMC4yNCAxNDIuMTggMTIwLjI0IDE1Mi4wOFExMjAuMjQgMTYyLjQzIDEyMy45NyAxNjkuNTlRMTI3LjcxIDE3Ni43NCAxMzQuNjQgMTgwLjUyUTE0MS41NyAxODQuMyAxNTEuMDIgMTg0LjNRMTU0Ljk4IDE4NC4zIDE1OC42MiAxODMuNDRRMTYyLjI3IDE4Mi41OSAxNjUuNzggMTgwLjkzUTE2OS4yOSAxNzkuMjYgMTcyLjYyIDE3Ni45MkwxNzQuNjkgMTgxLjE1UTE2OS43NCAxODYuNTUgMTY0LjQ3IDE5MC4zM1ExNTkuMjEgMTk0LjExIDE1My41NCAxOTYuMDVRMTQ3Ljg3IDE5Ny45OCAxNDEuNjYgMTk3Ljk4UTEzMC4xNCAxOTcuOTggMTIxLjQxIDE5Mi44MVExMTIuNjggMTg3LjYzIDEwNy43NyAxNzguNDVRMTAyLjg3IDE2OS4yNyAxMDIuODcgMTU3LjM5UTEwMi44NyAxNDUuMzMgMTA3LjUgMTM1LjU2UTExMi4xNCAxMjUuOCAxMjAuNzggMTIwLjA5UTEyOS40MiAxMTQuMzcgMTQxLjQ4IDExNC4zN1ogTTIxMy4zIDEzMS45MlYxODcuNTRMMjI1LjA5IDE5MS42OFYxOTZIMTgyLjQzVjE5MS42OEwxOTUuNTcgMTg3LjM2VjEzNC43MVExOTMuOTUgMTMyLjkxIDE5MC44OSAxMzEuMTZRMTg3LjgzIDEyOS40IDE4Mi4yNSAxMjcuMTVWMTI0LjE4TDIwNyAxMTQuMzdIMjA5LjUyWk0yNjQuMDYgMTM3Ljk1VjE4Ny41NEwyNzUuODUgMTkxLjY4VjE5NkgyMzQuNTRWMTkxLjY4TDI0Ni4zMyAxODcuNTRWMTQzLjA4UTI0Ni4zMyAxMzguNCAyNDQuNDggMTM1LjM4UTI0Mi42NCAxMzIuMzcgMjM5LjEzIDEzMC44OFEyMzUuNjIgMTI5LjQgMjMwLjc2IDEyOS40UTIyNS4wOSAxMjkuNCAyMTkuNzggMTMxLjI5UTIxNC40NyAxMzMuMTggMjExLjc3IDEzNi4wNkwyMDguNzEgMTMyLjI4UTIxNC4xMSAxMjYuOTcgMjE4LjM4IDEyMy40NlEyMjIuNjYgMTE5Ljk1IDIyNi40NCAxMTguMDJRMjMwLjIyIDExNi4wOCAyMzQgMTE1LjIyUTIzNy43OCAxMTQuMzcgMjQyLjAxIDExNC4zN1EyNDkuODQgMTE0LjM3IDI1NC43IDExNy40N1EyNTkuNTYgMTIwLjU4IDI2MS44MSAxMjUuODlRMjY0LjA2IDEzMS4yIDI2NC4wNiAxMzcuOTVaTTMxNC44MiAxNDEuNjRWMTg3LjM2TDMyOC4xNCAxOTEuNjhWMTk2SDI4NS4zVjE5MS42OEwyOTcuMDkgMTg3LjU0VjE0My4wOFEyOTcuMDkgMTM4LjMxIDI5NS4yIDEzNS4zNFEyOTMuMzEgMTMyLjM3IDI4OS44NSAxMzAuODhRMjg2LjM4IDEyOS40IDI4MS40MyAxMjkuNFEyNzUuNzYgMTI5LjQgMjcwLjQ1IDEzMS4yOVEyNjUuMTQgMTMzLjE4IDI2Mi40NCAxMzYuMTVMMjU5LjM4IDEzMi4zN1EyNjQuNzggMTI2Ljk3IDI2OS4wNSAxMjMuNVEyNzMuMzMgMTIwLjA0IDI3Ny4xNSAxMTguMDZRMjgwLjk4IDExNi4wOCAyODQuNzEgMTE1LjIyUTI4OC40NSAxMTQuMzcgMjkyLjc3IDExNC4zN1EzMDQuMzggMTE0LjM3IDMwOS42IDEyMS4zOVEzMTQuODIgMTI4LjQxIDMxNC44MiAxNDEuNjRaIE0zODQuMyAxNDUuNDIgMzg0LjY2IDE1My4xNlEzNzQuNCAxNTUuMjMgMzY3LjkyIDE1Ny40OFEzNjEuNDQgMTU5LjczIDM1Ny44OCAxNjIuMTZRMzU0LjMzIDE2NC41OSAzNTMuMDIgMTY3LjM0UTM1MS43MiAxNzAuMDggMzUxLjcyIDE3My41UTM1MS43MiAxNzkuNTMgMzU1LjA1IDE4Mi41OVEzNTguMzggMTg1LjY1IDM2My42OSAxODUuNjVRMzY3LjgzIDE4NS42NSAzNzEuMiAxODMuNjdRMzc0LjU4IDE4MS42OSAzNzYuNTYgMTc4LjVRMzc4LjU0IDE3NS4zIDM3OC41NCAxNzEuNDNWMTM4LjQ5UTM3OC41NCAxMzEuNzQgMzc1LjIxIDEyNy45NlEzNzEuODggMTI0LjE4IDM2My45NiAxMjQuMThRMzYwLjgxIDEyNC4xOCAzNTcuMzkgMTI0LjlRMzUzLjk3IDEyNS42MiAzNTAuODIgMTI2Ljk3TDM1NS4zMiAxMjEuODRRMzU0Ljg3IDEyNS4yNiAzNTQuMjggMTI4LjA1UTM1My43IDEzMC44NCAzNTIuOTggMTMyLjg3UTM1Mi4yNiAxMzQuODkgMzUxLjI3IDEzNi4yNFEzNDkuODMgMTM4LjEzIDM0Ny40NCAxMzguOTlRMzQ1LjA2IDEzOS44NCAzNDIuMjcgMTM5Ljg0UTMzOC43NiAxMzkuODQgMzM2Ljc4IDEzOC4zNlEzMzQuOCAxMzYuODcgMzM0LjggMTM0LjUzUTMzNC44IDEzMS4zOCAzMzcuODEgMTI3Ljk2UTM0MC44MyAxMjQuNTQgMzQ1Ljk2IDEyMS41N1EzNTEuMDkgMTE4LjYgMzU3LjU3IDExNi43NVEzNjQuMDUgMTE0LjkxIDM3MS4wNyAxMTQuOTFRMzgwLjM0IDExNC45MSAzODUuOTIgMTE3LjdRMzkxLjUgMTIwLjQ5IDM5My45MyAxMjUuNjdRMzk2LjM2IDEzMC44NCAzOTYuMzYgMTM4LjEzVjE3OC44MVEzOTYuMzYgMTgxLjUxIDM5Ny4xNyAxODMuMzFRMzk3Ljk4IDE4NS4xMSAzOTkuNTUgMTg2LjAxUTQwMS4xMyAxODYuOTEgNDAzLjQ3IDE4Ni45MVE0MDUuNDUgMTg2LjkxIDQwNy43IDE4Ni4yNFE0MDkuOTUgMTg1LjU2IDQxMi4yIDE4NC4zVjE4OS43UTQwOC4wNiAxOTMuNjYgNDAzLjQyIDE5NS43M1EzOTguNzkgMTk3LjggMzk0LjY1IDE5Ny44UTM4OS42MSAxOTcuOCAzODYuMSAxOTUuNjRRMzgyLjU5IDE5My40OCAzODAuODMgMTg5LjNRMzc5LjA4IDE4NS4xMSAzNzguOSAxNzkuMzVMMzc5LjYyIDE3OC43MlEzNzguMjcgMTg0LjY2IDM3NC44OSAxODguOThRMzcxLjUyIDE5My4zIDM2Ni43NSAxOTUuNjRRMzYxLjk4IDE5Ny45OCAzNTYuMjIgMTk3Ljk4UTM0Ni4xNCAxOTcuOTggMzM5Ljk4IDE5Mi42N1EzMzMuODEgMTg3LjM2IDMzMy44MSAxNzcuMTlRMzMzLjgxIDE3MS44OCAzMzUuOTIgMTY3LjU2UTMzOC4wNCAxNjMuMjQgMzQzLjUzIDE1OS40NlEzNDkuMDIgMTU1LjY4IDM1OC45MiAxNTIuMjZRMzY4LjgyIDE0OC44NCAzODQuMyAxNDUuNDJaIi8+CiAgPC9nPgo8L3N2Zz4K"
+          />
+        </div>
+        <div>
+          <ul class="rat">
+            <li>Language and revision in one form: quotation, reply, and the letter S.</li>
+            <li>
+              A quiet ink-and-paper palette leaves Sema&#x27;s semantic feedback colours free.
+            </li>
+            <li>
+              The wordmark is set in Newsreader and outlined, so it never depends on an installed
+              font.
+            </li>
+          </ul>
+          <div class="sizes">
+            <div>
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGFwcCBpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMjAyNzJjIi8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyNikgc2NhbGUoMS4xMykgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgPHBhdGggZmlsbD0iI2Y3ZjlmNCIgZD0iTTE3NiA1NkMxNDAgNTIgMTAwIDY0IDc4IDkyQzU2IDEyMCA2NCAxNDYgODggMTU2QzEwNCAxNjIgMTIwIDE1OCAxMzIgMTQ4QzExNiAxMzYgMTA4IDEyMCAxMTQgMTA0QzEyMCA4OCAxMzYgNzggMTU2IDcyTDE3NiA2OFoiLz4KICAgIDxwYXRoIGZpbGw9IiNmN2Y5ZjQiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="height: 16px"
+              />16px
+            </div>
+            <div>
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGFwcCBpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMjAyNzJjIi8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyNikgc2NhbGUoMS4xMykgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgPHBhdGggZmlsbD0iI2Y3ZjlmNCIgZD0iTTE3NiA1NkMxNDAgNTIgMTAwIDY0IDc4IDkyQzU2IDEyMCA2NCAxNDYgODggMTU2QzEwNCAxNjIgMTIwIDE1OCAxMzIgMTQ4QzExNiAxMzYgMTA4IDEyMCAxMTQgMTA0QzEyMCA4OCAxMzYgNzggMTU2IDcyTDE3NiA2OFoiLz4KICAgIDxwYXRoIGZpbGw9IiNmN2Y5ZjQiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="height: 24px"
+              />24px
+            </div>
+            <div>
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGFwcCBpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMjAyNzJjIi8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyNikgc2NhbGUoMS4xMykgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgPHBhdGggZmlsbD0iI2Y3ZjlmNCIgZD0iTTE3NiA1NkMxNDAgNTIgMTAwIDY0IDc4IDkyQzU2IDEyMCA2NCAxNDYgODggMTU2QzEwNCAxNjIgMTIwIDE1OCAxMzIgMTQ4QzExNiAxMzYgMTA4IDEyMCAxMTQgMTA0QzEyMCA4OCAxMzYgNzggMTU2IDcyTDE3NiA2OFoiLz4KICAgIDxwYXRoIGZpbGw9IiNmN2Y5ZjQiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="height: 32px"
+              />32px
+            </div>
+            <div>
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGFwcCBpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMjAyNzJjIi8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyNikgc2NhbGUoMS4xMykgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgPHBhdGggZmlsbD0iI2Y3ZjlmNCIgZD0iTTE3NiA1NkMxNDAgNTIgMTAwIDY0IDc4IDkyQzU2IDEyMCA2NCAxNDYgODggMTU2QzEwNCAxNjIgMTIwIDE1OCAxMzIgMTQ4QzExNiAxMzYgMTA4IDEyMCAxMTQgMTA0QzEyMCA4OCAxMzYgNzggMTU2IDcyTDE3NiA2OFoiLz4KICAgIDxwYXRoIGZpbGw9IiNmN2Y5ZjQiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="height: 64px"
+              />64px
+            </div>
+          </div>
+          <div class="rev">
+            <img
+              class=""
+              src="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZmZmZmZmIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgMjU2IiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj48dGl0bGU+U2VtYSBob3Jpem9udGFsIGxvZ288L3RpdGxlPgogIDx0aXRsZSBpZD0idGl0bGUiPlNlbWEgaG9yaXpvbnRhbCBsb2dvPC90aXRsZT4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyOCAwKSI+CiAgICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjggMTI4KSBzY2FsZSgxLjI1KSB0cmFuc2xhdGUoLTEyOCAtMTI4KSI+CiAgICAgIDxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik0xNzYgNTZDMTQwIDUyIDEwMCA2NCA3OCA5MkM1NiAxMjAgNjQgMTQ2IDg4IDE1NkMxMDQgMTYyIDEyMCAxNTggMTMyIDE0OEMxMTYgMTM2IDEwOCAxMjAgMTE0IDEwNEMxMjAgODggMTM2IDc4IDE1NiA3MkwxNzYgNjhaIi8+CiAgICAgIDxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICAgIDwvZz4KICA8L2c+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjcwLjcgMCkiPgogICAgPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTgzLjk3IDc5LjcyIDcwLjQ3IDc2Ljg0IDgxLjE4IDY4LjQ3SDg0Ljc4TDg5LjgyIDEwOS43OEw4My42MSAxMTAuNUw2OC40IDgyLjc4TDcyLjkgODguMThRNjguMDQgODQuNzYgNjIuODYgODMuMjhRNTcuNjkgODEuNzkgNTEuNzUgODEuNzlRNDAuMDUgODEuNzkgMzMuODQgODYuNjVRMjcuNjMgOTEuNTEgMjcuNjMgMTAwLjI0UTI3LjYzIDEwNS45MSAzMC4xNSAxMDkuNzNRMzIuNjcgMTEzLjU2IDM3LjA4IDExNi4yMlE0MS40OSAxMTguODcgNDcuMTEgMTIwLjgxUTUyLjc0IDEyMi43NCA1OC44NiAxMjQuNzJRNjUuMDcgMTI2LjcgNzEuMjMgMTI5LjIyUTc3LjQgMTMxLjc0IDgyLjUzIDEzNS42MVE4Ny42NiAxMzkuNDggOTAuNzYgMTQ1LjUxUTkzLjg3IDE1MS41NCA5My44NyAxNjAuNDVROTMuODcgMTcyLjg3IDg3LjkzIDE4MS4xOVE4MS45OSAxODkuNTIgNzEuNSAxOTMuNzVRNjEuMDIgMTk3Ljk4IDQ3LjE2IDE5Ny45OFEzNy44IDE5Ny45OCAzMC40MiAxOTYuODVRMjMuMDQgMTk1LjczIDE1LjIxIDE5Mi42N0w3LjgzIDE1OS42NEgxNC42N0wzNi42MyAxOTIuNDlMMTkuMTcgMTgwLjg4UTI2LjQ2IDE4NC42NiAzMi4yNyAxODYuMzJRMzguMDcgMTg3Ljk5IDQ1LjA5IDE4Ny45OVE1NS4yNiAxODcuOTkgNjIuMTkgMTg1LjY1UTY5LjEyIDE4My4zMSA3Mi42OCAxNzguNDVRNzYuMjMgMTczLjU5IDc2LjIzIDE2Ni4yMVE3Ni4yMyAxNTkuNjQgNzMuMTIgMTU1LjM3UTcwLjAyIDE1MS4wOSA2NC44NCAxNDguMzRRNTkuNjcgMTQ1LjYgNTMuNSAxNDMuNjJRNDcuMzQgMTQxLjY0IDQxLjMxIDEzOS41N1EzNS4xOSAxMzcuNSAyOS43NCAxMzQuODlRMjQuMyAxMzIuMjggMjAuMTIgMTI4LjU1UTE1LjkzIDEyNC44MSAxMy41NCAxMTkuMzJRMTEuMTYgMTEzLjgzIDExLjE2IDEwNlExMS4xNiA5NS41NiAxNi4yNCA4OFEyMS4zMyA4MC40NCAzMC44NyA3Ni4zOVE0MC40MSA3Mi4zNCA1My40NiA3Mi4zNFE2MS45MiA3Mi4zNCA2OS4xNiA3NC4wOVE3Ni40MSA3NS44NSA4My45NyA3OS43MlogTTE0MS40OCAxMTQuMzdRMTUxLjY1IDExNC4zNyAxNTguNzEgMTE4LjY5UTE2NS43OCAxMjMuMDEgMTY5Ljc4IDEzMS4yOVExNzMuNzkgMTM5LjU3IDE3NC42IDE1MS40NUgxMTYuNTVWMTQzLjg5TDE2My44IDE0MkwxNTYuMjQgMTQ1Ljk2UTE1NS43OSAxMzguNTggMTUzLjkgMTMzLjVRMTUyLjAxIDEyOC40MSAxNDguNTkgMTI1Ljc1UTE0NS4xNyAxMjMuMSAxNDAuMDQgMTIzLjFRMTM0LjEgMTIzLjEgMTI5LjY0IDEyNi4yMVExMjUuMTkgMTI5LjMxIDEyMi43MiAxMzUuNzVRMTIwLjI0IDE0Mi4xOCAxMjAuMjQgMTUyLjA4UTEyMC4yNCAxNjIuNDMgMTIzLjk3IDE2OS41OVExMjcuNzEgMTc2Ljc0IDEzNC42NCAxODAuNTJRMTQxLjU3IDE4NC4zIDE1MS4wMiAxODQuM1ExNTQuOTggMTg0LjMgMTU4LjYyIDE4My40NFExNjIuMjcgMTgyLjU5IDE2NS43OCAxODAuOTNRMTY5LjI5IDE3OS4yNiAxNzIuNjIgMTc2LjkyTDE3NC42OSAxODEuMTVRMTY5Ljc0IDE4Ni41NSAxNjQuNDcgMTkwLjMzUTE1OS4yMSAxOTQuMTEgMTUzLjU0IDE5Ni4wNVExNDcuODcgMTk3Ljk4IDE0MS42NiAxOTcuOThRMTMwLjE0IDE5Ny45OCAxMjEuNDEgMTkyLjgxUTExMi42OCAxODcuNjMgMTA3Ljc3IDE3OC40NVExMDIuODcgMTY5LjI3IDEwMi44NyAxNTcuMzlRMTAyLjg3IDE0NS4zMyAxMDcuNSAxMzUuNTZRMTEyLjE0IDEyNS44IDEyMC43OCAxMjAuMDlRMTI5LjQyIDExNC4zNyAxNDEuNDggMTE0LjM3WiBNMjEzLjMgMTMxLjkyVjE4Ny41NEwyMjUuMDkgMTkxLjY4VjE5NkgxODIuNDNWMTkxLjY4TDE5NS41NyAxODcuMzZWMTM0LjcxUTE5My45NSAxMzIuOTEgMTkwLjg5IDEzMS4xNlExODcuODMgMTI5LjQgMTgyLjI1IDEyNy4xNVYxMjQuMThMMjA3IDExNC4zN0gyMDkuNTJaTTI2NC4wNiAxMzcuOTVWMTg3LjU0TDI3NS44NSAxOTEuNjhWMTk2SDIzNC41NFYxOTEuNjhMMjQ2LjMzIDE4Ny41NFYxNDMuMDhRMjQ2LjMzIDEzOC40IDI0NC40OCAxMzUuMzhRMjQyLjY0IDEzMi4zNyAyMzkuMTMgMTMwLjg4UTIzNS42MiAxMjkuNCAyMzAuNzYgMTI5LjRRMjI1LjA5IDEyOS40IDIxOS43OCAxMzEuMjlRMjE0LjQ3IDEzMy4xOCAyMTEuNzcgMTM2LjA2TDIwOC43MSAxMzIuMjhRMjE0LjExIDEyNi45NyAyMTguMzggMTIzLjQ2UTIyMi42NiAxMTkuOTUgMjI2LjQ0IDExOC4wMlEyMzAuMjIgMTE2LjA4IDIzNCAxMTUuMjJRMjM3Ljc4IDExNC4zNyAyNDIuMDEgMTE0LjM3UTI0OS44NCAxMTQuMzcgMjU0LjcgMTE3LjQ3UTI1OS41NiAxMjAuNTggMjYxLjgxIDEyNS44OVEyNjQuMDYgMTMxLjIgMjY0LjA2IDEzNy45NVpNMzE0LjgyIDE0MS42NFYxODcuMzZMMzI4LjE0IDE5MS42OFYxOTZIMjg1LjNWMTkxLjY4TDI5Ny4wOSAxODcuNTRWMTQzLjA4UTI5Ny4wOSAxMzguMzEgMjk1LjIgMTM1LjM0UTI5My4zMSAxMzIuMzcgMjg5Ljg1IDEzMC44OFEyODYuMzggMTI5LjQgMjgxLjQzIDEyOS40UTI3NS43NiAxMjkuNCAyNzAuNDUgMTMxLjI5UTI2NS4xNCAxMzMuMTggMjYyLjQ0IDEzNi4xNUwyNTkuMzggMTMyLjM3UTI2NC43OCAxMjYuOTcgMjY5LjA1IDEyMy41UTI3My4zMyAxMjAuMDQgMjc3LjE1IDExOC4wNlEyODAuOTggMTE2LjA4IDI4NC43MSAxMTUuMjJRMjg4LjQ1IDExNC4zNyAyOTIuNzcgMTE0LjM3UTMwNC4zOCAxMTQuMzcgMzA5LjYgMTIxLjM5UTMxNC44MiAxMjguNDEgMzE0LjgyIDE0MS42NFogTTM4NC4zIDE0NS40MiAzODQuNjYgMTUzLjE2UTM3NC40IDE1NS4yMyAzNjcuOTIgMTU3LjQ4UTM2MS40NCAxNTkuNzMgMzU3Ljg4IDE2Mi4xNlEzNTQuMzMgMTY0LjU5IDM1My4wMiAxNjcuMzRRMzUxLjcyIDE3MC4wOCAzNTEuNzIgMTczLjVRMzUxLjcyIDE3OS41MyAzNTUuMDUgMTgyLjU5UTM1OC4zOCAxODUuNjUgMzYzLjY5IDE4NS42NVEzNjcuODMgMTg1LjY1IDM3MS4yIDE4My42N1EzNzQuNTggMTgxLjY5IDM3Ni41NiAxNzguNVEzNzguNTQgMTc1LjMgMzc4LjU0IDE3MS40M1YxMzguNDlRMzc4LjU0IDEzMS43NCAzNzUuMjEgMTI3Ljk2UTM3MS44OCAxMjQuMTggMzYzLjk2IDEyNC4xOFEzNjAuODEgMTI0LjE4IDM1Ny4zOSAxMjQuOVEzNTMuOTcgMTI1LjYyIDM1MC44MiAxMjYuOTdMMzU1LjMyIDEyMS44NFEzNTQuODcgMTI1LjI2IDM1NC4yOCAxMjguMDVRMzUzLjcgMTMwLjg0IDM1Mi45OCAxMzIuODdRMzUyLjI2IDEzNC44OSAzNTEuMjcgMTM2LjI0UTM0OS44MyAxMzguMTMgMzQ3LjQ0IDEzOC45OVEzNDUuMDYgMTM5Ljg0IDM0Mi4yNyAxMzkuODRRMzM4Ljc2IDEzOS44NCAzMzYuNzggMTM4LjM2UTMzNC44IDEzNi44NyAzMzQuOCAxMzQuNTNRMzM0LjggMTMxLjM4IDMzNy44MSAxMjcuOTZRMzQwLjgzIDEyNC41NCAzNDUuOTYgMTIxLjU3UTM1MS4wOSAxMTguNiAzNTcuNTcgMTE2Ljc1UTM2NC4wNSAxMTQuOTEgMzcxLjA3IDExNC45MVEzODAuMzQgMTE0LjkxIDM4NS45MiAxMTcuN1EzOTEuNSAxMjAuNDkgMzkzLjkzIDEyNS42N1EzOTYuMzYgMTMwLjg0IDM5Ni4zNiAxMzguMTNWMTc4LjgxUTM5Ni4zNiAxODEuNTEgMzk3LjE3IDE4My4zMVEzOTcuOTggMTg1LjExIDM5OS41NSAxODYuMDFRNDAxLjEzIDE4Ni45MSA0MDMuNDcgMTg2LjkxUTQwNS40NSAxODYuOTEgNDA3LjcgMTg2LjI0UTQwOS45NSAxODUuNTYgNDEyLjIgMTg0LjNWMTg5LjdRNDA4LjA2IDE5My42NiA0MDMuNDIgMTk1LjczUTM5OC43OSAxOTcuOCAzOTQuNjUgMTk3LjhRMzg5LjYxIDE5Ny44IDM4Ni4xIDE5NS42NFEzODIuNTkgMTkzLjQ4IDM4MC44MyAxODkuM1EzNzkuMDggMTg1LjExIDM3OC45IDE3OS4zNUwzNzkuNjIgMTc4LjcyUTM3OC4yNyAxODQuNjYgMzc0Ljg5IDE4OC45OFEzNzEuNTIgMTkzLjMgMzY2Ljc1IDE5NS42NFEzNjEuOTggMTk3Ljk4IDM1Ni4yMiAxOTcuOThRMzQ2LjE0IDE5Ny45OCAzMzkuOTggMTkyLjY3UTMzMy44MSAxODcuMzYgMzMzLjgxIDE3Ny4xOVEzMzMuODEgMTcxLjg4IDMzNS45MiAxNjcuNTZRMzM4LjA0IDE2My4yNCAzNDMuNTMgMTU5LjQ2UTM0OS4wMiAxNTUuNjggMzU4LjkyIDE1Mi4yNlEzNjguODIgMTQ4Ljg0IDM4NC4zIDE0NS40MloiLz4KICA8L2c+Cjwvc3ZnPgo="
+              style="max-height: 44px; max-width: 300px"
+            />
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span>Sema — Sema logo</span><span>3</span></div>
+    </section>
+    <section class="slide">
+      <div class="kicker">Final design · in use</div>
+      <h2>Quote S</h2>
+      <div class="mock">
+        <div class="m" style="background: #eef0f2">
+          <div class="phone">
+            <div class="screen">
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div
+                class="ai"
+                style="
+                  background: #20272c;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                "
+              >
+                <img
+                  class=""
+                  src="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZmZmZmZmIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj48dGl0bGU+U2VtYSBzeW1ib2w8L3RpdGxlPgogIDx0aXRsZSBpZD0idGl0bGUiPlNlbWEgc3ltYm9sPC90aXRsZT4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjggMTI4KSBzY2FsZSgxLjI1KSB0cmFuc2xhdGUoLTEyOCAtMTI4KSI+CiAgICA8cGF0aCBmaWxsPSIjZmZmZmZmIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTgwIDIwMEMxMTYgMjA0IDE1NiAxOTIgMTc4IDE2NEMyMDAgMTM2IDE5MiAxMTAgMTY4IDEwMEMxNTIgOTQgMTM2IDk4IDEyNCAxMDhDMTQwIDEyMCAxNDggMTM2IDE0MiAxNTJDMTM2IDE2OCAxMjAgMTc4IDEwMCAxODRMODAgMTg4WiIvPgogIDwvZz4KPC9zdmc+Cg=="
+                  style="max-height: 19px; max-width: 21px"
+                />
+              </div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+              <div class="ai"></div>
+            </div>
+          </div>
+          <div class="bigapp">
+            <div class="bi" style="background: #20272c">
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZmZmZmZmIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj48dGl0bGU+U2VtYSBzeW1ib2w8L3RpdGxlPgogIDx0aXRsZSBpZD0idGl0bGUiPlNlbWEgc3ltYm9sPC90aXRsZT4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjggMTI4KSBzY2FsZSgxLjI1KSB0cmFuc2xhdGUoLTEyOCAtMTI4KSI+CiAgICA8cGF0aCBmaWxsPSIjZmZmZmZmIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTgwIDIwMEMxMTYgMjA0IDE1NiAxOTIgMTc4IDE2NEMyMDAgMTM2IDE5MiAxMTAgMTY4IDEwMEMxNTIgOTQgMTM2IDk4IDEyNCAxMDhDMTQwIDEyMCAxNDggMTM2IDE0MiAxNTJDMTM2IDE2OCAxMjAgMTc4IDEwMCAxODRMODAgMTg4WiIvPgogIDwvZz4KPC9zdmc+Cg=="
+                style="max-height: 62px; max-width: 70px"
+              />
+            </div>
+            Sema
+          </div>
+          <span class="lbl">App icon</span>
+        </div>
+        <div class="m" style="background: #e4e8ec">
+          <div class="web">
+            <div class="bar"><i></i><i></i><i></i></div>
+            <div class="nav">
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgMjU2IiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGhvcml6b250YWwgbG9nbzwvdGl0bGU+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMCkiPgogICAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyOCkgc2NhbGUoMS4yNSkgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNODAgMjAwQzExNiAyMDQgMTU2IDE5MiAxNzggMTY0QzIwMCAxMzYgMTkyIDExMCAxNjggMTAwQzE1MiA5NCAxMzYgOTggMTI0IDEwOEMxNDAgMTIwIDE0OCAxMzYgMTQyIDE1MkMxMzYgMTY4IDEyMCAxNzggMTAwIDE4NEw4MCAxODhaIi8+CiAgICA8L2c+CiAgPC9nPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI3MC43IDApIj4KICAgIDxwYXRoIGZpbGw9IiMyMDI3MmMiIGQ9Ik04My45NyA3OS43MiA3MC40NyA3Ni44NCA4MS4xOCA2OC40N0g4NC43OEw4OS44MiAxMDkuNzhMODMuNjEgMTEwLjVMNjguNCA4Mi43OEw3Mi45IDg4LjE4UTY4LjA0IDg0Ljc2IDYyLjg2IDgzLjI4UTU3LjY5IDgxLjc5IDUxLjc1IDgxLjc5UTQwLjA1IDgxLjc5IDMzLjg0IDg2LjY1UTI3LjYzIDkxLjUxIDI3LjYzIDEwMC4yNFEyNy42MyAxMDUuOTEgMzAuMTUgMTA5LjczUTMyLjY3IDExMy41NiAzNy4wOCAxMTYuMjJRNDEuNDkgMTE4Ljg3IDQ3LjExIDEyMC44MVE1Mi43NCAxMjIuNzQgNTguODYgMTI0LjcyUTY1LjA3IDEyNi43IDcxLjIzIDEyOS4yMlE3Ny40IDEzMS43NCA4Mi41MyAxMzUuNjFRODcuNjYgMTM5LjQ4IDkwLjc2IDE0NS41MVE5My44NyAxNTEuNTQgOTMuODcgMTYwLjQ1UTkzLjg3IDE3Mi44NyA4Ny45MyAxODEuMTlRODEuOTkgMTg5LjUyIDcxLjUgMTkzLjc1UTYxLjAyIDE5Ny45OCA0Ny4xNiAxOTcuOThRMzcuOCAxOTcuOTggMzAuNDIgMTk2Ljg1UTIzLjA0IDE5NS43MyAxNS4yMSAxOTIuNjdMNy44MyAxNTkuNjRIMTQuNjdMMzYuNjMgMTkyLjQ5TDE5LjE3IDE4MC44OFEyNi40NiAxODQuNjYgMzIuMjcgMTg2LjMyUTM4LjA3IDE4Ny45OSA0NS4wOSAxODcuOTlRNTUuMjYgMTg3Ljk5IDYyLjE5IDE4NS42NVE2OS4xMiAxODMuMzEgNzIuNjggMTc4LjQ1UTc2LjIzIDE3My41OSA3Ni4yMyAxNjYuMjFRNzYuMjMgMTU5LjY0IDczLjEyIDE1NS4zN1E3MC4wMiAxNTEuMDkgNjQuODQgMTQ4LjM0UTU5LjY3IDE0NS42IDUzLjUgMTQzLjYyUTQ3LjM0IDE0MS42NCA0MS4zMSAxMzkuNTdRMzUuMTkgMTM3LjUgMjkuNzQgMTM0Ljg5UTI0LjMgMTMyLjI4IDIwLjEyIDEyOC41NVExNS45MyAxMjQuODEgMTMuNTQgMTE5LjMyUTExLjE2IDExMy44MyAxMS4xNiAxMDZRMTEuMTYgOTUuNTYgMTYuMjQgODhRMjEuMzMgODAuNDQgMzAuODcgNzYuMzlRNDAuNDEgNzIuMzQgNTMuNDYgNzIuMzRRNjEuOTIgNzIuMzQgNjkuMTYgNzQuMDlRNzYuNDEgNzUuODUgODMuOTcgNzkuNzJaIE0xNDEuNDggMTE0LjM3UTE1MS42NSAxMTQuMzcgMTU4LjcxIDExOC42OVExNjUuNzggMTIzLjAxIDE2OS43OCAxMzEuMjlRMTczLjc5IDEzOS41NyAxNzQuNiAxNTEuNDVIMTE2LjU1VjE0My44OUwxNjMuOCAxNDJMMTU2LjI0IDE0NS45NlExNTUuNzkgMTM4LjU4IDE1My45IDEzMy41UTE1Mi4wMSAxMjguNDEgMTQ4LjU5IDEyNS43NVExNDUuMTcgMTIzLjEgMTQwLjA0IDEyMy4xUTEzNC4xIDEyMy4xIDEyOS42NCAxMjYuMjFRMTI1LjE5IDEyOS4zMSAxMjIuNzIgMTM1Ljc1UTEyMC4yNCAxNDIuMTggMTIwLjI0IDE1Mi4wOFExMjAuMjQgMTYyLjQzIDEyMy45NyAxNjkuNTlRMTI3LjcxIDE3Ni43NCAxMzQuNjQgMTgwLjUyUTE0MS41NyAxODQuMyAxNTEuMDIgMTg0LjNRMTU0Ljk4IDE4NC4zIDE1OC42MiAxODMuNDRRMTYyLjI3IDE4Mi41OSAxNjUuNzggMTgwLjkzUTE2OS4yOSAxNzkuMjYgMTcyLjYyIDE3Ni45MkwxNzQuNjkgMTgxLjE1UTE2OS43NCAxODYuNTUgMTY0LjQ3IDE5MC4zM1ExNTkuMjEgMTk0LjExIDE1My41NCAxOTYuMDVRMTQ3Ljg3IDE5Ny45OCAxNDEuNjYgMTk3Ljk4UTEzMC4xNCAxOTcuOTggMTIxLjQxIDE5Mi44MVExMTIuNjggMTg3LjYzIDEwNy43NyAxNzguNDVRMTAyLjg3IDE2OS4yNyAxMDIuODcgMTU3LjM5UTEwMi44NyAxNDUuMzMgMTA3LjUgMTM1LjU2UTExMi4xNCAxMjUuOCAxMjAuNzggMTIwLjA5UTEyOS40MiAxMTQuMzcgMTQxLjQ4IDExNC4zN1ogTTIxMy4zIDEzMS45MlYxODcuNTRMMjI1LjA5IDE5MS42OFYxOTZIMTgyLjQzVjE5MS42OEwxOTUuNTcgMTg3LjM2VjEzNC43MVExOTMuOTUgMTMyLjkxIDE5MC44OSAxMzEuMTZRMTg3LjgzIDEyOS40IDE4Mi4yNSAxMjcuMTVWMTI0LjE4TDIwNyAxMTQuMzdIMjA5LjUyWk0yNjQuMDYgMTM3Ljk1VjE4Ny41NEwyNzUuODUgMTkxLjY4VjE5NkgyMzQuNTRWMTkxLjY4TDI0Ni4zMyAxODcuNTRWMTQzLjA4UTI0Ni4zMyAxMzguNCAyNDQuNDggMTM1LjM4UTI0Mi42NCAxMzIuMzcgMjM5LjEzIDEzMC44OFEyMzUuNjIgMTI5LjQgMjMwLjc2IDEyOS40UTIyNS4wOSAxMjkuNCAyMTkuNzggMTMxLjI5UTIxNC40NyAxMzMuMTggMjExLjc3IDEzNi4wNkwyMDguNzEgMTMyLjI4UTIxNC4xMSAxMjYuOTcgMjE4LjM4IDEyMy40NlEyMjIuNjYgMTE5Ljk1IDIyNi40NCAxMTguMDJRMjMwLjIyIDExNi4wOCAyMzQgMTE1LjIyUTIzNy43OCAxMTQuMzcgMjQyLjAxIDExNC4zN1EyNDkuODQgMTE0LjM3IDI1NC43IDExNy40N1EyNTkuNTYgMTIwLjU4IDI2MS44MSAxMjUuODlRMjY0LjA2IDEzMS4yIDI2NC4wNiAxMzcuOTVaTTMxNC44MiAxNDEuNjRWMTg3LjM2TDMyOC4xNCAxOTEuNjhWMTk2SDI4NS4zVjE5MS42OEwyOTcuMDkgMTg3LjU0VjE0My4wOFEyOTcuMDkgMTM4LjMxIDI5NS4yIDEzNS4zNFEyOTMuMzEgMTMyLjM3IDI4OS44NSAxMzAuODhRMjg2LjM4IDEyOS40IDI4MS40MyAxMjkuNFEyNzUuNzYgMTI5LjQgMjcwLjQ1IDEzMS4yOVEyNjUuMTQgMTMzLjE4IDI2Mi40NCAxMzYuMTVMMjU5LjM4IDEzMi4zN1EyNjQuNzggMTI2Ljk3IDI2OS4wNSAxMjMuNVEyNzMuMzMgMTIwLjA0IDI3Ny4xNSAxMTguMDZRMjgwLjk4IDExNi4wOCAyODQuNzEgMTE1LjIyUTI4OC40NSAxMTQuMzcgMjkyLjc3IDExNC4zN1EzMDQuMzggMTE0LjM3IDMwOS42IDEyMS4zOVEzMTQuODIgMTI4LjQxIDMxNC44MiAxNDEuNjRaIE0zODQuMyAxNDUuNDIgMzg0LjY2IDE1My4xNlEzNzQuNCAxNTUuMjMgMzY3LjkyIDE1Ny40OFEzNjEuNDQgMTU5LjczIDM1Ny44OCAxNjIuMTZRMzU0LjMzIDE2NC41OSAzNTMuMDIgMTY3LjM0UTM1MS43MiAxNzAuMDggMzUxLjcyIDE3My41UTM1MS43MiAxNzkuNTMgMzU1LjA1IDE4Mi41OVEzNTguMzggMTg1LjY1IDM2My42OSAxODUuNjVRMzY3LjgzIDE4NS42NSAzNzEuMiAxODMuNjdRMzc0LjU4IDE4MS42OSAzNzYuNTYgMTc4LjVRMzc4LjU0IDE3NS4zIDM3OC41NCAxNzEuNDNWMTM4LjQ5UTM3OC41NCAxMzEuNzQgMzc1LjIxIDEyNy45NlEzNzEuODggMTI0LjE4IDM2My45NiAxMjQuMThRMzYwLjgxIDEyNC4xOCAzNTcuMzkgMTI0LjlRMzUzLjk3IDEyNS42MiAzNTAuODIgMTI2Ljk3TDM1NS4zMiAxMjEuODRRMzU0Ljg3IDEyNS4yNiAzNTQuMjggMTI4LjA1UTM1My43IDEzMC44NCAzNTIuOTggMTMyLjg3UTM1Mi4yNiAxMzQuODkgMzUxLjI3IDEzNi4yNFEzNDkuODMgMTM4LjEzIDM0Ny40NCAxMzguOTlRMzQ1LjA2IDEzOS44NCAzNDIuMjcgMTM5Ljg0UTMzOC43NiAxMzkuODQgMzM2Ljc4IDEzOC4zNlEzMzQuOCAxMzYuODcgMzM0LjggMTM0LjUzUTMzNC44IDEzMS4zOCAzMzcuODEgMTI3Ljk2UTM0MC44MyAxMjQuNTQgMzQ1Ljk2IDEyMS41N1EzNTEuMDkgMTE4LjYgMzU3LjU3IDExNi43NVEzNjQuMDUgMTE0LjkxIDM3MS4wNyAxMTQuOTFRMzgwLjM0IDExNC45MSAzODUuOTIgMTE3LjdRMzkxLjUgMTIwLjQ5IDM5My45MyAxMjUuNjdRMzk2LjM2IDEzMC44NCAzOTYuMzYgMTM4LjEzVjE3OC44MVEzOTYuMzYgMTgxLjUxIDM5Ny4xNyAxODMuMzFRMzk3Ljk4IDE4NS4xMSAzOTkuNTUgMTg2LjAxUTQwMS4xMyAxODYuOTEgNDAzLjQ3IDE4Ni45MVE0MDUuNDUgMTg2LjkxIDQwNy43IDE4Ni4yNFE0MDkuOTUgMTg1LjU2IDQxMi4yIDE4NC4zVjE4OS43UTQwOC4wNiAxOTMuNjYgNDAzLjQyIDE5NS43M1EzOTguNzkgMTk3LjggMzk0LjY1IDE5Ny44UTM4OS42MSAxOTcuOCAzODYuMSAxOTUuNjRRMzgyLjU5IDE5My40OCAzODAuODMgMTg5LjNRMzc5LjA4IDE4NS4xMSAzNzguOSAxNzkuMzVMMzc5LjYyIDE3OC43MlEzNzguMjcgMTg0LjY2IDM3NC44OSAxODguOThRMzcxLjUyIDE5My4zIDM2Ni43NSAxOTUuNjRRMzYxLjk4IDE5Ny45OCAzNTYuMjIgMTk3Ljk4UTM0Ni4xNCAxOTcuOTggMzM5Ljk4IDE5Mi42N1EzMzMuODEgMTg3LjM2IDMzMy44MSAxNzcuMTlRMzMzLjgxIDE3MS44OCAzMzUuOTIgMTY3LjU2UTMzOC4wNCAxNjMuMjQgMzQzLjUzIDE1OS40NlEzNDkuMDIgMTU1LjY4IDM1OC45MiAxNTIuMjZRMzY4LjgyIDE0OC44NCAzODQuMyAxNDUuNDJaIi8+CiAgPC9nPgo8L3N2Zz4K"
+                style="max-height: 20px; max-width: 110px"
+              /><span style="flex: 1"></span><span>Write</span><span>Journal</span
+              ><span>Drills</span><span>Topics</span>
+            </div>
+            <div class="hero2">
+              <b>A calmer way to write better.</b><span></span><span style="width: 60%"></span>
+            </div>
+          </div>
+          <span class="lbl">Website</span>
+        </div>
+        <div class="m" style="background: #e6e8eb">
+          <div class="readme">
+            <div class="rh">
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZmZmZmZmIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgMjU2IiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj48dGl0bGU+U2VtYSBob3Jpem9udGFsIGxvZ288L3RpdGxlPgogIDx0aXRsZSBpZD0idGl0bGUiPlNlbWEgaG9yaXpvbnRhbCBsb2dvPC90aXRsZT4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyOCAwKSI+CiAgICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjggMTI4KSBzY2FsZSgxLjI1KSB0cmFuc2xhdGUoLTEyOCAtMTI4KSI+CiAgICAgIDxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik0xNzYgNTZDMTQwIDUyIDEwMCA2NCA3OCA5MkM1NiAxMjAgNjQgMTQ2IDg4IDE1NkMxMDQgMTYyIDEyMCAxNTggMTMyIDE0OEMxMTYgMTM2IDEwOCAxMjAgMTE0IDEwNEMxMjAgODggMTM2IDc4IDE1NiA3MkwxNzYgNjhaIi8+CiAgICAgIDxwYXRoIGZpbGw9IiNmZmZmZmYiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICAgIDwvZz4KICA8L2c+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjcwLjcgMCkiPgogICAgPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTgzLjk3IDc5LjcyIDcwLjQ3IDc2Ljg0IDgxLjE4IDY4LjQ3SDg0Ljc4TDg5LjgyIDEwOS43OEw4My42MSAxMTAuNUw2OC40IDgyLjc4TDcyLjkgODguMThRNjguMDQgODQuNzYgNjIuODYgODMuMjhRNTcuNjkgODEuNzkgNTEuNzUgODEuNzlRNDAuMDUgODEuNzkgMzMuODQgODYuNjVRMjcuNjMgOTEuNTEgMjcuNjMgMTAwLjI0UTI3LjYzIDEwNS45MSAzMC4xNSAxMDkuNzNRMzIuNjcgMTEzLjU2IDM3LjA4IDExNi4yMlE0MS40OSAxMTguODcgNDcuMTEgMTIwLjgxUTUyLjc0IDEyMi43NCA1OC44NiAxMjQuNzJRNjUuMDcgMTI2LjcgNzEuMjMgMTI5LjIyUTc3LjQgMTMxLjc0IDgyLjUzIDEzNS42MVE4Ny42NiAxMzkuNDggOTAuNzYgMTQ1LjUxUTkzLjg3IDE1MS41NCA5My44NyAxNjAuNDVROTMuODcgMTcyLjg3IDg3LjkzIDE4MS4xOVE4MS45OSAxODkuNTIgNzEuNSAxOTMuNzVRNjEuMDIgMTk3Ljk4IDQ3LjE2IDE5Ny45OFEzNy44IDE5Ny45OCAzMC40MiAxOTYuODVRMjMuMDQgMTk1LjczIDE1LjIxIDE5Mi42N0w3LjgzIDE1OS42NEgxNC42N0wzNi42MyAxOTIuNDlMMTkuMTcgMTgwLjg4UTI2LjQ2IDE4NC42NiAzMi4yNyAxODYuMzJRMzguMDcgMTg3Ljk5IDQ1LjA5IDE4Ny45OVE1NS4yNiAxODcuOTkgNjIuMTkgMTg1LjY1UTY5LjEyIDE4My4zMSA3Mi42OCAxNzguNDVRNzYuMjMgMTczLjU5IDc2LjIzIDE2Ni4yMVE3Ni4yMyAxNTkuNjQgNzMuMTIgMTU1LjM3UTcwLjAyIDE1MS4wOSA2NC44NCAxNDguMzRRNTkuNjcgMTQ1LjYgNTMuNSAxNDMuNjJRNDcuMzQgMTQxLjY0IDQxLjMxIDEzOS41N1EzNS4xOSAxMzcuNSAyOS43NCAxMzQuODlRMjQuMyAxMzIuMjggMjAuMTIgMTI4LjU1UTE1LjkzIDEyNC44MSAxMy41NCAxMTkuMzJRMTEuMTYgMTEzLjgzIDExLjE2IDEwNlExMS4xNiA5NS41NiAxNi4yNCA4OFEyMS4zMyA4MC40NCAzMC44NyA3Ni4zOVE0MC40MSA3Mi4zNCA1My40NiA3Mi4zNFE2MS45MiA3Mi4zNCA2OS4xNiA3NC4wOVE3Ni40MSA3NS44NSA4My45NyA3OS43MlogTTE0MS40OCAxMTQuMzdRMTUxLjY1IDExNC4zNyAxNTguNzEgMTE4LjY5UTE2NS43OCAxMjMuMDEgMTY5Ljc4IDEzMS4yOVExNzMuNzkgMTM5LjU3IDE3NC42IDE1MS40NUgxMTYuNTVWMTQzLjg5TDE2My44IDE0MkwxNTYuMjQgMTQ1Ljk2UTE1NS43OSAxMzguNTggMTUzLjkgMTMzLjVRMTUyLjAxIDEyOC40MSAxNDguNTkgMTI1Ljc1UTE0NS4xNyAxMjMuMSAxNDAuMDQgMTIzLjFRMTM0LjEgMTIzLjEgMTI5LjY0IDEyNi4yMVExMjUuMTkgMTI5LjMxIDEyMi43MiAxMzUuNzVRMTIwLjI0IDE0Mi4xOCAxMjAuMjQgMTUyLjA4UTEyMC4yNCAxNjIuNDMgMTIzLjk3IDE2OS41OVExMjcuNzEgMTc2Ljc0IDEzNC42NCAxODAuNTJRMTQxLjU3IDE4NC4zIDE1MS4wMiAxODQuM1ExNTQuOTggMTg0LjMgMTU4LjYyIDE4My40NFExNjIuMjcgMTgyLjU5IDE2NS43OCAxODAuOTNRMTY5LjI5IDE3OS4yNiAxNzIuNjIgMTc2LjkyTDE3NC42OSAxODEuMTVRMTY5Ljc0IDE4Ni41NSAxNjQuNDcgMTkwLjMzUTE1OS4yMSAxOTQuMTEgMTUzLjU0IDE5Ni4wNVExNDcuODcgMTk3Ljk4IDE0MS42NiAxOTcuOThRMTMwLjE0IDE5Ny45OCAxMjEuNDEgMTkyLjgxUTExMi42OCAxODcuNjMgMTA3Ljc3IDE3OC40NVExMDIuODcgMTY5LjI3IDEwMi44NyAxNTcuMzlRMTAyLjg3IDE0NS4zMyAxMDcuNSAxMzUuNTZRMTEyLjE0IDEyNS44IDEyMC43OCAxMjAuMDlRMTI5LjQyIDExNC4zNyAxNDEuNDggMTE0LjM3WiBNMjEzLjMgMTMxLjkyVjE4Ny41NEwyMjUuMDkgMTkxLjY4VjE5NkgxODIuNDNWMTkxLjY4TDE5NS41NyAxODcuMzZWMTM0LjcxUTE5My45NSAxMzIuOTEgMTkwLjg5IDEzMS4xNlExODcuODMgMTI5LjQgMTgyLjI1IDEyNy4xNVYxMjQuMThMMjA3IDExNC4zN0gyMDkuNTJaTTI2NC4wNiAxMzcuOTVWMTg3LjU0TDI3NS44NSAxOTEuNjhWMTk2SDIzNC41NFYxOTEuNjhMMjQ2LjMzIDE4Ny41NFYxNDMuMDhRMjQ2LjMzIDEzOC40IDI0NC40OCAxMzUuMzhRMjQyLjY0IDEzMi4zNyAyMzkuMTMgMTMwLjg4UTIzNS42MiAxMjkuNCAyMzAuNzYgMTI5LjRRMjI1LjA5IDEyOS40IDIxOS43OCAxMzEuMjlRMjE0LjQ3IDEzMy4xOCAyMTEuNzcgMTM2LjA2TDIwOC43MSAxMzIuMjhRMjE0LjExIDEyNi45NyAyMTguMzggMTIzLjQ2UTIyMi42NiAxMTkuOTUgMjI2LjQ0IDExOC4wMlEyMzAuMjIgMTE2LjA4IDIzNCAxMTUuMjJRMjM3Ljc4IDExNC4zNyAyNDIuMDEgMTE0LjM3UTI0OS44NCAxMTQuMzcgMjU0LjcgMTE3LjQ3UTI1OS41NiAxMjAuNTggMjYxLjgxIDEyNS44OVEyNjQuMDYgMTMxLjIgMjY0LjA2IDEzNy45NVpNMzE0LjgyIDE0MS42NFYxODcuMzZMMzI4LjE0IDE5MS42OFYxOTZIMjg1LjNWMTkxLjY4TDI5Ny4wOSAxODcuNTRWMTQzLjA4UTI5Ny4wOSAxMzguMzEgMjk1LjIgMTM1LjM0UTI5My4zMSAxMzIuMzcgMjg5Ljg1IDEzMC44OFEyODYuMzggMTI5LjQgMjgxLjQzIDEyOS40UTI3NS43NiAxMjkuNCAyNzAuNDUgMTMxLjI5UTI2NS4xNCAxMzMuMTggMjYyLjQ0IDEzNi4xNUwyNTkuMzggMTMyLjM3UTI2NC43OCAxMjYuOTcgMjY5LjA1IDEyMy41UTI3My4zMyAxMjAuMDQgMjc3LjE1IDExOC4wNlEyODAuOTggMTE2LjA4IDI4NC43MSAxMTUuMjJRMjg4LjQ1IDExNC4zNyAyOTIuNzcgMTE0LjM3UTMwNC4zOCAxMTQuMzcgMzA5LjYgMTIxLjM5UTMxNC44MiAxMjguNDEgMzE0LjgyIDE0MS42NFogTTM4NC4zIDE0NS40MiAzODQuNjYgMTUzLjE2UTM3NC40IDE1NS4yMyAzNjcuOTIgMTU3LjQ4UTM2MS40NCAxNTkuNzMgMzU3Ljg4IDE2Mi4xNlEzNTQuMzMgMTY0LjU5IDM1My4wMiAxNjcuMzRRMzUxLjcyIDE3MC4wOCAzNTEuNzIgMTczLjVRMzUxLjcyIDE3OS41MyAzNTUuMDUgMTgyLjU5UTM1OC4zOCAxODUuNjUgMzYzLjY5IDE4NS42NVEzNjcuODMgMTg1LjY1IDM3MS4yIDE4My42N1EzNzQuNTggMTgxLjY5IDM3Ni41NiAxNzguNVEzNzguNTQgMTc1LjMgMzc4LjU0IDE3MS40M1YxMzguNDlRMzc4LjU0IDEzMS43NCAzNzUuMjEgMTI3Ljk2UTM3MS44OCAxMjQuMTggMzYzLjk2IDEyNC4xOFEzNjAuODEgMTI0LjE4IDM1Ny4zOSAxMjQuOVEzNTMuOTcgMTI1LjYyIDM1MC44MiAxMjYuOTdMMzU1LjMyIDEyMS44NFEzNTQuODcgMTI1LjI2IDM1NC4yOCAxMjguMDVRMzUzLjcgMTMwLjg0IDM1Mi45OCAxMzIuODdRMzUyLjI2IDEzNC44OSAzNTEuMjcgMTM2LjI0UTM0OS44MyAxMzguMTMgMzQ3LjQ0IDEzOC45OVEzNDUuMDYgMTM5Ljg0IDM0Mi4yNyAxMzkuODRRMzM4Ljc2IDEzOS44NCAzMzYuNzggMTM4LjM2UTMzNC44IDEzNi44NyAzMzQuOCAxMzQuNTNRMzM0LjggMTMxLjM4IDMzNy44MSAxMjcuOTZRMzQwLjgzIDEyNC41NCAzNDUuOTYgMTIxLjU3UTM1MS4wOSAxMTguNiAzNTcuNTcgMTE2Ljc1UTM2NC4wNSAxMTQuOTEgMzcxLjA3IDExNC45MVEzODAuMzQgMTE0LjkxIDM4NS45MiAxMTcuN1EzOTEuNSAxMjAuNDkgMzkzLjkzIDEyNS42N1EzOTYuMzYgMTMwLjg0IDM5Ni4zNiAxMzguMTNWMTc4LjgxUTM5Ni4zNiAxODEuNTEgMzk3LjE3IDE4My4zMVEzOTcuOTggMTg1LjExIDM5OS41NSAxODYuMDFRNDAxLjEzIDE4Ni45MSA0MDMuNDcgMTg2LjkxUTQwNS40NSAxODYuOTEgNDA3LjcgMTg2LjI0UTQwOS45NSAxODUuNTYgNDEyLjIgMTg0LjNWMTg5LjdRNDA4LjA2IDE5My42NiA0MDMuNDIgMTk1LjczUTM5OC43OSAxOTcuOCAzOTQuNjUgMTk3LjhRMzg5LjYxIDE5Ny44IDM4Ni4xIDE5NS42NFEzODIuNTkgMTkzLjQ4IDM4MC44MyAxODkuM1EzNzkuMDggMTg1LjExIDM3OC45IDE3OS4zNUwzNzkuNjIgMTc4LjcyUTM3OC4yNyAxODQuNjYgMzc0Ljg5IDE4OC45OFEzNzEuNTIgMTkzLjMgMzY2Ljc1IDE5NS42NFEzNjEuOTggMTk3Ljk4IDM1Ni4yMiAxOTcuOThRMzQ2LjE0IDE5Ny45OCAzMzkuOTggMTkyLjY3UTMzMy44MSAxODcuMzYgMzMzLjgxIDE3Ny4xOVEzMzMuODEgMTcxLjg4IDMzNS45MiAxNjcuNTZRMzM4LjA0IDE2My4yNCAzNDMuNTMgMTU5LjQ2UTM0OS4wMiAxNTUuNjggMzU4LjkyIDE1Mi4yNlEzNjguODIgMTQ4Ljg0IDM4NC4zIDE0NS40MloiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="max-height: 26px; max-width: 180px"
+              />
+            </div>
+            <div>A calmer way to write better.</div>
+            <div class="badges"><i></i><i></i><i></i></div>
+            <div class="ln"></div>
+            <div class="ln" style="width: 70%"></div>
+            <div class="ln" style="width: 85%"></div>
+          </div>
+          <span class="lbl">GitHub README</span>
+        </div>
+        <div class="m" style="background: #e9e9ef">
+          <div class="social">
+            <div class="cover" style="background: #20272c"></div>
+            <div class="av">
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGFwcCBpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMjAyNzJjIi8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyNikgc2NhbGUoMS4xMykgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgPHBhdGggZmlsbD0iI2Y3ZjlmNCIgZD0iTTE3NiA1NkMxNDAgNTIgMTAwIDY0IDc4IDkyQzU2IDEyMCA2NCAxNDYgODggMTU2QzEwNCAxNjIgMTIwIDE1OCAxMzIgMTQ4QzExNiAxMzYgMTA4IDEyMCAxMTQgMTA0QzEyMCA4OCAxMzYgNzggMTU2IDcyTDE3NiA2OFoiLz4KICAgIDxwYXRoIGZpbGw9IiNmN2Y5ZjQiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="max-height: 42px; max-width: 50px"
+              />
+            </div>
+            <div class="meta"><b>Sema</b>@sema · A calmer way to write better.</div>
+          </div>
+          <span class="lbl">Social profile</span>
+        </div>
+        <div class="m" style="background: #eceff1">
+          <div class="tabbar">
+            <div class="tab">
+              <img
+                class=""
+                src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGFwcCBpY29uPC90aXRsZT4KICA8cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjU2IiBmaWxsPSIjMjAyNzJjIi8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyNikgc2NhbGUoMS4xMykgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgPHBhdGggZmlsbD0iI2Y3ZjlmNCIgZD0iTTE3NiA1NkMxNDAgNTIgMTAwIDY0IDc4IDkyQzU2IDEyMCA2NCAxNDYgODggMTU2QzEwNCAxNjIgMTIwIDE1OCAxMzIgMTQ4QzExNiAxMzYgMTA4IDEyMCAxMTQgMTA0QzEyMCA4OCAxMzYgNzggMTU2IDcyTDE3NiA2OFoiLz4KICAgIDxwYXRoIGZpbGw9IiNmN2Y5ZjQiIGQ9Ik04MCAyMDBDMTE2IDIwNCAxNTYgMTkyIDE3OCAxNjRDMjAwIDEzNiAxOTIgMTEwIDE2OCAxMDBDMTUyIDk0IDEzNiA5OCAxMjQgMTA4QzE0MCAxMjAgMTQ4IDEzNiAxNDIgMTUyQzEzNiAxNjggMTIwIDE3OCAxMDAgMTg0TDgwIDE4OFoiLz4KICA8L2c+Cjwvc3ZnPgo="
+                style="width: 16px; height: 16px; object-fit: contain"
+              />Sema — Home<span style="margin-left: auto">✕</span>
+            </div>
+            <div class="addr">https://sema.com</div>
+          </div>
+          <span class="lbl">Browser tab</span>
+        </div>
+        <div class="m" style="background: #d9d4cb">
+          <div class="bc">
+            <img
+              class=""
+              src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3NjAgMjU2IiB3aWR0aD0iNzYwIiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KICA8dGl0bGUgaWQ9InRpdGxlIj5TZW1hIGhvcml6b250YWwgbG9nbzwvdGl0bGU+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjggMCkiPgogICAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTI4IDEyOCkgc2NhbGUoMS4yNSkgdHJhbnNsYXRlKC0xMjggLTEyOCkiPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgICA8cGF0aCBmaWxsPSIjMjAyNzJjIiBkPSJNODAgMjAwQzExNiAyMDQgMTU2IDE5MiAxNzggMTY0QzIwMCAxMzYgMTkyIDExMCAxNjggMTAwQzE1MiA5NCAxMzYgOTggMTI0IDEwOEMxNDAgMTIwIDE0OCAxMzYgMTQyIDE1MkMxMzYgMTY4IDEyMCAxNzggMTAwIDE4NEw4MCAxODhaIi8+CiAgICA8L2c+CiAgPC9nPgogIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI3MC43IDApIj4KICAgIDxwYXRoIGZpbGw9IiMyMDI3MmMiIGQ9Ik04My45NyA3OS43MiA3MC40NyA3Ni44NCA4MS4xOCA2OC40N0g4NC43OEw4OS44MiAxMDkuNzhMODMuNjEgMTEwLjVMNjguNCA4Mi43OEw3Mi45IDg4LjE4UTY4LjA0IDg0Ljc2IDYyLjg2IDgzLjI4UTU3LjY5IDgxLjc5IDUxLjc1IDgxLjc5UTQwLjA1IDgxLjc5IDMzLjg0IDg2LjY1UTI3LjYzIDkxLjUxIDI3LjYzIDEwMC4yNFEyNy42MyAxMDUuOTEgMzAuMTUgMTA5LjczUTMyLjY3IDExMy41NiAzNy4wOCAxMTYuMjJRNDEuNDkgMTE4Ljg3IDQ3LjExIDEyMC44MVE1Mi43NCAxMjIuNzQgNTguODYgMTI0LjcyUTY1LjA3IDEyNi43IDcxLjIzIDEyOS4yMlE3Ny40IDEzMS43NCA4Mi41MyAxMzUuNjFRODcuNjYgMTM5LjQ4IDkwLjc2IDE0NS41MVE5My44NyAxNTEuNTQgOTMuODcgMTYwLjQ1UTkzLjg3IDE3Mi44NyA4Ny45MyAxODEuMTlRODEuOTkgMTg5LjUyIDcxLjUgMTkzLjc1UTYxLjAyIDE5Ny45OCA0Ny4xNiAxOTcuOThRMzcuOCAxOTcuOTggMzAuNDIgMTk2Ljg1UTIzLjA0IDE5NS43MyAxNS4yMSAxOTIuNjdMNy44MyAxNTkuNjRIMTQuNjdMMzYuNjMgMTkyLjQ5TDE5LjE3IDE4MC44OFEyNi40NiAxODQuNjYgMzIuMjcgMTg2LjMyUTM4LjA3IDE4Ny45OSA0NS4wOSAxODcuOTlRNTUuMjYgMTg3Ljk5IDYyLjE5IDE4NS42NVE2OS4xMiAxODMuMzEgNzIuNjggMTc4LjQ1UTc2LjIzIDE3My41OSA3Ni4yMyAxNjYuMjFRNzYuMjMgMTU5LjY0IDczLjEyIDE1NS4zN1E3MC4wMiAxNTEuMDkgNjQuODQgMTQ4LjM0UTU5LjY3IDE0NS42IDUzLjUgMTQzLjYyUTQ3LjM0IDE0MS42NCA0MS4zMSAxMzkuNTdRMzUuMTkgMTM3LjUgMjkuNzQgMTM0Ljg5UTI0LjMgMTMyLjI4IDIwLjEyIDEyOC41NVExNS45MyAxMjQuODEgMTMuNTQgMTE5LjMyUTExLjE2IDExMy44MyAxMS4xNiAxMDZRMTEuMTYgOTUuNTYgMTYuMjQgODhRMjEuMzMgODAuNDQgMzAuODcgNzYuMzlRNDAuNDEgNzIuMzQgNTMuNDYgNzIuMzRRNjEuOTIgNzIuMzQgNjkuMTYgNzQuMDlRNzYuNDEgNzUuODUgODMuOTcgNzkuNzJaIE0xNDEuNDggMTE0LjM3UTE1MS42NSAxMTQuMzcgMTU4LjcxIDExOC42OVExNjUuNzggMTIzLjAxIDE2OS43OCAxMzEuMjlRMTczLjc5IDEzOS41NyAxNzQuNiAxNTEuNDVIMTE2LjU1VjE0My44OUwxNjMuOCAxNDJMMTU2LjI0IDE0NS45NlExNTUuNzkgMTM4LjU4IDE1My45IDEzMy41UTE1Mi4wMSAxMjguNDEgMTQ4LjU5IDEyNS43NVExNDUuMTcgMTIzLjEgMTQwLjA0IDEyMy4xUTEzNC4xIDEyMy4xIDEyOS42NCAxMjYuMjFRMTI1LjE5IDEyOS4zMSAxMjIuNzIgMTM1Ljc1UTEyMC4yNCAxNDIuMTggMTIwLjI0IDE1Mi4wOFExMjAuMjQgMTYyLjQzIDEyMy45NyAxNjkuNTlRMTI3LjcxIDE3Ni43NCAxMzQuNjQgMTgwLjUyUTE0MS41NyAxODQuMyAxNTEuMDIgMTg0LjNRMTU0Ljk4IDE4NC4zIDE1OC42MiAxODMuNDRRMTYyLjI3IDE4Mi41OSAxNjUuNzggMTgwLjkzUTE2OS4yOSAxNzkuMjYgMTcyLjYyIDE3Ni45MkwxNzQuNjkgMTgxLjE1UTE2OS43NCAxODYuNTUgMTY0LjQ3IDE5MC4zM1ExNTkuMjEgMTk0LjExIDE1My41NCAxOTYuMDVRMTQ3Ljg3IDE5Ny45OCAxNDEuNjYgMTk3Ljk4UTEzMC4xNCAxOTcuOTggMTIxLjQxIDE5Mi44MVExMTIuNjggMTg3LjYzIDEwNy43NyAxNzguNDVRMTAyLjg3IDE2OS4yNyAxMDIuODcgMTU3LjM5UTEwMi44NyAxNDUuMzMgMTA3LjUgMTM1LjU2UTExMi4xNCAxMjUuOCAxMjAuNzggMTIwLjA5UTEyOS40MiAxMTQuMzcgMTQxLjQ4IDExNC4zN1ogTTIxMy4zIDEzMS45MlYxODcuNTRMMjI1LjA5IDE5MS42OFYxOTZIMTgyLjQzVjE5MS42OEwxOTUuNTcgMTg3LjM2VjEzNC43MVExOTMuOTUgMTMyLjkxIDE5MC44OSAxMzEuMTZRMTg3LjgzIDEyOS40IDE4Mi4yNSAxMjcuMTVWMTI0LjE4TDIwNyAxMTQuMzdIMjA5LjUyWk0yNjQuMDYgMTM3Ljk1VjE4Ny41NEwyNzUuODUgMTkxLjY4VjE5NkgyMzQuNTRWMTkxLjY4TDI0Ni4zMyAxODcuNTRWMTQzLjA4UTI0Ni4zMyAxMzguNCAyNDQuNDggMTM1LjM4UTI0Mi42NCAxMzIuMzcgMjM5LjEzIDEzMC44OFEyMzUuNjIgMTI5LjQgMjMwLjc2IDEyOS40UTIyNS4wOSAxMjkuNCAyMTkuNzggMTMxLjI5UTIxNC40NyAxMzMuMTggMjExLjc3IDEzNi4wNkwyMDguNzEgMTMyLjI4UTIxNC4xMSAxMjYuOTcgMjE4LjM4IDEyMy40NlEyMjIuNjYgMTE5Ljk1IDIyNi40NCAxMTguMDJRMjMwLjIyIDExNi4wOCAyMzQgMTE1LjIyUTIzNy43OCAxMTQuMzcgMjQyLjAxIDExNC4zN1EyNDkuODQgMTE0LjM3IDI1NC43IDExNy40N1EyNTkuNTYgMTIwLjU4IDI2MS44MSAxMjUuODlRMjY0LjA2IDEzMS4yIDI2NC4wNiAxMzcuOTVaTTMxNC44MiAxNDEuNjRWMTg3LjM2TDMyOC4xNCAxOTEuNjhWMTk2SDI4NS4zVjE5MS42OEwyOTcuMDkgMTg3LjU0VjE0My4wOFEyOTcuMDkgMTM4LjMxIDI5NS4yIDEzNS4zNFEyOTMuMzEgMTMyLjM3IDI4OS44NSAxMzAuODhRMjg2LjM4IDEyOS40IDI4MS40MyAxMjkuNFEyNzUuNzYgMTI5LjQgMjcwLjQ1IDEzMS4yOVEyNjUuMTQgMTMzLjE4IDI2Mi40NCAxMzYuMTVMMjU5LjM4IDEzMi4zN1EyNjQuNzggMTI2Ljk3IDI2OS4wNSAxMjMuNVEyNzMuMzMgMTIwLjA0IDI3Ny4xNSAxMTguMDZRMjgwLjk4IDExNi4wOCAyODQuNzEgMTE1LjIyUTI4OC40NSAxMTQuMzcgMjkyLjc3IDExNC4zN1EzMDQuMzggMTE0LjM3IDMwOS42IDEyMS4zOVEzMTQuODIgMTI4LjQxIDMxNC44MiAxNDEuNjRaIE0zODQuMyAxNDUuNDIgMzg0LjY2IDE1My4xNlEzNzQuNCAxNTUuMjMgMzY3LjkyIDE1Ny40OFEzNjEuNDQgMTU5LjczIDM1Ny44OCAxNjIuMTZRMzU0LjMzIDE2NC41OSAzNTMuMDIgMTY3LjM0UTM1MS43MiAxNzAuMDggMzUxLjcyIDE3My41UTM1MS43MiAxNzkuNTMgMzU1LjA1IDE4Mi41OVEzNTguMzggMTg1LjY1IDM2My42OSAxODUuNjVRMzY3LjgzIDE4NS42NSAzNzEuMiAxODMuNjdRMzc0LjU4IDE4MS42OSAzNzYuNTYgMTc4LjVRMzc4LjU0IDE3NS4zIDM3OC41NCAxNzEuNDNWMTM4LjQ5UTM3OC41NCAxMzEuNzQgMzc1LjIxIDEyNy45NlEzNzEuODggMTI0LjE4IDM2My45NiAxMjQuMThRMzYwLjgxIDEyNC4xOCAzNTcuMzkgMTI0LjlRMzUzLjk3IDEyNS42MiAzNTAuODIgMTI2Ljk3TDM1NS4zMiAxMjEuODRRMzU0Ljg3IDEyNS4yNiAzNTQuMjggMTI4LjA1UTM1My43IDEzMC44NCAzNTIuOTggMTMyLjg3UTM1Mi4yNiAxMzQuODkgMzUxLjI3IDEzNi4yNFEzNDkuODMgMTM4LjEzIDM0Ny40NCAxMzguOTlRMzQ1LjA2IDEzOS44NCAzNDIuMjcgMTM5Ljg0UTMzOC43NiAxMzkuODQgMzM2Ljc4IDEzOC4zNlEzMzQuOCAxMzYuODcgMzM0LjggMTM0LjUzUTMzNC44IDEzMS4zOCAzMzcuODEgMTI3Ljk2UTM0MC44MyAxMjQuNTQgMzQ1Ljk2IDEyMS41N1EzNTEuMDkgMTE4LjYgMzU3LjU3IDExNi43NVEzNjQuMDUgMTE0LjkxIDM3MS4wNyAxMTQuOTFRMzgwLjM0IDExNC45MSAzODUuOTIgMTE3LjdRMzkxLjUgMTIwLjQ5IDM5My45MyAxMjUuNjdRMzk2LjM2IDEzMC44NCAzOTYuMzYgMTM4LjEzVjE3OC44MVEzOTYuMzYgMTgxLjUxIDM5Ny4xNyAxODMuMzFRMzk3Ljk4IDE4NS4xMSAzOTkuNTUgMTg2LjAxUTQwMS4xMyAxODYuOTEgNDAzLjQ3IDE4Ni45MVE0MDUuNDUgMTg2LjkxIDQwNy43IDE4Ni4yNFE0MDkuOTUgMTg1LjU2IDQxMi4yIDE4NC4zVjE4OS43UTQwOC4wNiAxOTMuNjYgNDAzLjQyIDE5NS43M1EzOTguNzkgMTk3LjggMzk0LjY1IDE5Ny44UTM4OS42MSAxOTcuOCAzODYuMSAxOTUuNjRRMzgyLjU5IDE5My40OCAzODAuODMgMTg5LjNRMzc5LjA4IDE4NS4xMSAzNzguOSAxNzkuMzVMMzc5LjYyIDE3OC43MlEzNzguMjcgMTg0LjY2IDM3NC44OSAxODguOThRMzcxLjUyIDE5My4zIDM2Ni43NSAxOTUuNjRRMzYxLjk4IDE5Ny45OCAzNTYuMjIgMTk3Ljk4UTM0Ni4xNCAxOTcuOTggMzM5Ljk4IDE5Mi42N1EzMzMuODEgMTg3LjM2IDMzMy44MSAxNzcuMTlRMzMzLjgxIDE3MS44OCAzMzUuOTIgMTY3LjU2UTMzOC4wNCAxNjMuMjQgMzQzLjUzIDE1OS40NlEzNDkuMDIgMTU1LjY4IDM1OC45MiAxNTIuMjZRMzY4LjgyIDE0OC44NCAzODQuMyAxNDUuNDJaIi8+CiAgPC9nPgo8L3N2Zz4K"
+              style="max-height: 34px; max-width: 170px"
+            />
+            <div class="t"><b>Alex Morgan</b><br />Founder<br />alex@sema.com</div>
+          </div>
+          <div class="bc2" style="background: #20272c">
+            <img
+              class=""
+              src="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZmZmZmZmIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj48dGl0bGU+U2VtYSBzeW1ib2w8L3RpdGxlPgogIDx0aXRsZSBpZD0idGl0bGUiPlNlbWEgc3ltYm9sPC90aXRsZT4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjggMTI4KSBzY2FsZSgxLjI1KSB0cmFuc2xhdGUoLTEyOCAtMTI4KSI+CiAgICA8cGF0aCBmaWxsPSIjZmZmZmZmIiBkPSJNMTc2IDU2QzE0MCA1MiAxMDAgNjQgNzggOTJDNTYgMTIwIDY0IDE0NiA4OCAxNTZDMTA0IDE2MiAxMjAgMTU4IDEzMiAxNDhDMTE2IDEzNiAxMDggMTIwIDExNCAxMDRDMTIwIDg4IDEzNiA3OCAxNTYgNzJMMTc2IDY4WiIvPgogICAgPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTgwIDIwMEMxMTYgMjA0IDE1NiAxOTIgMTc4IDE2NEMyMDAgMTM2IDE5MiAxMTAgMTY4IDEwMEMxNTIgOTQgMTM2IDk4IDEyNCAxMDhDMTQwIDEyMCAxNDggMTM2IDE0MiAxNTJDMTM2IDE2OCAxMjAgMTc4IDEwMCAxODRMODAgMTg4WiIvPgogIDwvZz4KPC9zdmc+Cg=="
+              style="max-height: 60px; max-width: 120px"
+            />
+          </div>
+          <span class="lbl">Business cards</span>
+        </div>
+      </div>
+      <div class="foot"><span>Sema — Sema logo</span><span>4</span></div>
+    </section>
+    <section class="slide">
+      <div class="kicker">Next steps</div>
+      <h2>Notes</h2>
+      <p class="idea">
+        Quote S — distinctive at app-icon size, editorial without being nostalgic, and specific to a
+        writing tool rather than an AI chatbot.
+      </p>
+      <ul class="rat" style="margin-top: 30px">
+        <li>Primary lockup: sema-horizontal.svg.</li>
+        <li>Keep clear space of 0.25 × symbol height on all sides.</li>
+        <li>Run a trademark and reverse-image search before launch.</li>
+        <li>Use the white versions on Ink and the Ink versions on Paper.</li>
+      </ul>
+      <div class="foot"><span>Sema — Sema logo</span><span>5</span></div>
+    </section>
+  </body>
+</html>

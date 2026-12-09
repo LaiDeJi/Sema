@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { ConnectionView } from '@sema/shared'
 import { usesFallbackCopy } from '../../lib/languages'
 import { preferredScrollBehavior } from '../../lib/motion'
+import { BrandLockup } from '../brand/brand-lockup'
 import { ConnectionSummary } from '../connection/connection-summary'
 import { ProviderForm } from '../connection/provider-form'
 import { LanguagePicker } from './language-picker'
@@ -56,9 +57,7 @@ export function OnboardingScreen({
     <div className="quiet-scroll h-full overflow-auto bg-desk">
       <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col justify-center px-6 pb-[60px] pt-9">
         <div className="mb-[22px] flex items-center justify-between gap-3">
-          <p className="text-[18px] italic" translate="no">
-            Sema
-          </p>
+          <BrandLockup />
           <LanguagePicker value={uiLanguage} onChange={onUiLanguageChange} />
         </div>
 

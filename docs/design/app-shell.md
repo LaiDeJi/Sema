@@ -34,8 +34,12 @@ custom minimize, maximize, or close controls are added.
 - The rail's width, padding, and labels animate over 220ms; the label fades with
   the width. `prefers-reduced-motion` removes the transition.
 - Ground is `--surface-bar` with a 1px `--line` right border (#2).
-- There is no rail header and no wordmark. The control stays in one fixed spot
-  beside the macOS traffic lights whether the rail is expanded or collapsed.
+- A 36px brand row opens the rail above the five items: the horizontal lockup
+  at 208px, the symbol at 64px. The active profile stays in the foot card, not
+  in the brand row. The row clips its lockup while the rail width animates, so
+  the mark never paints over the adjacent surface. The control stays in one
+  fixed spot beside the macOS traffic lights whether the rail is expanded or
+  collapsed.
 - Five items at 13px with an 8px rhythm, each with its own line icon in both
   rail states: **写作 · 写作记录 · 错题本 (with a tabular count) · 专项练习 ·
   选题**. The 错题本 badge counts all-time non-excluded `issue` events, matching
@@ -153,8 +157,8 @@ is not normative.
 - The rail labels, title-bar control, and foot-card labels are chrome and
   follow the profile's UI language (#2, #3, #4, #12). #2 gives the Chinese
   labels; the English navigation labels are written during implementation, with
-  `en` as the fallback. Onboarding keeps the brand string `Sema` in its own
-  header; the rail does not repeat it.
+  `en` as the fallback. Onboarding and the rail use the same brand lockup; the
+  rail switches to the symbol when collapsed.
 
 ## Runs, notices, and quit
 
