@@ -173,8 +173,8 @@ export interface ConnectionApi {
   /**
    * Ensures the saved record's model catalog: lazily probes with the stored
    * key only when it has no current catalog, or probes and rewrites anyway
-   * when `force` is set (Settings opening its connection tab). A failure
-   * changes nothing, so the next form, picker, or tab open retries.
+   * when a caller forces a refresh on open. A failure changes nothing, so
+   * the next form, picker, or open retries.
    */
   ensureCatalog(request?: ConnectionCatalogRequest): Promise<ConnectionCatalogResult | null>
   /** `测试连接` / `重试`: re-probes the saved record and stamps the result. */

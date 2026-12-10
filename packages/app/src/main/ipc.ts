@@ -31,7 +31,7 @@ import {
   type ProfileSettings
 } from '@sema/shared'
 import { createConnectionStore } from './connection/connections-store'
-import { ensureConnectionCatalog } from './connection/catalog'
+import { syncConnectionCatalog } from './connection/catalog'
 import { probeModels, type FetchLike } from './connection/probe'
 import {
   ConnectionSaveError,
@@ -308,7 +308,7 @@ export function registerIpc(): void {
         const upgraded = await loadUpgradedConnection()
         if (!upgraded.record) return null
 
-        const result = await ensureConnectionCatalog(
+        const result = await syncConnectionCatalog(
           upgraded.record,
           {
             writeRecord: (record) => connectionStore.save(record),

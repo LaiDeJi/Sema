@@ -33,6 +33,7 @@ function renderStatic(view: ConnectionView | null): string {
   return renderToStaticMarkup(
     <ConnectionSettingsSection
       connection={view}
+      visible={false}
       focus={null}
       request={0}
       onConnectionChanged={noop}
@@ -89,6 +90,7 @@ describe('Settings 模型与连接 summary', () => {
   })
 })
 
+// Partial SemaApi stub: the section and catalog wrapper only read connection.ensureCatalog.
 function stubEnsureCatalog(impl: () => Promise<unknown>) {
   const ensureCatalog = vi.fn(impl)
   Object.defineProperty(window, 'sema', {
@@ -215,6 +217,40 @@ describe('ConnectionSettingsSection auto-fetch on open', () => {
       resolveProbe(null)
       await Promise.resolve()
     })
+  })
+
+  it('consumes the entry when no connection exists yet, so a mid-entry save does not fetch', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.resolve(null))
+    const { rerender } = render(section(null, true))
+    await flushEffects()
+    expect(ensureCatalog).not.toHaveBeenCalled()
+
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).not.toHaveBeenCalled()
+
+    rerender(section(connection, false))
+    await flushEffects()
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('consumes the entry when the remote key is missing, so saving it mid-entry does not fetch', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.resolve(null))
+    const { rerender } = render(section({ ...connection, hasKey: false }, true))
+    await flushEffects()
+    expect(ensureCatalog).not.toHaveBeenCalled()
+
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).not.toHaveBeenCalled()
+
+    rerender(section(connection, false))
+    await flushEffects()
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
   })
 
   it('swallows a failed fetch silently and retries on the next entry', async () => {

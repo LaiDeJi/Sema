@@ -30,12 +30,14 @@ const cleanDraft = Array.from({ length: 100 }, (_, index) =>
 ).join(' ')
 let feedbackCalls = 0
 let discussionCalls = 0
+let modelsCalls = 0
 /** Set by the driver so the full-surface review loading state is observable. */
 let feedbackDelayMs = 0
 /** The next correctness response is clean, for the congrats stage. */
 let zeroIssueFeedback = false
 const feedbackServer = createServer((request, response) => {
   if (request.method === 'GET' && (request.url ?? '').endsWith('/models')) {
+    modelsCalls += 1
     response.writeHead(200, { 'content-type': 'application/json' })
     response.end(JSON.stringify({ data: [{ id: 'mock-model', object: 'model' }] }))
     return
@@ -1055,6 +1057,39 @@ check(
   'the Settings window exposes Current profile, Model & connection, and Logs'
 )
 await screenshot('settings-window')
+const modelsBeforeConnectionTab = modelsCalls
+const clickSettingsTab = async (label: string): Promise<boolean> =>
+  evaluate<boolean>(`(() => {
+    const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+    const button = dialog
+      ? [...dialog.querySelectorAll('nav button')].find(
+          (entry) => (entry.innerText || '').trim() === '${label}'
+        )
+      : null;
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`)
+check(await clickSettingsTab('模型与连接'), 'the Model & connection tab opens')
+for (let attempt = 0; attempt < 50 && modelsCalls === modelsBeforeConnectionTab; attempt += 1) {
+  await sleep(100)
+}
+check(
+  modelsCalls === modelsBeforeConnectionTab + 1,
+  'opening Model & connection fetches models once',
+  String(modelsCalls)
+)
+await sleep(300)
+await clickSettingsTab('当前档案')
+await clickSettingsTab('模型与连接')
+for (let attempt = 0; attempt < 50 && modelsCalls === modelsBeforeConnectionTab + 1; attempt += 1) {
+  await sleep(100)
+}
+check(
+  modelsCalls === modelsBeforeConnectionTab + 2,
+  'reopening Model & connection fetches models again',
+  String(modelsCalls)
+)
 const closedSettings = await evaluate<boolean>(`(() => {
   const button = document.querySelector('[role="dialog"][aria-modal="true"] button[aria-label="关闭设置"]');
   if (!button) return false;

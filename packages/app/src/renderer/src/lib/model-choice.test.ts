@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
 import {
+  canAutoFetchModelCatalog,
   chooseDefaultModel,
   effortLabel,
   looksNonChatModel,
@@ -40,6 +41,18 @@ describe('saved model catalog hydration', () => {
     expect(savedModelCatalog({ modelCatalog: { models: ['deepseek-chat'] } })).toEqual([
       'deepseek-chat'
     ])
+  })
+})
+
+describe('auto-fetch catalog guard', () => {
+  it('allows a saved connection with its key and a local one without', () => {
+    expect(canAutoFetchModelCatalog({ requiresKey: true, hasKey: true })).toBe(true)
+    expect(canAutoFetchModelCatalog({ requiresKey: false, hasKey: false })).toBe(true)
+  })
+
+  it('skips no connection and a remote connection without its key', () => {
+    expect(canAutoFetchModelCatalog(null)).toBe(false)
+    expect(canAutoFetchModelCatalog({ requiresKey: true, hasKey: false })).toBe(false)
   })
 })
 

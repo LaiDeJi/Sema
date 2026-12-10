@@ -31,7 +31,13 @@ import {
   type AdvancedDraftError,
   type AdvancedPayload
 } from '../../lib/connection-form'
-import { chooseDefaultModel, effortLabel, savedModelCatalog } from '../../lib/model-choice'
+import { requestConnectionCatalog } from '../../lib/connection-catalog'
+import {
+  canAutoFetchModelCatalog,
+  chooseDefaultModel,
+  effortLabel,
+  savedModelCatalog
+} from '../../lib/model-choice'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
@@ -226,10 +232,12 @@ export function ProviderForm({
   // A record saved before the non-secret catalog existed still has its key.
   // Opening Settings is enough to backfill the picker; `获取模型列表` remains
   // the manual refresh, and a failure changes nothing so reopening retries.
+  // The probe itself is shared with the section's forced open-fetch through
+  // requestConnectionCatalog, so mounting both in one commit probes once.
   useEffect(() => {
     if (mode !== 'settings') return
     if (!connection || savedModelCatalog(connection) !== null) return
-    if (connection.requiresKey && !connection.hasKey) return
+    if (!canAutoFetchModelCatalog(connection)) return
     if (autoCatalogRef.current) return
     autoCatalogRef.current = true
 
@@ -237,7 +245,7 @@ export function ProviderForm({
     const token = ++probeTokenRef.current
     void (async () => {
       try {
-        const result = await window.sema.connection.ensureCatalog()
+        const result = await requestConnectionCatalog()
         if (cancelled || token !== probeTokenRef.current) return
         const models = result?.connection.modelCatalog?.models ?? []
         if (result !== null && models.length > 0) {

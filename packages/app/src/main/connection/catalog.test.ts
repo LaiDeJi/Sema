@@ -6,7 +6,7 @@ import {
   type ProbeResult
 } from '@sema/shared'
 import {
-  ensureConnectionCatalog,
+  syncConnectionCatalog,
   type ConnectionCatalogDeps,
   type ConnectionCatalogSecretStore
 } from './catalog'
@@ -52,13 +52,13 @@ function setup(options: { record?: ConnectionRecord; key?: string | null; probes
   return { deps, state, operations }
 }
 
-describe('lazy connection catalog backfill', () => {
+describe('connection catalog sync', () => {
   it('probes with the stored key and commits the non-secret list', async () => {
     const env = setup({
       probes: [{ kind: 'ok', models: ['hy4-flash-free', 'hy4-pro'], resolvedBaseUrl: null }]
     })
 
-    const result = await ensureConnectionCatalog(env.state.record, env.deps)
+    const result = await syncConnectionCatalog(env.state.record, env.deps)
 
     expect(env.operations).toEqual(['probe', 'commit'])
     expect(result.changed).toBe(true)
@@ -72,10 +72,10 @@ describe('lazy connection catalog backfill', () => {
     const env = setup({
       probes: [{ kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null }]
     })
-    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    const first = await syncConnectionCatalog(env.state.record, env.deps)
     env.operations.length = 0
 
-    const second = await ensureConnectionCatalog(first.record, env.deps)
+    const second = await syncConnectionCatalog(first.record, env.deps)
 
     expect(second.changed).toBe(false)
     expect(second.probe).toBeNull()
@@ -87,18 +87,26 @@ describe('lazy connection catalog backfill', () => {
     const env = setup({
       probes: [
         { kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null },
-        { kind: 'ok', models: ['hy4-flash-free', 'hy4-pro'], resolvedBaseUrl: null }
+        {
+          kind: 'ok',
+          models: ['hy4-flash-free', 'hy4-pro'],
+          resolvedBaseUrl: 'https://opencode.ai/inference/go/openai/v1'
+        }
       ]
     })
-    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    const first = await syncConnectionCatalog(env.state.record, env.deps)
     env.operations.length = 0
 
-    const forced = await ensureConnectionCatalog(first.record, env.deps, { force: true })
+    const forced = await syncConnectionCatalog(first.record, env.deps, { force: true })
 
     expect(env.operations).toEqual(['probe', 'commit'])
     expect(forced.changed).toBe(true)
     expect(forced.probe?.kind).toBe('ok')
     expect(forced.record.modelCatalog?.models).toEqual(['hy4-flash-free', 'hy4-pro'])
+    // The forced probe keeps the /v1 alternate it proved, like 测试连接…
+    expect(forced.record.resolvedBaseUrl).toBe('https://opencode.ai/inference/go/openai/v1')
+    // …and never restamps verification: a catalog sync is not a verify.
+    expect(forced.record.verifiedAt).toBe(first.record.verifiedAt)
     expect(connectionCatalogIsCurrent(forced.record)).toBe(true)
   })
 
@@ -109,10 +117,10 @@ describe('lazy connection catalog backfill', () => {
         { kind: 'unreachable' }
       ]
     })
-    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    const first = await syncConnectionCatalog(env.state.record, env.deps)
     env.operations.length = 0
 
-    const forced = await ensureConnectionCatalog(first.record, env.deps, { force: true })
+    const forced = await syncConnectionCatalog(first.record, env.deps, { force: true })
 
     expect(env.operations).toEqual(['probe'])
     expect(forced.changed).toBe(false)
@@ -135,7 +143,7 @@ describe('lazy connection catalog backfill', () => {
     })
     expect(connectionCatalogIsCurrent(current)).toBe(true)
 
-    const forced = await ensureConnectionCatalog(current, env.deps, { force: true })
+    const forced = await syncConnectionCatalog(current, env.deps, { force: true })
 
     expect(forced.probe).toEqual({ kind: 'missing-key' })
     expect(forced.changed).toBe(false)
@@ -153,18 +161,18 @@ describe('lazy connection catalog backfill', () => {
     })
     const before = env.state.record
 
-    const denied = await ensureConnectionCatalog(env.state.record, env.deps)
+    const denied = await syncConnectionCatalog(env.state.record, env.deps)
     expect(denied.probe).toEqual({ kind: 'auth', status: 401 })
     expect(denied.changed).toBe(false)
     expect(env.state.record).toEqual(before)
 
-    const offline = await ensureConnectionCatalog(env.state.record, env.deps)
+    const offline = await syncConnectionCatalog(env.state.record, env.deps)
     expect(offline.probe).toEqual({ kind: 'unreachable' })
     expect(offline.changed).toBe(false)
     expect(env.state.record).toEqual(before)
     expect(env.operations).toEqual(['probe', 'probe'])
 
-    const recovered = await ensureConnectionCatalog(env.state.record, env.deps)
+    const recovered = await syncConnectionCatalog(env.state.record, env.deps)
     expect(recovered.changed).toBe(true)
     expect(recovered.record.modelCatalog?.models).toEqual(['hy4-flash-free'])
     expect(env.operations).toEqual(['probe', 'probe', 'probe', 'commit'])
@@ -177,10 +185,10 @@ describe('lazy connection catalog backfill', () => {
         { kind: 'ok', models: ['new-model'], resolvedBaseUrl: null }
       ]
     })
-    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    const first = await syncConnectionCatalog(env.state.record, env.deps)
     const changed = { ...first.record, headers: { 'x-tenant': 'sema' } }
 
-    const refreshed = await ensureConnectionCatalog(changed, env.deps)
+    const refreshed = await syncConnectionCatalog(changed, env.deps)
 
     expect(refreshed.changed).toBe(true)
     expect(refreshed.record.modelCatalog?.models).toEqual(['new-model'])
@@ -194,7 +202,7 @@ describe('lazy connection catalog backfill', () => {
       probes: [{ kind: 'ok', models: ['never'], resolvedBaseUrl: null }]
     })
 
-    const result = await ensureConnectionCatalog(env.state.record, env.deps)
+    const result = await syncConnectionCatalog(env.state.record, env.deps)
 
     expect(result.probe).toEqual({ kind: 'missing-key' })
     expect(result.changed).toBe(false)
@@ -214,7 +222,7 @@ describe('lazy connection catalog backfill', () => {
       probes: [{ kind: 'ok', models: ['llama3.2'], resolvedBaseUrl: null }]
     })
 
-    const result = await ensureConnectionCatalog(local, env.deps)
+    const result = await syncConnectionCatalog(local, env.deps)
 
     expect(result.changed).toBe(true)
     expect(result.record.modelCatalog?.models).toEqual(['llama3.2'])
@@ -254,12 +262,12 @@ describe('lazy connection catalog backfill', () => {
     expect(upgraded.record).not.toHaveProperty('modelCatalog')
     expect(operations).toEqual(['upgrade'])
 
-    const denied = await ensureConnectionCatalog(upgraded.record!, env.deps)
+    const denied = await syncConnectionCatalog(upgraded.record!, env.deps)
     expect(denied.probe).toEqual({ kind: 'auth', status: 401 })
     expect(denied.changed).toBe(false)
     expect(env.state.record).not.toHaveProperty('modelCatalog')
 
-    const result = await ensureConnectionCatalog(env.state.record, env.deps)
+    const result = await syncConnectionCatalog(env.state.record, env.deps)
     expect(result.changed).toBe(true)
     expect(result.record.credentialVersion).toBe('gen-new')
     expect(result.record.modelCatalog?.models).toEqual(['hy4-flash-free'])

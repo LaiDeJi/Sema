@@ -21,6 +21,17 @@ export function savedModelCatalog(
   return models !== undefined && models.length > 0 ? models : null
 }
 
+/**
+ * Cheap renderer pre-check for an automatic catalog probe. Main re-checks
+ * authoritatively against the stored key before any network call; this only
+ * spares a pointless round trip for no connection or a keyless remote one.
+ */
+export function canAutoFetchModelCatalog(
+  connection: Pick<ConnectionView, 'requiresKey' | 'hasKey'> | null
+): boolean {
+  return connection !== null && (!connection.requiresKey || connection.hasKey)
+}
+
 /** The first plausible text model, falling back to the endpoint's first entry. */
 export function chooseDefaultModel(models: readonly string[]): string | undefined {
   return models.find((model) => !looksNonChatModel(model)) ?? models[0]

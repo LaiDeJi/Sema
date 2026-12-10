@@ -137,6 +137,8 @@ export function SettingsWindow({
     }
   }, [])
 
+  const connectionVisible = active === 'connection'
+
   return (
     <div
       className="fixed inset-0 z-[120] grid place-items-center bg-ink/25 p-6 max-[620px]:p-2"
@@ -209,10 +211,10 @@ export function SettingsWindow({
                   onAddProfile={onAddProfile}
                 />
               </div>
-              <div hidden={active !== 'connection'}>
+              <div hidden={!connectionVisible}>
                 <ConnectionSettingsSection
                   connection={connection}
-                  visible={active === 'connection'}
+                  visible={connectionVisible}
                   focus={connectionFocus}
                   request={settingsRequest}
                   onFocusConsumed={onConnectionFocusConsumed}

@@ -27,7 +27,7 @@ export interface ConnectionCatalogDeps {
   probe(record: ConnectionRecord, apiKey: string | null): Promise<ProbeResult>
 }
 
-export interface ConnectionCatalogBackfill {
+export interface ConnectionCatalogSyncResult {
   record: ConnectionRecord
   /** Null when a current catalog was already saved. */
   probe: ProbeResult | null
@@ -39,11 +39,11 @@ export interface ConnectionCatalogOptions {
   force?: boolean
 }
 
-export async function ensureConnectionCatalog(
+export async function syncConnectionCatalog(
   record: ConnectionRecord,
   deps: ConnectionCatalogDeps,
   options: ConnectionCatalogOptions = {}
-): Promise<ConnectionCatalogBackfill> {
+): Promise<ConnectionCatalogSyncResult> {
   if (!options.force && connectionCatalogIsCurrent(record)) {
     return { record, probe: null, changed: false }
   }
