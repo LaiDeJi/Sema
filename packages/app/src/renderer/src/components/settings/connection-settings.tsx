@@ -14,6 +14,8 @@ import { Button } from '../ui/button'
 
 export interface ConnectionSettingsSectionProps {
   connection: ConnectionView | null
+  /** The tab is the active Settings section; becoming visible force-refreshes the model catalog. */
+  visible?: boolean
   /** A `检查连接` deep link's target; consumed once per `request`. */
   focus: ConnectionFocus | null
   /** Increments on every deep link; a mounted section still honors a new one. */
@@ -40,6 +42,7 @@ const CHIP_CLASS = 'rounded-full border border-line-strong px-2 py-px text-micro
  */
 export function ConnectionSettingsSection({
   connection,
+  visible = false,
   focus,
   request,
   onFocusConsumed,
@@ -57,6 +60,9 @@ export function ConnectionSettingsSection({
   const [verifying, setVerifying] = useState(false)
   const [lastRequest, setLastRequest] = useState(request)
   const testButtonRef = useRef<HTMLButtonElement>(null)
+  /** This visible entry already used (or shared) its one background fetch. */
+  const visibleEntryRef = useRef(false)
+  const autoFetchInFlightRef = useRef(false)
 
   // A deep link can arrive while Settings is already mounted; adjust in the
   // same render rather than losing the request in an effect.
@@ -80,6 +86,28 @@ export function ConnectionSettingsSection({
   useEffect(() => {
     return () => onDirtyChange(false)
   }, [onDirtyChange])
+
+  // Opening the tab force-refreshes the saved catalog in the background:
+  // once per visible entry, shared while in flight, silent on failure (the
+  // cached catalog and next open stay the fallback). Main persists a success
+  // and broadcasts it; an open draft hydrates or ignores it as before.
+  useEffect(() => {
+    if (!visible) {
+      visibleEntryRef.current = false
+      return
+    }
+    if (visibleEntryRef.current) return
+    if (!connection || (connection.requiresKey && !connection.hasKey)) return
+    visibleEntryRef.current = true
+    if (autoFetchInFlightRef.current) return
+    autoFetchInFlightRef.current = true
+    void window.sema.connection
+      .ensureCatalog({ force: true })
+      .catch(() => undefined)
+      .finally(() => {
+        autoFetchInFlightRef.current = false
+      })
+  }, [visible, connection])
 
   const verified = connection !== null && connection.verifiedAt !== null
   const advancedSet = connection !== null && hasAdvancedConnectionData(connection)

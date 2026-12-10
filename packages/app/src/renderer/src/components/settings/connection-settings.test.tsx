@@ -1,11 +1,18 @@
+// @vitest-environment happy-dom
 import type { ConnectionView } from '@sema/shared'
+import { act, cleanup, render } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { ConnectionSettingsSection } from './connection-settings'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
+})
+
+afterEach(() => {
+  cleanup()
+  delete (window as unknown as { sema?: unknown }).sema
 })
 
 const noop = (): void => {}
@@ -22,7 +29,7 @@ const connection: ConnectionView = {
   hasKey: true
 }
 
-function render(view: ConnectionView | null): string {
+function renderStatic(view: ConnectionView | null): string {
   return renderToStaticMarkup(
     <ConnectionSettingsSection
       connection={view}
@@ -37,7 +44,7 @@ function render(view: ConnectionView | null): string {
 
 describe('Settings 模型与连接 summary', () => {
   it('shows the dot, name, states, model, and actions without a cloud endpoint', () => {
-    const html = render(connection)
+    const html = renderStatic(connection)
 
     expect(html).toContain('所有档案共用这个连接。')
     expect(html).toContain('DeepSeek')
@@ -53,7 +60,7 @@ describe('Settings 模型与连接 summary', () => {
   })
 
   it('keeps the effective endpoint visible for a custom connection', () => {
-    const html = render({
+    const html = renderStatic({
       ...connection,
       name: 'Mirror',
       baseUrl: 'https://example.com',
@@ -65,7 +72,7 @@ describe('Settings 模型与连接 summary', () => {
   })
 
   it('uses 重试 and the short note when unverified', () => {
-    const html = render({ ...connection, verifiedAt: null, verified: false })
+    const html = renderStatic({ ...connection, verifiedAt: null, verified: false })
 
     expect(html).toContain('未验证')
     expect(html).toContain('重试')
@@ -74,10 +81,155 @@ describe('Settings 模型与连接 summary', () => {
   })
 
   it('opens 密钥缺失 at the key field and never claims a key is saved', () => {
-    const html = render({ ...connection, hasKey: false })
+    const html = renderStatic({ ...connection, hasKey: false })
 
     expect(html).toContain('密钥缺失')
     expect(html).not.toContain('密钥已保存')
     expect(html).toContain('保存后，下一次批改生效；正在进行的批改不受影响。')
+  })
+})
+
+function stubEnsureCatalog(impl: () => Promise<unknown>) {
+  const ensureCatalog = vi.fn(impl)
+  Object.defineProperty(window, 'sema', {
+    configurable: true,
+    value: { connection: { ensureCatalog } }
+  })
+  return ensureCatalog
+}
+
+function section(view: ConnectionView | null, visible: boolean) {
+  return (
+    <ConnectionSettingsSection
+      connection={view}
+      visible={visible}
+      focus={null}
+      request={0}
+      onConnectionChanged={noop}
+      onDirtyChange={noop}
+      onFocusConsumed={noop}
+    />
+  )
+}
+
+async function flushEffects(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+describe('ConnectionSettingsSection auto-fetch on open', () => {
+  it('fetches forced models when the tab becomes visible, once per entry', async () => {
+    const ensureCatalog = stubEnsureCatalog(() =>
+      Promise.resolve({
+        connection,
+        probe: { kind: 'ok', models: ['deepseek-chat'], resolvedBaseUrl: null }
+      })
+    )
+    const { rerender } = render(section(connection, false))
+    await flushEffects()
+    expect(ensureCatalog).not.toHaveBeenCalled()
+
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+    expect(ensureCatalog).toHaveBeenCalledWith({ force: true })
+
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+
+    rerender(section(connection, false))
+    await flushEffects()
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(2)
+  })
+
+  it('fetches when Settings lands directly on the connection tab', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.resolve(null))
+
+    render(section(connection, true))
+    await flushEffects()
+
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+    expect(ensureCatalog).toHaveBeenCalledWith({ force: true })
+  })
+
+  it('does not fetch without a saved connection', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.resolve(null))
+
+    render(section(null, true))
+    await flushEffects()
+
+    expect(ensureCatalog).not.toHaveBeenCalled()
+  })
+
+  it('does not fetch a remote connection without its key', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.resolve(null))
+
+    render(section({ ...connection, hasKey: false }, true))
+    await flushEffects()
+
+    expect(ensureCatalog).not.toHaveBeenCalled()
+  })
+
+  it('fetches a local connection without a key', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.resolve(null))
+    const local: ConnectionView = {
+      ...connection,
+      name: 'Ollama',
+      baseUrl: 'http://localhost:11434/v1',
+      requiresKey: false,
+      hasKey: false
+    }
+
+    render(section(local, true))
+    await flushEffects()
+
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one probe across overlapping visible entries', async () => {
+    let resolveProbe: (value: unknown) => void = () => {}
+    const ensureCatalog = stubEnsureCatalog(
+      () =>
+        new Promise<unknown>((resolve) => {
+          resolveProbe = resolve
+        })
+    )
+    const { rerender } = render(section(connection, false))
+    await flushEffects()
+
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+
+    rerender(section(connection, false))
+    await flushEffects()
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveProbe(null)
+      await Promise.resolve()
+    })
+  })
+
+  it('swallows a failed fetch silently and retries on the next entry', async () => {
+    const ensureCatalog = stubEnsureCatalog(() => Promise.reject(new Error('unreachable')))
+    const { rerender, queryByRole } = render(section(connection, true))
+    await flushEffects()
+
+    expect(ensureCatalog).toHaveBeenCalledTimes(1)
+    expect(queryByRole('alert')).toBeNull()
+
+    rerender(section(connection, false))
+    await flushEffects()
+    rerender(section(connection, true))
+    await flushEffects()
+    expect(ensureCatalog).toHaveBeenCalledTimes(2)
+    expect(queryByRole('alert')).toBeNull()
   })
 })

@@ -212,6 +212,7 @@ export function SettingsWindow({
               <div hidden={active !== 'connection'}>
                 <ConnectionSettingsSection
                   connection={connection}
+                  visible={active === 'connection'}
                   focus={connectionFocus}
                   request={settingsRequest}
                   onFocusConsumed={onConnectionFocusConsumed}

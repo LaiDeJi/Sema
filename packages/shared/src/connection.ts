@@ -501,6 +501,16 @@ export const ConnectionModelsCacheRequestSchema = z.object({
 })
 export type ConnectionModelsCacheRequest = z.infer<typeof ConnectionModelsCacheRequestSchema>
 
+/**
+ * `connection:ensureCatalog` request. Omitted or `force: false` keeps the lazy
+ * backfill (probe only when the saved catalog is stale); `force: true` probes
+ * and rewrites even when the catalog is current, e.g. when Settings opens.
+ */
+export const ConnectionCatalogRequestSchema = z.object({
+  force: z.boolean().optional()
+})
+export type ConnectionCatalogRequest = z.infer<typeof ConnectionCatalogRequestSchema>
+
 export type ProbeFailureKind =
   'auth' | 'not-found' | 'unreachable' | 'timeout' | 'invalid-url' | 'missing-key' | 'http'
 

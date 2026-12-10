@@ -20,7 +20,7 @@ const api: SemaApi = {
     probe: (request) => ipcRenderer.invoke(IPC.connectionProbe, request),
     save: (draft) => ipcRenderer.invoke(IPC.connectionSave, draft),
     cacheModels: (request) => ipcRenderer.invoke(IPC.connectionCacheModels, request),
-    ensureCatalog: () => ipcRenderer.invoke(IPC.connectionEnsureCatalog),
+    ensureCatalog: (request) => ipcRenderer.invoke(IPC.connectionEnsureCatalog, request),
     verify: () => ipcRenderer.invoke(IPC.connectionVerify),
     onChanged: (listener) => {
       const handler = (_event: IpcRendererEvent, view: ConnectionView): void => listener(view)

@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, safeStorage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
+  ConnectionCatalogRequestSchema,
   ConnectionDraftSchema,
   ConnectionModelsCacheRequestSchema,
   DocumentCreateDraftSchema,
@@ -299,43 +300,51 @@ export function registerIpc(): void {
     })
   })
 
-  ipcMain.handle(IPC.connectionEnsureCatalog, async (): Promise<ConnectionCatalogResult | null> => {
-    return serializeConnectionWrite(async () => {
-      const upgraded = await loadUpgradedConnection()
-      if (!upgraded.record) return null
+  ipcMain.handle(
+    IPC.connectionEnsureCatalog,
+    async (_event, raw: unknown): Promise<ConnectionCatalogResult | null> => {
+      const request = ConnectionCatalogRequestSchema.parse(raw ?? {})
+      return serializeConnectionWrite(async () => {
+        const upgraded = await loadUpgradedConnection()
+        if (!upgraded.record) return null
 
-      const result = await ensureConnectionCatalog(upgraded.record, {
-        writeRecord: (record) => connectionStore.save(record),
-        secrets: secretStore,
-        probe: async (record, apiKey) => {
-          const baseUrl = record.resolvedBaseUrl ?? record.baseUrl
-          const started = Date.now()
-          let providerMessage: string | null = null
-          const probe = await probeModels(
-            {
-              baseUrl,
-              ...(apiKey !== null ? { apiKey } : {}),
-              ...(record.headers !== undefined ? { headers: record.headers } : {})
-            },
-            { fetch: fetchImpl, onProviderMessage: (message) => (providerMessage = message) }
-          )
-          await logProbeFailure({
-            result: probe,
-            baseUrl,
-            model: record.modelId,
-            elapsedMs: Date.now() - started,
-            providerMessage,
-            ...(apiKey !== null ? { secrets: [apiKey] } : {})
-          })
-          return probe
-        }
+        const result = await ensureConnectionCatalog(
+          upgraded.record,
+          {
+            writeRecord: (record) => connectionStore.save(record),
+            secrets: secretStore,
+            probe: async (record, apiKey) => {
+              const baseUrl = record.resolvedBaseUrl ?? record.baseUrl
+              const started = Date.now()
+              let providerMessage: string | null = null
+              const probe = await probeModels(
+                {
+                  baseUrl,
+                  ...(apiKey !== null ? { apiKey } : {}),
+                  ...(record.headers !== undefined ? { headers: record.headers } : {})
+                },
+                { fetch: fetchImpl, onProviderMessage: (message) => (providerMessage = message) }
+              )
+              await logProbeFailure({
+                result: probe,
+                baseUrl,
+                model: record.modelId,
+                elapsedMs: Date.now() - started,
+                providerMessage,
+                ...(apiKey !== null ? { secrets: [apiKey] } : {})
+              })
+              return probe
+            }
+          },
+          { force: request.force }
+        )
+
+        const view = await viewOf(result.record)
+        if (upgraded.upgraded || result.changed) broadcastConnection(view)
+        return { connection: view, probe: result.probe }
       })
-
-      const view = await viewOf(result.record)
-      if (upgraded.upgraded || result.changed) broadcastConnection(view)
-      return { connection: view, probe: result.probe }
-    })
-  })
+    }
+  )
 
   ipcMain.handle(
     IPC.connectionCacheModels,

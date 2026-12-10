@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { connectionCatalogIsCurrent, type ConnectionRecord, type ProbeResult } from '@sema/shared'
+import {
+  connectionCatalogIsCurrent,
+  connectionRecordCatalogEvidence,
+  type ConnectionRecord,
+  type ProbeResult
+} from '@sema/shared'
 import {
   ensureConnectionCatalog,
   type ConnectionCatalogDeps,
@@ -75,6 +80,66 @@ describe('lazy connection catalog backfill', () => {
     expect(second.changed).toBe(false)
     expect(second.probe).toBeNull()
     expect(second.record).toEqual(first.record)
+    expect(env.operations).toEqual([])
+  })
+
+  it('force-probes and rewrites even when the catalog is current', async () => {
+    const env = setup({
+      probes: [
+        { kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null },
+        { kind: 'ok', models: ['hy4-flash-free', 'hy4-pro'], resolvedBaseUrl: null }
+      ]
+    })
+    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    env.operations.length = 0
+
+    const forced = await ensureConnectionCatalog(first.record, env.deps, { force: true })
+
+    expect(env.operations).toEqual(['probe', 'commit'])
+    expect(forced.changed).toBe(true)
+    expect(forced.probe?.kind).toBe('ok')
+    expect(forced.record.modelCatalog?.models).toEqual(['hy4-flash-free', 'hy4-pro'])
+    expect(connectionCatalogIsCurrent(forced.record)).toBe(true)
+  })
+
+  it('a failed forced probe leaves a current record untouched', async () => {
+    const env = setup({
+      probes: [
+        { kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null },
+        { kind: 'unreachable' }
+      ]
+    })
+    const first = await ensureConnectionCatalog(env.state.record, env.deps)
+    env.operations.length = 0
+
+    const forced = await ensureConnectionCatalog(first.record, env.deps, { force: true })
+
+    expect(env.operations).toEqual(['probe'])
+    expect(forced.changed).toBe(false)
+    expect(forced.probe).toEqual({ kind: 'unreachable' })
+    expect(forced.record).toEqual(first.record)
+  })
+
+  it('a forced refresh does not call a remote endpoint without its key', async () => {
+    const current: ConnectionRecord = {
+      ...legacy,
+      modelCatalog: {
+        models: ['hy4-flash-free'],
+        evidence: connectionRecordCatalogEvidence(legacy)
+      }
+    }
+    const env = setup({
+      record: current,
+      key: null,
+      probes: [{ kind: 'ok', models: ['never'], resolvedBaseUrl: null }]
+    })
+    expect(connectionCatalogIsCurrent(current)).toBe(true)
+
+    const forced = await ensureConnectionCatalog(current, env.deps, { force: true })
+
+    expect(forced.probe).toEqual({ kind: 'missing-key' })
+    expect(forced.changed).toBe(false)
+    expect(forced.record).toEqual(current)
     expect(env.operations).toEqual([])
   })
 

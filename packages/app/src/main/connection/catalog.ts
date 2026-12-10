@@ -8,7 +8,8 @@ import {
 } from '@sema/shared'
 
 /**
- * Lazy backfill for connections saved before the model catalog existed.
+ * Lazy backfill for connections saved before the model catalog existed, and
+ * the forced refresh Settings requests when the connection tab opens.
  *
  * The probe uses only the stored key (read by main) and the saved endpoint
  * headers. A failure writes nothing, so reopening Settings or the writing model
@@ -33,11 +34,17 @@ export interface ConnectionCatalogBackfill {
   changed: boolean
 }
 
+export interface ConnectionCatalogOptions {
+  /** Probe and rewrite even when the saved catalog is still current. */
+  force?: boolean
+}
+
 export async function ensureConnectionCatalog(
   record: ConnectionRecord,
-  deps: ConnectionCatalogDeps
+  deps: ConnectionCatalogDeps,
+  options: ConnectionCatalogOptions = {}
 ): Promise<ConnectionCatalogBackfill> {
-  if (connectionCatalogIsCurrent(record)) {
+  if (!options.force && connectionCatalogIsCurrent(record)) {
     return { record, probe: null, changed: false }
   }
 

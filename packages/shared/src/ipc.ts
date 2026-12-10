@@ -1,4 +1,5 @@
 import type {
+  ConnectionCatalogRequest,
   ConnectionDraft,
   ConnectionModelsCacheRequest,
   ConnectionView,
@@ -51,7 +52,7 @@ export const IPC = {
   connectionProbe: 'connection:probe',
   connectionSave: 'connection:save',
   connectionVerify: 'connection:verify',
-  /** Lazily probes a saved connection that has no current catalog. */
+  /** Probes a saved connection's models: lazily when its catalog is stale, or forced when asked. */
   connectionEnsureCatalog: 'connection:ensureCatalog',
   /** Saves a fresh `/models` result for the current saved connection. */
   connectionCacheModels: 'connection:cacheModels',
@@ -151,7 +152,7 @@ export interface ConnectionVerifyResult {
   probe: ProbeResult
 }
 
-/** `connection:ensureCatalog`: the view plus the lazy probe, if one ran. */
+/** `connection:ensureCatalog`: the view plus the probe, if one ran. */
 export interface ConnectionCatalogResult {
   connection: ConnectionView
   probe: ProbeResult | null
@@ -170,11 +171,12 @@ export interface ConnectionApi {
    */
   cacheModels(request: ConnectionModelsCacheRequest): Promise<ConnectionView | null>
   /**
-   * Lazy backfill when the saved record has no current catalog: main probes
-   * with the stored key and saves the non-secret list. A failure changes
-   * nothing, so the next form or picker open retries.
+   * Ensures the saved record's model catalog: lazily probes with the stored
+   * key only when it has no current catalog, or probes and rewrites anyway
+   * when `force` is set (Settings opening its connection tab). A failure
+   * changes nothing, so the next form, picker, or tab open retries.
    */
-  ensureCatalog(): Promise<ConnectionCatalogResult | null>
+  ensureCatalog(request?: ConnectionCatalogRequest): Promise<ConnectionCatalogResult | null>
   /** `测试连接` / `重试`: re-probes the saved record and stamps the result. */
   verify(): Promise<ConnectionVerifyResult>
   /** Subscribes to main's `connection:changed`; returns the unsubscribe. */
