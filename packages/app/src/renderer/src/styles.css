@@ -79,6 +79,10 @@
   --feedback-soft: #f3e5df;
   --feedback-line: #c08a80;
 
+  /* Modal dimming ground at caller alpha (ADR-0008): its own token because
+     --text-ink flips in Night, where a scrim must stay black to dim. */
+  --scrim: #20272c;
+
   /* Goal-level improvement: green marks the model's wording, on a pale wash.
      It signals improved wording, never success or an error. */
   --improve-inserted: #2f6b4f;
@@ -101,6 +105,63 @@
   --shadow-popover: 0 16px 40px rgba(10, 15, 10, 0.2);
   --shadow-tooltip: 0 8px 20px rgba(10, 15, 10, 0.24);
   --shadow-dialog: 0 24px 60px rgba(10, 15, 10, 0.24);
+
+  color-scheme: light;
+}
+
+/*
+  Night (ADR-0008): the dark Paper variant — a neutral graphite remap of the
+  same tokens, chosen in the prototype over a sage-tinted variant. Light Paper
+  above stays the default; App sets data-appearance-scheme from the resolved
+  Appearance, and index.html sets it from the OS scheme before first paint
+  (main syncs Electron's themeSource, so the media query already reflects a
+  forced choice). Keep --surface-desk in sync with appearanceChrome in
+  packages/shared, which paints the window before this stylesheet loads.
+  Contrast on --surface-card: ink 13.1, text-2 8.5, text-3 5.9, feedback 6.2,
+  improved 8.5 — all AA at the sizes these tokens carry.
+*/
+:root[data-appearance-scheme='night'] {
+  --surface-desk: #161719;
+  --surface-bar: #1d1f22;
+  --surface-panel: #202226;
+  --surface-card: #24262a;
+  --surface-foot: #1d1f22;
+  --surface-hover: rgba(236, 239, 242, 0.06);
+
+  --line: #32353b;
+  --line-strong: #454a52;
+
+  --text-ink: #eceff2;
+  --text-2: #bcc3cb;
+  --text-3: #99a2ad;
+
+  --accent: #eceff2;
+  --accent-ink: #17191c;
+  --accent-hover: #d9dee6;
+
+  --feedback: #e58f80;
+  --feedback-soft: #3a2622;
+  --feedback-line: #a86a5e;
+
+  --scrim: #000000;
+
+  --improve-inserted: #8fd0aa;
+  --improve-inserted-soft: #1e3329;
+
+  --shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-panel: 0 12px 28px rgba(0, 0, 0, 0.5);
+  --shadow-menu: 0 14px 34px rgba(0, 0, 0, 0.55);
+  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --shadow-tooltip: 0 8px 20px rgba(0, 0, 0, 0.6);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.65);
+
+  color-scheme: dark;
+}
+
+/* The brand SVGs are filled with the light Paper ink; inverted they keep the
+   same outlined identity on the graphite ground. */
+:root[data-appearance-scheme='night'] .brand-lockup {
+  filter: invert(1);
 }
 
 @theme inline {
@@ -134,6 +195,8 @@
   --color-feedback: var(--feedback);
   --color-feedback-soft: var(--feedback-soft);
   --color-feedback-line: var(--feedback-line);
+
+  --color-scrim: var(--scrim);
 
   --radius-token: var(--radius);
 }
@@ -199,13 +262,12 @@ body {
 }
 
 /*
-  Shared UI chrome recipes (UI/a11y audit). One dimming scrim, one keyboard
-  focus ring and one small-label tone replace ad-hoc values in components.
-  No new colours: the scrim is the existing ink token at reduced strength.
+  Shared UI chrome recipes (UI/a11y audit). One keyboard focus ring and one
+  small-label tone replace ad-hoc values in components. The modal scrim is
+  the --scrim token (ADR-0008) at caller alpha via bg-scrim utilities:
+  --text-ink flips in Night, where a dimming ground must stay black instead
+  of veiling lighter.
 */
-.scrim {
-  background: color-mix(in srgb, var(--text-ink) 34%, transparent);
-}
 
 .focus-ring:focus {
   outline: none;

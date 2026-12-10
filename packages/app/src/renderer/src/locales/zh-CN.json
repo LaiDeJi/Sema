@@ -307,6 +307,14 @@
     "announceFailed": "生成失败：{{headline}}",
     "announceCancelled": "已取消生成。"
   },
+  "appearance": {
+    "label": "外观",
+    "system": "跟随系统",
+    "light": "浅色",
+    "night": "夜间",
+    "hint": "所有档案共用这个外观。",
+    "saveFailed": "没有保存成功，已保留原来的外观。"
+  },
   "settings": {
     "sub": "语言、模型与连接 · 密钥存在系统钥匙串",
     "windowLabel": "设置分区",

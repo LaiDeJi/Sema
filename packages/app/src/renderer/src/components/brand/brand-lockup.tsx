@@ -18,7 +18,7 @@ export function BrandLockup({ symbolOnly = false, className }: BrandLockupProps)
       draggable={false}
       translate="no"
       className={cn(
-        'block shrink-0 select-none',
+        'brand-lockup block shrink-0 select-none',
         symbolOnly ? 'h-7 w-7' : 'h-auto w-24',
         className
       )}

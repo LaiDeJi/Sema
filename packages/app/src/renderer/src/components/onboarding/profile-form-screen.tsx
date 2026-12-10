@@ -11,6 +11,7 @@ import {
   l1Languages,
   languageById,
   targetLanguages,
+  type Appearance,
   type LanguageId,
   type ProfileDraft,
   type ProfileScenario,
@@ -30,6 +31,7 @@ import {
   withTargetLanguage
 } from '../../lib/profile-language-swap'
 import { BrandLockup } from '../brand/brand-lockup'
+import { AppearancePicker } from '../ui/appearance-picker'
 import { Button } from '../ui/button'
 import { Picker, type PickerOption } from '../ui/picker'
 import { VarietyPicker } from '../ui/variety-picker'
@@ -42,6 +44,9 @@ export interface ProfileFormScreenProps {
   mode: ProfileFormMode
   draft: ProfileDraft
   onDraftChange: (draft: ProfileDraft) => void
+  /** The app-wide Appearance choice (ADR-0008); not part of the draft. */
+  appearance: Appearance
+  onAppearanceChange: (appearance: Appearance) => Promise<boolean>
   onBack: () => void
   onCreated: (profile: ProfileSettings) => void
 }
@@ -70,6 +75,8 @@ export function ProfileFormScreen({
   mode,
   draft,
   onDraftChange,
+  appearance,
+  onAppearanceChange,
   onBack,
   onCreated
 }: ProfileFormScreenProps): JSX.Element {
@@ -373,6 +380,10 @@ export function ProfileFormScreen({
                 {t('onboarding.uiFallback')}
               </p>
             )}
+          </div>
+
+          <div className="mb-[13px]">
+            <AppearancePicker value={appearance} onAppearanceChange={onAppearanceChange} />
           </div>
 
           <div className="mb-[13px]">

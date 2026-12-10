@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, safeStorage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
+  AppearanceSchema,
   ConnectionCatalogRequestSchema,
   ConnectionDraftSchema,
   ConnectionModelsCacheRequestSchema,
@@ -19,6 +20,7 @@ import {
   originOf,
   toConnectionView,
   type AppInfo,
+  type Appearance,
   type ConnectionCatalogResult,
   type ConnectionView,
   type ConnectionVerifyResult,
@@ -61,7 +63,8 @@ import { createKeyedQueue } from './keyed-queue'
 import { createLogWriter } from './logging/log-writer'
 import { probeLogRecord } from './logging/probe-log'
 import { registerLogsIpc } from './logging/register-logs'
-import { createProfileStore } from './profile/profile-store'
+import type { ProfileStore } from './profile/profile-store'
+import { applyAppearance } from './appearance'
 import { runActivity } from './runs/activity'
 import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
 import { registerShadowJudgeIpc } from './shadow/register-shadow-judge'
@@ -114,7 +117,7 @@ function createAdapter(): SafeStorageAdapter {
  * All privileged work is registered here. The renderer only ever sees
  * typed request/response shapes from packages/shared.
  */
-export function registerIpc(): void {
+export function registerIpc(profileStore: ProfileStore): void {
   const userData = app.getPath('userData')
   const connectionStore = createConnectionStore(join(userData, 'connections.json'))
   const secretStore = createSafeStorageSecretStore(
@@ -126,10 +129,6 @@ export function registerIpc(): void {
     const key = await secretStore.read(record.credentialId)
     return toConnectionView(record, key !== null)
   }
-  const profileStore = createProfileStore(
-    join(userData, 'profiles'),
-    join(userData, 'profiles.json')
-  )
   const documentStore = createDocumentStore(join(userData, 'profiles'))
   const journalStore = createJournalStore(join(userData, 'profiles'))
   const journalReconciler = createJournalReconciler({
@@ -425,9 +424,9 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.profileList, async (): Promise<ProfileList> => {
-    const { activeId, profiles } = await profileStore.list()
+    const { activeId, profiles, appearance } = await profileStore.list()
     // Warnings stay in main's log; the renderer only needs the usable list.
-    return { activeId, profiles }
+    return { activeId, profiles, appearance }
   })
 
   ipcMain.handle(IPC.profileCreate, async (_event, raw: unknown): Promise<ProfileSettings> => {
@@ -450,6 +449,13 @@ export function registerIpc(): void {
       console.warn('[sema] topic batch was not invalidated after a profile update', error)
     })
     return updated
+  })
+
+  ipcMain.handle(IPC.appearanceSet, async (_event, raw: unknown): Promise<Appearance> => {
+    const appearance = AppearanceSchema.parse(raw)
+    const saved = await profileStore.setAppearance(appearance)
+    applyAppearance(saved)
+    return saved
   })
 
   // Documents are always scoped to one profile; every call names it and the

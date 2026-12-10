@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  DEFAULT_APPEARANCE,
   defaultProfileDraft,
+  type Appearance,
   type ConnectionView,
   type ProfileDraft,
   type ProfileSettings,
@@ -14,6 +16,7 @@ import { DiscardConnectionDialog } from './components/shell/discard-connection-d
 import { RunCoordinator } from './components/shell/run-coordinator'
 import { WindowFrame } from './components/shell/window-frame'
 import { Button } from './components/ui/button'
+import { applyAppearanceScheme } from './lib/appearance'
 import { applyUiLanguage } from './lib/languages'
 import type { RunNotice } from './lib/run-notices'
 import {
@@ -84,6 +87,15 @@ export function App(): JSX.Element {
   const [cleanCheck, setCleanCheck] = useState<{ profileId: string; nonce: number } | null>(null)
   /** Settings' inline connection form has edits that would be lost. */
   const [connectionDirty, setConnectionDirty] = useState(false)
+  /** The app-wide Appearance choice (ADR-0008); main persists and repaints chrome. */
+  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE)
+  const appearanceRef = useRef<Appearance>(DEFAULT_APPEARANCE)
+  /** Latest-pick sequence: a superseded save must not overwrite a newer pick. */
+  const appearanceSeqRef = useRef(0)
+  const setAppearanceState = useCallback((next: Appearance) => {
+    appearanceRef.current = next
+    setAppearance(next)
+  }, [])
   /** What to do after the user confirms discarding the connection draft. */
   const [pendingLeave, setPendingLeave] = useState<
     | { type: 'navigate'; surface: SurfaceId }
@@ -113,6 +125,42 @@ export function App(): JSX.Element {
     }
   }, [])
 
+  // The resolved scheme paints on <html>; System repaints when the OS flips.
+  // Main syncs nativeTheme from the same choice, so the media query already
+  // reflects a forced Light/Night in the Electron renderer.
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = (): void => {
+      applyAppearanceScheme(appearance, query.matches)
+    }
+    apply()
+    query.addEventListener('change', apply)
+    return () => query.removeEventListener('change', apply)
+  }, [appearance])
+
+  const changeAppearance = useCallback(
+    async (next: Appearance): Promise<boolean> => {
+      const previous = appearanceRef.current
+      if (next === previous) return true
+      const seq = ++appearanceSeqRef.current
+      // Optimistic: the scheme effect paints immediately; a failed save
+      // restores the previous choice and its painted scheme. A newer pick
+      // supersedes this call: its own save settles the final state.
+      setAppearanceState(next)
+      try {
+        const saved = await window.sema.appearance.set(next)
+        if (seq !== appearanceSeqRef.current) return true
+        setAppearanceState(saved)
+        return true
+      } catch {
+        if (seq !== appearanceSeqRef.current) return true
+        setAppearanceState(previous)
+        return false
+      }
+    },
+    [setAppearanceState]
+  )
+
   // A completion notice is polite and transient: it stays long enough to act
   // on, then clears itself. Only the View action is shown with it.
   useEffect(() => {
@@ -132,6 +180,7 @@ export function App(): JSX.Element {
     Promise.all([window.sema.connection.get(), window.sema.profiles.list()])
       .then(([connection, list]) => {
         if (!active) return
+        setAppearanceState(list.appearance)
 
         if (!connection) {
           // The first-run copy follows the OS locale, the same rule the
@@ -171,7 +220,7 @@ export function App(): JSX.Element {
     return () => {
       active = false
     }
-  }, [reloadToken])
+  }, [reloadToken, setAppearanceState])
 
   // Main remains the source of truth for the stored verification stamp.
   useEffect(
@@ -573,6 +622,8 @@ export function App(): JSX.Element {
         <ProfileFormScreen
           mode="first-run"
           draft={gate.draft}
+          appearance={appearance}
+          onAppearanceChange={changeAppearance}
           onDraftChange={(draft) =>
             setGate((current) =>
               current.status === 'create-profile' ? { ...current, draft } : current
@@ -608,6 +659,8 @@ export function App(): JSX.Element {
         <ProfileFormScreen
           mode="add"
           draft={gate.draft}
+          appearance={appearance}
+          onAppearanceChange={changeAppearance}
           onDraftChange={(draft) =>
             setGate((current) =>
               current.status === 'add-profile' ? { ...current, draft } : current
@@ -662,6 +715,8 @@ export function App(): JSX.Element {
         onStartDrills={startDrills}
         onProfileSwitched={switchProfile}
         onProfileUpdated={updateProfile}
+        appearance={appearance}
+        onAppearanceChange={changeAppearance}
         onAddProfile={requestAddProfile}
         onOpenSettings={openSettings}
         onCloseSettings={requestCloseSettings}

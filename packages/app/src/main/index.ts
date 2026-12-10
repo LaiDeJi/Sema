@@ -1,5 +1,8 @@
 import { app, BrowserWindow, dialog, nativeImage } from 'electron'
 import { join } from 'node:path'
+import { DEFAULT_APPEARANCE } from '@sema/shared'
+import { applyAppearance, currentChrome } from './appearance'
+import { createProfileStore } from './profile/profile-store'
 import { migrateImprovementModes } from './documents/migrate-improvement-modes'
 import { migrateWorkingDraftHardBreaks } from './documents/migrate-working-drafts'
 import { registerIpc } from './ipc'
@@ -44,7 +47,9 @@ function createWindow(): void {
     minWidth: 720,
     minHeight: 620,
     title: 'Sema',
-    backgroundColor: '#F7F9F4',
+    // The resolved desk token (ADR-0008): main applies the stored Appearance
+    // before the first window, so a forced Night on a light OS never flashes.
+    backgroundColor: currentChrome().backgroundColor,
     // Native traffic lights stay; the renderer paints the Paper drag strip.
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 13 } }
@@ -92,7 +97,17 @@ void app.whenReady().then(async () => {
 
   applyDevDockIcon()
 
-  registerIpc()
+  const profileStore = createProfileStore(
+    join(app.getPath('userData'), 'profiles'),
+    join(app.getPath('userData'), 'profiles.json')
+  )
+  registerIpc(profileStore)
+  // Native chrome follows the stored Appearance from the first frame.
+  const appearance = await profileStore.getAppearance().catch((error: unknown) => {
+    console.warn('[sema] appearance read failed, following the system scheme', error)
+    return DEFAULT_APPEARANCE
+  })
+  applyAppearance(appearance)
   createWindow()
 
   app.on('activate', () => {

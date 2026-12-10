@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance'
 import type {
   ConnectionCatalogRequest,
   ConnectionDraft,
@@ -63,6 +64,8 @@ export const IPC = {
   profileSetActive: 'profile:set-active',
   /** The one partial-update channel for the active profile's preferences. */
   profileUpdate: 'profile:update',
+  /** Persists the app-wide Appearance choice (ADR-0008) and repaints native chrome. */
+  appearanceSet: 'appearance:set',
   logsInfo: 'logs:info',
   logsClear: 'logs:clear',
   logsOpenFolder: 'logs:openFolder',
@@ -195,6 +198,12 @@ export interface ProfileApi {
    * profile. The language pair and provider data are not writable here.
    */
   update(id: string, changes: ProfileUpdateChanges): Promise<ProfileSettings>
+}
+
+/** The app-wide Appearance choice (ADR-0008); profiles carry no appearance. */
+export interface AppearanceApi {
+  /** Persists the choice and applies it to native window chrome; returns it. */
+  set(appearance: Appearance): Promise<Appearance>
 }
 
 /** One log family's row in Settings: active + rotated segments on disk. */
@@ -621,6 +630,7 @@ export interface SemaApi {
   appInfo(): Promise<AppInfo>
   connection: ConnectionApi
   profiles: ProfileApi
+  appearance: AppearanceApi
   logs: LogsApi
   documents: DocumentsApi
   feedback: FeedbackApi

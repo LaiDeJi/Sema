@@ -197,7 +197,7 @@ export function NewDocumentPanel({
 
   return createPortal(
     <div
-      className="scrim fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="bg-scrim/34 fixed inset-0 z-50 flex items-center justify-center p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !creatingRef.current) onClose()
       }}

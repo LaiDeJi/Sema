@@ -307,6 +307,14 @@
     "announceFailed": "Generation failed: {{headline}}",
     "announceCancelled": "Generation cancelled."
   },
+  "appearance": {
+    "label": "Appearance",
+    "system": "System",
+    "light": "Light",
+    "night": "Night",
+    "hint": "Every profile uses this appearance.",
+    "saveFailed": "Couldn’t save that; the previous appearance is still in effect."
+  },
   "settings": {
     "sub": "Languages, model and connection · keys stay in the system keychain",
     "windowLabel": "Settings sections",

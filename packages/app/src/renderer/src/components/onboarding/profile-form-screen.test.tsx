@@ -1,4 +1,4 @@
-import { defaultProfileDraft, type ProfileDraft } from '@sema/shared'
+import { defaultProfileDraft, type Appearance, type ProfileDraft } from '@sema/shared'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
@@ -15,12 +15,14 @@ function draft(overrides: Partial<ProfileDraft> = {}): ProfileDraft {
   return { ...defaultProfileDraft('zh-CN'), name: '林', ...overrides }
 }
 
-function render(next: ProfileDraft): string {
+function render(next: ProfileDraft, appearance: Appearance = 'system'): string {
   return renderToStaticMarkup(
     <ProfileFormScreen
       mode="add"
       draft={next}
       onDraftChange={noop}
+      appearance={appearance}
+      onAppearanceChange={() => Promise.resolve(true)}
       onBack={noop}
       onCreated={noop}
     />
@@ -94,5 +96,15 @@ describe('profile written variety (ADR-0001)', () => {
 
     expect(next.targetLanguage).toBe('zh-Hans')
     expect(next.targetVariety).toBeUndefined()
+  })
+})
+
+describe('profile form Appearance (ADR-0008)', () => {
+  it('shows the app-wide Appearance choice with the current value pressed', () => {
+    const html = render(draft(), 'night')
+
+    expect(html).toContain('外观')
+    expect(html).toContain('所有档案共用这个外观。')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>夜间</)
   })
 })

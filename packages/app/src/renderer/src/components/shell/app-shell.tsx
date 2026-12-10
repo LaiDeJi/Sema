@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
+import type { Appearance, ConnectionView, ProfileSettings, RunFailureKind } from '@sema/shared'
 import { hasRailCollapsePreference, persistRailCollapsed, readRailCollapsed } from '../../lib/rail'
 import {
   RUN_NOTICE_ACTION_KEYS,
@@ -40,6 +40,9 @@ export interface AppShellProps {
   onStartDrills: (intent: DrillIntent) => void
   onProfileSwitched: (profile: ProfileSettings) => void
   onProfileUpdated: (profile: ProfileSettings) => void
+  /** The app-wide Appearance choice (ADR-0008); App owns its persistence. */
+  appearance: Appearance
+  onAppearanceChange: (appearance: Appearance) => Promise<boolean>
   onAddProfile: () => void
   /** `设置…` in the profile popover. */
   onOpenSettings: () => void
@@ -82,6 +85,8 @@ export function AppShell({
   onStartDrills,
   onProfileSwitched,
   onProfileUpdated,
+  appearance,
+  onAppearanceChange,
   onAddProfile,
   onOpenSettings,
   onCloseSettings,
@@ -204,6 +209,8 @@ export function AppShell({
           connectionFocus={navigation.connectionFocus}
           settingsRequest={navigation.settingsRequest}
           onProfileUpdated={onProfileUpdated}
+          appearance={appearance}
+          onAppearanceChange={onAppearanceChange}
           onAddProfile={onAddProfile}
           onConnectionChanged={onConnectionChanged}
           onConnectionDirtyChange={onConnectionDirtyChange}

@@ -77,6 +77,7 @@ translation later is a copy-only change (#3, #12).
 | 练习语言 | Same picker. Each picker disables the row already chosen in the other field, carrying a 母语 or 练习语言 pill, so the two can never match; the submit check remains a backstop (#3).                                                                                                      |
 | 方言     | Appears only for English, Portuguese, and German (ADR-0001), between 练习语言 and 界面语言: the curated variety rows, the language's default preselected. Changing 练习语言 (or swapping) returns to the new language's default; nothing is stored until a non-default variety is chosen. |
 | 界面语言 | Same popover list over every language; every row selectable; fallback behaviour above (#3).                                                                                                                                                                                               |
+| 外观     | App-wide Appearance segmented choice 跟随系统 / 浅色 / 夜间 (ADR-0008), between 界面语言 and 水平. Not a draft field: it writes immediately via `appearance:set` and paints live, with the hint `所有档案共用这个外观。`. Shown in both first-run and add-profile forms.                  |
 | 水平     | Framework-scoped; see below (#3).                                                                                                                                                                                                                                                         |
 | 练习题材 | Optional; six preset chips — 日常记叙, 工作邮件, 观点议论, 旅行随笔, 故事创作, 图表描述 — plus custom free-text chips (Enter adds, × removes). Nothing is selected by default (#3, #12).                                                                                                  |
 
@@ -85,6 +86,7 @@ Editable defaults (#3):
 - 母语 from the OS locale when supported, else 简体中文.
 - 练习语言 English unless 母语 is English, then 简体中文.
 - 界面语言 `zh-CN` when 母语 is Chinese, else `en`.
+- 外观 跟随系统 unless a choice was already saved app-wide (ADR-0008).
 
 **Level scales.** 水平 is scoped to the target language's scale: HSK 3.0 (1–6
 plus the combined 7–9 band) for both Chinese variants, JLPT N5–N1 for Japanese,

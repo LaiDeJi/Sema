@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  AppearanceSchema,
+  DEFAULT_APPEARANCE,
   LevelRefSchema,
   PROFILE_SCHEMA_VERSION,
   ProfileDraftSchema,
   ProfileSettingsSchema,
   ProfileUpdateChangesSchema,
+  type Appearance,
   type ProfileDraft,
   type ProfileSettings,
   type ProfileUpdateChanges
@@ -17,15 +20,18 @@ import { writeFileAtomic } from '../connection/atomic-write'
  * One `profiles/<id>/settings.json` per profile, plus one app-level
  * `userData/profiles.json` pointer:
  *
- *     { schemaVersion: 1, activeId: string | null, order: string[] }
+ *     { schemaVersion: 1, activeId: string | null, order: string[], appearance }
  *
  * `order` keeps the popover list stable across restarts without adding a
- * timestamp to the profile contract. There is no second settings store: the
- * list always comes from scanning the profile directory.
+ * timestamp to the profile contract. `appearance` is the app-wide Paper
+ * choice (ADR-0008); a pointer predating it has no key and reads as System.
+ * There is no second settings store: the list always comes from scanning the
+ * profile directory.
  */
 export interface ProfileStoreList {
   activeId: string | null
   profiles: ProfileSettings[]
+  appearance: Appearance
   warnings: string[]
 }
 
@@ -35,6 +41,10 @@ export interface ProfileStore {
   setActive(id: string): Promise<ProfileSettings>
   /** Partial preference update; language pair and provider data are not writable. */
   update(id: string, changes: ProfileUpdateChanges): Promise<ProfileSettings>
+  /** The app-wide Appearance choice, without scanning the profile directory. */
+  getAppearance(): Promise<Appearance>
+  /** Persists the app-wide Appearance choice to the pointer record. */
+  setAppearance(appearance: Appearance): Promise<Appearance>
 }
 
 export interface ProfileStoreOptions {
@@ -46,9 +56,10 @@ interface ProfilePointer {
   schemaVersion: typeof PROFILE_SCHEMA_VERSION
   activeId: string | null
   order: string[]
+  appearance: Appearance
 }
 
-const POINTER_KEYS = new Set(['schemaVersion', 'activeId', 'order'])
+const POINTER_KEYS = new Set(['schemaVersion', 'activeId', 'order', 'appearance'])
 /** Derived from the schemas so later fields (#27's dismissal) are not dropped. */
 const LEVEL_KEYS = new Set(Object.keys(LevelRefSchema.shape))
 const PROFILE_KEYS = new Set(Object.keys(ProfileSettingsSchema.shape))
@@ -83,14 +94,43 @@ function sanitizeProfile(raw: unknown, label: string): { value: unknown; warning
   return { value, warnings }
 }
 
-function parsePointer(raw: unknown): ProfilePointer | null {
+function emptyPointer(): ProfilePointer {
+  return {
+    schemaVersion: PROFILE_SCHEMA_VERSION,
+    activeId: null,
+    order: [],
+    appearance: DEFAULT_APPEARANCE
+  }
+}
+
+/**
+ * The stored Appearance, parsed once. Missing is a silent System (records
+ * predating ADR-0008); present-but-invalid is reported by the caller. Either
+ * way the choice resolves to System instead of discarding the whole pointer:
+ * the choice is a preference, not identity.
+ */
+function storedAppearance(raw: Record<string, unknown>): {
+  appearance: Appearance
+  invalid: boolean
+} {
+  const parsed = AppearanceSchema.safeParse(raw['appearance'])
+  if (parsed.success) return { appearance: parsed.data, invalid: false }
+  return { appearance: DEFAULT_APPEARANCE, invalid: 'appearance' in raw }
+}
+
+function parsePointer(raw: unknown, appearance: Appearance): ProfilePointer | null {
   if (!isRecord(raw)) return null
   if (raw['schemaVersion'] !== PROFILE_SCHEMA_VERSION) return null
   const activeId = raw['activeId']
   const order = raw['order']
   if (activeId !== null && typeof activeId !== 'string') return null
   if (!Array.isArray(order) || !order.every((id) => typeof id === 'string')) return null
-  return { schemaVersion: PROFILE_SCHEMA_VERSION, activeId, order }
+  return {
+    schemaVersion: PROFILE_SCHEMA_VERSION,
+    activeId,
+    order,
+    appearance
+  }
 }
 
 export function createProfileStore(
@@ -101,9 +141,10 @@ export function createProfileStore(
   const newId = options.newId ?? (() => randomUUID())
   const onWarning = options.onWarning ?? ((message: string) => console.warn(message))
   /**
-   * Preference saves arrive one field at a time and must not race: each update
-   * reads the file, merges, and writes atomically, so two in flight would lose
-   * the first. One promise chain serializes them.
+   * Writes arrive one at a time and must not race: each task re-reads fresh
+   * state inside the queue and writes atomically, so two in flight cannot
+   * lose the first. One promise chain serializes preference saves and every
+   * pointer write (create, set-active, appearance).
    */
   let updateQueue: Promise<void> = Promise.resolve()
 
@@ -122,12 +163,12 @@ export function createProfileStore(
       text = await readFile(pointerFile, 'utf8')
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return { schemaVersion: PROFILE_SCHEMA_VERSION, activeId: null, order: [] }
+        return emptyPointer()
       }
       const warning = 'profiles.json: unreadable file, active profile falls back to the first'
       warnings.push(warning)
       onWarning(warning)
-      return { schemaVersion: PROFILE_SCHEMA_VERSION, activeId: null, order: [] }
+      return emptyPointer()
     }
 
     let raw: unknown
@@ -137,9 +178,10 @@ export function createProfileStore(
       const warning = 'profiles.json: unreadable JSON, active profile falls back to the first'
       warnings.push(warning)
       onWarning(warning)
-      return { schemaVersion: PROFILE_SCHEMA_VERSION, activeId: null, order: [] }
+      return emptyPointer()
     }
 
+    let pointerAppearance: Appearance = DEFAULT_APPEARANCE
     if (isRecord(raw)) {
       for (const key of Object.keys(raw)) {
         if (!POINTER_KEYS.has(key)) {
@@ -148,20 +190,27 @@ export function createProfileStore(
           onWarning(warning)
         }
       }
+      const stored = storedAppearance(raw)
+      pointerAppearance = stored.appearance
+      if (stored.invalid) {
+        const warning = 'profiles.json: invalid appearance, falls back to System'
+        warnings.push(warning)
+        onWarning(warning)
+      }
     }
 
-    const pointer = parsePointer(raw)
+    const pointer = parsePointer(raw, pointerAppearance)
     if (!pointer) {
       const warning = 'profiles.json: invalid shape, active profile falls back to the first'
       warnings.push(warning)
       onWarning(warning)
-      return { schemaVersion: PROFILE_SCHEMA_VERSION, activeId: null, order: [] }
+      return emptyPointer()
     }
     return pointer
   }
 
-  async function writePointer(order: string[], activeId: string | null): Promise<void> {
-    const pointer: ProfilePointer = { schemaVersion: PROFILE_SCHEMA_VERSION, activeId, order }
+  async function writePointer(fields: Omit<ProfilePointer, 'schemaVersion'>): Promise<void> {
+    const pointer: ProfilePointer = { schemaVersion: PROFILE_SCHEMA_VERSION, ...fields }
     await writeFileAtomic(pointerFile, `${JSON.stringify(pointer, null, 2)}\n`)
   }
 
@@ -248,6 +297,7 @@ export function createProfileStore(
     return {
       activeId,
       profiles: ids.map((id) => profiles.get(id)!).filter(Boolean),
+      appearance: pointer.appearance,
       warnings
     }
   }
@@ -278,11 +328,19 @@ export function createProfileStore(
       }
 
       try {
-        const current = await list()
-        const order = current.profiles
-          .map((entry) => entry.id)
-          .filter((existing) => existing !== id)
-        await writePointer([...order, id], id)
+        // Serialized with appearance writes: the pointer is re-read inside
+        // the queue, so neither write can resurrect the other's stale fields.
+        await enqueueUpdate(async () => {
+          const current = await list()
+          const order = current.profiles
+            .map((entry) => entry.id)
+            .filter((existing) => existing !== id)
+          await writePointer({
+            order: [...order, id],
+            activeId: id,
+            appearance: current.appearance
+          })
+        })
       } catch (error) {
         // Creating a profile is one operation: never leave an unlisted profile
         // behind when the active pointer cannot be committed.
@@ -298,10 +356,15 @@ export function createProfileStore(
       const profile = current.profiles.find((entry) => entry.id === id)
       if (!profile) throw new Error('profile-not-found')
 
-      await writePointer(
-        current.profiles.map((entry) => entry.id),
-        id
-      )
+      // Same queue as appearance writes, re-reading inside it (see create).
+      await enqueueUpdate(async () => {
+        const fresh = await list()
+        await writePointer({
+          order: fresh.profiles.map((entry) => entry.id),
+          activeId: id,
+          appearance: fresh.appearance
+        })
+      })
       return profile
     },
 
@@ -337,6 +400,25 @@ export function createProfileStore(
           `${JSON.stringify(next, null, 2)}\n`
         )
         return next
+      })
+    },
+
+    async getAppearance() {
+      return (await readPointer([])).appearance
+    },
+
+    async setAppearance(appearance) {
+      // The IPC handler parses at the boundary; the store trusts the type.
+      // Serialized with every other pointer write, re-reading inside the
+      // queue so a create/set-active in flight cannot drop the choice.
+      return enqueueUpdate(async () => {
+        const pointer = await readPointer([])
+        await writePointer({
+          order: pointer.order,
+          activeId: pointer.activeId,
+          appearance
+        })
+        return appearance
       })
     }
   }

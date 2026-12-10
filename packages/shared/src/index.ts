@@ -1,4 +1,5 @@
 export * from './profile'
+export * from './appearance'
 export * from './connection'
 export * from './presets'
 export * from './languages'

@@ -48,9 +48,10 @@ where its own behaviour depends on it.
 
 ### Paper
 
-Paper is the settled theme (`packages/app/src/renderer/src/styles.css`); dark
-mode and themes B/C are out of scope (#1). Design tokens are used by name, not
-by new hex values.
+Paper is the settled theme (`packages/app/src/renderer/src/styles.css`) in two
+variants — Paper (light) and Night (dark graphite), one app-wide Appearance
+choice defaulting to System (ADR-0008); themes B/C remain out of scope (#1).
+Design tokens are used by name, not by new hex values.
 
 | Token                                          | Value                             | Use                             |
 | ---------------------------------------------- | --------------------------------- | ------------------------------- |
@@ -395,6 +396,25 @@ onboarding wordmark in [onboarding-profiles.md](onboarding-profiles.md):
 
 Source: product decision in the 2026-12-09 branding thread.
 
+### 2026-12-10 — Appearance: Night mode (ADR-0008)
+
+Night supersedes the Paper-fixed stance recorded above and in #1/#12. The
+normative form is ADR-0008; the surface detail is in
+[settings.md](settings.md) and [onboarding-profiles.md](onboarding-profiles.md):
+
+- One app-wide Appearance choice (`system` / `light` / `night`), defaulting
+  to `system` until manually changed; stored on the app-level `profiles.json`
+  record (absent or invalid reads as System) and written via `appearance:set`.
+- Night is the dark Paper variant in neutral graphite: the same tokens
+  remapped under `[data-appearance-scheme='night']`, with the one red and one
+  green keeping their meanings at raised lightness. Light Paper is unchanged.
+- Main applies the choice to `nativeTheme.themeSource` and the window
+  background before the first window and on every change or OS flip, so a
+  forced Night never flashes light; the renderer resolves the same choice
+  through `resolveAppearance` in `packages/shared`.
+- Entry points in v1 are the Settings profile-pane row and the profile-form
+  picker (both labelled app-wide). No rail toggle, no clock schedule.
+
 ## Carried to implementation
 
 English copy is not a separate design decision. Each surface writes its `en`
@@ -424,7 +444,6 @@ live in each surface's **Not decided here**.
 
 - Profile deletion. If it is added, it lives in Settings below a divider; the
   destructive flow is its own design (#12).
-- Theme/dark mode; Paper is fixed (#1, #12).
 - Update checks and an About surface beyond a version line (#12).
 - Export/import/backup and a data-folder link (#12).
 - A saved-connections shelf or per-profile providers (#12).

@@ -58,7 +58,12 @@ describe('profile store', () => {
   it('starts empty when no profile directory exists', async () => {
     const { store } = await storeAtTemp()
 
-    expect(await store.list()).toEqual({ activeId: null, profiles: [], warnings: [] })
+    expect(await store.list()).toEqual({
+      activeId: null,
+      profiles: [],
+      appearance: 'system',
+      warnings: []
+    })
   })
 
   it('writes one settings.json atomically and makes it active', async () => {
@@ -76,7 +81,12 @@ describe('profile store', () => {
     expect(raw).toEqual(created)
     expect(raw['provider']).toBeUndefined()
 
-    expect(await store.list()).toEqual({ activeId: 'p1', profiles: [created], warnings: [] })
+    expect(await store.list()).toEqual({
+      activeId: 'p1',
+      profiles: [created],
+      appearance: 'system',
+      warnings: []
+    })
   })
 
   it('keeps the active profile and creation order across a restart', async () => {
@@ -315,5 +325,53 @@ describe('profile store', () => {
     ) as Record<string, unknown>
     expect(raw['name']).toBe('林林')
     expect(raw['uiLanguage']).toBe('ja')
+  })
+
+  it('defaults Appearance to System in a pointer written before Appearance existed', async () => {
+    const { store, pointerFile } = await storeAtTemp(['p1'])
+    await store.create(draft)
+    // The pre-ADR-0008 shape: no appearance key at all.
+    await writeFile(
+      pointerFile,
+      JSON.stringify({ schemaVersion: 1, activeId: 'p1', order: ['p1'] }),
+      'utf8'
+    )
+
+    expect((await store.list()).appearance).toBe('system')
+    expect(await store.getAppearance()).toBe('system')
+  })
+
+  it('persists a manual Appearance across a restart and later pointer writes', async () => {
+    const { dir, pointerFile, newId } = await storeAtTemp(['p1', 'p2'])
+    const first = createProfileStore(join(dir, 'profiles'), pointerFile, { newId })
+    await first.create(draft)
+
+    await expect(first.setAppearance('night')).resolves.toBe('night')
+    expect((await first.list()).appearance).toBe('night')
+
+    const restarted = createProfileStore(join(dir, 'profiles'), pointerFile, {
+      newId: () => 'p2'
+    })
+    await restarted.create(secondDraft)
+    await restarted.setActive('p1')
+
+    expect(await restarted.getAppearance()).toBe('night')
+    const raw = JSON.parse(await readFile(pointerFile, 'utf8')) as Record<string, unknown>
+    expect(raw['appearance']).toBe('night')
+    expect(raw['activeId']).toBe('p1')
+  })
+
+  it('resolves an invalid stored Appearance to System without losing the active profile', async () => {
+    const { store, pointerFile } = await storeAtTemp(['p1'])
+    await store.create(draft)
+    await writeFile(
+      pointerFile,
+      JSON.stringify({ schemaVersion: 1, activeId: 'p1', order: ['p1'], appearance: 'dark' }),
+      'utf8'
+    )
+
+    const list = await store.list()
+    expect(list.appearance).toBe('system')
+    expect(list.activeId).toBe('p1')
   })
 })

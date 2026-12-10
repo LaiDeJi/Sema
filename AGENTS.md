@@ -62,7 +62,7 @@ scenarios.
       topics/last-batch.json # latest visible topic batch; no archive
       journal/events.jsonl  # append-only error events
     connections.json       # one app-level model connection, no secret
-    profiles.json          # active profile id + profile order, no secrets
+    profiles.json          # active profile id + profile order + app-wide appearance (ADR-0008), no secrets
     index.db               # better-sqlite3, derived and rebuildable
     logs/llm-calls.jsonl   # global call log, 5 MB × 3 rotated (userData, not per profile)
     logs/llm-errors.jsonl  # global failure log, 2 MB × 2 rotated
@@ -138,7 +138,8 @@ weaken those rules with disable comments — route the work through the main pro
 
 Design tokens — and the scroll system (fixed-viewport shell, the one global
 slim scrollbar treatment, never an OS-default scrollbar) — live in
-`packages/app/src/renderer/src/styles.css` (Paper — the settled theme). Check
+`packages/app/src/renderer/src/styles.css` (Paper, light + Night variants —
+ADR-0008). Check
 its scroll comments before adding any scroll container. `packages/shared` is consumed as TypeScript source; electron-vite
 bundles it into main and preload, so there is no separate build step for it.
 

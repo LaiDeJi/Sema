@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Appearance } from './appearance'
 import {
   LANGUAGES,
   LanguageIdSchema,
@@ -183,6 +184,8 @@ export type ProfileUpdatePayload = z.infer<typeof ProfileUpdatePayloadSchema>
 export interface ProfileList {
   activeId: string | null
   profiles: ProfileSettings[]
+  /** The app-wide Appearance choice; main resolves a missing key to System. */
+  appearance: Appearance
 }
 
 /** Supported profile language for an OS locale, or null for unsupported scripts. */

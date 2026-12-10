@@ -36,6 +36,9 @@ const api: SemaApi = {
     setActive: (id) => ipcRenderer.invoke(IPC.profileSetActive, id),
     update: (id, changes) => ipcRenderer.invoke(IPC.profileUpdate, { ...changes, id })
   },
+  appearance: {
+    set: (appearance) => ipcRenderer.invoke(IPC.appearanceSet, appearance)
+  },
   logs: {
     info: () => ipcRenderer.invoke(IPC.logsInfo),
     clear: () => ipcRenderer.invoke(IPC.logsClear),

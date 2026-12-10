@@ -25,7 +25,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps): JSX.Element {
   return (
     <AlertDialog.Root open>
-      <AlertDialog.Overlay className="fixed inset-0 z-[300] bg-ink/20" onPointerDown={onCancel} />
+      <AlertDialog.Overlay className="fixed inset-0 z-[300] bg-scrim/20" onPointerDown={onCancel} />
       <AlertDialog.Content
         aria-modal="true"
         className="fixed left-1/2 top-1/2 z-[301] w-full max-w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-token border border-line-strong bg-card px-5 py-4 shadow-[var(--shadow-dialog)]"

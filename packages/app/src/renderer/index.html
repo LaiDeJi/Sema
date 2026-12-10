@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sema</title>
+    <script>
+      // Pre-paint scheme (ADR-0008): main syncs Electron's themeSource before
+      // the window opens, so the media query already reflects a forced
+      // Appearance. App re-resolves from the stored choice at mount.
+      document.documentElement.dataset.appearanceScheme = window.matchMedia(
+        '(prefers-color-scheme: dark)'
+      ).matches
+        ? 'night'
+        : 'light'
+    </script>
   </head>
   <body>
     <div id="root"></div>

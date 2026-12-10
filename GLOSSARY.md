@@ -137,3 +137,15 @@ An LLM-generated feedback issue for text that mixes conventions of another
 variety into the profile's chosen one, e.g. "colour" under an `en-US` profile.
 It is an ordinary issue with an explanation in the learner's L1 — never a
 separate taxonomy or a rule.
+
+## Appearance
+
+The app-wide choice of Paper variant: **Paper** (light), **Night** (the dark
+Paper variant, neutral graphite), or **System** (follow the OS). One
+preference covers every profile and surface; it starts as System and a manual
+choice persists until changed. Night supersedes the Paper-fixed stance of
+#1/#12. See ADR-0008.
+
+Code: `appearance` on the app-level profiles record; values `system` /
+`light` / `night`, absent means System.
+UI: "Appearance" / 外观， with "System / Light / Night" / 跟随系统 / 浅色 / 夜间.

@@ -10,8 +10,10 @@ Settings is an in-app window over the current surface, not a rail destination.
 It owns the active profile's name, level, UI language and writing scenarios; the
 one app-level connection; and the call-log row. It does not own profile
 switching or creation (the rail popover), the L1/target pair (fixed at
-creation), profile deletion (not v1), theme, updates, export/import, or document
-settings (#12).
+creation), profile deletion (not v1), updates, export/import, or document
+settings (#12). Appearance (ADR-0008) is the one app-wide exception hosted in
+the 当前档案 pane: the window hosts the row, while App and main own the
+preference itself.
 
 The window is a centered two-pane surface: a narrow section rail for
 **当前档案 · 模型与连接 · 日志** and a scrollable content pane, with the sub
@@ -33,16 +35,18 @@ writing, review, or page state that was open (#12).
 
 Rows (#12):
 
-| Row                              | Settled behaviour                                                                                                                                  |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 名字                             | Inline text, 1–24 characters, saved on blur/Enter. Updates the rail card and popover immediately.                                                  |
-| 母语 / 练习语言                  | Read-only values, with `语言对在创建档案时确定。要换语言，请新建档案。` and a `＋新建档案…` link.                                                  |
-| 方言                             | Only for English, Portuguese, and German (ADR-0001): the curated list with the language's default preselected; absent means the default. See Copy. |
-| 水平 · HSK / JLPT / TOPIK / CEFR | The same popover as onboarding, code + descriptor.                                                                                                 |
-| 界面语言                         | The same list over every language, applied immediately, with `这个界面的翻译还没有完成，先显示英文。` when the selection has no copy.              |
-| 练习题材                         | The six preset chips plus custom free-text chips; optional, nothing selected by default, hint `选题时用这些题材出题。可多选。`                     |
+| Row                              | Settled behaviour                                                                                                                                                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 名字                             | Inline text, 1–24 characters, saved on blur/Enter. Updates the rail card and popover immediately.                                                                                                                                                                                           |
+| 母语 / 练习语言                  | Read-only values, with `语言对在创建档案时确定。要换语言，请新建档案。` and a `＋新建档案…` link.                                                                                                                                                                                           |
+| 方言                             | Only for English, Portuguese, and German (ADR-0001): the curated list with the language's default preselected; absent means the default. See Copy.                                                                                                                                          |
+| 水平 · HSK / JLPT / TOPIK / CEFR | The same popover as onboarding, code + descriptor.                                                                                                                                                                                                                                          |
+| 界面语言                         | The same list over every language, applied immediately, with `这个界面的翻译还没有完成，先显示英文。` when the selection has no copy.                                                                                                                                                       |
+| 外观                             | App-wide (ADR-0008), despite living in this pane: segmented 跟随系统 / 浅色 / 夜间， defaulting to 跟随系统； writes via `appearance:set`, paints immediately, and carries the hint `所有档案共用这个外观。` instead of the profile-only hint. A failed write restores the previous choice. |
+| 练习题材                         | The six preset chips plus custom free-text chips; optional, nothing selected by default, hint `选题时用这些题材出题。可多选。`                                                                                                                                                              |
 
-A quiet hint says `只影响这个档案。` Preferences write atomically on change;
+A quiet hint says `只影响这个档案。` (the Appearance row is the exception above,
+with its own app-wide hint). Preferences write atomically on change;
 there is no save button. On failure the old value stays and an inline
 `--feedback` line appears. The level is the self-selected band: changing it
 shapes new prompts/topics and practice-minimum recommendations, never past reports;
@@ -288,6 +292,9 @@ The record has no `modelLabel`; the connection display is `name` + `modelId`
   level apply/undo and the `levelSuggestionDismissal` payload
   `{ at, framework, level }` write through it (#9). `targetVariety: null` resets
   to the language's default variety. It rejects L1/target/provider.
+- `appearance:set` → `Appearance` (ADR-0008). Main persists the app-wide choice
+  on the `profiles.json` record and applies it to native chrome; the renderer
+  paints from the resolved return. `profiles:list` carries the current choice.
 - `logs:info`, `logs:clear`, `logs:openFolder` cover the log row (#12).
 
 The settings window composes the #3 profile read with `connection:get` and
@@ -329,6 +336,7 @@ run-driven stamps (#12).
 | Scenarios hint   | 选题时用这些题材出题。可多选。                                           | Topics draw on these scenarios. Pick any.                                                                   |
 | Topics erase     | 更改级别、方言或写作题材会清除已保存的选题建议；写作和练习文档不受影响。 | Changing level, dialect, or scenarios clears saved Topics suggestions; writing and practice documents stay. |
 | UI fallback      | 这个界面的翻译还没有完成，先显示英文。                                   | This interface isn’t translated yet, so it shows in English for now.                                        |
+| Appearance       | 外观 · 跟随系统 / 浅色 / 夜间（所有档案共用这个外观。）                  | Appearance · System / Light / Night (Every profile uses this appearance.)                                   |
 | Logs             | 调用日志 · 打开文件夹 · 清除日志 · 清除全部日志？不能恢复。              | Call logs · Open folder · Clear logs · Clear all logs? This cannot be undone.                               |
 | Logs hint        | 日志只在本机，不会上传。                                                 | Logs stay on this machine and are never uploaded.                                                           |
 | Footer           | 全部数据保存在这台电脑上。                                               | Everything stays on this computer.                                                                          |
@@ -355,7 +363,7 @@ changes during the map (#12).
 ## Not decided here
 
 From #12: profile deletion (if it comes, it lives in Settings below a divider;
-the destructive flow is its own design); theme/dark mode (Paper fixed); update
+the destructive flow is its own design); update
 checks/About beyond a version line; export/import/backup and a data-folder link;
 a saved-connections shelf or per-profile providers (post-v1); changing L1/target
 after creation (new profile); an http-to-remote warning (the settled form

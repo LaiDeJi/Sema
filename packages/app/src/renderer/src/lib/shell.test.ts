@@ -222,9 +222,13 @@ describe('profile display', () => {
   })
 
   it('selects the persisted active profile and falls back to the first', () => {
-    expect(selectActiveProfile({ activeId: 'p-sato', profiles: [lin, sato] })?.id).toBe('p-sato')
-    expect(selectActiveProfile({ activeId: 'gone', profiles: [lin, sato] })?.id).toBe('p-lin')
-    expect(selectActiveProfile({ activeId: null, profiles: [] })).toBeNull()
+    expect(
+      selectActiveProfile({ activeId: 'p-sato', profiles: [lin, sato], appearance: 'system' })?.id
+    ).toBe('p-sato')
+    expect(
+      selectActiveProfile({ activeId: 'gone', profiles: [lin, sato], appearance: 'system' })?.id
+    ).toBe('p-lin')
+    expect(selectActiveProfile({ activeId: null, profiles: [], appearance: 'system' })).toBeNull()
   })
 
   it('replaces a profile in place and appends a new one', () => {

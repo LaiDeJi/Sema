@@ -9,6 +9,7 @@ import {
   frameworkForLanguage,
   languageById,
   topicGenerationSettingsChanged,
+  type Appearance,
   type ProfileScenario,
   type ProfileSettings,
   type ProfileUpdateChanges,
@@ -24,12 +25,16 @@ import {
 } from '../../lib/languages'
 import { settingsSectionId } from '../../lib/shell'
 import { ClearTopicsDialog } from '../topics/clear-topics-dialog'
+import { AppearancePicker } from '../ui/appearance-picker'
 import { Picker, type PickerOption } from '../ui/picker'
 import { VarietyPicker } from '../ui/variety-picker'
 
 export interface ProfileSettingsSectionProps {
   profile: ProfileSettings
   onProfileUpdated: (profile: ProfileSettings) => void
+  /** The app-wide Appearance choice (ADR-0008); not a profile preference. */
+  appearance: Appearance
+  onAppearanceChange: (appearance: Appearance) => Promise<boolean>
   /** `＋新建档案…`: App snapshots the current Settings surface and returns to it. */
   onAddProfile: () => void
 }
@@ -319,6 +324,8 @@ function useProfilePreferences(
 export function ProfileSettingsSection({
   profile,
   onProfileUpdated,
+  appearance,
+  onAppearanceChange,
   onAddProfile
 }: ProfileSettingsSectionProps): JSX.Element {
   const { t } = useTranslation()
@@ -494,6 +501,10 @@ export function ProfileSettingsSection({
           {usesFallbackCopy(draft.uiLanguage) && (
             <p className={HINT_CLASS}>{t('onboarding.uiFallback')}</p>
           )}
+        </div>
+
+        <div>
+          <AppearancePicker value={appearance} onAppearanceChange={onAppearanceChange} />
         </div>
 
         <div>

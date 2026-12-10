@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConnectionView, ProfileSettings } from '@sema/shared'
+import type { Appearance, ConnectionView, ProfileSettings } from '@sema/shared'
 import type { ConnectionFocus, SettingsSection } from '../../lib/shell'
 import { SETTINGS_SECTIONS } from '../../lib/shell'
 import { cn } from '../../lib/utils'
@@ -20,6 +20,9 @@ export interface SettingsWindowProps {
   settingsRequest: number
   /** The shell's active profile and rail card follow a successful preference write. */
   onProfileUpdated: (profile: ProfileSettings) => void
+  /** The app-wide Appearance choice (ADR-0008); App owns its persistence. */
+  appearance: Appearance
+  onAppearanceChange: (appearance: Appearance) => Promise<boolean>
   /** `＋新建档案…`: App returns to this Settings window when the flow finishes. */
   onAddProfile: () => void
   /** `测试连接` and a successful save keep the rail dot and this window in sync. */
@@ -52,6 +55,8 @@ export function SettingsWindow({
   onConnectionFocusConsumed,
   settingsRequest,
   onProfileUpdated,
+  appearance,
+  onAppearanceChange,
   onAddProfile,
   onConnectionChanged,
   onConnectionDirtyChange,
@@ -141,7 +146,7 @@ export function SettingsWindow({
 
   return (
     <div
-      className="fixed inset-0 z-[120] grid place-items-center bg-ink/25 p-6 max-[620px]:p-2"
+      className="fixed inset-0 z-[120] grid place-items-center bg-scrim/25 p-6 max-[620px]:p-2"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -208,6 +213,8 @@ export function SettingsWindow({
                 <ProfileSettingsSection
                   profile={profile}
                   onProfileUpdated={onProfileUpdated}
+                  appearance={appearance}
+                  onAppearanceChange={onAppearanceChange}
                   onAddProfile={onAddProfile}
                 />
               </div>
