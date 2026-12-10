@@ -31,10 +31,10 @@
     },
     "shadcn": {
       "source": "shadcn-ui/ui",
-      "commit": "f4f76b7312791a89155f562e0ee0670cf7017221",
+      "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
       "sourceType": "github",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "4dee4ec2edcaf15a52f1a9288e35695376dfebc601a942277a96fa4eb40f1ef9"
+      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed"
     },
     "tiptap": {
       "source": "ueberdosis/tiptap",
