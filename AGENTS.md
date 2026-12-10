@@ -67,6 +67,11 @@ scenarios.
     logs/llm-calls.jsonl   # global call log, 5 MB × 3 rotated (userData, not per profile)
     logs/llm-errors.jsonl  # global failure log, 2 MB × 2 rotated
 
+Changing any on-disk shape: existing userData must be reconciled on read or
+upgrade and covered by a regression fixture seeded with the pre-fix shape —
+a reinstall keeps local data, so forward-only code paths are a bug. See
+`CODING_STANDARDS.md`, "Existing local state".
+
 ## Provider model
 
 Any OpenAI-compatible endpoint is a first-class provider (DeepSeek, GLM, Qwen,
@@ -87,7 +92,11 @@ All LLM feedback goes through `streamObject`/`generateObject` with Zod schemas
 from `packages/shared`: issues with an exact quote and 1-based occurrence, a
 free-form category, suggested fix, and explanation in L1. Main resolves quotes
 to document spans; the model never computes offsets. `estimatedLevel` is
-informative only — it never overrides the user's self-selected level.
+informative only — it never overrides the user's self-selected level. Wire
+schemas never carry string `maxLength`: some endpoints enforce it as a
+generation cap that hard-cuts text mid-word, so every structured-output call
+goes through the `createObjectStream` seam in main (`llm/wire-schema.ts`),
+which strips it; length caps stay app-side Zod validation (ADR 0006).
 
 ## Product loop (context for feature work)
 
@@ -106,25 +115,31 @@ the two features separate.
     pnpm build                       # main, preload, renderer → packages/app/out
     pnpm typecheck                   # tsc over every package and scripts/
     pnpm test                        # vitest — shared contract tests
-    pnpm lint                        # ESLint (type-checked) + project invariants
+    pnpm lint                        # ESLint (type-checked)
     pnpm format                      # Prettier write (format:check to verify)
     pnpm --filter @sema/app package  # electron-builder --dir into packages/app/release
 
 CI runs these gates on every push (`.github/workflows/ci.yml`), and
 `.githooks/pre-commit` checks formatting of the staged files — enable it once
-per clone with `git config core.hooksPath .githooks`.
+per clone with `git config core.hooksPath .githooks`. The smoke scripts'
+no-write invariants (`scripts/smoke-*.ts`) are not part of lint or CI: they
+drive the real Electron app over CDP against mock endpoints (see Smoke harness
+below).
 
 Review gate before push: a diff that changes code goes through the two-axis
 review (`code-review` skill — Standards and Spec) before it is pushed to `main`,
 with its findings addressed first. Docs-only diffs and an explicit user waiver
-skip it.
+skip it. The Standards axis reads `CODING_STANDARDS.md` (judgement calls);
+mechanical rules live in lint and CI, not in prose.
 
 Lint enforces two of the rules above: `packages/shared` and the renderer may not
 import Node built-ins or `electron` (the renderer goes through typed IPC). Do not
 weaken those rules with disable comments — route the work through the main process.
 
-Design tokens live in `packages/app/src/renderer/src/styles.css` (Paper — the
-settled theme). `packages/shared` is consumed as TypeScript source; electron-vite
+Design tokens — and the scroll system (fixed-viewport shell, the one global
+slim scrollbar treatment, never an OS-default scrollbar) — live in
+`packages/app/src/renderer/src/styles.css` (Paper — the settled theme). Check
+its scroll comments before adding any scroll container. `packages/shared` is consumed as TypeScript source; electron-vite
 bundles it into main and preload, so there is no separate build step for it.
 
 Brand assets live in `brand/`; the wordmark is outlined and must never be retyped.
