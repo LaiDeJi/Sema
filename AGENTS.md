@@ -1,166 +1,162 @@
 # AGENTS.md — Sema
 
-Instructions for AI coding agents working in this repository.
-
 ## What Sema is
 
-Sema is a local-first desktop app that helps users improve their writing in a
-target language. A user writes (their own text or a generated practice topic),
-an LLM returns structured feedback with explanations in the user's first
-language, errors are auto-filed to a per-profile mistake journal, and the
-journal drives stats and revision drills.
+Sema is a local-first Electron app for improving writing in a target language.
+Browser-like local profiles each carry a first language (L1), one target
+language (plus optional **written variety**), UI language (`en` or `zh-CN`),
+self-selected goal level, and writing scenarios.
 
-Not Chinese-only: users create browser-like local profiles, each with its own
-first language (L1), ONE target language, UI language, level band, and writing
-scenarios.
+Loop: write (free draft or generated **topic**, saved as a practice document) →
+**correctness** feedback (quoted issues, L1 explanations, informative
+`estimatedLevel`, appended to the profile's mistake **journal**) or **goal-level
+improvement** (complete exemplar + L1 teaching notes + session-only own-version
+rewrite; writes no issues or journal events) → journal stats → **drills** (LLM
+turns real past journal sentences into rewrite rounds) → **topics** (fresh
+prompts shaped by profile + top categories). Keep drills and topics separate.
 
 ## Non-negotiable rules
 
-1. **No backend. Ever.** The Electron main process is the backend. Do not add
-   servers, accounts, sync, telemetry, or hosted components.
-2. **Renderer is unprivileged.** No file I/O, no API keys, no direct LLM calls
-   in the renderer. Everything goes through typed IPC (contract in
-   `packages/shared`).
-3. **BYOK only.** Users' API keys live in Electron `safeStorage` — never in
-   plaintext files, never in profile data.
-4. **Portable storage first.** Documents are one file each; the journal is
-   append-only event records; SQLite is only a rebuildable index — never the
-   only copy of anything. All writes atomic (temp file + `rename`).
-5. **Never auto-apply model rewrites.** Full rewrites are shown as copyable
-   suggestions only. Feedback must never silently edit the user's text.
-6. **Explanations in the user's L1.** Prompts take the profile's L1 + target
-   language; error categories are LLM-generated per language pair — never
-   hard-code an English-grammar taxonomy.
-7. **Out of scope for v1 — do not add:** sync, collaboration, SRS scheduling,
-   offline/local models, telemetry, code signing, QR pairing/companion mode.
+1. **Local-only; Electron main is the backend.** Keep all state and privileged
+   work on device — no servers, accounts, sync, telemetry, or hosted components.
+2. **Privileged work stays in main.** Route file I/O, secrets, and LLM calls
+   through typed IPC (`window.sema`, contract in `packages/shared`). ESLint bans
+   Node built-ins and `electron` in `packages/shared` and the renderer — route
+   through main rather than disabling the rule.
+3. **BYOK in `safeStorage` only.** Encrypt API keys via Electron `safeStorage`
+   in `connection-secrets.json` — never plaintext, profile data, or logs.
+4. **Portable files are the source of truth.** Store one JSON file per document
+   and drill round, and append-only records in `journal/events.jsonl`; write
+   atomically (temp file + `rename`). Any index is derived and rebuildable —
+   never the only copy.
+5. **Suggestions are copy-only.** Show fixes and goal-level exemplars as
+   copyable suggestions; never auto-apply rewrites or silently edit the draft.
+6. **Explanations in L1; free-form categories.** Prompts take the profile's L1,
+   target language, variety, and goal level; error categories are LLM-generated
+   per language pair — never hard-code a grammar taxonomy.
+7. **Out of scope for v1:** sync, collaboration, SRS scheduling, offline/local
+   models, telemetry, code signing, QR pairing/companion mode.
 
-## Stack (settled — do not relitigate)
+## Workspace & UI (settled)
 
-- Electron + React + TipTap (open-source extensions only, no paid Pro).
-- TypeScript everywhere; pnpm monorepo.
-- `packages/shared`: types, Zod schemas, prompt templates, IPC contract.
-  No Node/Electron APIs here — it must stay portable to web and React Native.
-- `packages/app`: `src/main` (all privileged work) and `src/renderer` (UI).
-- Renderer UI: Tailwind CSS + shadcn/ui (Radix primitives) for controls,
-  overlays, and forms only. Core writing/feedback surfaces stay hand-built;
-  all visual identity comes from project design tokens, never shadcn defaults.
-- LLM layer: AI SDK v7 (`ai` + `@ai-sdk/openai-compatible`), main process
-  only. Pin the major version. One `createOpenAICompatible` instance per
-  configured provider; `apiKey` passed as a function reading `safeStorage`.
-- File I/O: `node:fs/promises` + `better-sqlite3` + `safeStorage`. No ORM,
-  no storage-abstraction library.
-- i18n: i18next, ship `en` + `zh-CN`, profile-scoped defaults.
-- Build/package: electron-vite + electron-builder; GitHub Releases +
-  electron-updater.
+- **`packages/shared`:** portable types, Zod schemas, versioned prompt builders
+  (`composePrompt` / `sourceBlock` in `src/prompts/contract.ts`, fencing learner
+  prose as task data), and IPC contract. Plain TypeScript + Zod only (web and
+  React Native portable), bundled from source into main and preload by
+  `electron-vite` with no separate build step.
+- **`packages/app`:** `src/main` (`node:fs/promises` + `safeStorage` + AI SDK
+  v7, no ORM or storage abstraction), `src/preload` (`window.sema`), and
+  `src/renderer` (React + open-source TipTap extensions only, no paid Pro).
+  Packaged with `electron-vite` + `electron-builder`.
+- **Paper theme & scroll:** Design tokens — Paper (light) and Night
+  (`[data-appearance-scheme='night']`, app-wide `appearance` on `profiles.json`,
+  ADR-0008) — and the scroll contract live in
+  `packages/app/src/renderer/src/styles.css`. Both document roots stay
+  `overflow: clip`; surfaces scroll in inner columns with Paper's single global
+  slim scrollbar (or `.quiet-scroll`) — never `scrollbar-width: auto` or an
+  OS-default scrollbar. Check the `styles.css` scroll comments before adding a
+  scroll container. Use Tailwind CSS + shadcn/ui (Radix) for controls, overlays,
+  and forms only; hand-build core writing and feedback surfaces on Paper tokens,
+  never shadcn defaults.
+- **i18n & brand:** UI chrome uses i18next (`en` + `zh-CN`, profile-scoped with
+  English fallback), separate from L1 model prose and target quotes. Render the
+  outlined Sema wordmark/symbol via `components/brand/brand-lockup.tsx` (never
+  retype the wordmark); rules live in `brand/guidelines.md`, packaged icons in
+  `packages/app/build/`.
 
 ## Data layout (under Electron `userData`)
 
     profiles/<id>/
-      settings.json         # L1, target, written variety, UI language, level, scenarios (no secrets)
-      documents/*.json      # TipTap doc + metadata (kind: free|practice, scenario, timestamps)
-      drills/*.json         # one drill session record per round, local only
-      topics/last-batch.json # latest visible topic batch; no archive
-      journal/events.jsonl  # append-only error events
-    connections.json       # one app-level model connection, no secret
-    profiles.json          # active profile id + profile order + app-wide appearance (ADR-0008), no secrets
-    index.db               # better-sqlite3, derived and rebuildable
-    logs/llm-calls.jsonl   # global call log, 5 MB × 3 rotated (userData, not per profile)
-    logs/llm-errors.jsonl  # global failure log, 2 MB × 2 rotated
+      settings.json          # L1, target, written variety, UI language, level, scenarios
+      documents/*.json       # meta + working TipTap draft + immutable review/improvement versions
+      drills/*.json          # one completed drill round record per file, local only
+      topics/last-batch.json # durable latest visible topic batch; no archive
+      journal/events.jsonl   # append-only issue, revision, retraction, level, exclusion events
+    profiles.json            # active profile id, profile order, app-wide appearance (ADR-0008)
+    connections.json         # one app-level model connection (no secret)
+    connection-secrets.json  # safeStorage ciphertext keyed by origin-scoped credentialId
+    logs/llm-calls.jsonl     # global run metadata, 5 MB × 3 rotated (never prompts, prose, or keys)
+    logs/llm-errors.jsonl    # global failure metadata, 2 MB × 2 rotated
 
-Changing any on-disk shape: existing userData must be reconciled on read or
-upgrade and covered by a regression fixture seeded with the pre-fix shape —
-a reinstall keeps local data, so forward-only code paths are a bug. See
-`CODING_STANDARDS.md`, "Existing local state".
+**Existing local state:** Reinstalls keep `userData`. Any persisted-shape change
+must reconcile legacy data on read or startup migration and ship a regression
+test seeded with the pre-change shape (`CODING_STANDARDS.md`).
 
-## Provider model
+## LLM layer & runs
 
-Any OpenAI-compatible endpoint is a first-class provider (DeepSeek, GLM, Qwen,
-Kimi, OpenAI, Ollama, ...). Presets carry a display name, a `kind`
-(`cloud`/`local`/`custom`), a base URL, and — where an endpoint refuses traffic
-without one — the request headers it requires (e.g. OpenCode Go's
-`x-opencode-session`, sent per run); only Custom and local endpoints show and
-edit the URL — cloud presets own theirs, and the summaries hide it. Model lists
-are fetched from the endpoint's `/v1/models` with a manual model-ID fallback.
-Quirky endpoints get the escape
-hatches — `headers`, `requestBody`, and `providerOptions` as plain data, plus a
-`quirks` selector naming code in `src/main` (there is no
-`transformRequestBody` in the contract) — don't fork the adapter.
+- **Providers & presets:** Any OpenAI-compatible endpoint is first-class, backed
+  by AI SDK v7 (`ai` + `@ai-sdk/openai-compatible`, major-pinned) with one
+  cached `createOpenAICompatible` instance per config fingerprint in
+  `src/main/llm/provider.ts` (`apiKey` passed as a function over the run-start
+  key). Presets declare display name, `kind` (`cloud` | `local` | `custom`),
+  base URL, and required per-run headers (e.g. OpenCode Go's
+  `x-opencode-session`); only `local` and `custom` show or edit the URL —
+  `cloud` presets own and hide theirs. Model lists fetch `/v1/models` with
+  manual model-ID fallback. Quirky endpoints use data fields (`headers`,
+  `requestBody`, `providerOptions`) plus a `quirks` selector in `src/main` (no
+  `transformRequestBody` in the shared contract; don't fork the adapter).
+- **Structured-output seam (`createObjectStream`):** Route every model call
+  through `createObjectStream` (`src/main/llm/provider.ts`, `maxRetries: 0`),
+  which strips string `maxLength` via `wireSchemaOf` (`src/main/llm/wire-schema.ts`)
+  so endpoints cannot enforce it as a mid-word generation cut (ADR-0006). Keep
+  length caps as app-side Zod validation, and drop or reject model strings
+  exactly at cap.
+- **Anchoring & runs:** Issues return an exact quote + 1-based occurrence; main
+  resolves spans (models never compute offsets), and `estimatedLevel` stays
+  informative only. Every user-initiated model call is an app-lifetime **run**
+  over an immutable **snapshot**: it **settles** once (content, empty, or
+  cancelled), survives navigation and profile switches, and stops only on run-id
+  Cancel or app quit.
 
-## Feedback contract (structured output)
+## Verification & review gates
 
-All LLM feedback goes through `streamObject`/`generateObject` with Zod schemas
-from `packages/shared`: issues with an exact quote and 1-based occurrence, a
-free-form category, suggested fix, and explanation in L1. Main resolves quotes
-to document spans; the model never computes offsets. `estimatedLevel` is
-informative only — it never overrides the user's self-selected level. Wire
-schemas never carry string `maxLength`: some endpoints enforce it as a
-generation cap that hard-cuts text mid-word, so every structured-output call
-goes through the `createObjectStream` seam in main (`llm/wire-schema.ts`),
-which strips it; length caps stay app-side Zod validation (ADR 0006).
-
-## Product loop (context for feature work)
-
-write (own text or generated topic) → feedback → errors appended to journal →
-stats (top categories over time) → drill mode (LLM turns past errors into
-rewrite exercises) → topics (fresh prompts shaped by profile + journal top
-categories, saved as practice documents).
-
-Drills reuse the user's real past sentences; topics are new prompts — keep
-the two features separate.
-
-## Commands
-
-    pnpm install                     # workspace install (pnpm 12; packageManager pinned in package.json)
     pnpm dev                         # Electron app via electron-vite (renderer HMR)
+    pnpm typecheck                   # tsc across packages/ and scripts/
+    pnpm test                        # vitest across packages/shared and packages/app
+    pnpm lint                        # type-checked ESLint + import-boundary rules
+    pnpm format                      # Prettier write (pnpm format:check in CI)
     pnpm build                       # main, preload, renderer → packages/app/out
-    pnpm typecheck                   # tsc over every package and scripts/
-    pnpm test                        # vitest — shared contract tests
-    pnpm lint                        # ESLint (type-checked)
-    pnpm format                      # Prettier write (format:check to verify)
-    pnpm --filter @sema/app package  # electron-builder --dir into packages/app/release
+    pnpm --filter @sema/app package  # electron-builder --dir → packages/app/release
 
-CI runs these gates on every push (`.github/workflows/ci.yml`), and
-`.githooks/pre-commit` checks formatting of the staged files — enable it once
-per clone with `git config core.hooksPath .githooks`. The smoke scripts'
-no-write invariants (`scripts/smoke-*.ts`) are not part of lint or CI: they
-drive the real Electron app over CDP against mock endpoints (see Smoke harness
-below).
+CI (`.github/workflows/ci.yml`) runs `typecheck`, `test`, `lint`,
+`format:check`, and `build` on every push and PR. Enable the staged-file
+formatting hook once per clone with `git config core.hooksPath .githooks`.
 
-Review gate before push: a diff that changes code goes through the two-axis
-review (`code-review` skill — Standards and Spec) before it is pushed to `main`,
-with its findings addressed first. Docs-only diffs and an explicit user waiver
-skip it. The Standards axis reads `CODING_STANDARDS.md` (judgement calls);
-mechanical rules live in lint and CI, not in prose.
-
-Lint enforces two of the rules above: `packages/shared` and the renderer may not
-import Node built-ins or `electron` (the renderer goes through typed IPC). Do not
-weaken those rules with disable comments — route the work through the main process.
-
-Design tokens — and the scroll system (fixed-viewport shell, the one global
-slim scrollbar treatment, never an OS-default scrollbar) — live in
-`packages/app/src/renderer/src/styles.css` (Paper, light + Night variants —
-ADR-0008). Check
-its scroll comments before adding any scroll container. `packages/shared` is consumed as TypeScript source; electron-vite
-bundles it into main and preload, so there is no separate build step for it.
-
-Brand assets live in `brand/`; the wordmark is outlined and must never be retyped.
-The renderer uses `components/brand/brand-lockup.tsx`, and packaged app icons come
-from `packages/app/build/`.
+**Pre-push review gate:** Before pushing any diff that changes code to `main`,
+run the two-axis `code-review` skill — **Standards** against
+`CODING_STANDARDS.md` (judgement calls) and **Spec** against the originating
+GitHub issue or `docs/design/` spec — and resolve its findings first. Docs-only
+diffs and an explicit user waiver skip it.
 
 ## Agent skills
 
 ### Issue tracker
 
-GitHub Issues in `LaiDeJi/Sema`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+GitHub Issues in `LaiDeJi/Sema` via `gh` (sub-issues, native `blocked_by`
+dependencies, wayfinder maps). Read when working with issues. See
+`docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Canonical defaults: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Canonical roles: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix` (omitted on wayfinder issues). Read when triaging
+or labelling issues. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: root `GLOSSARY.md` + `docs/adr/`, created lazily when terms or decisions actually land. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md` and `docs/adr/`. Read before naming domain
+concepts or changing settled decisions; surface ADR conflicts explicitly. See
+`docs/agents/domain.md`.
+
+### Design specs
+
+Settled UI, run-state, prompt, and per-script typography specs per surface. Read
+when changing or `Spec`-reviewing a surface or prompt. See
+`docs/design/README.md`.
 
 ### Smoke harness
 
-Development smoke scripts drive the real Electron app against mock endpoints; use them alongside, not instead of, `pnpm test`. See `docs/agents/smoke-harness.md`.
+CDP scripts (`scripts/smoke-*.ts`) and local mock servers driving the real
+Electron app outside CI. Run alongside `pnpm test` when changing shell/scroll
+geometry, focus/IME, app-lifetime runs, or restart persistence. See
+`docs/agents/smoke-harness.md`.
