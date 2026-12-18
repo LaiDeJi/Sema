@@ -115,6 +115,22 @@ describe('goal-level improvement pane', () => {
     expect(html).not.toContain('--feedback')
   })
 
+  it('treats a blank line as a paragraph break, not an empty paragraph', () => {
+    const multiParagraphVersion: DocumentVersion = {
+      ...version,
+      text: 'First line.\nSecond line.',
+      improvement: {
+        ...version.improvement!,
+        text: 'First line.\n\nSecond line.'
+      }
+    }
+    const html = render({ version: multiParagraphVersion })
+
+    expect(html).not.toContain('<p><br></p>')
+    expect(html.match(/<p><span>First line\.<\/span><\/p>/g)).toHaveLength(2)
+    expect(html.match(/<p><span>Second line\.<\/span><\/p>/g)).toHaveLength(2)
+  })
+
   it('renders a continuous multiword change as one marked span on each side', () => {
     const insertedVersion: DocumentVersion = {
       ...version,
@@ -360,6 +376,28 @@ describe('goal-level improvement pane', () => {
     expect(text).toContain('目标水平示范')
     expect(text).toContain('Last weekend I went to a cozy coffee shop.')
     expect(text).toContain('Last weekend I visited a small cafe.')
+  })
+
+  it('pins blank-line separated exemplar paragraphs without an extra empty paragraph', () => {
+    updateShadowSession('v-shadow-peek-paragraphs', {
+      stage: 'writing',
+      peekPinned: true,
+      attempt: 'Last weekend I visited a small cafe.'
+    })
+    const html = render({
+      version: {
+        ...version,
+        id: 'v-shadow-peek-paragraphs',
+        improvement: {
+          ...version.improvement!,
+          text: 'First paragraph.\n\nSecond paragraph.'
+        }
+      }
+    })
+
+    expect(html).not.toContain('<p><br></p>')
+    expect(html).toContain('<p>First paragraph.</p>')
+    expect(html).toContain('<p>Second paragraph.</p>')
   })
 
   it('compares the attempt and the exemplar with change marks', () => {

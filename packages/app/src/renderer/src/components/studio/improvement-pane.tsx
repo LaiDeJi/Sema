@@ -108,6 +108,13 @@ export function ImprovementReasonStrip({
   )
 }
 
+const PROSE_LINE_BREAK = /\r\n|\r|\n/u
+
+/** A blank line separates paragraphs; it never becomes an empty paragraph. */
+function isBlankProseLine(line: string): boolean {
+  return line.trim().length === 0
+}
+
 function DiffProse({
   runs,
   side,
@@ -118,20 +125,22 @@ function DiffProse({
   lang: string
   dir: 'ltr' | 'rtl'
 }): JSX.Element {
+  // Model output often separates paragraphs with `\n\n`; treating the blank
+  // line as an empty paragraph would stack a line box plus two margins there.
   const paragraphs: DiffRun[][] = [[]]
   for (const run of runs) {
-    const lines = run.text.split('\n')
+    const lines = run.text.split(PROSE_LINE_BREAK)
     lines.forEach((line, index) => {
       if (index > 0) paragraphs.push([])
-      if (line.length > 0) paragraphs[paragraphs.length - 1]!.push({ ...run, text: line })
+      if (!isBlankProseLine(line)) paragraphs[paragraphs.length - 1]!.push({ ...run, text: line })
     })
   }
+  const visibleParagraphs = paragraphs.filter((paragraph) => paragraph.length > 0)
 
   return (
     <div {...attributes} className="prose-doc doc-editor review-prose">
-      {paragraphs.map((paragraph, paragraphIndex) => (
+      {visibleParagraphs.map((paragraph, paragraphIndex) => (
         <p key={paragraphIndex}>
-          {paragraph.length === 0 && <br />}
           {paragraph.map((run, runIndex) =>
             run.changed ? (
               <span
@@ -159,10 +168,12 @@ function PlainProse({
   lang: string
   dir: 'ltr' | 'rtl'
 }): JSX.Element {
+  const paragraphs = text.split(PROSE_LINE_BREAK).filter((line) => !isBlankProseLine(line))
+
   return (
     <div {...attributes} className="prose-doc doc-editor review-prose">
-      {text.split('\n').map((paragraph, index) => (
-        <p key={index}>{paragraph.length === 0 ? <br /> : paragraph}</p>
+      {paragraphs.map((paragraph, index) => (
+        <p key={index}>{paragraph}</p>
       ))}
     </div>
   )
