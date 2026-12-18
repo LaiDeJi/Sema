@@ -152,7 +152,7 @@ Use these terms consistently:
 - **documentVersionId** — the id of a version snapshot; reports and journal
   events address the version through it.
 - **report** — the issues, `summaryL1`, and level impression of one version.
-- **improvement** — one goal-level exemplar and a quality-ordered list of L1
+- **improvement** — one goal-level exemplar and an essay-ordered list of L1
   teaching notes (possibly empty), stored on its own version; never issues,
   stats, or drill records.
 - **issue** — one model-found problem with quote, span, free-form L1 category,

@@ -1,4 +1,5 @@
 import { countWritingUnits } from './documents'
+import { quotedFragments, searchable } from './improvement-quotes'
 import type { TargetUnit } from './languages'
 
 /**
@@ -50,59 +51,11 @@ const MIN_QUOTED_FRAGMENT_CHARS = 8
 /** Keep failure evidence small: five numbers and script tags are enough. */
 export const MAX_DROPPED_NOTE_EVIDENCE = 5
 
-const QUOTED_FRAGMENT =
-  /"([^"\n]{2,120})"|“([^”\n]{2,120})”|「([^」\n]{2,120})」|『([^』\n]{2,120})』|`([^`\n]{2,120})`/gu
-
-/**
- * A note may quote with typographic apostrophes, curly quotation marks, dashes,
- * or a Unicode ellipsis where the draft has the ASCII form. Those are
- * presentation, not different words, so fold them before comparing.
- */
-function comparable(value: string): string {
-  return value
-    .normalize('NFKC')
-    .replace(/[\u2018\u2019\u201B\u2032]/gu, "'")
-    .replace(/[\u201C\u201D\u201E\u201F\u2033]/gu, '"')
-    .replace(/[\u2010-\u2015\u2212]/gu, '-')
-    .replace(/\u2026/gu, '...')
-    .replace(/\s+/gu, ' ')
-    .trim()
-}
-
-/** Quotation marks nest and delimit; they are layout around the quoted words. */
-function searchable(value: string): string {
-  return comparable(value)
-    .replace(/["「」『』`]/gu, '')
-    .trim()
-}
-
-/**
- * A long quote is often trimmed with an ellipsis. Each remaining piece is
- * checked on its own, so a trimmed quote still has to name real draft text.
- */
-function quotedFragments(note: string): string[] {
-  const fragments: string[] = []
-  for (const match of note.matchAll(QUOTED_FRAGMENT)) {
-    const value = match.slice(1).find((part) => part !== undefined)
-    if (!value) continue
-    for (const piece of comparable(value).split(/\.{3,}/u)) {
-      const normalized = searchable(piece)
-      if (
-        Array.from(normalized).filter((character) => !/\s/u.test(character)).length <
-        MIN_QUOTED_FRAGMENT_CHARS
-      ) {
-        continue
-      }
-      fragments.push(normalized)
-    }
-  }
-  return fragments
-}
-
 function missingQuotedFragments(note: string, source: string, improved: string): string[] {
-  return quotedFragments(note).filter(
-    (fragment) => !improved.includes(fragment) && !source.includes(fragment)
-  )
+  return quotedFragments(note, {
+    maxChars: 120,
+    minNonSpaceChars: MIN_QUOTED_FRAGMENT_CHARS
+  }).filter((fragment) => !improved.includes(fragment) && !source.includes(fragment))
 }
 
 export type QuoteScript = 'han' | 'latin' | 'mixed'

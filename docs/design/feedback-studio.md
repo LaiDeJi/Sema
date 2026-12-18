@@ -181,12 +181,21 @@ the draft.
 
 ### What it produces
 
-One complete `improvedText` in the target language and a quality-ordered list of
-teaching notes in the learner's L1. There is no fixed note count; the list may be
-empty when there is no useful teaching point. Notes must name distinct,
-high-value teaching points, explain concrete changes and why they matter, and be
-ordered by importance; the model must not pad or repeat them. The goal level is
-the **learner's selected profile level**, never the model's estimated level.
+One complete `improvedText` in the target language and a list of teaching notes in
+the learner's L1, ordered by where each discussed change appears in the improved
+essay. There is no fixed note count; the list may be empty when there is no
+useful teaching point. Notes must name distinct, high-value teaching points and
+explain concrete changes and why they matter; the model must not pad or repeat
+them. The goal level is the **learner's selected profile level**, never the
+model's estimated level.
+
+The app keeps essay order deterministically rather than trusting model output
+order alone: at settle, main sorts the stored notes by the earliest quoted
+passage in `improvedText`, falling back to a draft-only passage scaled to its
+approximate position; a note with no locatable quote keeps its relative order at
+the end. The pane applies the same order when reading a version stored before
+this rule, and Copy teaching notes copies that order. The sort is stable, so
+equal anchors keep the model's order.
 
 On a free-writing document, the prompt asks the model to preserve meaning, facts,
 details, stance, and voice, and not to add new facts, opinions, examples, or a
@@ -320,8 +329,8 @@ A full-width pane below the docbar:
   improvement, not correctness; neither colour is an error judgement, and the
   feedback red is not used. The legend says
   `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`;
-- a collapsible `教学提示` strip with the note count, each note in L1 prose, and
-  `复制教学提示`.
+- a collapsible `教学提示` strip with the note count, each note in L1 prose in
+  essay order, and `复制教学提示` copying that same order.
 
 The improvement pane's actions are Copy, Improve again, and the `自己写一遍`
 practice activity. There is no Accept, Apply, or insert-into-document control.

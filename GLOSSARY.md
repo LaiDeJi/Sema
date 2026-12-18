@@ -80,13 +80,15 @@ Code: `PROMPT_VERSION`, `composePrompt`, `sourceBlock` in
 ## Goal-level improvement
 
 The studio's second writing mode: one complete model text at the learner's
-self-selected goal level plus a quality-ordered list of teaching notes in the
-learner's L1. It never carries issues, never writes the draft, and never files a
-journal event. The mode value and stored payload key are `improvement`; the model
-output field is `improvedText`.
+self-selected goal level plus a list of teaching notes in the learner's L1,
+ordered by where each discussed change appears in the improved essay. It never
+carries issues, never writes the draft, and never files a journal event. The mode
+value and stored payload key are `improvement`; the model output field is
+`improvedText`.
 
 Code: `buildImprovementMessages`, `ImprovementOutputSchema`, `ImprovementSchema`,
-`applyImprovement` in `src/main/documents/document-store.ts`. See
+`applyImprovement` in `src/main/documents/document-store.ts`, and
+`orderImprovementNotes` in `packages/shared`. See
 [docs/design/feedback-studio.md](docs/design/feedback-studio.md).
 
 ## Incomplete improvement

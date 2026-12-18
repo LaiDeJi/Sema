@@ -233,7 +233,9 @@ export const ImprovementOutputSchema = z.object({
     ),
   notesL1: z
     .array(ImprovementNoteSchema)
-    .describe('Zero or more concrete teaching notes in the learner’s first language.')
+    .describe(
+      'Zero or more concrete teaching notes in the learner’s first language, ordered by where each discussed change appears in the improved essay.'
+    )
 })
 export type ImprovementOutput = z.infer<typeof ImprovementOutputSchema>
 

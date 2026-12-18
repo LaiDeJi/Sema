@@ -259,7 +259,7 @@ describe('goal-level improvement prompt', () => {
     expect(system).toContain('teaching notes')
     expect(system).toContain('Include only distinct, high-value teaching points')
     expect(system).toContain('Explain each concrete change and why it matters')
-    expect(system).toContain('order the notes by importance')
+    expect(system).toContain('order the notes by where each discussed change appears')
     expect(system).toContain('Do not pad the list or repeat the same point')
     expect(system).toContain('An empty notesL1 array is allowed')
     expect(system).not.toMatch(/\b3\s*(?:to|-|–)\s*5\b/u)

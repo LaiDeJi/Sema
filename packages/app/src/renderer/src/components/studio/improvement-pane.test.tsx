@@ -1,12 +1,18 @@
+// @vitest-environment happy-dom
 import type { Document, DocumentVersion, ProfileSettings } from '@sema/shared'
+import { act, cleanup, fireEvent, render as renderDom, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { updateShadowSession } from '../../lib/shadow-session'
 import { ImprovementPane, ImprovementReasonStrip } from './improvement-pane'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
+})
+
+afterEach(() => {
+  cleanup()
 })
 
 const profile: ProfileSettings = {
@@ -49,6 +55,19 @@ const version: DocumentVersion = {
     text: 'Last weekend I went to a cozy coffee shop.',
     notesL1: ['过去时保持一致。', '地点表达更自然。', '句子结构清楚。'],
     goalLevel: { framework: 'cefr', level: 'B1' }
+  }
+}
+
+const legacyOutOfOrderVersion: DocumentVersion = {
+  ...version,
+  text: 'First draft sentence has an issue. Second draft sentence has another.',
+  improvement: {
+    ...version.improvement!,
+    text: 'First improved sentence fixes the issue clearly. Second improved sentence fixes another point clearly.',
+    notesL1: [
+      '第二条：把「Second improved sentence fixes another point clearly.」改得更简洁。',
+      '第一条：把「First improved sentence fixes the issue clearly.」改得更清楚。'
+    ]
   }
 }
 
@@ -152,6 +171,47 @@ describe('goal-level improvement pane', () => {
     expect(html).not.toContain('接受')
     expect(html).not.toContain('应用')
     expect(html).not.toContain('错题本')
+  })
+
+  it('displays legacy teaching notes in essay order, not stored order', () => {
+    const html = render({ version: legacyOutOfOrderVersion })
+    expect(html).toContain('2 条')
+    const text = html.replace(/<[^>]*>/g, '')
+    expect(text.indexOf('第一条')).toBeGreaterThan(-1)
+    expect(text.indexOf('第二条')).toBeGreaterThan(-1)
+    expect(text.indexOf('第一条')).toBeLessThan(text.indexOf('第二条'))
+  })
+
+  it('copies teaching notes in that same essay order', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+    Object.defineProperty(window, 'sema', {
+      value: {
+        improvement: {
+          onShadowJudgeChanged: () => () => undefined
+        }
+      },
+      configurable: true
+    })
+    renderDom(
+      <ImprovementPane
+        document={document}
+        version={legacyOutOfOrderVersion}
+        profile={profile}
+        onAnnounce={() => undefined}
+      />
+    )
+
+    act(() => {
+      fireEvent.click(screen.getByText('复制教学提示'))
+    })
+
+    expect(writeText).toHaveBeenCalledWith(
+      '• 第一条：把「First improved sentence fixes the issue clearly.」改得更清楚。\n• 第二条：把「Second improved sentence fixes another point clearly.」改得更简洁。'
+    )
   })
 
   it('shows the withheld-notes notice from the version field in both locales', async () => {

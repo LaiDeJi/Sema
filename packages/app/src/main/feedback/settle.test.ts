@@ -601,6 +601,35 @@ describe('improvement settle', () => {
     })
   })
 
+  it('stores teaching notes in essay order even when the model returns them out of order', async () => {
+    const f = await fixture()
+    const improvedText =
+      'First improved sentence fixes the issue clearly. Second improved sentence fixes another point clearly.'
+    const firstNote = '第一条：把「First improved sentence fixes the issue clearly.」改得更清楚。'
+    const secondNote =
+      '第二条：把「Second improved sentence fixes another point clearly.」改得更简洁。'
+    await settleImprovementRun(
+      {
+        profileId: 'p1',
+        documentId: f.document.id,
+        text: 'First draft sentence has an issue. Second draft sentence has another.',
+        wordCount: 11,
+        unit: 'word',
+        goalLevel: { framework: 'cefr', level: 'B1' },
+        modelId: 'model-a',
+        improvement: {
+          improvedText,
+          notesL1: [secondNote, firstNote]
+        },
+        elapsedMs: 900
+      },
+      { documents: f.documents }
+    )
+
+    const stored = await f.documents.get('p1', f.document.id)
+    expect(stored.versions[0]?.improvement?.notesL1).toEqual([firstNote, secondNote])
+  })
+
   it('passes notesWithheld through to the immutable improvement version', async () => {
     const f = await fixture()
     const improvement = {

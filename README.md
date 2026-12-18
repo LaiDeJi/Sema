@@ -56,7 +56,7 @@ is never edited by the model.
 
 - **Writing studio** — TipTap editor with per-script typography, version history, and two review
   modes: correctness (in-text marks plus a report inspector) and goal-level improvement (a model
-  text plus quality-ordered L1 teaching notes, never journal events).
+  text plus essay-ordered L1 teaching notes, never journal events).
 - **Own-version rewrite** — after an improvement, try writing the goal-level version yourself with
   both texts hidden (peek at the exemplar if you want), then compare side by side. An opt-in
   judgement returns a verdict and one L1 note — never a rewrite.

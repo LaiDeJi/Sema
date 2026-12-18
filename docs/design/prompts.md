@@ -54,8 +54,10 @@ requirement, adds missing required content, and checks the result against every
 requirement before returning, while preserving existing facts and stance and
 inventing no personal or real-world material. Both paths use clear natural
 paragraph structure and may combine or split paragraphs. Teaching notes have no
-fixed count: the model includes distinct high-value points in importance order
-and may return none. The shared improvement validator enforces the completeness
+fixed count: the model includes distinct high-value points in the order their
+discussed changes appear in the improved essay, and may return none; main also
+sorts the notes deterministically at settle and the pane applies that essay order
+when reading older versions. The shared improvement validator enforces the completeness
 contract before commit and settle; see [feedback-studio.md](feedback-studio.md).
 
 ## Re-run guidance

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assessImprovement, droppedNoteEvidence } from './improvement-check'
+import { orderImprovementNotes } from './improvement-order'
 
 const notes = ['过去时保持一致。', '段落顺序更自然。', '句子衔接更清楚。']
 
@@ -198,6 +199,72 @@ describe('improvement completeness', () => {
     expect(result.droppedNotes).toEqual([
       { index: 0, reason: 'notesL1.0.quote-not-found' },
       { index: 1, reason: 'notesL1.1.quote-not-found' }
+    ])
+  })
+})
+
+describe('teaching-note essay order', () => {
+  it('orders notes by where their quoted passage appears in the improved essay', () => {
+    const longFirst =
+      'The first paragraph is now clear and specific enough to read, and every sentence carries one idea that the next sentence can build on without effort.'
+    const second = 'The second paragraph fixed the mistake with care.'
+    const third = 'The third paragraph became concise and direct.'
+    const source =
+      'The first paragraph is rough. The second paragraph has a mistake. The third paragraph is wordy.'
+    const improved = `${longFirst} ${second} ${third}`
+    const notes = [
+      `第三条：把「${third}」改得更自然。`,
+      `没有引用的提示甲。`,
+      `没有引用的提示乙。`,
+      `第一条：把「${longFirst}」改得更清楚。`,
+      `第二条：把「${second}」改得更简洁。`
+    ]
+
+    expect(
+      orderImprovementNotes({ sourceText: source, improvedText: improved, notesL1: notes })
+    ).toEqual([
+      `第一条：把「${longFirst}」改得更清楚。`,
+      `第二条：把「${second}」改得更简洁。`,
+      `第三条：把「${third}」改得更自然。`,
+      '没有引用的提示甲。',
+      '没有引用的提示乙。'
+    ])
+  })
+
+  it('anchors a removed passage from the draft at its essay position', () => {
+    const source =
+      'Opening words remain. The clumsy middle clause gets removed. Closing words remain.'
+    const improved = 'Opening words remain. A new middle clause appears. Closing words remain.'
+    const notes = [
+      '把「Closing words remain.」保留得更自然。',
+      '删去「The clumsy middle clause gets removed.」，段落更紧凑。',
+      '把「Opening words remain.」改了标点。'
+    ]
+
+    expect(
+      orderImprovementNotes({ sourceText: source, improvedText: improved, notesL1: notes })
+    ).toEqual([
+      '把「Opening words remain.」改了标点。',
+      '删去「The clumsy middle clause gets removed.」，段落更紧凑。',
+      '把「Closing words remain.」保留得更自然。'
+    ])
+  })
+
+  it('anchors short target-language quotes and single-quoted passages', () => {
+    const source = 'I go to a cafe every weekend and eat a lot of cake.'
+    const improved = 'I went to a cozy cafe every weekend and ate many cakes.'
+    const notes = [
+      '把「every weekend」后的节奏改得更顺。',
+      "把 'ate many cakes' 改成更自然的搭配。",
+      '把「go」改成「went」，过去时更准确。'
+    ]
+
+    expect(
+      orderImprovementNotes({ sourceText: source, improvedText: improved, notesL1: notes })
+    ).toEqual([
+      '把「go」改成「went」，过去时更准确。',
+      '把「every weekend」后的节奏改得更顺。',
+      "把 'ate many cakes' 改成更自然的搭配。"
     ])
   })
 })

@@ -211,7 +211,7 @@ inspector). Drills with an empty journal likewise never call: guard with
   `settled-empty` and says
   `上次检查的问题都已解决。这次检查没有发现新的错误。` /
   `The issues from the last check are gone. This check found no new errors.`
-- Improvement always settles one complete exemplar and a quality-ordered list of
+- Improvement always settles one complete exemplar and an essay-ordered list of
   L1 teaching notes, possibly empty. A shared validator rejects a severe unit
   collapse, an implausible target length, or placeholder content, but a
   teaching-note quotation absent from both the draft and the model drops only

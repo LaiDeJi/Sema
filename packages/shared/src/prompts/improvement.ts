@@ -48,7 +48,7 @@ function sourceLength(input: ImprovementPromptInput): string[] {
 function noteRequirements(): string[] {
   return [
     'Return improvedText as the complete essay in the target language and a list of teaching notes in the learner’s first language.',
-    'Include only distinct, high-value teaching points. Explain each concrete change and why it matters at the goal level, and order the notes by importance.',
+    'Include only distinct, high-value teaching points. Explain each concrete change and why it matters at the goal level, and order the notes by where each discussed change appears in improvedText, from beginning to end.',
     'Do not pad the list or repeat the same point. An empty notesL1 array is allowed when there is no useful teaching point.',
     'Each teaching note names one concrete change or pattern from this draft and explains why it matters at the goal level. Quote only text that really appears in the draft or the returned improvedText. No generic praise and no note about the output format.',
     'Copy quoted words character for character from the draft or from the improvedText. Never translate a quoted phrase into the learner’s first language, and never put a translated phrase in quotation marks.',

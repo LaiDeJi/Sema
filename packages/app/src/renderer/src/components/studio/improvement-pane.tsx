@@ -3,6 +3,7 @@ import {
   estimatedLevelLabel,
   failureCopy,
   normalizeImprovementReason,
+  orderImprovementNotes,
   proseAttributes,
   IMPROVEMENT_REASON_MAX_CHARS,
   SHADOW_ATTEMPT_MAX_CHARS,
@@ -518,6 +519,13 @@ export function ImprovementPane({
   // still contains one stays incomplete rather than presenting it as valid.
   const incomplete = !assessment.complete || assessment.droppedNotes.length > 0
   const shadowActive = shadow.stage !== null
+  // Stored versions keep their immutable array; legacy notes were saved in the
+  // model's importance order, so the pane orders every version for reading.
+  const notes = orderImprovementNotes({
+    sourceText: version.text,
+    improvedText: payload.text,
+    notesL1: payload.notesL1
+  })
 
   // The strip is a reveal, never a run: confirm is the only path that calls
   // the model, and an incomplete saved improvement uses its own regenerate.
@@ -564,8 +572,7 @@ export function ImprovementPane({
 
   async function copy(kind: 'text' | 'notes'): Promise<void> {
     if (incomplete) return
-    const value =
-      kind === 'text' ? payload.text : payload.notesL1.map((note) => `• ${note}`).join('\n')
+    const value = kind === 'text' ? payload.text : notes.map((note) => `• ${note}`).join('\n')
     try {
       await navigator.clipboard.writeText(value)
       setCopied(kind)
@@ -772,7 +779,7 @@ export function ImprovementPane({
           >
             <span>{t('improvement.notesTitle')}</span>
             <span className="text-micro tabular-nums text-ink-3">
-              {t('improvement.notesCount', { count: payload.notesL1.length })}
+              {t('improvement.notesCount', { count: notes.length })}
             </span>
             <span aria-hidden="true" className="text-[9px] text-ink-3">
               {notesOpen ? '▾' : '▸'}
@@ -850,7 +857,7 @@ export function ImprovementPane({
         )}
         {notesOpen && (
           <ol className="flex flex-col gap-2 px-4 pb-4 max-[620px]:px-3">
-            {payload.notesL1.map((note, index) => (
+            {notes.map((note, index) => (
               <li key={index} className="flex items-baseline gap-2.5">
                 <span className="shrink-0 text-micro tabular-nums text-ink-3">
                   {String(index + 1).padStart(2, '0')}

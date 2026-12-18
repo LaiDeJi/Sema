@@ -3,6 +3,7 @@ import {
   buildLevelJournalEvent,
   invalidFeedbackFields,
   invalidImprovementFields,
+  orderImprovementNotes,
   type DocumentKind,
   type Feedback,
   type Issue,
@@ -201,7 +202,12 @@ export async function settleImprovementRun(
   }
 
   const droppedIndices = new Set(completeness.droppedNotes.map((note) => note.index))
-  const notesL1 = snapshot.improvement.notesL1.filter((_, index) => !droppedIndices.has(index))
+  const keptNotes = snapshot.improvement.notesL1.filter((_, index) => !droppedIndices.has(index))
+  const notesL1 = orderImprovementNotes({
+    sourceText: snapshot.text,
+    improvedText: snapshot.improvement.improvedText,
+    notesL1: keptNotes
+  })
   const notesWithheld = (snapshot.notesWithheld ?? 0) + completeness.droppedNotes.length
 
   const review = await deps.documents.applyImprovement(snapshot.profileId, snapshot.documentId, {
