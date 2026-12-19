@@ -1,3 +1,5 @@
+import { foldTypography } from '@sema/shared'
+
 export interface DiffRun {
   text: string
   /** True for wording the improvement changed; never an error judgement. */
@@ -13,9 +15,12 @@ export interface ImprovementDiff {
  * Language-agnostic tokenizer for display-only diffing. Latin words stay
  * whole; CJK scripts are split per character so a changed clause does not
  * highlight an entire paragraph. Whitespace and punctuation are tokens too.
+ * An ellipsis run (`...` or `…`) is one token so typography folding can call
+ * the two forms the same wording instead of aligning three dot tokens
+ * against one ellipsis character.
  */
 const TOKEN_PATTERN =
-  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|\s+|[^\s]/gu
+  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\.{3,}|\u2026+|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|\s+|[^\s]/gu
 
 function tokenize(text: string): string[] {
   return text.match(TOKEN_PATTERN) ?? []
@@ -74,13 +79,18 @@ function coalesceChangedRuns(runs: DiffRun[]): DiffRun[] {
 export function improvementDiff(before: string, after: string): ImprovementDiff {
   const left = tokenize(before)
   const right = tokenize(after)
+  // Raw tokens stay in the output; folding is only the LCS comparison key so
+  // curly/straight quotes, apostrophes, dash glyphs, and ellipses never mark
+  // a change.
+  const leftKeys = left.map(foldTypography)
+  const rightKeys = right.map(foldTypography)
   const width = right.length + 1
   const table = new Uint32Array((left.length + 1) * width)
 
   for (let i = left.length - 1; i >= 0; i -= 1) {
     for (let j = right.length - 1; j >= 0; j -= 1) {
       table[i * width + j] =
-        left[i] === right[j]
+        leftKeys[i] === rightKeys[j]
           ? table[(i + 1) * width + j + 1]! + 1
           : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
     }
@@ -91,7 +101,7 @@ export function improvementDiff(before: string, after: string): ImprovementDiff 
   let i = 0
   let j = 0
   while (i < left.length && j < right.length) {
-    if (left[i] === right[j]) {
+    if (leftKeys[i] === rightKeys[j]) {
       pushRun(original, left[i]!, false)
       pushRun(improved, right[j]!, false)
       i += 1

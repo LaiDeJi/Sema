@@ -5,7 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { updateShadowSession } from '../../lib/shadow-session'
-import { ImprovementPane, ImprovementReasonStrip } from './improvement-pane'
+import {
+  ImprovementPane,
+  ImprovementReasonStrip,
+  ImprovementShadowWriting
+} from './improvement-pane'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -89,6 +93,27 @@ function render(
       onImproveAgain={overrides.onImproveAgain ?? (() => undefined)}
     />
   )
+}
+
+function renderDomPane(
+  overrides: {
+    document?: Document
+    version?: DocumentVersion
+    blocked?: boolean
+    onImproveAgain?: () => void
+  } = {}
+): HTMLElement {
+  const { container } = renderDom(
+    <ImprovementPane
+      document={overrides.document ?? document}
+      version={overrides.version ?? version}
+      profile={profile}
+      blocked={overrides.blocked}
+      onAnnounce={() => undefined}
+      onImproveAgain={overrides.onImproveAgain ?? (() => undefined)}
+    />
+  )
+  return container
 }
 
 describe('goal-level improvement pane', () => {
@@ -343,8 +368,9 @@ describe('goal-level improvement pane', () => {
       stage: 'writing',
       attempt: 'Last weekend I visited a small cafe.'
     })
-    const html = render({ version: { ...version, id: 'v-shadow-writing' } })
-    const text = html.replace(/<[^>]*>/g, '')
+    const container = renderDomPane({ version: { ...version, id: 'v-shadow-writing' } })
+    const html = container.innerHTML
+    const text = container.textContent ?? ''
 
     expect(html).toContain('data-shadow-writing=""')
     expect(text).toContain('我的版本')
@@ -360,6 +386,14 @@ describe('goal-level improvement pane', () => {
     expect(text).not.toContain('Last weekend I went to a cozy coffee shop.')
     expect(html).not.toContain('improve-removed')
     expect(html).not.toContain('improve-inserted')
+    const editor = container.querySelector('[data-shadow-attempt]')
+    // The visible label names the editor; there is no second aria-label copy.
+    const labelId = editor?.getAttribute('aria-labelledby')
+    expect(labelId).toBeTruthy()
+    const label = [...container.querySelectorAll('p')].find((entry) => entry.id === labelId)
+    expect(label?.textContent).toBe('我的版本')
+    expect(screen.getByRole('textbox', { name: '我的版本' })).toBe(editor)
+    expect(editor?.getAttribute('aria-multiline')).toBe('true')
   })
 
   it('pins the exemplar as a second column while writing continues', () => {
@@ -368,8 +402,9 @@ describe('goal-level improvement pane', () => {
       peekPinned: true,
       attempt: 'Last weekend I visited a small cafe.'
     })
-    const html = render({ version: { ...version, id: 'v-shadow-peek' } })
-    const text = html.replace(/<[^>]*>/g, '')
+    const container = renderDomPane({ version: { ...version, id: 'v-shadow-peek' } })
+    const html = container.innerHTML
+    const text = container.textContent ?? ''
 
     expect(html).toContain('data-shadow-writing=""')
     expect(text).toContain('收起示范')
@@ -378,13 +413,126 @@ describe('goal-level improvement pane', () => {
     expect(text).toContain('Last weekend I visited a small cafe.')
   })
 
+  it('renders a restored multi-paragraph attempt as separate prose paragraphs', () => {
+    updateShadowSession('v-shadow-paragraphs', {
+      stage: 'writing',
+      attempt: 'First paragraph.\n\nSecond paragraph.'
+    })
+    const container = renderDomPane({ version: { ...version, id: 'v-shadow-paragraphs' } })
+    const wrapper = container.querySelector('[data-shadow-writing] .prose-doc.doc-editor')
+    const paragraphs = [...(wrapper?.querySelectorAll('.tiptap p') ?? [])].map(
+      (paragraph) => paragraph.textContent
+    )
+
+    expect(wrapper).not.toBeNull()
+    // The blank line is a paragraph break, never an empty paragraph.
+    expect(paragraphs).toEqual(['First paragraph.', 'Second paragraph.'])
+  })
+
+  it('serializes edited paragraphs back to newline-separated attempt text', async () => {
+    const onAttemptChange = vi.fn()
+    const { container } = renderDom(
+      <ImprovementShadowWriting
+        title="A Late Latte"
+        exemplar="Last weekend I went to a cozy coffee shop."
+        goal="CEFR B1"
+        profile={profile}
+        attempt="First paragraph."
+        peekPinned={false}
+        onAttemptChange={onAttemptChange}
+      />
+    )
+    const editor = container.querySelector<HTMLElement>('[data-shadow-attempt]')
+    expect(editor).not.toBeNull()
+
+    act(() => {
+      const enter = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        bubbles: true,
+        cancelable: true
+      })
+      Object.defineProperty(enter, 'keyCode', { value: 13 })
+      editor!.dispatchEvent(enter)
+    })
+    await vi.waitFor(() => {
+      expect(container.querySelectorAll('.tiptap p')).toHaveLength(2)
+    })
+    const second = container.querySelectorAll<HTMLElement>('.tiptap p')[1]!
+    act(() => {
+      second.textContent = 'X'
+      editor!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    await vi.waitFor(() => {
+      expect(onAttemptChange).toHaveBeenLastCalledWith('First paragraph.\nX')
+    })
+    expect([...container.querySelectorAll('.tiptap p')].map((p) => p.textContent)).toEqual([
+      'First paragraph.',
+      'X'
+    ])
+  })
+
+  it('focuses the caret at the end of a restored multi-paragraph attempt', async () => {
+    const { container } = renderDom(
+      <ImprovementShadowWriting
+        title="A Late Latte"
+        exemplar="Last weekend I went to a cozy coffee shop."
+        goal="CEFR B1"
+        profile={profile}
+        attempt={'First paragraph.\nSecond paragraph.'}
+        peekPinned={false}
+        onAttemptChange={() => undefined}
+      />
+    )
+    const editor = container.querySelector<HTMLElement>('[data-shadow-attempt]')
+
+    expect(editor).not.toBeNull()
+    // TipTap applies the mount focus on a later tick; happy-dom does not
+    // surface it through document.activeElement, so assert the focused
+    // editor surface and the DOM caret at the end of the last paragraph.
+    await vi.waitFor(() => {
+      expect(editor!.className).toContain('ProseMirror-focused')
+      const selection = window.getSelection()
+      expect(selection?.anchorNode?.textContent).toContain('Second paragraph.')
+      expect(selection?.anchorOffset).toBe('Second paragraph.'.length)
+    })
+  })
+
+  it('syncs an externally changed attempt prop into the editor', () => {
+    const onAttemptChange = vi.fn()
+    const writing = (attempt: string) => (
+      <ImprovementShadowWriting
+        title="A Late Latte"
+        exemplar="Last weekend I went to a cozy coffee shop."
+        goal="CEFR B1"
+        profile={profile}
+        attempt={attempt}
+        peekPinned={false}
+        onAttemptChange={onAttemptChange}
+      />
+    )
+    const { container, rerender } = renderDom(writing('First paragraph.'))
+    const paragraphs = (): (string | null)[] =>
+      [...container.querySelectorAll('.tiptap p')].map((paragraph) => paragraph.textContent)
+
+    expect(paragraphs()).toEqual(['First paragraph.'])
+
+    rerender(writing('Replacement.\nSecond line.'))
+    expect(paragraphs()).toEqual(['Replacement.', 'Second line.'])
+
+    // Echoing the synced value back leaves the editor content untouched.
+    rerender(writing('Replacement.\nSecond line.'))
+    expect(paragraphs()).toEqual(['Replacement.', 'Second line.'])
+  })
+
   it('pins blank-line separated exemplar paragraphs without an extra empty paragraph', () => {
     updateShadowSession('v-shadow-peek-paragraphs', {
       stage: 'writing',
       peekPinned: true,
       attempt: 'Last weekend I visited a small cafe.'
     })
-    const html = render({
+    const container = renderDomPane({
       version: {
         ...version,
         id: 'v-shadow-peek-paragraphs',
@@ -394,6 +542,7 @@ describe('goal-level improvement pane', () => {
         }
       }
     })
+    const html = container.innerHTML
 
     expect(html).not.toContain('<p><br></p>')
     expect(html).toContain('<p>First paragraph.</p>')

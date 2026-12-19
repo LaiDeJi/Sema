@@ -1,3 +1,4 @@
+import { EditorContent, useEditor } from '@tiptap/react'
 import {
   assessImprovement,
   estimatedLevelLabel,
@@ -10,10 +11,23 @@ import {
   type Document,
   type DocumentVersion,
   type ProfileSettings,
-  type ShadowJudgement
+  type ShadowJudgement,
+  type TipTapDocument
 } from '@sema/shared'
 import { useCallback, useEffect, useId, useRef, useState, type JSX, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  attemptToDocument,
+  documentToAttempt,
+  isBlankProseLine,
+  PROSE_LINE_BREAK
+} from '../../lib/attempt-prose'
+import {
+  attemptEditorExtensions,
+  maxTextLengthExtension,
+  useImeCommitEditorProps
+} from '../../lib/editor-paragraph'
+import { pastedHtmlToParagraphs } from '../../lib/editor-paste'
 import { copyLanguageFor } from '../../lib/languages'
 import { improvementDiff, type DiffRun } from '../../lib/improvement-diff'
 import { mirroredScrollTop } from '../../lib/scroll-sync'
@@ -106,13 +120,6 @@ export function ImprovementReasonStrip({
       </Button>
     </form>
   )
-}
-
-const PROSE_LINE_BREAK = /\r\n|\r|\n/u
-
-/** A blank line separates paragraphs; it never becomes an empty paragraph. */
-function isBlankProseLine(line: string): boolean {
-  return line.trim().length === 0
 }
 
 function DiffProse({
@@ -260,16 +267,44 @@ export function ImprovementShadowWriting({
 }: ImprovementShadowWritingProps): JSX.Element {
   const { t } = useTranslation()
   const target = proseAttributes(profile.targetLanguage)
-  const attemptId = useId()
   const hintId = useId()
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const labelId = useId()
+  const imeProps = useImeCommitEditorProps()
+  // The last plain text this editor emitted (or received), so a controlled
+  // parent echo does not reset content or the caret mid-typing.
+  const lastAttempt = useRef(attempt)
+  const editor = useEditor({
+    extensions: [...attemptEditorExtensions(), maxTextLengthExtension(SHADOW_ATTEMPT_MAX_CHARS)],
+    content: attemptToDocument(attempt),
+    editorProps: {
+      transformPastedHTML: (html) => pastedHtmlToParagraphs(html),
+      ...imeProps,
+      attributes: {
+        class: 'doc-prose',
+        'aria-labelledby': labelId,
+        'aria-multiline': 'true',
+        'aria-describedby': hintId,
+        spellcheck: 'false',
+        'data-shadow-attempt': ''
+      }
+    },
+    onUpdate: ({ editor: instance }) => {
+      const next = documentToAttempt(instance.getJSON() as TipTapDocument)
+      lastAttempt.current = next
+      onAttemptChange(next)
+    }
+  })
 
   useEffect(() => {
-    const area = textareaRef.current
-    if (!area) return
-    area.focus()
-    area.setSelectionRange(area.value.length, area.value.length)
-  }, [])
+    if (!editor) return
+    editor.commands.focus('end')
+  }, [editor])
+
+  useEffect(() => {
+    if (!editor || attempt === lastAttempt.current) return
+    lastAttempt.current = attempt
+    editor.commands.setContent(attemptToDocument(attempt), { emitUpdate: false })
+  }, [attempt, editor])
 
   return (
     <div
@@ -283,32 +318,18 @@ export function ImprovementShadowWriting({
         }`}
       >
         <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col px-8 pb-[90px] pt-7 max-[760px]:px-[22px] max-[760px]:pt-6">
-          <label htmlFor={attemptId} className="mb-2 text-label tracking-[0.02em] text-ink-3">
+          <p id={labelId} className="mb-2 text-label tracking-[0.02em] text-ink-3">
             {t('improvement.attemptLabel')}
-          </label>
+          </p>
           <h1
             {...target}
             className="prose-script mb-4 text-[22px] font-medium tracking-[-0.005em] text-balance"
           >
             {title}
           </h1>
-          {/* `field-sizing: content` grows the field without a JS
-              shrink-to-measure pass. Measuring from an auto height collapses
-              the writing column's scroll on every keystroke, because the
-              column clamps its scrollTop while the field is temporarily short. */}
-          <textarea
-            id={attemptId}
-            ref={textareaRef}
-            {...target}
-            name="shadow-attempt"
-            value={attempt}
-            maxLength={SHADOW_ATTEMPT_MAX_CHARS}
-            spellCheck={false}
-            autoComplete="off"
-            aria-describedby={hintId}
-            onChange={(event) => onAttemptChange(event.target.value)}
-            className="prose-doc min-h-[48vh] w-full resize-none overflow-hidden rounded-token bg-transparent text-ink [field-sizing:content] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          />
+          <div {...target} className="prose-doc doc-editor">
+            <EditorContent editor={editor} />
+          </div>
           <p id={hintId} className="mt-2 text-micro leading-[1.7] text-ink-3">
             {t('improvement.shadowScratchNote')}
           </p>

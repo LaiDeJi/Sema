@@ -1,3 +1,5 @@
+import { foldTypography } from './typography'
+
 /**
  * Shared quotation extraction for teaching notes. The completeness guard and
  * note ordering read the same quoted spans but apply different length and
@@ -41,14 +43,7 @@ function quotePattern(options: QuotedFragmentOptions): RegExp {
  * presentation, not different words, so fold them before comparing.
  */
 export function comparable(value: string): string {
-  return value
-    .normalize('NFKC')
-    .replace(/[\u2018\u2019\u201B\u2032]/gu, "'")
-    .replace(/[\u201C\u201D\u201E\u201F\u2033]/gu, '"')
-    .replace(/[\u2010-\u2015\u2212]/gu, '-')
-    .replace(/\u2026/gu, '...')
-    .replace(/\s+/gu, ' ')
-    .trim()
+  return foldTypography(value).replace(/\s+/gu, ' ').trim()
 }
 
 /** Quotation marks nest and delimit; they are layout around the quoted words. */

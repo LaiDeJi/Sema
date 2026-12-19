@@ -245,8 +245,8 @@ A substantial teaching-note quotation that appears in neither the draft nor the
 returned model is different: only that note is withheld. The model text and
 every good note are kept, and the version records the count in
 `notesWithheld`. Typography never counts as different text: curly versus
-straight quotes and apostrophes, dash variants, and nested quotation marks are
-folded before matching. A long quote trimmed with an ellipsis is checked piece
+straight quotes and apostrophes, dash variants, ellipses (`...` versus `…`),
+and nested quotation marks are folded before matching. A long quote trimmed with an ellipsis is checked piece
 by piece, so every remaining piece must still name real text. Dropping every
 note is valid — the prompt already allows an empty `notesL1`.
 
@@ -298,7 +298,18 @@ A complete saved improvement also offers `自己写一遍` beside the re-run act
 Entry costs no model call and is not gated by the practice minimum. In the
 writing state the original and the exemplar are both hidden — the learner
 writes from memory, so no plain or struck text can leak the answer — the
-teaching notes stay open, and the column is a scratch surface. `看一眼示范` /
+teaching notes stay open, and the column is a scratch surface. The attempt is
+paragraph prose with the same paragraph spacing as the exemplar; Enter starts a
+new paragraph. Blank lines are paragraph breaks, never empty paragraphs — the
+same collapse the exemplar rendering applies — so leading, trailing, and
+repeated blank lines serialize back as single paragraph joins. The attempt
+editor is genuinely paragraph-only (document, paragraph, and text nodes plus
+history; no marks or other blocks). It caps the attempt at 60,000 characters
+counting each paragraph break as one character: typing or pasting past the cap
+truncates to the remaining budget, like a textarea's `maxLength`, including
+selection replacement. Pasted rich text is flattened to plain paragraphs —
+formatting and excess whitespace are dropped, only the words and paragraph
+order survive. `看一眼示范` /
 `Peek at the model` can pin the exemplar open as a second column while writing
 continues; the legend says
 `写的时候想看就看，不算作弊。` / `Look whenever you want while writing; that is
@@ -327,7 +338,10 @@ A full-width pane below the docbar:
 - change marking only — wording the model improved is green text on a pale green
   wash, and the wording it replaced is struck in grey. The green marks
   improvement, not correctness; neither colour is an error judgement, and the
-  feedback red is not used. The legend says
+  feedback red is not used. Typography glyph variants — straight versus curly
+  quotes and apostrophes, dash variants, and ellipses (`...` versus `…`) —
+  never count as wording changes, matching the completeness guard's typography
+  rule. The legend says
   `绿色标记表示润色后的措辞，灰色删除线表示被替换的措辞。两者都不代表错误。`;
 - a collapsible `教学提示` strip with the note count, each note in L1 prose in
   essay order, and `复制教学提示` copying that same order.

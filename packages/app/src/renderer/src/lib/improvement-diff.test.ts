@@ -126,4 +126,70 @@ describe('improvement diff', () => {
     expect(text(diff.original)).toBe(before)
     expect(text(diff.improved)).toBe(after)
   })
+
+  it('treats straight and curly apostrophes as the same wording', () => {
+    const before = "I don't think it's fair."
+    const after = 'I don’t think it’s fair.'
+    const diff = improvementDiff(before, after)
+
+    expect(diff.original.every((run) => !run.changed)).toBe(true)
+    expect(diff.improved.every((run) => !run.changed)).toBe(true)
+    expect(text(diff.original)).toBe(before)
+    expect(text(diff.improved)).toBe(after)
+  })
+
+  it('ignores curly versus straight quotation marks and dash variants', () => {
+    const before = 'She said "well-being" - "that\'s enough."'
+    const after = 'She said “well–being” – “that’s enough.”'
+    const diff = improvementDiff(before, after)
+
+    expect(diff.original.filter((run) => run.changed)).toEqual([])
+    expect(diff.improved.filter((run) => run.changed)).toEqual([])
+    expect(text(diff.original)).toBe(before)
+    expect(text(diff.improved)).toBe(after)
+  })
+
+  it('treats a three-dot ellipsis and the single ellipsis character as the same wording', () => {
+    const before = 'Wait... I need a moment.'
+    const after = 'Wait… I need a moment.'
+    const diff = improvementDiff(before, after)
+
+    expect(diff.original.filter((run) => run.changed)).toEqual([])
+    expect(diff.improved.filter((run) => run.changed)).toEqual([])
+    expect(text(diff.original)).toBe(before)
+    expect(text(diff.improved)).toBe(after)
+  })
+
+  it('marks only the real edit beside an ellipsis glyph difference', () => {
+    const before = 'I think... maybe later.'
+    const after = 'I think… perhaps later.'
+    const diff = improvementDiff(before, after)
+
+    expect(diff.original.filter((run) => run.changed).map((run) => run.text)).toEqual(['maybe'])
+    expect(diff.improved.filter((run) => run.changed).map((run) => run.text)).toEqual(['perhaps'])
+    expect(text(diff.original)).toBe(before)
+    expect(text(diff.improved)).toBe(after)
+  })
+
+  it('keeps an ellipsis beside punctuation edits as unchanged wording', () => {
+    const before = 'She paused... "well, maybe."'
+    const after = 'She paused… “well, perhaps.”'
+    const diff = improvementDiff(before, after)
+
+    expect(diff.original.filter((run) => run.changed).map((run) => run.text)).toEqual(['maybe'])
+    expect(diff.improved.filter((run) => run.changed).map((run) => run.text)).toEqual(['perhaps'])
+    expect(text(diff.original)).toBe(before)
+    expect(text(diff.improved)).toBe(after)
+  })
+
+  it('marks only real wording edits beside glyph-only differences', () => {
+    const before = "“I don't like it” - she said."
+    const after = '“I don’t love it” – she said.'
+    const diff = improvementDiff(before, after)
+
+    expect(diff.original.filter((run) => run.changed).map((run) => run.text)).toEqual(['like'])
+    expect(diff.improved.filter((run) => run.changed).map((run) => run.text)).toEqual(['love'])
+    expect(text(diff.original)).toBe(before)
+    expect(text(diff.improved)).toBe(after)
+  })
 })

@@ -19,9 +19,11 @@ import { join } from 'node:path'
  *   - a saved improvement reopens the same way after 写作 (the reported bug);
  *   - an optional re-run reason reaches the prompt, is stored on the version,
  *     and is shown as one quiet line under the pane header;
- *   - 自己写一遍 hides the exemplar while writing, pins it on peek, compares
- *     the attempt with the exemplar, and gets one opt-in verdict plus L1 note;
- *   - editing a tall attempt keeps the writing column's scroll position;
+ *   - 自己写一遍 hides the exemplar while writing, pins it on peek, matches
+ *     the attempt's paragraph gap to the exemplar, compares the attempt with
+ *     the exemplar, and gets one opt-in verdict plus L1 note;
+ *   - editing a tall attempt keeps the writing column's scroll position, and
+ *     plain Enter starts a new attempt paragraph;
  *   - the attempt survives navigation and exit in renderer session state, but
  *     writes no document version, working draft, or journal event;
  *   - a short 100-to-38 word improvement fails as unusable and writes no version;
@@ -85,8 +87,12 @@ const correctnessOutput = JSON.stringify({
 const fullDraftWords = Array.from({ length: 100 }, (_, index) =>
   index % 7 === 0 ? 'walked' : index % 5 === 0 ? 'morning' : 'word'
 )
+const improvementParagraphs = [
+  fullDraftWords.slice(0, 50).join(' '),
+  fullDraftWords.slice(50).join(' ')
+]
 const improvementOutput = JSON.stringify({
-  improvedText: fullDraftWords.join(' '),
+  improvedText: improvementParagraphs.join('\n\n'),
   notesL1: ['第一条教学提示。', '第二条教学提示。', '第三条教学提示。']
 })
 const shortImprovementOutput = JSON.stringify({
@@ -513,17 +519,70 @@ async function assertFocusRing(selector: string, label: string): Promise<void> {
   )
 }
 
-/** Set the controlled attempt textarea through React's native setter. */
+/** A real Enter press, so ProseMirror starts a new paragraph like a writer. */
+async function pressEnter(): Promise<void> {
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13
+  })
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13
+  })
+}
+
+/**
+ * Append one new paragraph at the caret, for edits that continue the focused
+ * attempt instead of replacing it.
+ */
+async function appendAttemptParagraph(line: string): Promise<boolean> {
+  const ready = await evaluate<boolean>(`(() => {
+    const editor = document.querySelector('main [data-shadow-writing] .tiptap');
+    if (!editor || document.activeElement !== editor) return false;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    return Boolean(range && editor.contains(range.commonAncestorContainer));
+  })()`)
+  if (!ready) return false
+  await pressEnter()
+  return evaluate<boolean>(`document.execCommand('insertText', false, ${JSON.stringify(line)})`)
+}
+
+/**
+ * Replace the attempt prose editor's content. Each line is typed into the
+ * paragraph editor, with a real Enter between lines so multi-paragraph
+ * attempts become separate paragraphs rather than textarea line breaks.
+ */
 async function typeAttempt(text: string): Promise<boolean> {
-  return evaluate<boolean>(`(() => {
-    const area = document.querySelector('textarea[name="shadow-attempt"]');
-    if (!area) return false;
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-    if (!setter) return false;
-    setter.call(area, ${JSON.stringify(text)});
-    area.dispatchEvent(new Event('input', { bubbles: true }));
+  const ready = await evaluate<boolean>(`(() => {
+    const editor = document.querySelector('main [data-shadow-writing] .tiptap');
+    if (!editor) return false;
+    editor.focus();
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
     return true;
   })()`)
+  if (!ready) return false
+  const lines = text.split(/\r\n|\r|\n/u)
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index > 0) await pressEnter()
+    const line = lines[index]!
+    if (line.length === 0) continue
+    const inserted = await evaluate<boolean>(
+      `document.execCommand('insertText', false, ${JSON.stringify(line)})`
+    )
+    if (!inserted) return false
+  }
+  return true
 }
 
 async function shadowText(stage: 'writing' | 'compare'): Promise<string> {
@@ -851,7 +910,7 @@ check(await typeAttempt('Last weekend I walk to a cafe.'), 'the attempt input ac
 
 // The attempt is borderless: a real click leaves no ring, Tab keeps the
 // shared 2px accent ring.
-await assertFocusRing('textarea[name="shadow-attempt"]', 'the attempt')
+await assertFocusRing('main [data-shadow-writing] .tiptap', 'the attempt')
 
 check(await clickShadow('peek'), '看一眼示范 pins the exemplar')
 check(
@@ -861,12 +920,53 @@ check(
   ),
   'the pinned exemplar appears as a second column'
 )
+check(
+  await typeAttempt('Last weekend I walk to a cafe.\nI ordered a latte.'),
+  'a two-paragraph attempt fills the writing column while the exemplar is pinned'
+)
+await sleep(150)
+const paragraphGap = await evaluate<{
+  attemptParagraphs: number
+  exemplarParagraphs: number
+  attemptMargin: number
+  exemplarMargin: number
+  attemptGap: number
+  exemplarGap: number
+} | null>(`(() => {
+  const writing = document.querySelector('main [data-shadow-writing]');
+  const attempt = writing?.querySelector('.tiptap');
+  const exemplar = writing?.querySelector('article[aria-label="目标水平示范"] .review-prose');
+  const attemptParagraphs = [...(attempt?.querySelectorAll(':scope > p') ?? [])];
+  const exemplarParagraphs = [...(exemplar?.querySelectorAll(':scope > p') ?? [])];
+  if (attemptParagraphs.length < 2 || exemplarParagraphs.length < 2) return null;
+  const aFirst = attemptParagraphs[0].getBoundingClientRect();
+  const aSecond = attemptParagraphs[1].getBoundingClientRect();
+  const eFirst = exemplarParagraphs[0].getBoundingClientRect();
+  const eSecond = exemplarParagraphs[1].getBoundingClientRect();
+  return {
+    attemptParagraphs: attemptParagraphs.length,
+    exemplarParagraphs: exemplarParagraphs.length,
+    attemptMargin: parseFloat(getComputedStyle(attemptParagraphs[1]).marginTop),
+    exemplarMargin: parseFloat(getComputedStyle(exemplarParagraphs[1]).marginTop),
+    attemptGap: aSecond.top - aFirst.bottom,
+    exemplarGap: eSecond.top - eFirst.bottom
+  };
+})()`)
+check(
+  paragraphGap !== null &&
+    paragraphGap.attemptParagraphs >= 2 &&
+    paragraphGap.exemplarParagraphs >= 2 &&
+    Math.abs(paragraphGap.attemptMargin - paragraphGap.exemplarMargin) <= 0.5 &&
+    Math.abs(paragraphGap.attemptGap - paragraphGap.exemplarGap) <= 1,
+  'the writing attempt keeps the exemplar paragraph gap while peek is pinned',
+  JSON.stringify(paragraphGap)
+)
 await screenshot('studio-modes-shadow-peek')
 check(await clickShadow('peek'), '收起示范 unpins the exemplar')
 
 // A tall attempt scrolls the writing column like the document editor, and a
-// further keystroke must not clamp that scroll: the old auto-resize effect
-// shrank the textarea to measure it, which collapsed the column toward the top.
+// further edit must not clamp that scroll: the old auto-resize effect shrank
+// the textarea to measure it, which collapsed the column toward the top.
 const tallAttempt = Array.from(
   { length: 40 },
   (_, index) => `Line ${index + 1} of my own attempt.`
@@ -890,7 +990,7 @@ check(
 )
 await sleep(50)
 const scrolledBefore = await shadowWritingColumn()
-check(await typeAttempt(`${tallAttempt}\nOne more line.`), 'another edit reaches the tall attempt')
+check(await appendAttemptParagraph('One more line.'), 'another edit reaches the tall attempt')
 await sleep(150)
 const scrolledAfter = await shadowWritingColumn()
 check(
@@ -1037,7 +1137,7 @@ check(
 )
 check(
   await evaluate<boolean>(
-    `(document.querySelector('textarea[name="shadow-attempt"]')?.value || '') === 'Last weekend I walk to a cafe.'`
+    `(document.querySelector('main [data-shadow-writing] .tiptap')?.textContent || '') === 'Last weekend I walk to a cafe.'`
   ),
   'the latest attempt survives exit and re-entry'
 )
@@ -1188,7 +1288,7 @@ check(
 )
 
 // The pointer-originated mute is app-wide: a settings input keeps the same
-// pointer/keyboard split as the attempt textarea.
+// pointer/keyboard split as the attempt editor.
 check(await openSettings(), 'Settings opens from the profile menu')
 check(
   await waitFor(
