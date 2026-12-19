@@ -202,6 +202,73 @@ describe('models probe', () => {
     expect(fetch.mock.calls[0]?.[1].headers).not.toHaveProperty('Authorization')
   })
 
+  it('returns OpenRouter-style reasoning.supported_efforts per model', async () => {
+    const fetch = mockFetch(() =>
+      response(200, {
+        data: [
+          {
+            id: 'openai/gpt-5',
+            reasoning: { supported_efforts: ['low', 'medium', 'high'], default_effort: 'medium' }
+          },
+          { id: 'deepseek/deepseek-chat', reasoning: null },
+          { id: 'x-ai/grok-4.5', supported_efforts: ['none', 'low', 'high'] }
+        ]
+      })
+    )
+
+    const result = await probeModels(
+      { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-test' },
+      { fetch }
+    )
+
+    expect(result).toEqual({
+      kind: 'ok',
+      models: ['openai/gpt-5', 'deepseek/deepseek-chat', 'x-ai/grok-4.5'],
+      resolvedBaseUrl: null,
+      efforts: {
+        'openai/gpt-5': ['low', 'medium', 'high'],
+        'x-ai/grok-4.5': ['none', 'low', 'high']
+      }
+    })
+  })
+
+  it('does not infer efforts from a boolean reasoning flag or a null list', async () => {
+    const fetch = mockFetch(() =>
+      response(200, {
+        data: [
+          { id: 'a', reasoning: true },
+          { id: 'b', reasoning: { supported_efforts: null } },
+          { id: 'c', reasoning: false }
+        ]
+      })
+    )
+
+    const result = await probeModels({ baseUrl: 'https://api.example.com/v1' }, { fetch })
+
+    expect(result).toEqual({ kind: 'ok', models: ['a', 'b', 'c'], resolvedBaseUrl: null })
+  })
+
+  it('drops malformed and over-bound effort lists while keeping the models', async () => {
+    const fetch = mockFetch(() =>
+      response(200, {
+        data: [
+          { id: 'a', reasoning: { supported_efforts: ['low', 3] } },
+          { id: 'b', supported_efforts: Array.from({ length: 20 }, (_, i) => `e${i}`) },
+          { id: 'c', supported_efforts: ['default', 'high', 'high'] }
+        ]
+      })
+    )
+
+    const result = await probeModels({ baseUrl: 'https://api.example.com/v1' }, { fetch })
+
+    expect(result).toEqual({
+      kind: 'ok',
+      models: ['a', 'b', 'c'],
+      resolvedBaseUrl: null,
+      efforts: { c: ['high'] }
+    })
+  })
+
   it('sends the saved extra headers on the direct and alternate probe', async () => {
     const fetch = mockFetch((url) =>
       url === 'https://api.example.com/models'

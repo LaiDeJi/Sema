@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  endpointEffortsFromEntries,
   isLocalOrigin,
   normalizeBaseUrl,
   presetRequiredHeaders,
@@ -78,16 +79,19 @@ async function requestOnce(
   }
 }
 
+function extractModelEntries(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload
+  if (!payload || typeof payload !== 'object') return []
+  if (Array.isArray((payload as { data?: unknown }).data))
+    return (payload as { data: unknown[] }).data
+  if (Array.isArray((payload as { models?: unknown }).models)) {
+    return (payload as { models: unknown[] }).models
+  }
+  return []
+}
+
 function extractModels(payload: unknown): string[] {
-  const list = Array.isArray(payload)
-    ? payload
-    : payload && typeof payload === 'object'
-      ? Array.isArray((payload as { data?: unknown }).data)
-        ? (payload as { data: unknown[] }).data
-        : Array.isArray((payload as { models?: unknown }).models)
-          ? (payload as { models: unknown[] }).models
-          : []
-      : []
+  const list = extractModelEntries(payload)
 
   const ids = list
     .map((entry) => {
@@ -134,7 +138,13 @@ function mapSuccess(
   }
   const models = extractModels(payload)
   if (models.length === 0) return { kind: 'empty', resolvedBaseUrl }
-  return { kind: 'ok', models, resolvedBaseUrl }
+  const efforts = endpointEffortsFromEntries(extractModelEntries(payload))
+  return {
+    kind: 'ok',
+    models,
+    resolvedBaseUrl,
+    ...(Object.keys(efforts).length > 0 ? { efforts } : {})
+  }
 }
 
 /**

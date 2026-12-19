@@ -6,6 +6,7 @@ import {
   type ProbeResult
 } from '@sema/shared'
 import {
+  catalogRecordWithModels,
   syncConnectionCatalog,
   type ConnectionCatalogDeps,
   type ConnectionCatalogSecretStore
@@ -52,6 +53,42 @@ function setup(options: { record?: ConnectionRecord; key?: string | null; probes
   return { deps, state, operations }
 }
 
+describe('catalog cache write (connection:cacheModels persistence)', () => {
+  it('persists the probed models with their sanitized efforts under the record evidence', () => {
+    const updated = catalogRecordWithModels(legacy, ['hy4-flash-free', 'hy4-pro'], {
+      'hy4-pro': ['none', 'default', 'low', 'low'],
+      'not-returned': ['high'],
+      'hy4-flash-free': ['x'.repeat(65)]
+    })
+
+    expect(updated?.modelCatalog?.models).toEqual(['hy4-flash-free', 'hy4-pro'])
+    expect(updated?.modelCatalog?.efforts).toEqual({ 'hy4-pro': ['none', 'low'] })
+    expect(updated?.modelCatalog?.evidence).toBe(connectionRecordCatalogEvidence(legacy))
+    expect(connectionCatalogIsCurrent(updated!)).toBe(true)
+  })
+
+  it('replaces an older efforts map with none when the probe reported none', () => {
+    const withEfforts: ConnectionRecord = {
+      ...legacy,
+      modelCatalog: {
+        models: ['hy4-flash-free'],
+        efforts: { 'hy4-flash-free': ['low'] },
+        evidence: connectionRecordCatalogEvidence(legacy)
+      }
+    }
+
+    const updated = catalogRecordWithModels(withEfforts, ['hy4-flash-free'])
+
+    expect(updated?.modelCatalog?.models).toEqual(['hy4-flash-free'])
+    expect(updated?.modelCatalog).not.toHaveProperty('efforts')
+  })
+
+  it('rejects a write with no surviving models', () => {
+    expect(catalogRecordWithModels(legacy, [])).toBeNull()
+    expect(catalogRecordWithModels(legacy, [' ', ''])).toBeNull()
+  })
+})
+
 describe('connection catalog sync', () => {
   it('probes with the stored key and commits the non-secret list', async () => {
     const env = setup({
@@ -66,6 +103,49 @@ describe('connection catalog sync', () => {
     expect(result.record.modelCatalog?.models).toEqual(['hy4-flash-free', 'hy4-pro'])
     expect(connectionCatalogIsCurrent(result.record)).toBe(true)
     expect(JSON.stringify(result.record)).not.toContain('sk-stored')
+  })
+
+  it('persists endpoint-reported efforts beside the catalog models, sanitized to them', async () => {
+    const env = setup({
+      probes: [
+        {
+          kind: 'ok',
+          models: ['hy4-flash-free', 'hy4-pro'],
+          resolvedBaseUrl: null,
+          efforts: {
+            'hy4-pro': ['none', 'default', 'low', 'low', 'high'],
+            'not-returned': ['high'],
+            'hy4-flash-free': 'low' as unknown as string[]
+          }
+        }
+      ]
+    })
+
+    const result = await syncConnectionCatalog(env.state.record, env.deps)
+
+    expect(result.record.modelCatalog?.efforts).toEqual({ 'hy4-pro': ['none', 'low', 'high'] })
+    expect(connectionCatalogIsCurrent(result.record)).toBe(true)
+  })
+
+  it('a forced refresh without reported efforts replaces the older map with none', async () => {
+    const withEfforts: ConnectionRecord = {
+      ...legacy,
+      modelCatalog: {
+        models: ['hy4-flash-free'],
+        efforts: { 'hy4-flash-free': ['low'] },
+        evidence: connectionRecordCatalogEvidence(legacy)
+      }
+    }
+    const env = setup({
+      record: withEfforts,
+      probes: [{ kind: 'ok', models: ['hy4-flash-free'], resolvedBaseUrl: null }]
+    })
+
+    const forced = await syncConnectionCatalog(withEfforts, env.deps, { force: true })
+
+    expect(forced.changed).toBe(true)
+    expect(forced.record.modelCatalog?.models).toEqual(['hy4-flash-free'])
+    expect(forced.record.modelCatalog).not.toHaveProperty('efforts')
   })
 
   it('does not probe or write again when the catalog is current', async () => {

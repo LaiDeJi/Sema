@@ -5,7 +5,8 @@ import {
   chooseDefaultModel,
   effortLabel,
   looksNonChatModel,
-  savedModelCatalog
+  savedModelCatalog,
+  savedModelEfforts
 } from './model-choice'
 
 describe('default model choice', () => {
@@ -41,6 +42,16 @@ describe('saved model catalog hydration', () => {
     expect(savedModelCatalog({ modelCatalog: { models: ['deepseek-chat'] } })).toEqual([
       'deepseek-chat'
     ])
+  })
+
+  it('returns saved endpoint efforts, or an empty map', () => {
+    expect(savedModelEfforts(null)).toEqual({})
+    expect(savedModelEfforts({})).toEqual({})
+    expect(
+      savedModelEfforts({
+        modelCatalog: { models: ['m'], efforts: { m: ['low'] } }
+      })
+    ).toEqual({ m: ['low'] })
   })
 })
 

@@ -85,15 +85,28 @@ that form. Settings adds (#12):
 
 - Beside the model, Settings adds a `推理强度 / Reasoning effort` picker. It
   writes the app-wide default into the connection's
-  `providerOptions.reasoningEffort`, so every surface inherits it. A bundled
-  capability table supplies the ids for known models, hides the picker for known
-  non-reasoning models, and falls back to Low / Medium / High for unknown ids;
+  `providerOptions.reasoningEffort`, so every surface inherits it. The ids
+  resolve with connection context (ADR-0009): efforts the `/models` probe
+  explicitly reported for the exact model first; then the bundled models.dev
+  snapshot (generated at release time by `scripts/sync-model-efforts.ts`,
+  never fetched at runtime) matched by the provider derived from the
+  connection's base URL; then an unambiguous canonical or bare model-id
+  match; then Low / Medium / High for unknown ids. Conflicting snapshot
+  entries fall back rather than guess. Declared `none` (无 / None) is
+  offered where a model declares it and the `default` sentinel never is;
+  known non-reasoning and toggle/budget-only models hide the picker;
   provider-defined ids are carried verbatim and `服务商默认 / Provider default`
-  is the empty choice. Switching models drops an effort the new model does not
-  declare.
-- Save stores the non-secret `/models` result with the connection. Reopening
+  is the empty choice. Switching models drops an effort the new model does
+  not declare, judged by the same resolution.
+- Save stores the non-secret `/models` result with the connection, including
+  any endpoint-reported effort ids the same probe explicitly stated
+  (`modelCatalog.efforts`, bounded and sanitized; absent effort lists are
+  unknown, never inferred from a boolean `reasoning` flag). Reopening
   Settings or the app hydrates the form's picker from it, so `获取模型列表`
   is a refresh, not a requirement; manual model-ID entry stays available.
+  A fresh probe wins for efforts exactly as for models — its silence
+  replaces an older reported map — and Settings' forced refresh on open is
+  how saved efforts stay current.
 - A connection saved before either field existed is upgraded on read: main
   writes one non-secret `credentialVersion` through the ordinary atomic record
   path, drops any catalog that predates the token, and then lazily probes with
@@ -237,14 +250,18 @@ array, no `activeId`, no per-profile pointer (#12).
 `ConnectionRecord` is `name` (1–24), normalized `baseUrl`, `resolvedBaseUrl`
 (nullable), `modelId`, `credentialId`, an optional non-secret
 `credentialVersion`, `verifiedAt` (nullable), an optional non-secret
-`modelCatalog` (`models` + the opaque `evidence` that validated them), and
+`modelCatalog` (`models`, an optional bounded `efforts` map of
+endpoint-reported effort ids per model, + the opaque `evidence` that
+validated them), and
 optional `headers`, `requestBody`, `providerOptions`, `quirks`. It
 has no `apiKey`, `hasKey`, `modelLabel`, `presetId`, or `lastError`; `hasKey`
 is derived, the preset is derived from the base URL, and the connection
 `name` + `modelId` are the display strings. `ConnectionView` adds `requiresKey`,
 `hasKey`, `verified`, forwards the non-secret `credentialVersion`, and exposes
-only a validated `modelCatalog.models`;
-`ConnectionDraft` may carry a write-only `apiKey`, a fresh `models` list, and
+only a validated `modelCatalog.models` (and its `efforts`, when the catalog
+is current);
+`ConnectionDraft` may carry a write-only `apiKey`, a fresh `models` list with
+its `modelEfforts`, and
 no `credentialId`/`verifiedAt`/`resolvedBaseUrl`. The provider factory uses
 `resolvedBaseUrl ?? baseUrl`. The file is written atomically; the secret lives
 only in the safeStorage-encrypted store. The loader drops unknown keys with a
@@ -268,10 +285,12 @@ The record has no `modelLabel`; the connection display is `name` + `modelId`
 
 - `connection:get` → `ConnectionView` (#12).
 - `connection:probe` `{ baseUrl, apiKey?, useStoredKey?, headers? }` →
-  `ProbeResult` (no write) (#12).
+  `ProbeResult` (no write; an `ok` result may carry explicitly reported
+  per-model `efforts`) (#12).
 - `connection:save` `ConnectionDraft` → `ConnectionView` (#12); a fresh
-  `models` list is stored with the record under the save's evidence.
-- `connection:cacheModels` `{ baseUrl, credentialVersion, models }` →
+  `models` list is stored with the record under the save's evidence, with
+  its `modelEfforts` sanitized to those models.
+- `connection:cacheModels` `{ baseUrl, credentialVersion, models, modelEfforts? }` →
   `ConnectionView | null`: a typed stale-safe catalog write for a caller that
   already holds a fresh `/models` result. The footer and Settings lazy path use
   `connection:ensureCatalog`; this channel keeps that lower-level write
@@ -337,6 +356,7 @@ run-driven stamps (#12).
 | Topics erase     | 更改级别、方言或写作题材会清除已保存的选题建议；写作和练习文档不受影响。 | Changing level, dialect, or scenarios clears saved Topics suggestions; writing and practice documents stay. |
 | UI fallback      | 这个界面的翻译还没有完成，先显示英文。                                   | This interface isn’t translated yet, so it shows in English for now.                                        |
 | Appearance       | 外观 · 跟随系统 / 浅色 / 夜间（所有档案共用这个外观。）                  | Appearance · System / Light / Night (Every profile uses this appearance.)                                   |
+| Effort `none`    | 无                                                                       | None                                                                                                        |
 | Logs             | 调用日志 · 打开文件夹 · 清除日志 · 清除全部日志？不能恢复。              | Call logs · Open folder · Clear logs · Clear all logs? This cannot be undone.                               |
 | Logs hint        | 日志只在本机，不会上传。                                                 | Logs stay on this machine and are never uploaded.                                                           |
 | Footer           | 全部数据保存在这台电脑上。                                               | Everything stays on this computer.                                                                          |
@@ -370,7 +390,9 @@ after creation (new profile); an http-to-remote warning (the settled form
 accepts http/https; if added, it belongs to the shared form); the studio's
 no-connection blocked state (#4's call-states policy); topic/drill/journal
 internals; provider preset catalogs, remote model metadata, fallback chains, and
-multi-wire adapters. This file does not reopen them.
+multi-wire adapters. This file does not reopen them. (Remote model metadata
+for efforts only was settled separately by ADR-0009: a bundled release-time
+snapshot plus probe-reported efforts, no runtime catalog fetch.)
 
 Still unspecified on this surface:
 

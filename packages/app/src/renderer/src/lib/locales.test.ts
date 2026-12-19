@@ -112,6 +112,8 @@ describe('app-wide model and effort copy', () => {
     expect(zh.connection.reasoningEffort).toBe('推理强度')
     expect(en.connection.reasoningEffort).toBe('Reasoning effort')
     expect(zh.connection.effort.minimal).toBe('最低')
+    expect(zh.connection.effort.none).toBe('无')
+    expect(en.connection.effort.none).toBe('None')
     expect(en.connection.effort.xhigh).not.toBe('')
     expect(en.connection.effort.max).not.toBe('')
   })

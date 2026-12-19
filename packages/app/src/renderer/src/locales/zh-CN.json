@@ -396,6 +396,7 @@
     "reasoningEffort": "推理强度",
     "providerDefault": "服务商默认",
     "effort": {
+      "none": "无",
       "minimal": "最低",
       "low": "低",
       "medium": "中",

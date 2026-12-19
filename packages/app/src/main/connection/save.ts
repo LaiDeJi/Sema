@@ -5,6 +5,7 @@ import {
   normalizeBaseUrl,
   normalizeConnectionModels,
   originOf,
+  sanitizeEndpointEfforts,
   stableJson,
   validateConnectionAdvanced,
   type ConnectionDraft,
@@ -176,11 +177,20 @@ export async function saveConnection(
   }
   const catalogEvidence = connectionRecordCatalogEvidence(recordWithoutCatalog)
   const fetchedModels = draft.models ? normalizeConnectionModels(draft.models) : []
+  // Efforts ride with the fresh probe that reported them: they are stored
+  // only beside that probe's models, sanitized to those models. A save
+  // without a fresh probe keeps the cached map only inside a catalog whose
+  // evidence still matches, exactly like the model list.
+  const fetchedEfforts = sanitizeEndpointEfforts(draft.modelEfforts, fetchedModels)
   // A fresh probe for this save wins; otherwise an already-cached list survives
   // only while every cache-identity field is unchanged.
   const modelCatalog =
     fetchedModels.length > 0
-      ? { models: fetchedModels, evidence: catalogEvidence }
+      ? {
+          models: fetchedModels,
+          ...(Object.keys(fetchedEfforts).length > 0 ? { efforts: fetchedEfforts } : {}),
+          evidence: catalogEvidence
+        }
       : existing?.modelCatalog?.evidence === catalogEvidence
         ? existing.modelCatalog
         : undefined

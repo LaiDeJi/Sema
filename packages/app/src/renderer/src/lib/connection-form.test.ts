@@ -6,6 +6,7 @@ import {
   advancedDraftFromConnection,
   advancedDraftHasData,
   advancedDraftMatchesConnection,
+  advancedDraftMatchesConnectionExceptEffort,
   draftReasoningEffort,
   normalizeDraftEffortForModel,
   parseAdvancedDraft,
@@ -162,6 +163,35 @@ describe('advanced connection draft', () => {
     )
   })
 
+  it('ignores an effort-only divergence when judging catalog currency', () => {
+    // Picking or clearing the effort must not invalidate the saved catalog:
+    // its endpoint efforts still describe this endpoint for display.
+    const draft = advancedDraftFromConnection(connection)
+    expect(advancedDraftMatchesConnectionExceptEffort(draft, connection)).toBe(true)
+
+    const effortChanged = { ...draft, providerOptions: '{"reasoningEffort":"high"}' }
+    expect(advancedDraftMatchesConnection(effortChanged, connection)).toBe(false)
+    expect(advancedDraftMatchesConnectionExceptEffort(effortChanged, connection)).toBe(true)
+    expect(
+      advancedDraftMatchesConnectionExceptEffort({ ...draft, providerOptions: '' }, connection)
+    ).toBe(true)
+
+    // Any other advanced divergence still invalidates the saved catalog.
+    expect(
+      advancedDraftMatchesConnectionExceptEffort(
+        { ...effortChanged, requestBody: '{"temperature":0.5}' },
+        connection
+      )
+    ).toBe(false)
+    expect(
+      advancedDraftMatchesConnectionExceptEffort(
+        { ...draft, providerOptions: '{oops}' },
+        connection
+      )
+    ).toBe(false)
+    expect(advancedDraftMatchesConnectionExceptEffort(draft, null)).toBe(false)
+  })
+
   it('clears all four fields', () => {
     const cleared = emptyAdvancedDraft()
     expect(cleared).toEqual({ ...emptyAdvancedDraft(), headers: [] })
@@ -196,6 +226,21 @@ describe('app-wide effort in the connection draft', () => {
     expect(draftReasoningEffort(draft)).toBeUndefined()
   })
 
+  it('never offers a hand-written default sentinel as a picked effort', () => {
+    for (const sentinel of ['default', 'Default', ' DEFAULT ']) {
+      const draft = {
+        ...emptyAdvancedDraft(),
+        providerOptions: JSON.stringify({ reasoningEffort: sentinel })
+      }
+      expect(draftReasoningEffort(draft)).toBeUndefined()
+      const normalized = normalizeDraftEffortForModel(draft, 'custom-model')
+      expect(draftReasoningEffort(normalized)).toBeUndefined()
+      const payload = parseAdvancedDraft(normalized)
+      expect(payload.ok).toBe(true)
+      if (payload.ok) expect(payload.value.providerOptions?.['reasoningEffort']).toBeUndefined()
+    }
+  })
+
   it('drops an effort the newly chosen model does not declare', () => {
     const draft = withReasoningEffort(emptyAdvancedDraft(), 'high')
 
@@ -204,17 +249,52 @@ describe('app-wide effort in the connection draft', () => {
     expect(draftReasoningEffort(normalizeDraftEffortForModel(draft, 'custom-model'))).toBe('high')
   })
 
+  it('judges a model switch with connection context when it is given', () => {
+    const draft = withReasoningEffort(emptyAdvancedDraft(), 'turbo')
+
+    // Endpoint-reported efforts judge an otherwise unknown model exactly.
+    expect(
+      draftReasoningEffort(
+        normalizeDraftEffortForModel(draft, 'custom-x', {
+          endpointEfforts: { 'custom-x': ['low'] }
+        })
+      )
+    ).toBeUndefined()
+    expect(
+      draftReasoningEffort(
+        normalizeDraftEffortForModel(draft, 'custom-x', {
+          endpointEfforts: { 'custom-x': ['turbo'] }
+        })
+      )
+    ).toBe('turbo')
+    // The snapshot provider derived from the base URL judges a known model.
+    expect(
+      draftReasoningEffort(
+        normalizeDraftEffortForModel(
+          withReasoningEffort(emptyAdvancedDraft(), 'xhigh'),
+          'gpt-5.1',
+          {
+            baseUrl: 'https://api.openai.com/v1'
+          }
+        )
+      )
+    ).toBeUndefined()
+  })
+
   it('saves no stale reasoningEffort when a probe auto-selects a model', () => {
-    // Regression: a saved gpt-5 connection with an effort the model does not
-    // declare. Save probes, auto-selects gpt-5, and must persist the normalized
-    // draft — not the pre-probe providerOptions captured at render time.
+    // Regression: a saved connection with an effort the auto-selected model
+    // does not declare. Save probes, auto-selects gpt-5.1 under the OpenAI
+    // provider context, and must persist the normalized draft — not the
+    // pre-probe providerOptions captured at render time.
     const savedDraft = advancedDraftFromConnection({
       ...connection,
       providerOptions: { temperature: 0.2, reasoningEffort: 'xhigh' }
     })
     expect(draftReasoningEffort(savedDraft)).toBe('xhigh')
 
-    const afterAutoSelect = normalizeDraftEffortForModel(savedDraft, 'gpt-5')
+    const afterAutoSelect = normalizeDraftEffortForModel(savedDraft, 'gpt-5.1', {
+      providerId: 'openai'
+    })
     const payload = parseAdvancedDraft(afterAutoSelect)
 
     expect(payload.ok).toBe(true)

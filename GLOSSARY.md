@@ -56,6 +56,26 @@ Code: `ConnectionRecord.modelId`, `ConnectionRecord.providerOptions.reasoningEff
 UI: "Model" / 模型 and "Reasoning effort" / 推理强度 in Settings, with
 "Provider default" / 服务商默认 as the empty choice.
 
+## Model effort capability
+
+Which reasoning-effort ids a model declares, resolved with connection
+context: efforts the endpoint itself reported on a `/models` probe first,
+then the bundled models.dev snapshot (release-time generation, never fetched
+at runtime) by derived provider, then an unambiguous canonical or bare
+model-id match, then the generic low/medium/high fallback. Conflicting
+snapshot entries fall back rather than guess. Only effort ids are modeled —
+`none` included where declared, `default` never offered — and toggle or
+budget-token controls stay out of scope. A known non-reasoning or
+toggle/budget-only model has an explicit empty capability and hides the
+picker; an unknown model keeps the fallback. Endpoint-reported efforts
+persist, bounded, as `efforts` inside the connection's `modelCatalog` under
+the catalog's existing evidence; records without the field read as unknown.
+See ADR-0009.
+
+Code: `resolveModelEffortCapability`, `sanitizeEndpointEfforts`,
+`endpointEffortsFromEntries`, `MODEL_EFFORT_SNAPSHOT_META` in
+`packages/shared`; generator `scripts/sync-model-efforts.ts`.
+
 ## Inferred resolution
 
 A prior correctness issue that the revision output did not list as resolved but

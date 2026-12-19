@@ -8,6 +8,7 @@ import {
   stableJson,
   type ConnectionQuirks,
   type ConnectionView,
+  type ModelEffortResolutionContext,
   type ProbeResult,
   type ReasoningEffort
 } from '@sema/shared'
@@ -111,12 +112,27 @@ export function withReasoningEffort(
 }
 
 /**
- * A model switch drops an effort the new model does not declare. Unknown models
- * keep any provider-defined id, since their capabilities are not bundled.
+ * A model switch drops an effort the new model does not declare, judged with
+ * the connection context (endpoint-reported efforts and the provider derived
+ * from the draft's base URL). Unknown models keep any provider-defined id,
+ * since their capabilities are not known.
  */
-export function normalizeDraftEffortForModel(draft: AdvancedDraft, modelId: string): AdvancedDraft {
+export function normalizeDraftEffortForModel(
+  draft: AdvancedDraft,
+  modelId: string,
+  context?: ModelEffortResolutionContext
+): AdvancedDraft {
+  // A hand-written `default` sentinel is the provider default, not an offer;
+  // clear it instead of preserving it verbatim.
+  const rawParsed = parseConnectionJsonObject(draft.providerOptions)
+  if (rawParsed.ok && rawParsed.value) {
+    const raw = rawParsed.value['reasoningEffort']
+    if (typeof raw === 'string' && raw.trim().toLowerCase() === 'default') {
+      return withReasoningEffort(draft, undefined)
+    }
+  }
   const effort = draftReasoningEffort(draft)
-  if (effort === undefined || effortFitsModel(effort, modelId)) return draft
+  if (effort === undefined || effortFitsModel(effort, modelId, context)) return draft
   return withReasoningEffort(draft, undefined)
 }
 
@@ -238,4 +254,34 @@ export function advancedDraftMatchesConnection(
   const parsed = parseAdvancedDraft(draft)
   if (!parsed.ok) return false
   return stableJson(parsed.value) === stableJson(payloadFromConnection(connection))
+}
+
+function payloadWithoutReasoningEffort(payload: AdvancedPayload): AdvancedPayload {
+  if (!payload.providerOptions || !('reasoningEffort' in payload.providerOptions)) return payload
+  const result: AdvancedPayload = { ...payload }
+  const options = { ...payload.providerOptions }
+  delete options['reasoningEffort']
+  if (Object.keys(options).length > 0) result.providerOptions = options
+  else delete result.providerOptions
+  return result
+}
+
+/**
+ * Like `advancedDraftMatchesConnection`, but a divergence only in the picker
+ * effort does not count. Picking or clearing an effort must not invalidate
+ * the saved catalog's endpoint efforts for display: they are keyed by model
+ * and still describe this endpoint, even though the draft's providerOptions
+ * no longer match the saved record verbatim.
+ */
+export function advancedDraftMatchesConnectionExceptEffort(
+  draft: AdvancedDraft,
+  connection: AdvancedSource | null
+): boolean {
+  if (!connection) return false
+  const parsed = parseAdvancedDraft(draft)
+  if (!parsed.ok) return false
+  return (
+    stableJson(payloadWithoutReasoningEffort(parsed.value)) ===
+    stableJson(payloadWithoutReasoningEffort(payloadFromConnection(connection)))
+  )
 }

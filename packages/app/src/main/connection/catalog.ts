@@ -3,6 +3,7 @@ import {
   connectionRecordCatalogEvidence,
   isLocalOrigin,
   normalizeConnectionModels,
+  sanitizeEndpointEfforts,
   type ConnectionRecord,
   type ProbeResult
 } from '@sema/shared'
@@ -39,6 +40,32 @@ export interface ConnectionCatalogOptions {
   force?: boolean
 }
 
+/**
+ * The record a save-after-probe cache write (`connection:cacheModels`)
+ * commits: the probed models under the record's own evidence, with any
+ * efforts that same probe reported sanitized to those models. A probe that
+ * reported none replaces an older map with none. Null when no model survives
+ * normalization. The caller owns the endpoint/credential freshness guards;
+ * this is the persistence half they share with `syncConnectionCatalog`.
+ */
+export function catalogRecordWithModels(
+  record: ConnectionRecord,
+  models: readonly string[],
+  efforts?: unknown
+): ConnectionRecord | null {
+  const normalized = normalizeConnectionModels(models)
+  if (normalized.length === 0) return null
+  const sanitized = sanitizeEndpointEfforts(efforts, normalized)
+  return {
+    ...record,
+    modelCatalog: {
+      models: normalized,
+      ...(Object.keys(sanitized).length > 0 ? { efforts: sanitized } : {}),
+      evidence: connectionRecordCatalogEvidence(record)
+    }
+  }
+}
+
 export async function syncConnectionCatalog(
   record: ConnectionRecord,
   deps: ConnectionCatalogDeps,
@@ -67,10 +94,15 @@ export async function syncConnectionCatalog(
     probe.resolvedBaseUrl !== null && probe.resolvedBaseUrl !== record.resolvedBaseUrl
       ? { ...record, resolvedBaseUrl: probe.resolvedBaseUrl }
       : record
+  // A fresh probe wins for efforts too: entries it explicitly reported are
+  // stored (bounded, restricted to the models it returned); its silence
+  // replaces any older reported map with none.
+  const efforts = sanitizeEndpointEfforts(probe.efforts, models)
   const updated: ConnectionRecord = {
     ...withEndpoint,
     modelCatalog: {
       models,
+      ...(Object.keys(efforts).length > 0 ? { efforts } : {}),
       evidence: connectionRecordCatalogEvidence(withEndpoint)
     }
   }

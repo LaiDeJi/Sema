@@ -223,6 +223,64 @@ describe('connection save and credential lifecycle', () => {
     expect(env.state.record?.modelCatalog).toEqual(first.modelCatalog)
   })
 
+  it('persists a fresh probe’s reported efforts beside its models, sanitized to them', async () => {
+    const env = setup({ record: null })
+
+    const record = await saveConnection(
+      {
+        name: 'OpenRouter',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        modelId: 'openai/gpt-5',
+        apiKey: 'sk-new',
+        models: ['openai/gpt-5', 'deepseek/deepseek-chat'],
+        modelEfforts: {
+          'openai/gpt-5': ['low', 'default', 'medium', 'medium'],
+          'not-returned': ['high']
+        }
+      },
+      env.deps
+    )
+
+    expect(record.modelCatalog?.models).toEqual(['openai/gpt-5', 'deepseek/deepseek-chat'])
+    expect(record.modelCatalog?.efforts).toEqual({ 'openai/gpt-5': ['low', 'medium'] })
+  })
+
+  it('keeps reported efforts across a name-only save and drops them with a stale catalog', async () => {
+    const cached = {
+      ...existing,
+      credentialVersion: 'gen-old',
+      modelCatalog: {
+        models: ['deepseek-chat'],
+        efforts: { 'deepseek-chat': ['low'] },
+        evidence: connectionCatalogEvidence({ ...existing, credentialVersion: 'gen-old' })
+      }
+    }
+    const env = setup({ record: cached, key: 'sk-old' })
+
+    const renamed = await saveConnection({ ...baseDraft, name: 'My DeepSeek' }, env.deps)
+    expect(renamed.modelCatalog?.efforts).toEqual({ 'deepseek-chat': ['low'] })
+
+    const rotated = await saveConnection({ ...baseDraft, apiKey: 'sk-rotated' }, env.deps)
+    expect(rotated.modelCatalog).toBeUndefined()
+  })
+
+  it('ignores reported efforts sent without fresh models', async () => {
+    const env = setup({ record: null })
+
+    const record = await saveConnection(
+      {
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        modelId: 'deepseek-chat',
+        apiKey: 'sk-new',
+        modelEfforts: { 'deepseek-chat': ['low'] }
+      },
+      env.deps
+    )
+
+    expect(record.modelCatalog).toBeUndefined()
+  })
+
   it('drops the cached list when the key or advanced data changes', async () => {
     const cached = {
       ...existing,

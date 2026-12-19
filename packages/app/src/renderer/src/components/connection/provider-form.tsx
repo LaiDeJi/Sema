@@ -21,6 +21,7 @@ import {
   advancedDraftFromConnection,
   advancedDraftHasData,
   advancedDraftMatchesConnection,
+  advancedDraftMatchesConnectionExceptEffort,
   draftReasoningEffort,
   emptyAdvancedDraft,
   normalizeDraftEffortForModel,
@@ -36,7 +37,8 @@ import {
   canAutoFetchModelCatalog,
   chooseDefaultModel,
   effortLabel,
-  savedModelCatalog
+  savedModelCatalog,
+  savedModelEfforts
 } from '../../lib/model-choice'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
@@ -123,6 +125,18 @@ export function ProviderForm({
   )
   const [manualTouched, setManualTouched] = useState(focusField === 'model')
   const [models, setModels] = useState<string[]>(() => savedModelCatalog(connection) ?? [])
+  /**
+   * Efforts the latest probe for this draft explicitly reported. Null means
+   * no probe has run for this draft, so a still-current saved catalog's
+   * efforts apply instead; a probe that reported none lands as `{}` and
+   * replaces them.
+   */
+  const [probeEfforts, setProbeEffortsState] = useState<Record<string, string[]> | null>(null)
+  const probeEffortsRef = useRef<Record<string, string[]> | null>(null)
+  function setProbeEfforts(next: Record<string, string[]> | null): void {
+    probeEffortsRef.current = next
+    setProbeEffortsState(next)
+  }
   const [probe, setProbe] = useState<ProbeResult | null>(null)
   const [status, setStatus] = useState<ProbeStatus>(() =>
     savedModelCatalog(connection) !== null ? 'cached' : 'idle'
@@ -197,6 +211,20 @@ export function ProviderForm({
     (status === 'idle' || status === 'probing' || status === 'cached')
       ? savedCatalog
       : null
+  // Endpoint-reported efforts for the resolver: a fresh probe for this draft
+  // wins outright; otherwise the saved catalog's map applies while the draft
+  // still describes that catalog. An effort-only divergence (picking or
+  // clearing an effort, including the switch normalization) does not
+  // invalidate it — the map is keyed by model for this same endpoint.
+  const catalogMatchesDraftExceptEffort =
+    connection !== null &&
+    baseUrl.trim() === connection.baseUrl &&
+    apiKey.trim() === '' &&
+    (!advanced || advancedDraftMatchesConnectionExceptEffort(advancedDraft, connection))
+  const savedEfforts = catalogMatchesDraftExceptEffort ? savedModelEfforts(connection) : {}
+  const endpointEfforts = probeEfforts ?? savedEfforts
+  const effortContext = { baseUrl, endpointEfforts }
+
   const effectiveModels = models.length > 0 ? models : (hydratedCatalog ?? models)
   const effectiveStatus =
     hydratedCatalog !== null && (status === 'idle' || status === 'probing') ? 'cached' : status
@@ -247,9 +275,10 @@ export function ProviderForm({
       try {
         const result = await requestConnectionCatalog()
         if (cancelled || token !== probeTokenRef.current) return
-        const models = result?.connection.modelCatalog?.models ?? []
+        const models = result ? (savedModelCatalog(result.connection) ?? []) : []
         if (result !== null && models.length > 0) {
           setModels(models)
+          setProbeEfforts(savedModelEfforts(result.connection))
           setResolvedBaseUrl(result.connection.resolvedBaseUrl)
           setProbe(null)
           setStatus('cached')
@@ -287,6 +316,7 @@ export function ProviderForm({
   function resetProbe(): void {
     probeTokenRef.current += 1
     setProbe(null)
+    setProbeEfforts(null)
     setModels([])
     setStatus('idle')
     setResolvedBaseUrl(null)
@@ -340,16 +370,26 @@ export function ProviderForm({
   }
 
   /**
-   * Every model change goes through here: the effort ids come from the bundled
-   * capability table, and an effort the new model does not declare falls back
-   * to the provider default. The normalized draft is returned so a save whose
-   * probe auto-selected a model validates and persists exactly that draft.
+   * Every model change goes through here: the effort ids come from the
+   * resolver (endpoint-reported, then the bundled snapshot by provider,
+   * canonical, and bare id, then the generic fallback), and an effort the
+   * new model does not declare falls back to the provider default. The
+   * normalized draft is returned so a save whose probe auto-selected a model
+   * validates and persists exactly that draft. `endpointOverride` carries a
+   * just-landed probe's efforts, whose state update has not rendered yet.
    */
-  function applyModel(next: string): AdvancedDraft {
+  function applyModel(
+    next: string,
+    endpointOverride?: Readonly<Record<string, readonly string[]>>
+  ): AdvancedDraft {
     setModelId(next)
     setModelError(false)
     const current = advancedDraftRef.current
-    const normalized = normalizeDraftEffortForModel(current, next)
+    const context =
+      endpointOverride !== undefined
+        ? { baseUrl, endpointEfforts: endpointOverride }
+        : effortContext
+    const normalized = normalizeDraftEffortForModel(current, next, context)
     if (normalized !== current) {
       commitAdvanced(normalized)
       setAdvancedError(null)
@@ -410,6 +450,11 @@ export function ProviderForm({
     setSaveError(false)
     setStatus('probing')
     setProbe(null)
+    // No fresh result yet: fall back to the saved catalog's efforts. Only an
+    // `ok` result overwrites this (its silence replaces the saved map); a
+    // failed or empty probe writes nothing in main, so it must not discard
+    // the saved efforts in the form either.
+    setProbeEfforts(null)
     const token = ++probeTokenRef.current
 
     try {
@@ -426,10 +471,11 @@ export function ProviderForm({
       switch (result.kind) {
         case 'ok':
           setModels(result.models)
+          setProbeEfforts(result.efforts ?? {})
           setResolvedBaseUrl(result.resolvedBaseUrl)
           setStatus('ok')
           setManualModel(false)
-          if (!modelId) applyModel(chooseDefaultModel(result.models) ?? '')
+          if (!modelId) applyModel(chooseDefaultModel(result.models) ?? '', result.efforts ?? {})
           break
         case 'empty':
           setModels([])
@@ -495,6 +541,10 @@ export function ProviderForm({
     if (!advancedPayload) return
 
     let modelToSave = modelId.trim()
+    // Efforts a probe during this save reports ride along with its models;
+    // state alone would still be the pre-probe render's closure.
+    let probedEfforts: Record<string, string[]> | undefined
+    let probedModels: string[] | undefined
     const reProbe = remoteUpdated
     if (!modelToSave || reProbe) {
       // A default provider needs only a key and one click: save probes itself
@@ -510,11 +560,15 @@ export function ProviderForm({
           requestManualFocus()
           return
         }
-      } else if (probeResult.kind === 'ok' && !modelToSave) {
-        const preferred = chooseDefaultModel(probeResult.models)
-        if (preferred) {
-          modelToSave = preferred
-          payloadDraft = applyModel(modelToSave)
+      } else if (probeResult.kind === 'ok') {
+        probedModels = probeResult.models
+        probedEfforts = probeResult.efforts ?? {}
+        if (!modelToSave) {
+          const preferred = chooseDefaultModel(probeResult.models)
+          if (preferred) {
+            modelToSave = preferred
+            payloadDraft = applyModel(modelToSave, probedEfforts)
+          }
         }
       }
       if (!modelToSave) {
@@ -528,13 +582,28 @@ export function ProviderForm({
     const finalPayload = validateAdvanced(payloadDraft)
     if (!finalPayload) return
 
+    // Endpoint-reported efforts from this save's probe, or the latest probe
+    // for this draft; main stores them only beside those fresh models. The
+    // models ride along from the same probe: the render closure's
+    // `status`/`models` still describe the pre-probe render when this save
+    // probed for itself, so efforts must never be sent without them.
+    const effortsToSave = probedEfforts ?? probeEffortsRef.current
+    const modelsToSave =
+      probedModels && probedModels.length > 0
+        ? probedModels
+        : status === 'ok' && models.length > 0
+          ? models
+          : undefined
     const draft: ConnectionDraft = {
       name: trimmedName,
       baseUrl: normalized.ok ? normalized.baseUrl : baseUrl,
       modelId: modelToSave,
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       // Only a fresh probe for this exact draft may replace the saved catalog.
-      ...(status === 'ok' && models.length > 0 ? { models } : {}),
+      ...(modelsToSave ? { models: modelsToSave } : {}),
+      ...(modelsToSave && effortsToSave && Object.keys(effortsToSave).length > 0
+        ? { modelEfforts: effortsToSave }
+        : {}),
       ...finalPayload
     }
 
@@ -592,8 +661,9 @@ export function ProviderForm({
     effectiveManualModel || effectiveStatus === 'empty' || effectiveStatus === 'error' || modelError
 
   // Settings owns the app-wide effort; onboarding keeps the simpler form. A
-  // known non-reasoning model has no ids and therefore no picker at all.
-  const effortIds = effortIdsForModel(modelId)
+  // known non-reasoning (or toggle/budget-only) model has no ids and therefore
+  // no picker at all.
+  const effortIds = effortIdsForModel(modelId, effortContext)
   const showEffortPicker = advanced && effortIds.length > 0
   const selectedEffort = draftReasoningEffort(advancedDraft)
   const providerOptionsInvalid = !parseConnectionJsonObject(advancedDraft.providerOptions).ok
@@ -601,7 +671,9 @@ export function ProviderForm({
     { value: '', label: t('connection.providerDefault') },
     ...effortIds.map((id) => ({ value: id, label: effortLabel(t, id) })),
     // A provider-defined id the bundle does not know stays visible and selected.
-    ...(selectedEffort !== undefined && !effortIds.includes(selectedEffort)
+    ...(selectedEffort !== undefined &&
+    selectedEffort.toLowerCase() !== 'default' &&
+    !effortIds.includes(selectedEffort)
       ? [{ value: selectedEffort, label: effortLabel(t, selectedEffort) }]
       : [])
   ]

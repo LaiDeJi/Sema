@@ -30,6 +30,28 @@ describe('connection verification', () => {
     expect(result.record.resolvedBaseUrl).toBe('https://api.deepseek.com/v1')
   })
 
+  it('is stamp-only: a success never rewrites the catalog or its efforts', () => {
+    const catalog = {
+      models: ['deepseek-chat'],
+      efforts: { 'deepseek-chat': ['low', 'high'] },
+      evidence: 'evidence-1'
+    }
+    const withCatalog = { ...record, modelCatalog: catalog }
+    const result = applyVerification(
+      withCatalog,
+      {
+        kind: 'ok',
+        models: ['some-other-model'],
+        resolvedBaseUrl: 'https://api.deepseek.com/v1',
+        efforts: { 'some-other-model': ['max'] }
+      },
+      now
+    )
+
+    expect(result.record.verifiedAt).toBe(now)
+    expect(result.record.modelCatalog).toEqual(catalog)
+  })
+
   it('records a newly resolved alternate on success', () => {
     const result = applyVerification(
       { ...record, resolvedBaseUrl: null },

@@ -66,6 +66,91 @@ describe('connections store', () => {
     ])
   })
 
+  it('loads a legacy file saved before endpoint efforts existed', async () => {
+    const { store, file } = await storeAtTemp()
+    // The exact pre-change shape: catalog carries models + evidence only.
+    const legacyRaw = {
+      schemaVersion: 1,
+      connection: {
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        resolvedBaseUrl: null,
+        modelId: 'deepseek-chat',
+        credentialId: 'cred-1',
+        verifiedAt: null,
+        modelCatalog: { models: ['deepseek-chat'], evidence: 'evidence-1' }
+      }
+    }
+    await writeFile(file, JSON.stringify(legacyRaw), 'utf8')
+
+    const loaded = await store.load()
+    expect(loaded.warnings).toEqual([])
+    expect(loaded.connection?.modelCatalog?.models).toEqual(['deepseek-chat'])
+    expect(loaded.connection?.modelCatalog).not.toHaveProperty('efforts')
+  })
+
+  it('round-trips endpoint-reported efforts in the catalog', async () => {
+    const { store } = await storeAtTemp()
+    const evidence = connectionCatalogEvidence({
+      baseUrl: record.baseUrl,
+      resolvedBaseUrl: record.resolvedBaseUrl,
+      credentialId: record.credentialId,
+      credentialVersion: 'gen-1'
+    })
+    const cached: ConnectionRecord = {
+      ...record,
+      credentialVersion: 'gen-1',
+      modelCatalog: {
+        models: ['deepseek-chat'],
+        efforts: { 'deepseek-chat': ['low', 'high'] },
+        evidence
+      }
+    }
+
+    await store.save(cached)
+
+    const loaded = await store.load()
+    expect(loaded.connection).toEqual(cached)
+    expect(toConnectionView(loaded.connection!, true).modelCatalog?.efforts).toEqual({
+      'deepseek-chat': ['low', 'high']
+    })
+  })
+
+  it('loads a file whose saved efforts exceed the bounds, dropping only them', async () => {
+    const { file } = await storeAtTemp()
+    // Seeded with the corrupt shape the pre-fix writer could produce: one
+    // over-long effort id. The connection and its models must survive.
+    const raw = {
+      schemaVersion: 1,
+      connection: {
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        resolvedBaseUrl: null,
+        modelId: 'deepseek-chat',
+        credentialId: 'cred-1',
+        verifiedAt: null,
+        modelCatalog: {
+          models: ['deepseek-chat', 'deepseek-reasoner'],
+          efforts: {
+            'deepseek-chat': ['x'.repeat(65)],
+            'deepseek-reasoner': ['low', 'high']
+          },
+          evidence: 'evidence-1'
+        }
+      }
+    }
+    await writeFile(file, JSON.stringify(raw), 'utf8')
+    const warnings: string[] = []
+
+    const loaded = await createConnectionStore(file, (warning) => warnings.push(warning)).load()
+
+    expect(loaded.connection?.modelCatalog?.models).toEqual(['deepseek-chat', 'deepseek-reasoner'])
+    expect(loaded.connection?.modelCatalog?.efforts).toEqual({
+      'deepseek-reasoner': ['low', 'high']
+    })
+    expect(warnings.join('\n')).toContain('modelCatalog.efforts')
+  })
+
   it('drops unknown keys on load and reports a warning for each', async () => {
     const { store, file } = await storeAtTemp()
     await store.save(record)

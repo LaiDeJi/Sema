@@ -4,6 +4,7 @@ import {
   ConnectionFileSchema,
   ConnectionModelsCacheRequestSchema,
   ConnectionRecordSchema,
+  EndpointEffortsSchema,
   connectionCatalogEvidence,
   connectionCatalogIsCurrent,
   connectionKeyState,
@@ -384,6 +385,95 @@ describe('connection model catalog', () => {
   })
 })
 
+describe('endpoint-reported efforts in the connection record', () => {
+  const credentialVersion = 'gen-1'
+  const evidence = connectionCatalogEvidence({
+    baseUrl: record.baseUrl,
+    resolvedBaseUrl: record.resolvedBaseUrl,
+    credentialId: record.credentialId,
+    credentialVersion
+  })
+  const cached = {
+    ...record,
+    credentialVersion,
+    modelCatalog: { models: ['deepseek-chat', 'deepseek-reasoner'], evidence }
+  }
+
+  it('reads a legacy pre-change record with no efforts anywhere', () => {
+    // Seeded with the shape saved before endpoint efforts existed: no
+    // credentialVersion, a catalog with models + evidence only.
+    const legacyFile = {
+      schemaVersion: 1,
+      connection: {
+        name: 'DeepSeek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        resolvedBaseUrl: null,
+        modelId: 'deepseek-chat',
+        credentialId: 'cred-legacy',
+        verifiedAt: null,
+        modelCatalog: { models: ['deepseek-chat'], evidence: 'evidence-1' }
+      }
+    }
+    const parsed = ConnectionFileSchema.parse(legacyFile)
+    expect(parsed.connection?.modelCatalog?.models).toEqual(['deepseek-chat'])
+    expect(parsed.connection?.modelCatalog).not.toHaveProperty('efforts')
+
+    const recordWithoutCatalog = { ...record }
+    expect(ConnectionRecordSchema.parse(recordWithoutCatalog).modelCatalog).toBeUndefined()
+  })
+
+  it('exposes saved efforts in the view only while the catalog is current', () => {
+    const withEfforts = {
+      ...cached,
+      modelCatalog: {
+        models: ['deepseek-chat', 'deepseek-reasoner'],
+        efforts: { 'deepseek-reasoner': ['low', 'high'] },
+        evidence
+      }
+    }
+    expect(toConnectionView(withEfforts, true).modelCatalog?.efforts).toEqual({
+      'deepseek-reasoner': ['low', 'high']
+    })
+    // A stale catalog hides its efforts with its models.
+    expect(
+      toConnectionView({ ...withEfforts, credentialVersion: 'gen-2' }, true)
+    ).not.toHaveProperty('modelCatalog')
+    expect(JSON.stringify(toConnectionView(withEfforts, true))).not.toContain('evidence')
+  })
+
+  it('bounds the persisted effort map', () => {
+    expect(EndpointEffortsSchema.safeParse({ a: ['low'] }).success).toBe(true)
+    expect(
+      EndpointEffortsSchema.safeParse({
+        a: Array.from({ length: 17 }, (_, i) => `e${i}`)
+      }).success
+    ).toBe(false)
+    expect(EndpointEffortsSchema.safeParse({ a: ['x'.repeat(65)] }).success).toBe(false)
+    const tooMany: Record<string, string[]> = {}
+    for (let i = 0; i <= 1000; i += 1) tooMany[`m${i}`] = ['low']
+    expect(EndpointEffortsSchema.safeParse(tooMany).success).toBe(false)
+  })
+
+  it('accepts reported efforts on a save draft and a cache request', () => {
+    const draft = ConnectionDraftSchema.parse({
+      name: 'DeepSeek',
+      baseUrl: record.baseUrl,
+      modelId: record.modelId,
+      models: ['deepseek-chat'],
+      modelEfforts: { 'deepseek-chat': ['low'] }
+    })
+    expect(draft.modelEfforts).toEqual({ 'deepseek-chat': ['low'] })
+
+    const request = ConnectionModelsCacheRequestSchema.parse({
+      baseUrl: 'https://api.deepseek.com/v1',
+      credentialVersion,
+      models: ['deepseek-chat'],
+      modelEfforts: { 'deepseek-chat': ['low'] }
+    })
+    expect(request.modelEfforts).toEqual({ 'deepseek-chat': ['low'] })
+  })
+})
+
 describe('connections file', () => {
   it('holds exactly one nullable connection', () => {
     expect(ConnectionFileSchema.parse({ schemaVersion: 1, connection: null })).toEqual({
@@ -407,5 +497,55 @@ describe('connections file', () => {
     expect(warnings).toHaveLength(3)
     expect(warnings.join('\n')).toContain('activeId')
     expect(warnings.join('\n')).toContain('connection.presetId')
+  })
+
+  it('sanitizes a malformed efforts map instead of failing the whole file', () => {
+    // Seeded pre-fix shape: an over-long effort id (and an entry for a model
+    // the catalog does not list) reached disk. Load must keep the connection
+    // and its models, drop only the bad entries, and warn.
+    const { value, warnings } = sanitizeConnectionFile({
+      schemaVersion: 1,
+      connection: {
+        ...record,
+        modelCatalog: {
+          models: ['deepseek-chat', 'deepseek-reasoner'],
+          efforts: {
+            'deepseek-chat': ['x'.repeat(65)],
+            'deepseek-reasoner': ['low', 'high'],
+            'ghost-model': ['low']
+          },
+          evidence: 'evidence-1'
+        }
+      }
+    })
+
+    const connection = (value as { connection: Record<string, unknown> }).connection
+    const catalog = connection['modelCatalog'] as Record<string, unknown>
+    expect(catalog['models']).toEqual(['deepseek-chat', 'deepseek-reasoner'])
+    expect(catalog['efforts']).toEqual({ 'deepseek-reasoner': ['low', 'high'] })
+    expect(warnings.join('\n')).toContain('modelCatalog.efforts')
+    // The sanitized file passes the strict schema it previously failed.
+    expect(ConnectionFileSchema.safeParse(value).success).toBe(true)
+  })
+
+  it('drops a wholly malformed efforts map and keeps the catalog models', () => {
+    const { value, warnings } = sanitizeConnectionFile({
+      schemaVersion: 1,
+      connection: {
+        ...record,
+        modelCatalog: {
+          models: ['deepseek-chat'],
+          efforts: { 'deepseek-chat': 'low' },
+          evidence: 'evidence-1'
+        }
+      }
+    })
+
+    const connection = (value as { connection: Record<string, unknown> }).connection
+    const catalog = connection['modelCatalog'] as Record<string, unknown>
+    expect(catalog).not.toHaveProperty('efforts')
+    expect(catalog['models']).toEqual(['deepseek-chat'])
+    expect(warnings.join('\n')).toContain('modelCatalog.efforts')
+    expect(ConnectionFileSchema.safeParse(value).success).toBe(true)
   })
 })

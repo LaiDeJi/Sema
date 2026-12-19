@@ -1,5 +1,12 @@
 import { z } from 'zod'
 import { stableJson } from './json'
+import {
+  ENDPOINT_EFFORT_MAX_ID_LENGTH,
+  ENDPOINT_EFFORT_MAX_MODELS,
+  ENDPOINT_EFFORT_MAX_MODEL_ID_LENGTH,
+  ENDPOINT_EFFORT_MAX_PER_MODEL,
+  sanitizeEndpointEfforts
+} from './model-efforts'
 
 /**
  * The one app-level model connection. Secrets are never part of this record:
@@ -175,6 +182,26 @@ function refineAdvanced(
   })
 }
 
+/**
+ * Endpoint-reported effort ids keyed by model id, as a `/models` probe stated
+ * them. Bounded so a hostile or chatty endpoint cannot bloat
+ * `connections.json`; writers sanitize with `sanitizeEndpointEfforts`
+ * (`model-efforts.ts`) before this schema ever sees the map.
+ */
+export const EndpointEffortsSchema = z
+  .record(
+    z.string().trim().min(1).max(ENDPOINT_EFFORT_MAX_MODEL_ID_LENGTH),
+    z
+      .array(z.string().trim().min(1).max(ENDPOINT_EFFORT_MAX_ID_LENGTH))
+      .max(ENDPOINT_EFFORT_MAX_PER_MODEL)
+  )
+  .superRefine((efforts, ctx) => {
+    if (Object.keys(efforts).length > ENDPOINT_EFFORT_MAX_MODELS) {
+      ctx.addIssue({ code: 'custom', message: 'too many endpoint effort entries' })
+    }
+  })
+export type EndpointEfforts = z.infer<typeof EndpointEffortsSchema>
+
 const ConnectionRecordBase = z.object({
   name: ConnectionNameSchema,
   baseUrl: HttpUrlSchema,
@@ -199,6 +226,12 @@ const ConnectionRecordBase = z.object({
   modelCatalog: z
     .object({
       models: z.array(z.string().trim().min(1)).min(1).max(1000),
+      /**
+       * Efforts the same probe explicitly reported for some of these models.
+       * Absent on records saved before the field existed, and absent when a
+       * probe reported none — both read as "unknown" (ADR-0009).
+       */
+      efforts: EndpointEffortsSchema.optional(),
       evidence: z.string().min(1)
     })
     .optional(),
@@ -220,6 +253,11 @@ export const ConnectionDraftSchema = z
      * recomputing the evidence for the committed record and key.
      */
     models: z.array(z.string().trim().min(1)).max(1000).optional(),
+    /**
+     * Efforts a fresh `/models` probe for this exact draft reported. Main
+     * stores them with `models` only, under the same recomputed evidence.
+     */
+    modelEfforts: EndpointEffortsSchema.optional(),
     ...AdvancedFieldsShape
   })
   .superRefine(refineAdvanced)
@@ -235,7 +273,12 @@ export const ConnectionViewSchema = ConnectionRecordBase.omit({
   requiresKey: z.boolean(),
   hasKey: z.boolean(),
   /** Validated against the current record; absent means refetch. */
-  modelCatalog: z.object({ models: z.array(z.string().trim().min(1)).min(1).max(1000) }).optional()
+  modelCatalog: z
+    .object({
+      models: z.array(z.string().trim().min(1)).min(1).max(1000),
+      efforts: EndpointEffortsSchema.optional()
+    })
+    .optional()
 })
 export type ConnectionView = z.infer<typeof ConnectionViewSchema>
 
@@ -252,6 +295,8 @@ const RECORD_KEYS = new Set(Object.keys(ConnectionRecordBase.shape))
 /**
  * Drops unknown keys instead of failing the load, and records one warning per
  * dropped key. Advanced data is open by contract, so its nested keys stay.
+ * A malformed `modelCatalog.efforts` map is sanitized to the persisted bounds
+ * (or dropped when nothing valid remains) with a warning, for the same reason.
  */
 export function sanitizeConnectionFile(raw: unknown): {
   value: unknown
@@ -279,6 +324,39 @@ export function sanitizeConnectionFile(raw: unknown): {
     for (const [key, entry] of Object.entries(connection)) {
       if (RECORD_KEYS.has(key)) cleaned[key] = entry
       else warnings.push(`connections.json: dropped unknown key "connection.${key}"`)
+    }
+    // A malformed or over-bound efforts map (hand edit, or a writer that
+    // predates a bound) drops just that map — the catalog's models and the
+    // connection itself stay loadable instead of failing the whole file.
+    const catalog = cleaned['modelCatalog']
+    if (catalog && typeof catalog === 'object' && !Array.isArray(catalog)) {
+      const cleanedCatalog: Record<string, unknown> = {
+        ...(catalog as Record<string, unknown>)
+      }
+      if ('efforts' in cleanedCatalog) {
+        const original = cleanedCatalog['efforts']
+        const allowedModels = Array.isArray(cleanedCatalog['models'])
+          ? cleanedCatalog['models'].filter((model): model is string => typeof model === 'string')
+          : undefined
+        const sanitized = sanitizeEndpointEfforts(original, allowedModels)
+        if (Object.keys(sanitized).length > 0) {
+          cleanedCatalog['efforts'] = sanitized
+          if (stableJson(sanitized) !== stableJson(original)) {
+            warnings.push('connections.json: sanitized malformed "connection.modelCatalog.efforts"')
+          }
+        } else {
+          delete cleanedCatalog['efforts']
+          const hadEntries =
+            Boolean(original) &&
+            typeof original === 'object' &&
+            !Array.isArray(original) &&
+            Object.keys(original as Record<string, unknown>).length > 0
+          if (hadEntries) {
+            warnings.push('connections.json: dropped malformed "connection.modelCatalog.efforts"')
+          }
+        }
+      }
+      cleaned['modelCatalog'] = cleanedCatalog
     }
     value.connection = cleaned
   }
@@ -468,7 +546,14 @@ export function toConnectionView(record: ConnectionRecord, hasKey: boolean): Con
       : {}),
     verifiedAt: record.verifiedAt,
     ...(catalogCurrent && record.modelCatalog
-      ? { modelCatalog: { models: record.modelCatalog.models } }
+      ? {
+          modelCatalog: {
+            models: record.modelCatalog.models,
+            ...(record.modelCatalog.efforts !== undefined
+              ? { efforts: record.modelCatalog.efforts }
+              : {})
+          }
+        }
       : {}),
     ...(record.headers !== undefined ? { headers: record.headers } : {}),
     ...(record.requestBody !== undefined ? { requestBody: record.requestBody } : {}),
@@ -497,7 +582,9 @@ export type ProbeRequest = z.infer<typeof ProbeRequestSchema>
 export const ConnectionModelsCacheRequestSchema = z.object({
   baseUrl: z.string(),
   credentialVersion: z.string().min(1).optional(),
-  models: z.array(z.string().trim().min(1)).min(1).max(1000)
+  models: z.array(z.string().trim().min(1)).min(1).max(1000),
+  /** Efforts the same fresh probe reported; stored with the catalog. */
+  modelEfforts: EndpointEffortsSchema.optional()
 })
 export type ConnectionModelsCacheRequest = z.infer<typeof ConnectionModelsCacheRequestSchema>
 
@@ -515,7 +602,16 @@ export type ProbeFailureKind =
   'auth' | 'not-found' | 'unreachable' | 'timeout' | 'invalid-url' | 'missing-key' | 'http'
 
 export type ProbeResult =
-  | { kind: 'ok'; models: string[]; resolvedBaseUrl: string | null }
+  | {
+      kind: 'ok'
+      models: string[]
+      resolvedBaseUrl: string | null
+      /**
+       * Efforts this response explicitly reported per model. Absent when the
+       * endpoint stated none — never inferred from a boolean flag.
+       */
+      efforts?: EndpointEfforts
+    }
   | { kind: 'empty'; resolvedBaseUrl: string | null }
   | { kind: 'auth'; status: number }
   | { kind: 'not-found'; status: number }

@@ -95,6 +95,9 @@ test seeded with the pre-change shape (`CODING_STANDARDS.md`).
   manual model-ID fallback. Quirky endpoints use data fields (`headers`,
   `requestBody`, `providerOptions`) plus a `quirks` selector in `src/main` (no
   `transformRequestBody` in the shared contract; don't fork the adapter).
+  Reasoning-effort options resolve endpoint-reported (`/models` probe) first,
+  then the bundled models.dev snapshot generated at release time by
+  `scripts/sync-model-efforts.ts` — never fetched at runtime (ADR-0009).
 - **Structured-output seam (`createObjectStream`):** Route every model call
   through `createObjectStream` (`src/main/llm/provider.ts`, `maxRetries: 0`),
   which strips string `maxLength` via `wireSchemaOf` (`src/main/llm/wire-schema.ts`)

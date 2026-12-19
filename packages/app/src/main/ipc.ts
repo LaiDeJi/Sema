@@ -13,10 +13,8 @@ import {
   ProfileDraftSchema,
   ProfileUpdatePayloadSchema,
   TipTapDocumentSchema,
-  connectionRecordCatalogEvidence,
   isLocalOrigin,
   normalizeBaseUrl,
-  normalizeConnectionModels,
   originOf,
   toConnectionView,
   type AppInfo,
@@ -33,7 +31,7 @@ import {
   type ProfileSettings
 } from '@sema/shared'
 import { createConnectionStore } from './connection/connections-store'
-import { syncConnectionCatalog } from './connection/catalog'
+import { catalogRecordWithModels, syncConnectionCatalog } from './connection/catalog'
 import { probeModels, type FetchLike } from './connection/probe'
 import {
   ConnectionSaveError,
@@ -364,16 +362,9 @@ export function registerIpc(profileStore: ProfileStore): void {
           return null
         }
 
-        const models = normalizeConnectionModels(request.models)
-        if (models.length === 0) return null
+        const updated = catalogRecordWithModels(connection, request.models, request.modelEfforts)
+        if (updated === null) return null
         const key = await secretStore.read(connection.credentialId)
-        const updated = {
-          ...connection,
-          modelCatalog: {
-            models,
-            evidence: connectionRecordCatalogEvidence(connection)
-          }
-        }
         await connectionStore.save(updated)
         // Settings may be opened after a footer fetch; the App-level view must
         // carry the new catalog. A form already mounted keeps its draft.

@@ -21,6 +21,13 @@ export function savedModelCatalog(
   return models !== undefined && models.length > 0 ? models : null
 }
 
+/** Endpoint-reported efforts from the validated saved catalog, if any. */
+export function savedModelEfforts(
+  connection: Pick<ConnectionView, 'modelCatalog'> | null
+): Record<string, string[]> {
+  return connection?.modelCatalog?.efforts ?? {}
+}
+
 /**
  * Cheap renderer pre-check for an automatic catalog probe. Main re-checks
  * authoritatively against the stored key before any network call; this only

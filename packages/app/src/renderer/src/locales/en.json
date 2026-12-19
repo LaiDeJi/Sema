@@ -396,6 +396,7 @@
     "reasoningEffort": "Reasoning effort",
     "providerDefault": "Provider default",
     "effort": {
+      "none": "None",
       "minimal": "Minimal",
       "low": "Low",
       "medium": "Medium",
