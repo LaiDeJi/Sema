@@ -64,8 +64,9 @@ answers, and judge notes — stays in the user's L1, never mixed (#4, #9, #10,
 
 Status only (#4):
 
-- The inspector header's count slot shows `批改中… · 已收到 N 个问题` (topics:
-  `正在生成题目…`; drills: `正在出题…`) under a 2px sliding hairline. The
+- The inspector header's count slot shows `批改中… · 已收到 N 个问题` (topics
+  batch: `正在生成题目…` / `Generating topics…`; single-row Replace:
+  `Generating a topic…`; drills: `正在出题…`) under a 2px sliding hairline. The
   hairline is static grey under `prefers-reduced-motion`.
 - No partial cards, no marks, no streaming topic text. The one-red mark layer
   never flashes.
@@ -313,7 +314,8 @@ State and action labels (#4):
 | 等待批改                                           | Waiting                                                                  |
 | 批改中…                                            | Reviewing…                                                               |
 | 已收到 N 个问题                                    | N issues so far                                                          |
-| 正在生成题目…                                      | Generating a topic…                                                      |
+| 正在生成题目…                                      | Generating topics…                                                       |
+| 正在生成题目…                                      | Generating a topic… (single-row Replace)                                 |
 | 正在出题…                                          | Building exercises…                                                      |
 | N 个待修改                                         | N to fix                                                                 |
 | 没有发现问题                                       | No issues found                                                          |

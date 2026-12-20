@@ -233,7 +233,11 @@ export function TopicsPage({
       <div className="relative z-50 w-full max-w-[320px] rounded-token border border-line-strong bg-card px-5 py-4 shadow-[var(--shadow-panel)]">
         <div className="run-hairline" aria-hidden="true" />
         <p className="mt-3 text-control font-medium text-ink">
-          {settling ? t('topics.saving') : t('topics.generating')}
+          {settling
+            ? t('topics.saving')
+            : state.mode === 'reroll-one'
+              ? t('topics.generatingOne')
+              : t('topics.generating')}
         </p>
         {run?.slow && !settling && (
           <p className="mt-1 text-label leading-[1.8] text-ink-3">{t('feedback.slow')}</p>

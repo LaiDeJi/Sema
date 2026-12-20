@@ -150,11 +150,14 @@ describe('topics copy', () => {
     expect(zh.topics.scenarioNone).toBe('未选题材')
     expect(zh.topics.basisNotReadValue).toBe('不读取你正在写的正文')
     expect(zh.topics.generating).toBe('正在生成题目…')
+    expect(zh.topics.generatingOne).toBe('正在生成题目…')
     expect(zh.topics.retry).toBe('重试')
     expect(zh.topics.checkConnection).toBe('检查连接')
   })
 
   it('authors the English surface rather than falling back to Chinese', () => {
+    expect(en.topics.generating).toBe('Generating topics…')
+    expect(en.topics.generatingOne).toBe('Generating a topic…')
     expect(en.topics.emptyAnother).toBe('Try another')
     expect(en.topics.basisNotReadValue).toBe('The text you are writing')
     expect(en.topics.scenarioNone).toBe('No scenario')

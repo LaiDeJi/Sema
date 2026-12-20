@@ -428,6 +428,7 @@ function settledRows(count: number): string {
     const main = document.querySelector('main');
     if (!main) return false;
     const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…') ||
+      main.innerText.includes('Generating topics…') ||
       main.innerText.includes('正在保存题目…') || main.innerText.includes('Saving topics…');
     return !busy && main.querySelectorAll('ol > li').length === ${count};
   })()`
@@ -1187,6 +1188,7 @@ await waitFor(
     const main = document.querySelector('main');
     if (!main) return false;
     const busy = main.innerText.includes('正在生成题目…') || main.innerText.includes('Generating a topic…') ||
+      main.innerText.includes('Generating topics…') ||
       main.innerText.includes('正在保存题目…') || main.innerText.includes('Saving topics…');
     return !busy && main.querySelectorAll('ol > li').length === 3;
   })()`,
