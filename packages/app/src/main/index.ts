@@ -1,4 +1,11 @@
-import { app, BrowserWindow, dialog, nativeImage } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  nativeImage,
+  type MenuItemConstructorOptions
+} from 'electron'
 import { join } from 'node:path'
 import { DEFAULT_APPEARANCE } from '@sema/shared'
 import { applyAppearance, currentChrome } from './appearance'
@@ -7,6 +14,7 @@ import { migrateImprovementModes } from './documents/migrate-improvement-modes'
 import { migrateWorkingDraftHardBreaks } from './documents/migrate-working-drafts'
 import { registerIpc } from './ipc'
 import { decideQuit, quitChoice, runActivity } from './runs/activity'
+import { isBlockedShellShortcut } from './shell-shortcuts'
 import { migrateLegacyUserData } from './user-data'
 
 // A quit warning is a one-way decision: only "Quit anyway" bypasses it for the
@@ -30,6 +38,7 @@ if (userDataOverride) {
 // from the bundle (electron-builder), while the dev dock/taskbar otherwise
 // keeps Electron's default mark.
 const isDev = Boolean(process.env['ELECTRON_RENDERER_URL'])
+const isDarwin = process.platform === 'darwin'
 const devIconPath = isDev ? join(__dirname, '../../build/icon.png') : null
 const devWindowIconPath = process.platform === 'darwin' ? null : devIconPath
 
@@ -37,6 +46,83 @@ function applyDevDockIcon(): void {
   if (process.platform !== 'darwin' || devIconPath === null) return
   const icon = nativeImage.createFromPath(devIconPath)
   if (!icon.isEmpty()) app.dock?.setIcon(icon)
+}
+
+/**
+ * Replaces Electron's default application menu before the first window, so
+ * its View menu (reload, devtools, zoom, fullscreen) never exists. Only the
+ * roles Sema actually uses remain: on macOS the app menu (hide/quit) and the
+ * Window menu, plus the Edit roles native text editing and the clipboard
+ * need in inputs on every platform. The menu stays installed on
+ * Windows/Linux for its accelerators; the window hides the menu bar itself.
+ */
+function installApplicationMenu(): void {
+  const template: MenuItemConstructorOptions[] = []
+
+  if (isDarwin) {
+    template.push({
+      label: app.name,
+      submenu: [
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' }
+      ]
+    })
+  }
+
+  template.push({
+    label: 'Edit',
+    submenu: [
+      { role: 'undo' },
+      { role: 'redo' },
+      { type: 'separator' },
+      { role: 'cut' },
+      { role: 'copy' },
+      { role: 'paste' },
+      { type: 'separator' },
+      { role: 'selectAll' }
+    ]
+  })
+
+  if (isDarwin) {
+    template.push({
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'close' }]
+    })
+  }
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+/**
+ * Locks a window's contents to the app document and swallows shell commands
+ * Sema does not define. Blocked chords never reach the renderer or a menu
+ * accelerator (`before-input-event`), new-window requests are denied,
+ * navigation away from the loaded app URL is prevented (programmatic loads
+ * and same-URL reloads such as dev HMR do not trip this), and Windows/Linux
+ * browser app-commands (mouse back/forward and kin) are ignored. The chord
+ * policy lives in `shell-shortcuts.ts` and applies in every environment.
+ */
+function installShellGuards(win: BrowserWindow): void {
+  const contents = win.webContents
+
+  contents.on('before-input-event', (event, input) => {
+    if (isBlockedShellShortcut(input, process.platform)) event.preventDefault()
+  })
+
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+  contents.on('will-navigate', (event, url) => {
+    if (url !== contents.getURL()) event.preventDefault()
+  })
+
+  // `app-command` is a window event, not a webContents one. It only fires on
+  // Windows/Linux, for mouse back/forward buttons and similar browser keys.
+  win.on('app-command', (event, command) => {
+    if (command.startsWith('browser-')) event.preventDefault()
+  })
 }
 
 function createWindow(): void {
@@ -61,6 +147,11 @@ function createWindow(): void {
       sandbox: false
     }
   })
+
+  installShellGuards(win)
+  // No `autoHideMenuBar`: that would let Alt revive the bar. The installed
+  // menu stays for its accelerators; non-macOS windows never show it.
+  if (!isDarwin) win.setMenuBarVisibility(false)
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -96,6 +187,7 @@ void app.whenReady().then(async () => {
   }
 
   applyDevDockIcon()
+  installApplicationMenu()
 
   const profileStore = createProfileStore(
     join(app.getPath('userData'), 'profiles'),
