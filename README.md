@@ -30,7 +30,7 @@ drills built from your own past sentences. Your documents, journal, drills, topi
 live on this device as portable files.
 
 Sema is not Chinese-only and not English-only. Each local profile picks one L1, one target language,
-a written variety (where one exists), a level band, and writing scenarios. Feedback follows that
+a written variety (where one exists), a goal level, and writing scenarios. Feedback follows that
 profile: categories are generated per language pair, never from a hard-coded English grammar taxonomy.
 
 > [!IMPORTANT]
@@ -45,8 +45,9 @@ profile: categories are generated per language pair, never from a hard-coded Eng
    discussion per issue when you want more detail.
 3. **Goal-level improvement** (optional) — a complete model text at your goal level, with teaching
    notes in your L1. You can also hide both texts and **write your own version** before comparing.
-4. **Review the journal** — top categories over time, level impressions, and a second opinion on any
-   entry you disagree with.
+4. **Review the journal** — top categories over time, your goal level beside recent first-analysis
+   estimates (with a one-band raise suggestion only on strong evidence), and a second opinion on
+   any entry you disagree with.
 5. **Drill and repeat** — rewrite exercises are built from your real past mistakes, and fresh topics
    are shaped by your profile and your most frequent categories.
 
@@ -69,15 +70,19 @@ is never edited by the model.
   never become a version, edit your draft, or write a journal event.
 - **Mistake journal** — every settled correctness review appends to an append-only journal. Stats
   band over the last 8 weeks, 6 months, or all time; group by time or category; search and filter;
-  exclude entries you know are wrong, with an optional second opinion. Level estimates from past
-  essays are informative only and never override the level you chose.
+  exclude entries you know are wrong, with an optional second opinion. The level band shows your goal
+  level (`Goal level: B1`) beside the first analyses of your last six essays (within 90 days). It
+  suggests raising the goal level by one band only when at least 5 of those 6 sit above it, spanning
+  at least 14 days; applying is explicit and undoable, and **Not now** dismisses it until 5 more
+  essays' first analyses. Estimates at or below your goal level stay visible as evidence but trigger
+  no suggestion, and estimates never change your goal level on their own.
 - **Drills** — rounds of 3, 6, or 12 rewrite exercises generated from your journal sentences, with
   judging and a full practice history. Drills reuse your sentences; topics are new prompts.
-- **Topics** — batches of up to three practice prompts shaped by your level, written variety,
+- **Topics** — batches of up to three practice prompts shaped by your goal level, written variety,
   scenarios, and top mistake categories, each with a required example opening. The latest batch is
   durable across restarts; regenerating replaces it one-way.
 - **Profiles** — multiple browser-like local profiles, each with its own L1, target language and
-  written variety, UI language (`en` / `zh-CN`), level, and scenarios. Runs survive navigation and
+  written variety, UI language (`en` / `zh-CN`), goal level, and scenarios. Runs survive navigation and
   profile switches; they stop only on cancel or app quit.
 - **Appearance** — Paper (light) and Night (dark graphite), or follow the system. One app-wide
   choice, defaulting to System.
@@ -111,9 +116,12 @@ Levels use the framework that fits the target language:
 | TOPIK     | Korean          | 1–6      |
 | CEFR      | everything else | A1–C2    |
 
+A profile's one chosen level is its goal level — the level you want to write at. Feedback, model
+texts, topics, and drills follow it; estimates from past essays never change it automatically.
+
 Written varieties can be chosen where orthography splits — US/UK/Canadian/Australian English,
 Brazilian/European Portuguese, and German of Germany/Austria/Switzerland — and feedback and generated
-topics follow your choice. Each level carries a suggested practice minimum (a Sema recommendation,
+topics follow your choice. Each goal level carries a suggested practice minimum (a Sema recommendation,
 not an official exam requirement, overridable per document between 20 and 2000 words/characters).
 
 ## Providers
@@ -157,7 +165,7 @@ pnpm dev
 
 First run:
 
-1. Create a profile: your L1, target language and variety, level, UI language, and scenarios.
+1. Create a profile: your L1, target language and variety, goal level, UI language, and scenarios.
 2. Connect a provider: pick a preset (or Custom), paste your API key, and choose a model.
 3. Write something at or past the practice minimum, then choose **Check errors**.
 
@@ -223,6 +231,11 @@ wayfinder/                Research maps behind the design spec.
 - **Main is the backend; the renderer is unprivileged.** No file I/O, API keys, or direct LLM calls
   in the renderer — everything goes through typed IPC whose contract lives in `packages/shared`.
   ESLint enforces this boundary.
+- **No browser shell commands.** Main installs a minimal application menu (macOS app/Window roles plus
+  Edit text-editing and clipboard roles; no View menu; menu bar hidden off macOS) and swallows reload,
+  devtools, zoom, fullscreen, and print chords in every environment. New-window requests are denied,
+  navigation away from the loaded app document is blocked, and Windows/Linux browser app-commands are
+  ignored — only the standard editing menu commands remain.
 - **One structured-output seam.** Every model call goes through `createObjectStream`
   (`packages/app/src/main/llm/provider.ts`) over AI SDK v7 `@ai-sdk/openai-compatible`, with
   `maxRetries: 0`. It converts each Zod schema with `wireSchemaOf`
