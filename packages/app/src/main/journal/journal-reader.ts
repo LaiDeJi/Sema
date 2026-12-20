@@ -31,7 +31,7 @@ import type { JournalStore } from './journal-store'
 export interface JournalReaderDeps {
   journal: Pick<JournalStore, 'read'>
   documents: Pick<DocumentStore, 'get'>
-  /** The level band reads the profile's current framework, level and dismissal. */
+  /** The level band reads the profile's goal level and dismissal. */
   profiles: { list(): Promise<{ profiles: ProfileSettings[] }> }
   /**
    * Upgrade reconciliation before every list/count/stats/detail read. Main
@@ -133,7 +133,7 @@ export function createJournalReader(deps: JournalReaderDeps): JournalReader {
       const profile = profiles.find((entry) => entry.id === request.profileId)
       if (!profile) throw new Error('profile-not-found')
 
-      // The band always follows today's framework and level. Another
+      // The band always follows today's goal level. Another
       // framework's events (after a target change) stay out of the evidence,
       // and a stored `先不改` only hides its own suggestion.
       return readLevelImpressions(

@@ -19,7 +19,7 @@ export interface StatsBandProps {
   selectedCategory: string | null
   /** A row click sets the filter; clicking the pressed row clears it. */
   onSelectCategory: (category: string | null) => void
-  /** The current level, six evidence slots, suggestion, and dismissal (#29). */
+  /** The goal level, six evidence slots, suggestion, and dismissal (#29). */
   levelRead: LevelImpressionsRead | null
   levelBusy: boolean
   appliedLevel: AppliedLevel | null

@@ -558,7 +558,7 @@ export function JournalPage({
       setLevelRead((current) =>
         current === null
           ? current
-          : { ...current, currentLevel: updated.level, suggestion: null, dismissed: false }
+          : { ...current, goalLevel: updated.level, suggestion: null, dismissed: false }
       )
       onProfileUpdated(updated)
       announce(t('journal.announceLevelApplied', { level: bareLevel(updated.level) }))
@@ -578,7 +578,7 @@ export function JournalPage({
       const updated = await window.sema.profiles.update(profile.id, { level: previous })
       setAppliedLevel(null)
       setLevelRead((current) =>
-        current === null ? current : { ...current, currentLevel: updated.level }
+        current === null ? current : { ...current, goalLevel: updated.level }
       )
       onProfileUpdated(updated)
       announce(t('journal.announceLevelUndone', { level: bareLevel(previous) }))

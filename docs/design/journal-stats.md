@@ -152,19 +152,24 @@ later re-review under a changed target does not replace the essay's first
 analysis.
 
 The band shows the first analyses of the last six essays within 90 days for the
-profile's current framework, alongside the current level. A suggestion appears
-only when at least five of those six point at one band other than the current
-level and the six span at least 14 days. It moves one step only (even when the
-estimates point farther), states the evidence
-(`最近 6 篇里，有 5 篇的首次估算 … 你现在选的是 B1.`), and offers `改为 B2` /
+profile's framework, under a header naming only the goal level
+(`目标水平：B1`) — the one level the learner wants to write at. The six slots
+are estimates, labelled 首次估算 in the evidence, aria, and slot titles, and
+describe where essays currently read. A suggestion appears only when at least
+five of those six point at one
+band above the goal level and the six span at least 14 days; estimates at or
+below the goal level stay visible as evidence but produce no suggestion and no
+action. It moves one step up only (even when the estimates point farther
+above), states the evidence
+(`最近 6 篇里，有 5 篇的首次估算 … 你的目标水平是 B1.`), and offers `提高到 B2` /
 `先不改` (#9).
 
-Apply is an explicit user action that writes the profile level; `撤销` reverses
+Apply is an explicit user action that writes the goal level; `撤销` reverses
 it; `先不改` suppresses the same suggestion until five further essays' first
 analyses, with `重新查看` available. Nothing is written without the click.
 Impressions from another framework are excluded (e.g. after a target change);
-changing the level does not rewrite old events. The card says the estimate is
-informative and that it will not move on its own (#9). The
+changing the goal level does not rewrite old events. The card says estimates
+are informative and never change the goal level on their own (#9). The
 90-day/6-essay/5-of-6/14-day/one-step thresholds are confirmed in the settle
 comment.
 
@@ -262,16 +267,16 @@ marker on journal rows (#9). The marker rejection was reversed by the settle
    impressions + suggestion + dismissal), `journal:topCategories` (8-week
    window, limit 3, names + counts only), `journal:resolveSource` (event →
    version/issue availability), plus `profile:update`, the one partial-update
-   channel, for level apply/undo and the level-suggestion dismissal
-   `{ at, framework, level }` (#9, #12). Level apply/undo asks before clearing a saved Topics batch;
-   dismissal and review do not change the level. Exclusions add
+   channel, for goal-level apply/undo and the level-suggestion dismissal
+   `{ at, framework, level }` (#9, #12). Goal-level apply/undo asks before clearing a saved Topics batch;
+   dismissal and review do not change the goal level. Exclusions add
    `journal:secondOpinion({ eventId })`, `journal:exclude`, and
    `journal:unexclude` (#9 follow-up).
-5. A pure `suggestLevel(impressions, profileLevel, now)` belongs in
+5. A pure `suggestLevel(impressions, goalLevel, now)` belongs in
    `packages/shared` with schema tests; the renderer does not duplicate the
    rule (#9).
 6. `ProfileSettingsSchema` gains
-   `levelSuggestionDismissal?: { at, framework, level }`; the level itself stays
+   `levelSuggestionDismissal?: { at, framework, level }`; the goal level itself stays
    the framework-scoped value from #3 (#9).
 7. Data stays portable: `journal/events.jsonl` append-only,
    `documents/*.json` versions, `index.db` derived and rebuildable (stats must
@@ -317,8 +322,8 @@ Settled Chinese strings include: `近 8 周`, `近 6 个月`, `全部`, `按时�
 `按类别`, `42 条错题 · 9 次批改`, `42 条记录 · 2 条已排除`,
 `类别由批改生成，叫法可能不同；统计按原文分组，不做合并。`,
 `没有符合条件的错题`, `清除筛选`, `原文已不可用 · 记录仍保留`, `打开原文`,
-`练这一类`, `复制改法`, `另有 N 类 · M 条`, `未完整`,
-`最近 6 篇里，有 5 篇的首次估算 … 你现在选的是 B1.`, `改为 B2`, `先不改`, `撤销`,
+`练这一类`, `复制改法`, `另有 N 类 · M 条`, `未完整`, `目标水平：B1`,
+`最近 6 篇里，有 5 篇的首次估算 … 你的目标水平是 B1.`, `提高到 B2`, `先不改`, `撤销`,
 `重新查看`, `再积累 2 篇`, `练过 n 次`, `已排除`, `撤销排除`, `标记为误判`,
 `正在请模型复核…`, `模型认同：不是错误`, `模型坚持：有错`, `仍然排除`,
 `保留这条`, `这次没能复核`, `照样标记`, `已排除 2 条`,

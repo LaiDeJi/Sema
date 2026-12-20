@@ -43,7 +43,7 @@ there (#3).
 Every picker in the flow is one component: a field button that opens a popover
 list of rows (label, optional secondary line, ✓). It is used for 母语,
 练习语言, 方言 (only where the language has curated varieties — ADR-0001),
-界面语言, 水平, and the provider form's 预设 and 模型. Only the two
+界面语言, 目标水平, and the provider form's 预设 and 模型. Only the two
 language lists carry a search box (#3).
 
 The 母语 and 练习语言 pickers draw from the seven-row typography catalog in
@@ -54,7 +54,7 @@ target RTL prose is out of v1 (#8).
 
 Between the two pickers sits a circular swap button on their seam; when the pair
 stacks under 560px it sits centered between them instead. It exchanges 母语 and
-练习语言 and resets 水平 to the new practice language's middle band, the same
+练习语言 and resets 目标水平 to the new practice language's middle band, the same
 rule as changing 练习语言 by hand. When the current 母语 cannot be a practice
 language, the button is disabled and its title carries
 `{{language}}暂不支持作为练习语言。` with the endonym filled in — legality comes
@@ -77,8 +77,8 @@ translation later is a copy-only change (#3, #12).
 | 练习语言 | Same picker. Each picker disables the row already chosen in the other field, carrying a 母语 or 练习语言 pill, so the two can never match; the submit check remains a backstop (#3).                                                                                                      |
 | 方言     | Appears only for English, Portuguese, and German (ADR-0001), between 练习语言 and 界面语言: the curated variety rows, the language's default preselected. Changing 练习语言 (or swapping) returns to the new language's default; nothing is stored until a non-default variety is chosen. |
 | 界面语言 | Same popover list over every language; every row selectable; fallback behaviour above (#3).                                                                                                                                                                                               |
-| 外观     | App-wide Appearance segmented choice 跟随系统 / 浅色 / 夜间 (ADR-0008), between 界面语言 and 水平. Not a draft field: it writes immediately via `appearance:set` and paints live, with the hint `所有档案共用这个外观。`. Shown in both first-run and add-profile forms.                  |
-| 水平     | Framework-scoped; see below (#3).                                                                                                                                                                                                                                                         |
+| 外观     | App-wide Appearance segmented choice 跟随系统 / 浅色 / 夜间 (ADR-0008), between 界面语言 and 目标水平. Not a draft field: it writes immediately via `appearance:set` and paints live, with the hint `所有档案共用这个外观。`. Shown in both first-run and add-profile forms.              |
+| 目标水平 | Framework-scoped goal level, with the hint `你希望写到的水平。批改、范文、选题和专项练习都按它来；估算不会自动改动它。`; see below (#3).                                                                                                                                                  |
 | 练习题材 | Optional; six preset chips — 日常记叙, 工作邮件, 观点议论, 旅行随笔, 故事创作, 图表描述 — plus custom free-text chips (Enter adds, × removes). Nothing is selected by default (#3, #12).                                                                                                  |
 
 Editable defaults (#3):
@@ -88,12 +88,15 @@ Editable defaults (#3):
 - 界面语言 `zh-CN` when 母语 is Chinese, else `en`.
 - 外观 跟随系统 unless a choice was already saved app-wide (ADR-0008).
 
-**Level scales.** 水平 is scoped to the target language's scale: HSK 3.0 (1–6
+**Level scales.** The goal level is scoped to the target language's scale: HSK 3.0 (1–6
 plus the combined 7–9 band) for both Chinese variants, JLPT N5–N1 for Japanese,
 TOPIK 1–6 for Korean, and CEFR A1–C2 as the fallback for every other target
-(English included). The field label names the scale, e.g. `水平 · HSK`. Switching
-练习语言 resets the level to that scale's middle band: HSK 5, N3, TOPIK 3, B1.
-The level is the user's self-selected band and is never overridden by estimates.
+(English included). The field label names the scale, e.g. `目标水平 · HSK`
+(`Goal level · {{framework}}` in English), with the hint
+`你希望写到的水平。批改、范文、选题和专项练习都按它来；估算不会自动改动它。`
+under the picker. Switching
+练习语言 resets the goal level to that scale's middle band: HSK 5, N3, TOPIK 3, B1.
+The goal level is the level the learner wants to write at and is never overridden by estimates.
 The profile stores framework + level (e.g. `{ hsk, '4' }`); descriptors live in
 the catalog, not in `settings.json` (#3).
 

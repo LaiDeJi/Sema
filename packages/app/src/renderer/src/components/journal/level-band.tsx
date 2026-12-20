@@ -6,7 +6,7 @@ import { bareLevelLabel, qualifiedLevelLabel, type LevelLabelLanguage } from '..
 import { Button } from '../ui/button'
 
 export interface AppliedLevel {
-  /** The level before `改为 B2`; `撤销` restores exactly this. */
+  /** The goal level before `提高到 B2`; `撤销` restores exactly this. */
   from: LevelRef
   to: LevelRef
 }
@@ -25,11 +25,12 @@ export interface LevelBandProps {
 }
 
 /**
- * The band's level read (#29): the current level, the first analyses of the
- * last six essays within 90 days for today's framework, and at most one quiet
- * suggestion. The estimates are evidence, not a score: there is no average, no
- * progress bar, and no automatic write. Every action is an explicit click that
- * goes through `profile:update`; the journal itself is never touched.
+ * The band's level read (#29): the goal level, the first analyses of the last
+ * six essays within 90 days for today's framework, and at most one quiet
+ * raise-only suggestion. The estimates are evidence of where essays currently
+ * read, not a score: there is no average, no progress bar, and no automatic
+ * write. Every action is an explicit click that goes through
+ * `profile:update`; the journal itself is never touched.
  */
 export function LevelBand({
   read,
@@ -43,7 +44,7 @@ export function LevelBand({
 }: LevelBandProps): JSX.Element {
   const { t } = useTranslation()
   const language: LevelLabelLanguage = locale === 'zh-CN' ? 'zh' : 'en'
-  const current = bareLevelLabel(read.framework, read.currentLevel.level, language)
+  const goal = bareLevelLabel(read.framework, read.goalLevel.level, language)
   // Slots fill left to right: oldest impression first, newest last.
   const slots = [...read.impressions].reverse()
   const emptySlots = Math.max(0, 6 - slots.length)
@@ -68,15 +69,7 @@ export function LevelBand({
   return (
     <div className="mt-3 border-t border-line/70 pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-[11px] text-ink-2">
-          <span className="text-micro tracking-[0.02em] text-ink-3">
-            {t('journal.levelBandLabel')}
-          </span>
-          <span className="mx-1.5 text-ink-3" aria-hidden="true">
-            ·
-          </span>
-          <span>{t('journal.levelCurrent', { level: current })}</span>
-        </p>
+        <p className="text-[11px] text-ink-2">{t('journal.levelGoal', { level: goal })}</p>
         {showProgress && (
           <p className="text-micro tabular-nums text-ink-3">
             {t('journal.levelProgress', { n: read.remaining })}
@@ -139,7 +132,7 @@ export function LevelBand({
             {t('journal.levelSuggestionEvidence', {
               count: suggestion.count,
               evidence,
-              current
+              goal
             })}
           </p>
           {farther && (

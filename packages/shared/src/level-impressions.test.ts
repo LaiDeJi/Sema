@@ -103,14 +103,20 @@ describe('level impression thresholds', () => {
     expect(suggestLevel(mixed, { framework: 'cefr', level: 'B1' }, now)).toBeNull()
   })
 
-  it('moves exactly one step even when the estimates point farther', () => {
+  it('moves exactly one step up even when the estimates point farther', () => {
     const up = suggestLevel(six('C1'), { framework: 'cefr', level: 'B1' }, now)
     expect(up?.evidenceLevel).toBe('C1')
     expect(up?.suggestedLevel).toBe('B2')
+  })
 
-    const down = suggestLevel(six('A1'), { framework: 'cefr', level: 'B2' }, now)
-    expect(down?.evidenceLevel).toBe('A1')
-    expect(down?.suggestedLevel).toBe('B1')
+  it('never suggests lowering the goal level when estimates point below it', () => {
+    expect(suggestLevel(six('A1'), { framework: 'cefr', level: 'B2' }, now)).toBeNull()
+    expect(suggestLevel(six('B1'), { framework: 'cefr', level: 'B2' }, now)).toBeNull()
+
+    // Five below the goal still do not fire, even with one above it mixed in.
+    const mixed = six('A2')
+    mixed[0] = impression(daysAgo(0), 'C1', 'cefr', 'e0')
+    expect(suggestLevel(mixed, { framework: 'cefr', level: 'B2' }, now)).toBeNull()
   })
 
   it('uses the framework catalog order, including HSK 7-9 and JLPT', () => {
@@ -126,10 +132,10 @@ describe('level impression thresholds', () => {
     ).toBe('7-9')
   })
 
-  it('never suggests the band the profile already selected', () => {
-    const current = six('B1')
-    current[0] = impression(daysAgo(0), 'C1', 'cefr', 'e0')
-    expect(suggestLevel(current, { framework: 'cefr', level: 'B1' }, now)).toBeNull()
+  it('never suggests the goal level itself', () => {
+    const goal = six('B1')
+    goal[0] = impression(daysAgo(0), 'C1', 'cefr', 'e0')
+    expect(suggestLevel(goal, { framework: 'cefr', level: 'B1' }, now)).toBeNull()
   })
 
   it('ignores a level code outside the framework catalog', () => {
@@ -198,7 +204,7 @@ describe('journal level impressions read', () => {
     const read = levelImpressions(events, { framework: 'cefr', level: 'B1' }, null, now)
 
     expect(read.framework).toBe('cefr')
-    expect(read.currentLevel).toEqual({ framework: 'cefr', level: 'B1' })
+    expect(read.goalLevel).toEqual({ framework: 'cefr', level: 'B1' })
     expect(read.impressions).toHaveLength(6)
     expect(read.impressions.map((entry) => entry.eventId)).toEqual([
       'e0',
@@ -216,6 +222,20 @@ describe('journal level impressions read', () => {
     expect(events).toHaveLength(8)
     expect(events[1]?.kind).toBe('level')
     expect(LevelImpressionsReadSchema.safeParse(read).success).toBe(true)
+  })
+
+  it('keeps below-goal estimates as evidence with no suggestion', () => {
+    const events = Array.from({ length: 6 }, (_, index) =>
+      levelEvent(`e${index}`, daysAgo(index * 4), 'A2')
+    )
+
+    const read = levelImpressions(events, { framework: 'cefr', level: 'B2' }, null, now)
+
+    expect(read.impressions).toHaveLength(6)
+    expect(read.impressions.every((entry) => entry.level === 'A2')).toBe(true)
+    expect(read.suggestion).toBeNull()
+    expect(read.remaining).toBe(0)
+    expect(read.dismissed).toBe(false)
   })
 
   it('shows 再积累 N 篇 progress under six impressions', () => {
@@ -274,23 +294,15 @@ describe('journal level impressions read', () => {
     const events = Array.from({ length: 6 }, (_, index) =>
       levelEvent(`e${index}`, daysAgo(index * 3), 'B2')
     )
-    const currentLevel = { framework: 'cefr' as const, level: 'B1' }
+    const goalLevel = { framework: 'cefr' as const, level: 'B1' }
 
     expect(
-      levelImpressions(
-        events,
-        currentLevel,
-        { at: daysAgo(10), framework: 'jlpt', level: 'B2' },
-        now
-      ).dismissed
+      levelImpressions(events, goalLevel, { at: daysAgo(10), framework: 'jlpt', level: 'B2' }, now)
+        .dismissed
     ).toBe(false)
     expect(
-      levelImpressions(
-        events,
-        currentLevel,
-        { at: daysAgo(10), framework: 'cefr', level: 'C1' },
-        now
-      ).dismissed
+      levelImpressions(events, goalLevel, { at: daysAgo(10), framework: 'cefr', level: 'C1' }, now)
+        .dismissed
     ).toBe(false)
   })
 

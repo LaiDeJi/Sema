@@ -404,9 +404,9 @@ export interface JournalCountRequest {
 }
 
 /**
- * The level band's read (#29): main resolves the profile's current framework
- * and level, then projects the journal's `level` events. Level events never
- * become ledger rows, and this read never writes.
+ * The level band's read (#29): main resolves the profile's goal level, then
+ * projects the journal's `level` events. Level events never become ledger
+ * rows, and this read never writes.
  */
 export interface JournalLevelImpressionsRequest {
   profileId: string
@@ -490,7 +490,7 @@ export interface JournalApi {
   stats(request: JournalStatsRequest): Promise<JournalStats>
   /** All-time non-excluded and excluded issue counts, plus settled reviews. */
   count(request: JournalCountRequest): Promise<JournalTotals>
-  /** The first analyses of six essays within 90 days for the current framework, plus the rule. */
+  /** The first analyses of six essays within 90 days for the goal framework, plus the rule. */
   levelImpressions(request: JournalLevelImpressionsRequest): Promise<LevelImpressionsRead>
   /** The exact version + issue, never a fuzzy match. */
   resolveSource(request: JournalResolveSourceRequest): Promise<JournalSourceResolution>

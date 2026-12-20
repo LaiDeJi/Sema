@@ -193,22 +193,45 @@ describe('level impression copy', () => {
 
   it('keeps the settled Chinese evidence and action copy', () => {
     expect(zh.journal.levelProgress).toBe('再积累 {{n}} 篇')
+    expect(zh.journal).not.toHaveProperty('levelBandLabel')
+    expect(en.journal).not.toHaveProperty('levelBandLabel')
+    expect(zh.journal.levelGoal).toBe('目标水平：{{level}}')
+    expect(zh.journal.levelSlotsAria).toBe('最近 6 篇的首次估算：{{levels}}')
+    expect(zh.journal.levelSlotTitle).toBe('首次估算 · {{date}} · {{level}}')
     expect(zh.journal.levelSuggestionEvidence).toBe(
-      '最近 6 篇里，有 {{count}} 篇的首次估算为 {{evidence}}。你现在选的是 {{current}}。'
+      '最近 6 篇里，有 {{count}} 篇的首次估算为 {{evidence}}。你的目标水平是 {{goal}}。'
     )
-    expect(zh.journal.levelSuggestionApply).toBe('改为 {{level}}')
+    expect(zh.journal.levelSuggestionApply).toBe('提高到 {{level}}')
     expect(zh.journal.levelSuggestionKeep).toBe('先不改')
     expect(zh.journal.levelUndo).toBe('撤销')
     expect(zh.journal.levelSuggestionReview).toBe('重新查看')
-    expect(zh.journal.levelSuggestionNote).toBe('估算仅供参考，不会自动改动你的水平。')
+    expect(zh.journal.levelSuggestionNote).toBe('估算仅供参考，不会自动改动你的目标水平。')
+    expect(zh.journal.levelApplied).toBe('目标水平已改为 {{level}}。')
+    expect(zh.journal.announceLevelApplied).toBe('目标水平已改为 {{level}}。')
+    expect(zh.journal.announceLevelUndone).toBe('已撤销，目标水平恢复为 {{level}}。')
   })
 
   it('authors the English level copy instead of falling back', () => {
     expect(en.journal.levelSuggestionEvidence).toBe(
-      'The first analyses of {{count}} of your last 6 essays put you at {{evidence}}. You chose {{current}}.'
+      'The first analyses of {{count}} of your last 6 essays put you at {{evidence}}. Your goal level is {{goal}}.'
     )
-    expect(en.journal.levelSuggestionApply).toBe('Change to {{level}}')
+    expect(en.journal.levelSuggestionApply).toBe('Raise goal to {{level}}')
     expect(en.journal.levelSuggestionKeep).toBe('Not now')
     expect(en.journal.levelSuggestionReview).toBe('Show again')
+    expect(en.journal.levelApplied).toBe('Goal level changed to {{level}}.')
+    expect(en.journal.levelGoal).toBe('Goal level: {{level}}')
+    expect(en.journal.levelSlotsAria).toBe('First analyses of your last 6 essays: {{levels}}')
+    expect(en.journal.levelSlotTitle).toBe('First analysis · {{date}} · {{level}}')
+  })
+
+  it('keeps the goal level label and hint in both bundles', () => {
+    expect(zh.profile.levelWithFramework).toBe('目标水平 · {{framework}}')
+    expect(en.profile.levelWithFramework).toBe('Goal level · {{framework}}')
+    expect(zh.profile.levelHint).toBe(
+      '你希望写到的水平。批改、范文、选题和专项练习都按它来；估算不会自动改动它。'
+    )
+    expect(en.profile.levelHint).toBe(
+      'The level you want to write at. Feedback, model texts, topics, and drills follow it. Estimates never change it.'
+    )
   })
 })

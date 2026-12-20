@@ -16,7 +16,7 @@ import type { ProfileSettings } from '../packages/shared/src/profile.ts'
  * Covers: six impressions -> suggestion; zero-issue reviews still count; apply
  * and undo through profile:update only (the journal file is byte-identical);
  * 先不改 stores { at, framework, level } and 重新查看 clears it; the rail and
- * current level refresh; four essays show 再积累 2 篇; JLPT and CEFR
+ * goal level refresh; four essays show 再积累 2 篇; JLPT and CEFR
  * evidence never mix; the 14-day span blocks a suggestion.
  */
 const userData = process.env.SEMA_USER_DATA
@@ -258,18 +258,19 @@ try {
     60_000
   )
   await clickText('错题本')
-  await waitButton('改为 B2', 'six impressions show the suggestion')
+  await waitButton('提高到 B2', 'six impressions show the suggestion')
 
   // p1: zero-issue reviews (six level events, no issue rows) still count, and
   // five of the six point at CEFR B2 over 24 days.
   const p1 = await mainText()
   check(p1.includes('0 条错题 · 6 次批改'), 'zero-issue reviews count', '0 issues · 6 reviews')
-  check(p1.includes('你现在选的是 B1'), 'the current level is shown')
+  check(p1.includes('目标水平：B1'), 'the goal level is shown')
+  check(!p1.includes('估算 · 目标水平'), 'the goal header is not prefixed as an estimate')
   check(
-    p1.includes('最近 6 篇里，有 5 篇的首次估算为 CEFR B2。你现在选的是 B1。'),
+    p1.includes('最近 6 篇里，有 5 篇的首次估算为 CEFR B2。你的目标水平是 B1。'),
     'the evidence names five of six and the framework'
   )
-  check(p1.includes('估算仅供参考，不会自动改动你的水平。'), 'the estimate is informative only')
+  check(p1.includes('估算仅供参考，不会自动改动你的目标水平。'), 'the estimate is informative only')
   check(p1.includes('先不改'), 'the suggestion offers 先不改')
   check(!p1.includes('再积累'), 'no progress copy at six impressions')
   check((await filledSlots()) === 6, 'six evidence slots are filled')
@@ -281,8 +282,8 @@ try {
   const journalBefore = await readFile(journalFile('p1'), 'utf8')
   await screenshot('p1-suggestion')
 
-  await clickText('改为 B2')
-  await waitText('已改为 B2。', 'apply settles the level')
+  await clickText('提高到 B2')
+  await waitText('目标水平已改为 B2。', 'apply settles the level')
   check(
     (await waitProfile(
       'p1',
@@ -299,7 +300,7 @@ try {
   await screenshot('p1-applied')
 
   await clickText('撤销')
-  await waitButton('改为 B2', 'undo restores the prior level')
+  await waitButton('提高到 B2', 'undo restores the prior level')
   check(
     (await waitProfile('p1', (entry) => entry.level.level === 'B1', 'undo restores B1')) !== null,
     'undo restores B1'
@@ -330,7 +331,7 @@ try {
   await screenshot('p1-dismissed')
 
   await clickText('重新查看')
-  await waitButton('改为 B2', '重新查看 clears the dismissal')
+  await waitButton('提高到 B2', '重新查看 clears the dismissal')
   check(
     (await waitProfile(
       'p1',
@@ -341,14 +342,14 @@ try {
   )
   check((await readFile(journalFile('p1'), 'utf8')) === journalBefore, 'review rewrites no event')
 
-  // p2: JLPT with four current-framework impressions; two CEFR events from an
+  // p2: JLPT with four goal-framework impressions; two CEFR events from an
   // older target must not fill the slots.
   await switchProfile('陳')
-  await waitText('你现在选的是 N3', 'profile switch reloads the band')
-  await waitFor(`${filledSlotsExpr} === 4`, 'only current-framework impressions fill slots')
+  await waitText('目标水平：N3', 'profile switch reloads the band')
+  await waitFor(`${filledSlotsExpr} === 4`, 'only goal-framework impressions fill slots')
   await waitText('再积累 2 篇', 'four impressions show progress')
-  check(!(await hasButton('改为 N2')), 'four impressions do not fire the rule')
-  check((await filledSlots()) === 4, 'only current-framework impressions fill slots')
+  check(!(await hasButton('提高到 N2')), 'four impressions do not fire the rule')
+  check((await filledSlots()) === 4, 'only goal-framework impressions fill slots')
   check((await emptySlots()) === 2, 'two dashed slots remain')
   check(!(await mainText()).includes('CEFR'), 'CEFR evidence is excluded after the target change')
   check(
@@ -362,9 +363,9 @@ try {
   await waitText('已先不改。再有 5 篇之后，这条建议会重新出现。', 'stored dismissal is shown')
   await waitButton('重新查看', '重新查看 is available while dismissed')
   check(await hasButton('重新查看'), '重新查看 is available while dismissed')
-  check(!(await hasButton('改为 B2')), 'a dismissed suggestion stays hidden')
+  check(!(await hasButton('提高到 B2')), 'a dismissed suggestion stays hidden')
   await clickText('重新查看')
-  await waitButton('改为 B2', '重新查看 reveals the suggestion again')
+  await waitButton('提高到 B2', '重新查看 reveals the suggestion again')
   await screenshot('p3-review')
 
   // p4: six agreeing impressions inside five days never fire: the 14-day span
@@ -372,11 +373,11 @@ try {
   await switchProfile('短')
   await waitFor(`${railTextExpr}.includes('短')`, 'fourth profile loads')
   await waitFor(
-    `${filledSlotsExpr} === 6 && !${buttonTextExpr}.includes('改为 B2')`,
+    `${filledSlotsExpr} === 6 && !${buttonTextExpr}.includes('提高到 B2')`,
     'span case settles without a suggestion'
   )
   check((await filledSlots()) === 6, 'span case still shows six impressions')
-  check(!(await hasButton('改为 B2')), 'a five-day span fires no suggestion')
+  check(!(await hasButton('提高到 B2')), 'a five-day span fires no suggestion')
   check(!(await mainText()).includes('再积累'), 'no progress copy at six impressions')
   await screenshot('p4-span')
 

@@ -617,7 +617,7 @@ Still unspecified or deferred on this surface:
 - span selection / edit-mode issue rebasing (`选中原文`) (#7);
 - document title renaming after creation;
 - a user-selected improvement goal level separate from the profile level. v1 uses
-  the profile's self-selected level and records it on the version.
+  the profile's goal level and records it on the version.
 
 ## Coherence notes
 

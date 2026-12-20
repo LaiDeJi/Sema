@@ -34,7 +34,7 @@ export type Level = z.infer<typeof LevelSchema>
 
 export const FrameworkSchema = z.object({
   id: z.enum(FRAMEWORK_IDS),
-  /** Scale name used in `水平 · <name>` and framework-qualified estimates. */
+  /** Scale name used in `目标水平 · <name>` and framework-qualified estimates. */
   name: z.string().min(1),
   /**
    * Target languages governed by this scale. Empty means the fallback scale

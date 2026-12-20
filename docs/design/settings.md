@@ -35,22 +35,23 @@ writing, review, or page state that was open (#12).
 
 Rows (#12):
 
-| Row                              | Settled behaviour                                                                                                                                                                                                                                                                           |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 名字                             | Inline text, 1–24 characters, saved on blur/Enter. Updates the rail card and popover immediately.                                                                                                                                                                                           |
-| 母语 / 练习语言                  | Read-only values, with `语言对在创建档案时确定。要换语言，请新建档案。` and a `＋新建档案…` link.                                                                                                                                                                                           |
-| 方言                             | Only for English, Portuguese, and German (ADR-0001): the curated list with the language's default preselected; absent means the default. See Copy.                                                                                                                                          |
-| 水平 · HSK / JLPT / TOPIK / CEFR | The same popover as onboarding, code + descriptor.                                                                                                                                                                                                                                          |
-| 界面语言                         | The same list over every language, applied immediately, with `这个界面的翻译还没有完成，先显示英文。` when the selection has no copy.                                                                                                                                                       |
-| 外观                             | App-wide (ADR-0008), despite living in this pane: segmented 跟随系统 / 浅色 / 夜间， defaulting to 跟随系统； writes via `appearance:set`, paints immediately, and carries the hint `所有档案共用这个外观。` instead of the profile-only hint. A failed write restores the previous choice. |
-| 练习题材                         | The six preset chips plus custom free-text chips; optional, nothing selected by default, hint `选题时用这些题材出题。可多选。`                                                                                                                                                              |
+| Row                                  | Settled behaviour                                                                                                                                                                                                                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 名字                                 | Inline text, 1–24 characters, saved on blur/Enter. Updates the rail card and popover immediately.                                                                                                                                                                                           |
+| 母语 / 练习语言                      | Read-only values, with `语言对在创建档案时确定。要换语言，请新建档案。` and a `＋新建档案…` link.                                                                                                                                                                                           |
+| 方言                                 | Only for English, Portuguese, and German (ADR-0001): the curated list with the language's default preselected; absent means the default. See Copy.                                                                                                                                          |
+| 目标水平 · HSK / JLPT / TOPIK / CEFR | The same popover as onboarding, code + descriptor, with the hint `你希望写到的水平。批改、范文、选题和专项练习都按它来；估算不会自动改动它。` under the picker.                                                                                                                             |
+| 界面语言                             | The same list over every language, applied immediately, with `这个界面的翻译还没有完成，先显示英文。` when the selection has no copy.                                                                                                                                                       |
+| 外观                                 | App-wide (ADR-0008), despite living in this pane: segmented 跟随系统 / 浅色 / 夜间， defaulting to 跟随系统； writes via `appearance:set`, paints immediately, and carries the hint `所有档案共用这个外观。` instead of the profile-only hint. A failed write restores the previous choice. |
+| 练习题材                             | The six preset chips plus custom free-text chips; optional, nothing selected by default, hint `选题时用这些题材出题。可多选。`                                                                                                                                                              |
 
 A quiet hint says `只影响这个档案。` (the Appearance row is the exception above,
 with its own app-wide hint). Preferences write atomically on change;
 there is no save button. On failure the old value stays and an inline
-`--feedback` line appears. The level is the self-selected band: changing it
-shapes new prompts/topics and practice-minimum recommendations, never past reports;
-a feedback estimate never changes it. Scenarios are stored as preset ids plus
+`--feedback` line appears. The goal level is the level the learner wants to
+write at: changing it shapes new prompts/topics and practice-minimum
+recommendations, never past reports; a feedback estimate never changes it.
+Scenarios are stored as preset ids plus
 custom text, so their labels follow the UI language and do not freeze at
 creation; topics use them next time (#12). Changing the effective level,
 written variety, or scenarios clears the saved Topics batch after a
@@ -331,35 +332,37 @@ run-driven stamps (#12).
 
 ## Copy
 
-| Key              | zh                                                                       | en                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Page title / sub | 设置 · 语言、模型与连接 · 密钥存在系统钥匙串                             | Settings · Languages, model and connection · keys stay in the system keychain                               |
-| Sections         | 当前档案 · 模型与连接 · 日志                                             | This profile · Model & connection · Logs                                                                    |
-| Sharing          | 所有档案共用这个连接。                                                   | Every profile uses this connection.                                                                         |
-| Save effect      | 保存后，下一次批改生效；正在进行的批改不受影响。                         | Applies to the next review; a review already running is unaffected.                                         |
-| States           | 已验证 / 未验证                                                          | Verified / Unverified                                                                                       |
-| Unverified note  | 连接已保存，但还没验证通过；批改可能失败。                               | Saved but not verified; feedback may fail.                                                                  |
-| Actions          | 重试 · 测试连接 · 更换 · 保存连接 · 取消                                 | Retry · Test connection · Change · Save connection · Cancel                                                 |
-| Key states       | 密钥已保存 · 无需密钥 · 密钥缺失                                         | Key saved · No key needed · Key missing                                                                     |
-| Key placeholder  | 已保存 · 留空沿用                                                        | Saved · leave blank to keep                                                                                 |
-| Origin change    | 端点已更改 · 请重新填写                                                  | Endpoint changed · enter the key again                                                                      |
-| Origin hint      | 旧端点的密钥不会发送到新地址。                                           | The previous endpoint’s key is never sent to the new address.                                               |
-| Advanced         | 高级选项 · 请求头 · 请求体附加字段 · 兼容性                              | Advanced · Headers · Extra request body fields · Compatibility                                              |
-| Quirks           | 默认 · 仅 JSON 对象 · 不支持 response_format                             | Default · JSON object only · No response_format                                                             |
-| JSON error       | 这段不是合法的 JSON 对象。                                               | This is not a valid JSON object.                                                                            |
-| Reserved         | 不能覆盖 {key}；它由应用控制。                                           | {key} is controlled by the app.                                                                             |
-| Profile hint     | 只影响这个档案。                                                         | Affects this profile only.                                                                                  |
-| Language pair    | 语言对在创建档案时确定。要换语言，请新建档案。                           | The language pair is fixed at creation; create a new profile to change it.                                  |
-| Variety          | 方言 · {{language}}                                                      | Dialect · {{language}}                                                                                      |
-| Variety hint     | 用于反馈和生成题目；级别、练习和统计仍按 {{language}} 计算。             | Used in feedback and generated topics; levels, drills and stats stay keyed to {{language}}.                 |
-| Scenarios hint   | 选题时用这些题材出题。可多选。                                           | Topics draw on these scenarios. Pick any.                                                                   |
-| Topics erase     | 更改级别、方言或写作题材会清除已保存的选题建议；写作和练习文档不受影响。 | Changing level, dialect, or scenarios clears saved Topics suggestions; writing and practice documents stay. |
-| UI fallback      | 这个界面的翻译还没有完成，先显示英文。                                   | This interface isn’t translated yet, so it shows in English for now.                                        |
-| Appearance       | 外观 · 跟随系统 / 浅色 / 夜间（所有档案共用这个外观。）                  | Appearance · System / Light / Night (Every profile uses this appearance.)                                   |
-| Effort `none`    | 无                                                                       | None                                                                                                        |
-| Logs             | 调用日志 · 打开文件夹 · 清除日志 · 清除全部日志？不能恢复。              | Call logs · Open folder · Clear logs · Clear all logs? This cannot be undone.                               |
-| Logs hint        | 日志只在本机，不会上传。                                                 | Logs stay on this machine and are never uploaded.                                                           |
-| Footer           | 全部数据保存在这台电脑上。                                               | Everything stays on this computer.                                                                          |
+| Key              | zh                                                                         | en                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Page title / sub | 设置 · 语言、模型与连接 · 密钥存在系统钥匙串                               | Settings · Languages, model and connection · keys stay in the system keychain                                   |
+| Sections         | 当前档案 · 模型与连接 · 日志                                               | This profile · Model & connection · Logs                                                                        |
+| Sharing          | 所有档案共用这个连接。                                                     | Every profile uses this connection.                                                                             |
+| Save effect      | 保存后，下一次批改生效；正在进行的批改不受影响。                           | Applies to the next review; a review already running is unaffected.                                             |
+| States           | 已验证 / 未验证                                                            | Verified / Unverified                                                                                           |
+| Unverified note  | 连接已保存，但还没验证通过；批改可能失败。                                 | Saved but not verified; feedback may fail.                                                                      |
+| Actions          | 重试 · 测试连接 · 更换 · 保存连接 · 取消                                   | Retry · Test connection · Change · Save connection · Cancel                                                     |
+| Key states       | 密钥已保存 · 无需密钥 · 密钥缺失                                           | Key saved · No key needed · Key missing                                                                         |
+| Key placeholder  | 已保存 · 留空沿用                                                          | Saved · leave blank to keep                                                                                     |
+| Origin change    | 端点已更改 · 请重新填写                                                    | Endpoint changed · enter the key again                                                                          |
+| Origin hint      | 旧端点的密钥不会发送到新地址。                                             | The previous endpoint’s key is never sent to the new address.                                                   |
+| Advanced         | 高级选项 · 请求头 · 请求体附加字段 · 兼容性                                | Advanced · Headers · Extra request body fields · Compatibility                                                  |
+| Quirks           | 默认 · 仅 JSON 对象 · 不支持 response_format                               | Default · JSON object only · No response_format                                                                 |
+| JSON error       | 这段不是合法的 JSON 对象。                                                 | This is not a valid JSON object.                                                                                |
+| Reserved         | 不能覆盖 {key}；它由应用控制。                                             | {key} is controlled by the app.                                                                                 |
+| Profile hint     | 只影响这个档案。                                                           | Affects this profile only.                                                                                      |
+| Language pair    | 语言对在创建档案时确定。要换语言，请新建档案。                             | The language pair is fixed at creation; create a new profile to change it.                                      |
+| Variety          | 方言 · {{language}}                                                        | Dialect · {{language}}                                                                                          |
+| Variety hint     | 用于反馈和生成题目；级别、练习和统计仍按 {{language}} 计算。               | Used in feedback and generated topics; levels, drills and stats stay keyed to {{language}}.                     |
+| Goal level       | 目标水平 · {{framework}}                                                   | Goal level · {{framework}}                                                                                      |
+| Goal level hint  | 你希望写到的水平。批改、范文、选题和专项练习都按它来；估算不会自动改动它。 | The level you want to write at. Feedback, model texts, topics, and drills follow it. Estimates never change it. |
+| Scenarios hint   | 选题时用这些题材出题。可多选。                                             | Topics draw on these scenarios. Pick any.                                                                       |
+| Topics erase     | 更改级别、方言或写作题材会清除已保存的选题建议；写作和练习文档不受影响。   | Changing level, dialect, or scenarios clears saved Topics suggestions; writing and practice documents stay.     |
+| UI fallback      | 这个界面的翻译还没有完成，先显示英文。                                     | This interface isn’t translated yet, so it shows in English for now.                                            |
+| Appearance       | 外观 · 跟随系统 / 浅色 / 夜间（所有档案共用这个外观。）                    | Appearance · System / Light / Night (Every profile uses this appearance.)                                       |
+| Effort `none`    | 无                                                                         | None                                                                                                            |
+| Logs             | 调用日志 · 打开文件夹 · 清除日志 · 清除全部日志？不能恢复。                | Call logs · Open folder · Clear logs · Clear all logs? This cannot be undone.                                   |
+| Logs hint        | 日志只在本机，不会上传。                                                   | Logs stay on this machine and are never uploaded.                                                               |
+| Footer           | 全部数据保存在这台电脑上。                                                 | Everything stays on this computer.                                                                              |
 
 Connection update notice: `连接已被一次运行更新 —— 继续编辑，或重新测试。`
 (English in the per-surface copy pass.)

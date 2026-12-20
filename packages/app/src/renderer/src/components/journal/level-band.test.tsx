@@ -20,7 +20,7 @@ function impression(index: number, level = 'B2'): LevelImpressionsRead['impressi
 function read(overrides: Partial<LevelImpressionsRead> = {}): LevelImpressionsRead {
   return {
     framework: 'cefr',
-    currentLevel: { framework: 'cefr', level: 'B1' },
+    goalLevel: { framework: 'cefr', level: 'B1' },
     impressions: [],
     remaining: 6,
     suggestion: null,
@@ -66,8 +66,12 @@ describe('level impression band', () => {
     expect(markup.match(/data-level-slot="filled"/g)).toHaveLength(4)
     expect(markup.match(/data-level-slot="empty"/g)).toHaveLength(2)
     expect(markup).toContain('再积累 2 篇')
-    expect(markup).toContain('你现在选的是 B1')
-    expect(markup).not.toContain('改为')
+    expect(markup).toContain('目标水平：B1')
+    // The header is the goal alone; estimates stay labelled on the slots/aria.
+    expect(markup).not.toContain('估算 · 目标水平')
+    expect(markup).toContain('最近 6 篇的首次估算')
+    expect(markup).toContain('首次估算 ·')
+    expect(markup).not.toContain('提高到')
   })
 
   it('keeps six dashed slots for an empty profile and never computes an average', () => {
@@ -87,10 +91,10 @@ describe('level impression band', () => {
       })
     )
 
-    expect(markup).toContain('最近 6 篇里，有 5 篇的首次估算为 CEFR B2。你现在选的是 B1。')
-    expect(markup).toContain('改为 B2')
+    expect(markup).toContain('最近 6 篇里，有 5 篇的首次估算为 CEFR B2。你的目标水平是 B1。')
+    expect(markup).toContain('提高到 B2')
     expect(markup).toContain('先不改')
-    expect(markup).toContain('估算仅供参考，不会自动改动你的水平。')
+    expect(markup).toContain('估算仅供参考，不会自动改动你的目标水平。')
     expect(markup).not.toContain('一次只调一档')
   })
 
@@ -104,8 +108,8 @@ describe('level impression band', () => {
     )
 
     expect(markup).toContain('有 5 篇的首次估算为 CEFR C1')
-    expect(markup).toContain('改为 B2')
-    expect(markup).toContain('一次只调一档')
+    expect(markup).toContain('提高到 B2')
+    expect(markup).toContain('一次只提高一档')
   })
 
   it('offers 重新查看 while the suggestion is dismissed', () => {
@@ -119,15 +123,15 @@ describe('level impression band', () => {
 
     expect(markup).toContain('重新查看')
     expect(markup).toContain('已先不改')
-    expect(markup).not.toContain('改为 B2')
+    expect(markup).not.toContain('提高到 B2')
   })
 
   it('offers 撤销 after an applied level', () => {
-    const markup = render(read({ currentLevel: { framework: 'cefr', level: 'B2' } }), {
+    const markup = render(read({ goalLevel: { framework: 'cefr', level: 'B2' } }), {
       applied: { from: { framework: 'cefr', level: 'B1' }, to: { framework: 'cefr', level: 'B2' } }
     })
 
-    expect(markup).toContain('已改为 B2。')
+    expect(markup).toContain('目标水平已改为 B2。')
     expect(markup).toContain('撤销')
   })
 
@@ -143,8 +147,11 @@ describe('level impression band', () => {
     )
 
     expect(markup).toContain('The first analyses of 5 of your last 6 essays put you at CEFR B2')
-    expect(markup).toContain('You chose B1.')
-    expect(markup).toContain('Change to B2')
+    expect(markup).toContain('Your goal level is B1.')
+    expect(markup).toContain('Goal level: B1')
+    expect(markup).not.toContain('Estimated · Goal level')
+    expect(markup).toContain('First analysis ·')
+    expect(markup).toContain('Raise goal to B2')
     expect(markup).toContain('Not now')
     await i18n.changeLanguage('zh-CN')
   })

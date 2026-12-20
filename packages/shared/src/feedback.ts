@@ -162,7 +162,7 @@ export const FeedbackOutputSchema = z.object({
     .min(1)
     .max(FEEDBACK_SUMMARY_MAX_CHARS)
     .describe('A real overall note in the learner’s first language, never a language label.'),
-  /** Informative only — never overrides the profile's self-selected level. */
+  /** Informative only — never overrides the profile's goal level. */
   estimatedLevel: z
     .string()
     .trim()

@@ -385,7 +385,7 @@ export function ProfileSettingsSection({
   const copy = copyLanguageFor(draft.uiLanguage)
   const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
   const framework = frameworkForLanguage(draft.targetLanguage)
-  const currentLevel = framework.levels.find((level) => level.code === draft.level.level)
+  const goalLevelEntry = framework.levels.find((level) => level.code === draft.level.level)
   const l1 = languageById(draft.l1)
   const target = languageById(draft.targetLanguage)
   const selectedVariety = draft.targetVariety ?? defaultVarietyFor(draft.targetLanguage)?.id
@@ -472,17 +472,20 @@ export function ProfileSettingsSection({
           </button>
         </div>
 
-        <Picker
-          label={t('profile.levelWithFramework', { framework: framework.name })}
-          value={draft.level.level}
-          options={levelOptions}
-          selectedLabel={
-            currentLevel
-              ? `${currentLevel.label[labelLanguage]} · ${currentLevel.descriptor[labelLanguage]}`
-              : undefined
-          }
-          onChange={chooseLevel}
-        />
+        <div>
+          <Picker
+            label={t('profile.levelWithFramework', { framework: framework.name })}
+            value={draft.level.level}
+            options={levelOptions}
+            selectedLabel={
+              goalLevelEntry
+                ? `${goalLevelEntry.label[labelLanguage]} · ${goalLevelEntry.descriptor[labelLanguage]}`
+                : undefined
+            }
+            onChange={chooseLevel}
+          />
+          <p className={HINT_CLASS}>{t('profile.levelHint')}</p>
+        </div>
 
         <VarietyPicker
           language={draft.targetLanguage}

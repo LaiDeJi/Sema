@@ -252,7 +252,7 @@ describe('journal reader', () => {
     })
   })
 
-  it('reads level impressions against the profile current framework and level', async () => {
+  it('reads level impressions against the profile goal level', async () => {
     const f = await fixture({
       extraLevels: [
         { id: 'b1', at: localIso(2026, 9, 20), level: 'B2', framework: 'cefr' },
@@ -268,7 +268,7 @@ describe('journal reader', () => {
     const read = await f.reader.levelImpressions({ profileId: 'p1' })
 
     expect(read.framework).toBe('cefr')
-    expect(read.currentLevel).toEqual({ framework: 'cefr', level: 'B1' })
+    expect(read.goalLevel).toEqual({ framework: 'cefr', level: 'B1' })
     expect(read.impressions).toHaveLength(6)
     expect(read.impressions.every((entry) => entry.framework === 'cefr')).toBe(true)
     expect(read.remaining).toBe(0)

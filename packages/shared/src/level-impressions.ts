@@ -4,20 +4,23 @@ import { visibleJournalEvents } from './journal-reads'
 import { FRAMEWORK_IDS, LevelRefSchema, frameworkById, type FrameworkId } from './levels'
 
 /**
- * Level impressions and the one-step suggestion (docs/design/journal-stats.md
- * §Level impressions). Every settled review files one framework-qualified
- * `level` event; this module is the read-only projection and the threshold rule.
- * The band's evidence is each essay's FIRST settled analysis: improvement loops
- * re-review the same document, and later estimates would skew the band toward
- * the improved draft. Re-reviews stay in the append-only journal and on the
- * studio report; only this projection dedupes. Nothing here writes a profile,
- * and an estimate never moves the level on its own.
+ * Level impressions and the raise-only, one-step suggestion
+ * (docs/design/journal-stats.md §Level impressions). Every settled review
+ * files one framework-qualified `level` event; this module is the read-only
+ * projection and the threshold rule. The profile's one stored level is its
+ * goal level — the level the learner wants to write at — and an estimate is
+ * only evidence of where an essay currently reads. The band's evidence is
+ * each essay's FIRST settled analysis: improvement loops re-review the same
+ * document, and later estimates would skew the band toward the improved
+ * draft. Re-reviews stay in the append-only journal and on the studio
+ * report; only this projection dedupes. Nothing here writes a profile, and
+ * an estimate never moves the goal level on its own.
  */
 
 /** The band read looks at the first analyses of the last six essays inside 90 days. */
 export const LEVEL_IMPRESSION_EVIDENCE_SIZE = 6
 export const LEVEL_IMPRESSION_WINDOW_DAYS = 90
-/** Five of the six must agree on one band other than the current level. */
+/** Five of the six must agree on one band above the goal level. */
 export const LEVEL_IMPRESSION_AGREEMENT = 5
 /** A suggestion needs the six to cover at least two weeks of real history. */
 export const LEVEL_IMPRESSION_MIN_SPAN_DAYS = 14
@@ -49,8 +52,9 @@ export const LevelImpressionSchema = z.object({
 export type LevelImpression = z.infer<typeof LevelImpressionSchema>
 
 /**
- * The rule's answer. `evidenceLevel` is what at least five of the six said;
- * `suggestedLevel` is the adjacent band toward it — always exactly one step.
+ * The rule's answer. `evidenceLevel` is what at least five of the six said,
+ * above the goal level; `suggestedLevel` is the next band up — always
+ * exactly one step up, never down.
  */
 export const LevelSuggestionSchema = z.object({
   framework: z.enum(FRAMEWORK_IDS),
@@ -66,8 +70,8 @@ export type LevelSuggestion = z.infer<typeof LevelSuggestionSchema>
 /** `journal:levelImpressions`: the band read, suggestion, and dismissal state. */
 export const LevelImpressionsReadSchema = z.object({
   framework: z.enum(FRAMEWORK_IDS),
-  currentLevel: LevelRefSchema,
-  /** Newest first, at most six, one per essay, current framework and the 90-day window only. */
+  goalLevel: LevelRefSchema,
+  /** Newest first, at most six, one per essay, the goal framework and the 90-day window only. */
   impressions: z.array(LevelImpressionSchema).max(LEVEL_IMPRESSION_EVIDENCE_SIZE),
   /** `再积累 N 篇`: further first analyses needed to reach six. */
   remaining: z.number().int().min(0).max(LEVEL_IMPRESSION_EVIDENCE_SIZE),
@@ -127,26 +131,29 @@ function recentImpressions(
 /**
  * The pure suggestion rule (#29, docs/design/journal-stats.md §Level impressions):
  * the last six framework-qualified impressions within 90 days; at least five of
- * them pointing at one band other than the profile's current level; and the six
- * spanning at least 14 days. The answer moves exactly one step, even when the
- * estimates point farther. Anything else returns null.
+ * them pointing at one band above the profile's goal level; and the six
+ * spanning at least 14 days. Estimates at or below the goal level still show
+ * as band evidence but never produce a suggestion. The answer moves exactly
+ * one step up, even when the estimates point farther. Anything else returns
+ * null.
  */
 export function suggestLevel(
   impressions: readonly LevelImpression[],
-  profileLevel: { framework: FrameworkId; level: string },
+  goalLevel: { framework: FrameworkId; level: string },
   now: Date
 ): LevelSuggestion | null {
-  const framework = frameworkById(profileLevel.framework)
-  const evidence = recentImpressions(impressions, profileLevel.framework, now)
+  const framework = frameworkById(goalLevel.framework)
+  const evidence = recentImpressions(impressions, goalLevel.framework, now)
   if (evidence.length < LEVEL_IMPRESSION_EVIDENCE_SIZE) return null
 
-  const currentIndex = framework.levels.findIndex((level) => level.code === profileLevel.level)
-  if (currentIndex < 0) return null
+  const goalIndex = framework.levels.findIndex((level) => level.code === goalLevel.level)
+  if (goalIndex < 0) return null
 
   const counts = new Map<string, number>()
   for (const entry of evidence) {
-    if (entry.level === profileLevel.level) continue
-    if (!framework.levels.some((level) => level.code === entry.level)) continue
+    const entryIndex = framework.levels.findIndex((level) => level.code === entry.level)
+    // Raise only: estimates at or below the goal level are evidence, not a suggestion.
+    if (entryIndex <= goalIndex) continue
     counts.set(entry.level, (counts.get(entry.level) ?? 0) + 1)
   }
 
@@ -156,21 +163,18 @@ export function suggestLevel(
   if (!agreed) return null
   const [evidenceLevel, count] = agreed
 
-  const evidenceIndex = framework.levels.findIndex((level) => level.code === evidenceLevel)
-  if (evidenceIndex < 0) return null
-
   const newest = localDayNumber(evidence[0]!.at)
   const oldest = localDayNumber(evidence[evidence.length - 1]!.at)
   if (newest === null || oldest === null) return null
   const spanDays = newest - oldest
   if (spanDays < LEVEL_IMPRESSION_MIN_SPAN_DAYS) return null
 
-  // Exactly one step toward the evidence, even when it is several bands away.
-  const step = framework.levels[currentIndex + (evidenceIndex > currentIndex ? 1 : -1)]
+  // Exactly one step up toward the evidence, even when it is several bands away.
+  const step = framework.levels[goalIndex + 1]
   if (!step) return null
 
   return {
-    framework: profileLevel.framework,
+    framework: goalLevel.framework,
     evidenceLevel,
     suggestedLevel: step.code,
     count,
@@ -226,7 +230,7 @@ function firstLevelEventPerDocument(events: readonly JournalEvent[]): LevelJourn
 /**
  * The band read and its suggestion state. Impressions are read-only evidence:
  * the projection never writes, reorders, or rewrites a journal event, so an
- * applied or undone level leaves the history untouched. Only each essay's first
+ * applied or undone goal level leaves the history untouched. Only each essay's first
  * settled analysis enters the band, so re-reviewing an improved draft does not
  * compound its evidence.
  *
@@ -236,7 +240,7 @@ function firstLevelEventPerDocument(events: readonly JournalEvent[]): LevelJourn
  */
 export function levelImpressions(
   events: readonly JournalEvent[],
-  currentLevel: { framework: FrameworkId; level: string },
+  goalLevel: { framework: FrameworkId; level: string },
   dismissal: LevelSuggestionDismissal | null,
   now: Date
 ): LevelImpressionsRead {
@@ -244,11 +248,11 @@ export function levelImpressions(
   const firstPerDocument = firstLevelEventPerDocument(visible)
   const impressions = recentImpressions(
     firstPerDocument.map(impressionFor),
-    currentLevel.framework,
+    goalLevel.framework,
     now
   )
 
-  const candidate = suggestLevel(impressions, currentLevel, now)
+  const candidate = suggestLevel(impressions, goalLevel, now)
   let dismissed = false
   if (candidate !== null && dismissal !== null) {
     const dismissalTime = parseTime(dismissal.at)
@@ -257,16 +261,15 @@ export function levelImpressions(
     if (matches && dismissalTime !== null) {
       const newer = firstPerDocument.filter(
         (event) =>
-          event.framework === currentLevel.framework &&
-          (parseTime(event.filedAt) ?? 0) > dismissalTime
+          event.framework === goalLevel.framework && (parseTime(event.filedAt) ?? 0) > dismissalTime
       ).length
       dismissed = newer < 5
     }
   }
 
   return {
-    framework: currentLevel.framework,
-    currentLevel: { framework: currentLevel.framework, level: currentLevel.level },
+    framework: goalLevel.framework,
+    goalLevel: { framework: goalLevel.framework, level: goalLevel.level },
     impressions,
     remaining: Math.max(0, LEVEL_IMPRESSION_EVIDENCE_SIZE - impressions.length),
     suggestion: dismissed ? null : candidate,

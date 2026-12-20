@@ -97,10 +97,18 @@ instructions, and never enters the base.
 Code: `PROMPT_VERSION`, `composePrompt`, `sourceBlock` in
 `packages/shared/src/prompts/contract.ts`. See [docs/design/prompts.md](docs/design/prompts.md).
 
+## Goal level
+
+The one level selected for a profile: the level the learner wants to write
+at. It is the overarching level term — feedback, model texts, topics, and
+drills follow it. It is distinct from an informational estimate of where a
+single essay currently reads, which never changes the goal level on its
+own.
+
 ## Goal-level improvement
 
-The studio's second writing mode: one complete model text at the learner's
-self-selected goal level plus a list of teaching notes in the learner's L1,
+The studio's second writing mode: one complete model text at the profile's
+goal level plus a list of teaching notes in the learner's L1,
 ordered by where each discussed change appears in the improved essay. It never
 carries issues, never writes the draft, and never files a journal event. The mode
 value and stored payload key are `improvement`; the model output field is

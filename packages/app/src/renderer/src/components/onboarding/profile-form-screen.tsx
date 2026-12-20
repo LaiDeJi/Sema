@@ -100,7 +100,7 @@ export function ProfileFormScreen({
   const copy = copyLanguageFor(draft.uiLanguage)
   const labelLanguage = copy === 'zh-CN' ? 'zh' : 'en'
   const framework = frameworkForLanguage(draft.targetLanguage)
-  const currentLevel = framework.levels.find((level) => level.code === draft.level.level)
+  const goalLevelEntry = framework.levels.find((level) => level.code === draft.level.level)
   const selectedVariety = draft.targetVariety ?? defaultVarietyFor(draft.targetLanguage)?.id
   const nameValid = ProfileNameSchema.safeParse(draft.name).success
   const pairValid = draft.l1 !== draft.targetLanguage
@@ -392,12 +392,13 @@ export function ProfileFormScreen({
               value={draft.level.level}
               options={levelOptions}
               selectedLabel={
-                currentLevel
-                  ? `${currentLevel.label[labelLanguage]} · ${currentLevel.descriptor[labelLanguage]}`
+                goalLevelEntry
+                  ? `${goalLevelEntry.label[labelLanguage]} · ${goalLevelEntry.descriptor[labelLanguage]}`
                   : undefined
               }
               onChange={(value) => update({ level: { framework: framework.id, level: value } })}
             />
+            <p className="mt-1.5 text-micro leading-[1.65] text-ink-3">{t('profile.levelHint')}</p>
           </div>
 
           <div>
