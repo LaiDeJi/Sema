@@ -311,6 +311,9 @@ documents, journal, drills, topics, connection, and logs survive reinstalls.
   - [0009 — model effort resolution](docs/adr/0009-model-effort-resolution.md): `/models` probe
     efforts first, then a release-time bundled models.dev snapshot, then generic fallback; never
     fetched at runtime.
+  - [0010 — wire schemas are strict-complete](docs/adr/0010-wire-schemas-strict-complete-required.md):
+    every wire object's `required` lists all its properties, and optional model fields are nullable
+    (`null` means absent) instead of omitted.
 - [GLOSSARY.md](GLOSSARY.md) — the project's vocabulary (written variety, practice minimum, run,
   settle, version, …).
 - [CODING_STANDARDS.md](CODING_STANDARDS.md) — existing-local-state, scrolling, wire-schema, and

@@ -38,6 +38,12 @@ const SCHEMA_KEYWORDS = new Set([
  * parses the terminal object again. The strict-object closure mirrors the
  * adapter's Zod path (`additionalProperties: false`) so the request shape is
  * otherwise the same.
+ *
+ * Wire schemas are also strict-complete (ADR 0010): some strict providers
+ * reject any object whose `required` omits a key in `properties`, so every
+ * property is listed, in declaration order. Optional semantics stay app-side
+ * by making the shared schemas' optional fields nullable; a field with a Zod
+ * default (e.g. resolved ids) must simply be returned.
  */
 export function wireSchemaOf(schema: z.ZodType): JsonObject {
   return walk(
@@ -82,6 +88,13 @@ function walk(node: unknown): unknown {
     if (additional === null || additional === undefined || typeof additional === 'boolean') {
       result['additionalProperties'] = false
     }
+  }
+  // Strict-complete: list every declared property (ADR 0010). `walk` only
+  // visits schema positions, so a data value that merely looks like an
+  // object schema (`default`, `examples`) never reaches this branch.
+  const properties = result['properties']
+  if (properties !== null && typeof properties === 'object' && !Array.isArray(properties)) {
+    result['required'] = Object.keys(properties)
   }
   return result
 }

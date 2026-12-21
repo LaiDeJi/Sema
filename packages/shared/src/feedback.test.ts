@@ -74,6 +74,15 @@ describe('feedback output (the model payload)', () => {
     expect(parsed.issues[0]?.priorIssueId).toBe('i1')
   })
 
+  it('accepts a null priorIssueId on a revision check payload', () => {
+    const parsed = RevisionFeedbackOutputSchema.parse({
+      ...modelOutput,
+      issues: [{ ...modelOutput.issues[0], priorIssueId: null }],
+      resolvedIssueIds: []
+    })
+    expect(parsed.issues[0]?.priorIssueId).toBeNull()
+  })
+
   it('rejects a non-positive occurrence', () => {
     expect(
       FeedbackOutputSchema.safeParse({

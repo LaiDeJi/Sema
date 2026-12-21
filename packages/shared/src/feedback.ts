@@ -89,8 +89,8 @@ export const RevisionModelIssueSchema = FeedbackModelIssueSchema.extend({
   priorIssueId: z
     .string()
     .min(1)
-    .optional()
-    .describe('The id from the prior report when this issue is still open; absent for new errors.')
+    .nullish()
+    .describe('The id from the prior report when this issue is still open; null for new errors.')
 })
 export type RevisionModelIssue = z.infer<typeof RevisionModelIssueSchema>
 
@@ -174,7 +174,7 @@ export type FeedbackOutput = z.infer<typeof FeedbackOutputSchema>
 /**
  * A revision check's model payload. Every prior issue is addressed exactly
  * once: resolved in `resolvedIssueIds`, or quoted again in `issues` with its
- * `priorIssueId`. New clear errors carry no `priorIssueId`.
+ * `priorIssueId`. New clear errors carry a null `priorIssueId`.
  */
 export const RevisionFeedbackOutputSchema = z.object({
   issues: z.array(RevisionModelIssueSchema),

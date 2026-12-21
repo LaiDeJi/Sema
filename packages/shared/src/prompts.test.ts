@@ -129,6 +129,8 @@ describe('correctness-only review scope', () => {
     expect(system).toContain('revision check')
     expect(system).toContain('resolvedIssueIds')
     expect(system).toContain('priorIssueId')
+    expect(system).toContain('with a null priorIssueId')
+    expect(system).toContain('with priorIssueId set to null')
     expect(system).toContain('Do not report optional style')
     expect(system).not.toContain('goal-level improvement')
     expect(prompt).toContain('id: i1')

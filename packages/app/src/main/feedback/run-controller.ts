@@ -288,7 +288,7 @@ function revisionIssues(
   const handled = new Set(resolved)
   const issues = anchored.issues.map((issue, index) => {
     const explicit = output.issues[index]?.priorIssueId
-    if (explicit !== undefined) {
+    if (explicit != null) {
       if (!priorById.has(explicit)) throw new Error('invalid-revision-unknown-issue')
       if (handled.has(explicit)) throw new Error('invalid-revision-duplicate-issue')
       handled.add(explicit)

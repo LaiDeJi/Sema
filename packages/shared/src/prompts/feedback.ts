@@ -134,8 +134,8 @@ export function buildRevisionFeedbackMessages(input: RevisionPromptInput): Promp
       'This is a revision check against the previous review, not a fresh review.',
       'Every prior issue id must be addressed exactly once: put it in resolvedIssueIds when the new text no longer has that error, or quote the current words and set priorIssueId when the error remains.',
       'If a prior issue’s exact quote no longer occurs anywhere in the new text, treat it as resolved and put its id in resolvedIssueIds. An omission is not allowed when the prior quote still occurs.',
-      'When a prior issue remains, quote only the current words that still need changing and give the current fix and explanation. If the same issue is re-quoted without priorIssueId, main keeps the prior id; still prefer setting priorIssueId.',
-      'Report new clear errors with no priorIssueId. Do not invent issues, and do not re-report an optional wording preference as a correctness error.',
+      'When a prior issue remains, quote only the current words that still need changing and give the current fix and explanation. If the same issue is re-quoted with a null priorIssueId, main keeps the prior id; still prefer setting priorIssueId.',
+      'Report new clear errors with priorIssueId set to null. Do not invent issues, and do not re-report an optional wording preference as a correctness error.',
       'If the new text fixes every prior issue and has no new clear errors, return an empty issues array, list every prior id in resolvedIssueIds, and write a summary that says this check found no new errors.',
       'Return resolvedIssueIds, issues, summaryL1, and estimatedLevel.'
     ],

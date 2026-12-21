@@ -225,6 +225,8 @@ Sema 保存的所有内容都在 Electron 的 `userData` 目录下——没有�
     （深 graphite）选择保存在 `profiles.json`；主进程在首帧前绘制原生窗口外观。
   - [0009——模型推理强度解析](docs/adr/0009-model-effort-resolution.md)：先用 `/models` 探测返回值，其次用发布时
     打包的 models.dev 快照，最后回退到通用值；运行时从不拉取。
+  - [0010——wire schema 严格完整](docs/adr/0010-wire-schemas-strict-complete-required.md)：每个 wire 对象的
+    `required` 列出全部属性；可选模型字段可为 null（null 表示缺席），而不是省略。
 - [GLOSSARY.md](GLOSSARY.md)——项目词汇（书面变体、练习下限、run、settle、version 等）。
 - [CODING_STANDARDS.md](CODING_STANDARDS.md)——既有本地状态、滚动、wire schema 和异步运行规则。
 - [brand/guidelines.md](brand/guidelines.md)——Quote S 品牌：净空、最小尺寸、色彩和误用规范。

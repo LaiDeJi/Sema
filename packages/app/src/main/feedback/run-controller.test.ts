@@ -1010,6 +1010,33 @@ describe('correctness revision check', () => {
     expect(h.settled[0]?.feedback.issues[0]?.id).toBe('i1')
     expect(h.settled[0]?.resolvedIssues).toEqual([])
   })
+
+  it('treats a null priorIssueId like an omitted id', async () => {
+    const h = harness({
+      snapshot: { prior: { versionId: 'v1', text, issues: [priorIssue] } }
+    })
+    await h.controller.start({ profileId: 'p1', documentId: 'd1', mode: 'correctness' })
+    h.control.resolve({
+      issues: [
+        {
+          quote: 'go',
+          occurrence: 1,
+          priorIssueId: null,
+          category: '时态',
+          suggestedFix: 'went',
+          explanationL1: '上周末的事用过去时。'
+        }
+      ],
+      resolvedIssueIds: [],
+      summaryL1: '还有一处。',
+      estimatedLevel: 'B1'
+    })
+
+    const state = await h.controller.waitFor({ profileId: 'p1', documentId: 'd1' })
+    expect(state?.status).toBe('settled')
+    expect(h.settled[0]?.feedback.issues[0]?.id).toBe('i1')
+    expect(h.settled[0]?.resolvedIssues).toEqual([])
+  })
 })
 
 describe('goal-level improvement run', () => {

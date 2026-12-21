@@ -64,7 +64,7 @@ export type SecondOpinionState = z.infer<typeof SecondOpinionStateSchema>
  */
 export const SecondOpinionOutputSchema = z.object({
   agrees: z.boolean(),
-  reasonL1: z.string().trim().max(200).optional()
+  reasonL1: z.string().trim().max(200).nullish()
 })
 export type SecondOpinionOutput = z.infer<typeof SecondOpinionOutputSchema>
 

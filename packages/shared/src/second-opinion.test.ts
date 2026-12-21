@@ -101,10 +101,15 @@ describe('second opinion output', () => {
       outcome: 'disagreed',
       reasonL1: null
     })
+    expect(secondOpinionVerdict({ agrees: false, reasonL1: null })).toEqual({
+      outcome: 'disagreed',
+      reasonL1: null
+    })
   })
 
   it('validates the model output shape and caps a runaway reason', () => {
     expect(SecondOpinionOutputSchema.parse({ agrees: true }).agrees).toBe(true)
+    expect(SecondOpinionOutputSchema.parse({ agrees: true, reasonL1: null }).reasonL1).toBeNull()
     expect(SecondOpinionOutputSchema.safeParse({ agrees: 'yes' }).success).toBe(false)
     expect(
       SecondOpinionOutputSchema.safeParse({ agrees: false, reasonL1: '长'.repeat(201) }).success
