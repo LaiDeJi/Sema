@@ -12,7 +12,7 @@ import { LevelRefSchema } from './levels'
 import { TARGET_UNITS, type TargetUnit } from './languages'
 import { ReasoningEffortSchema } from './model-efforts'
 import { ScenarioIdSchema } from './scenarios'
-import { TopicCandidateSchema, TopicDocumentBlockSchema } from './topics'
+import { TOPIC_PROMPT_MAX, TopicCandidateSchema, TopicDocumentBlockSchema } from './topics'
 
 /**
  * Portable document contract (docs/design/new-document-panel.md,
@@ -286,6 +286,24 @@ export const DocumentFromTopicDraftSchema = z
   })
   .strict()
 export type DocumentFromTopicDraft = z.infer<typeof DocumentFromTopicDraftSchema>
+
+/**
+ * `documents:createFromOwnTopic`: the learner's own topic (自拟题目). The prompt
+ * is required and becomes the fixed topic block; main owns the document id,
+ * unit, the `own-…` topic key, and every timestamp. The title is optional and
+ * resolves to 无标题 when empty, like every other creation path.
+ */
+export const OwnTopicDraftSchema = z
+  .object({
+    /** The panel's title; empty or omitted resolves to 无标题. */
+    title: z.string().trim().max(DOCUMENT_TITLE_MAX).optional(),
+    /** The learner-authored assignment; required, metadata never content. */
+    prompt: z.string().trim().min(1).max(TOPIC_PROMPT_MAX),
+    /** The panel's final practice minimum. */
+    targetWords: DocumentTargetSchema
+  })
+  .strict()
+export type OwnTopicDraft = z.infer<typeof OwnTopicDraftSchema>
 
 /** A list row: identity plus the live count #26 needs for `已开始 · N 词`. */
 export interface DocumentSummary {

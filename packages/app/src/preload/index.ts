@@ -9,6 +9,8 @@ import {
   type RunState,
   type SecondOpinionState,
   type SemaApi,
+  type ModelTextAttemptNoteState,
+  type ModelTextRunState,
   type ShadowJudgeState,
   type TopicRunState
 } from '@sema/shared'
@@ -49,6 +51,8 @@ const api: SemaApi = {
     create: (profileId, draft) => ipcRenderer.invoke(IPC.documentsCreate, { profileId, draft }),
     openOrCreateFromTopic: (profileId, draft) =>
       ipcRenderer.invoke(IPC.documentsOpenOrCreateFromTopic, { profileId, draft }),
+    createFromOwnTopic: (profileId, draft) =>
+      ipcRenderer.invoke(IPC.documentsCreateFromOwnTopic, { profileId, draft }),
     get: (profileId, documentId) => ipcRenderer.invoke(IPC.documentsGet, { profileId, documentId }),
     saveWorking: (profileId, documentId, working) =>
       ipcRenderer.invoke(IPC.documentsSaveWorking, { profileId, documentId, working })
@@ -160,6 +164,30 @@ const api: SemaApi = {
       ipcRenderer.on(IPC.topicsChanged, handler)
       return () => {
         ipcRenderer.removeListener(IPC.topicsChanged, handler)
+      }
+    }
+  },
+  modelText: {
+    start: (request) => ipcRenderer.invoke(IPC.modelTextStart, request),
+    cancel: (request) => ipcRenderer.invoke(IPC.modelTextCancel, request),
+    state: (request) => ipcRenderer.invoke(IPC.modelTextState, request),
+    get: (request) => ipcRenderer.invoke(IPC.modelTextGet, request),
+    onChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: ModelTextRunState): void => listener(state)
+      ipcRenderer.on(IPC.modelTextChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.modelTextChanged, handler)
+      }
+    },
+    attemptNote: (request) => ipcRenderer.invoke(IPC.modelTextAttemptNote, request),
+    cancelAttemptNote: (request) => ipcRenderer.invoke(IPC.modelTextAttemptNoteCancel, request),
+    attemptNoteState: (runId) => ipcRenderer.invoke(IPC.modelTextAttemptNoteState, { runId }),
+    onAttemptNoteChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: ModelTextAttemptNoteState): void =>
+        listener(state)
+      ipcRenderer.on(IPC.modelTextAttemptNoteChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.modelTextAttemptNoteChanged, handler)
       }
     }
   }

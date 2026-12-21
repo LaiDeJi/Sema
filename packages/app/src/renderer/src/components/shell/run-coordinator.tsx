@@ -1,5 +1,6 @@
 import type {
   DiscussionState,
+  ModelTextRunState,
   DrillGenerationState,
   DrillJudgeState,
   ReviewMode,
@@ -111,6 +112,7 @@ export function RunCoordinator({
     const observeGeneration = (state: DrillGenerationState): void =>
       published('drill-generation', state)
     const observeJudge = (state: DrillJudgeState): void => published('drill-judge', state)
+    const observeModelText = (state: ModelTextRunState): void => published('model-text', state)
 
     const unsubscribers = [
       window.sema.feedback.onChanged(observeFeedback),
@@ -118,7 +120,8 @@ export function RunCoordinator({
       window.sema.journal.secondOpinion.onChanged(observeSecondOpinion),
       window.sema.topics.onChanged(observeTopics),
       window.sema.drills.onGenerationChanged(observeGeneration),
-      window.sema.drills.onJudgeChanged(observeJudge)
+      window.sema.drills.onJudgeChanged(observeJudge),
+      window.sema.modelText.onChanged(observeModelText)
     ]
     return () => {
       for (const unsubscribe of unsubscribers) unsubscribe()

@@ -5,7 +5,7 @@ import type { ReviewMode } from '@sema/shared'
  * from whether a report snapshot happens to be open, so ticking a review mode
  * with no saved result stays on that mode.
  */
-export type StudioWorkspace = 'writing' | ReviewMode
+export type StudioWorkspace = 'writing' | ReviewMode | 'model'
 
 /**
  * Review has four independent pieces of state: which workspace is visible,
@@ -33,6 +33,8 @@ export type ReviewSessionAction =
   | { type: 'view-feedback' }
   | { type: 'select-version'; versionId: string; mode?: ReviewMode }
   | { type: 'change-mode'; mode: ReviewMode; versionId: string | null }
+  /** The fourth tab (ADR-0011): a topic's model text, never a review mode. */
+  | { type: 'show-model' }
   | { type: 'start-run'; mode?: ReviewMode }
   | { type: 'cancel-run'; versionId: string | null; mode?: ReviewMode }
 
@@ -105,6 +107,10 @@ export function reviewSessionReducer(
             reportVersionId: null,
             snapshotOpen: false
           }
+    case 'show-model':
+      // The model tab is a workspace of its own; the remembered review mode
+      // and report stay untouched for the way back.
+      return { ...state, workspace: 'model', snapshotOpen: false }
     case 'start-run':
       // The run owns the loading surface while the workspace it belongs to
       // stays selected.

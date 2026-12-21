@@ -3,6 +3,7 @@ import {
   DOCUMENT_TARGET_MIN,
   DOCUMENT_TARGET_STEP,
   DOCUMENT_TITLE_MAX,
+  TOPIC_PROMPT_MAX,
   clampDocumentTarget,
   levelFor,
   proseAttributes,
@@ -34,6 +35,10 @@ export interface NewDocumentPrefill {
     candidate: TopicCandidate
     generatedAt: string
   }
+  /** 自拟题目 (ADR-0011): the learner writes the topic prompt themselves. */
+  ownTopic?: {
+    prompt?: string
+  }
 }
 
 /** One form submission; a topic prefill adds the block main stores as metadata. */
@@ -42,6 +47,12 @@ export interface NewDocumentSubmission {
   topic?: {
     candidate: TopicCandidate
     generatedAt: string
+  }
+  /** 自拟题目: main creates the practice document carrying this topic. */
+  ownTopic?: {
+    title?: string
+    prompt: string
+    targetWords: number
   }
 }
 
@@ -95,8 +106,10 @@ export function NewDocumentPanel({
   const unit = targetUnit(profile.targetLanguage)
   const topic = prefill?.topic ?? null
   const hasTopic = topic !== null
+  const ownTopicMode = prefill?.ownTopic !== undefined
+  const [ownPrompt, setOwnPrompt] = useState(prefill?.ownTopic?.prompt ?? '')
   const [title, setTitle] = useState(prefill?.title ?? '')
-  const [kind, setKind] = useState<DocumentKind>(hasTopic ? 'practice' : 'free')
+  const [kind, setKind] = useState<DocumentKind>(hasTopic || ownTopicMode ? 'practice' : 'free')
   const [custom, setCustom] = useState(
     prefill?.targetWords !== undefined && prefill.targetWords !== suggested
   )
@@ -108,7 +121,8 @@ export function NewDocumentPanel({
 
   const customTarget = clampDocumentTarget(Number(customText))
   const targetWords = custom ? customTarget : suggested
-  const practiceBlocked = kind === 'practice' && !hasTopic
+  const practiceBlocked = kind === 'practice' && !hasTopic && !ownTopicMode
+  const ownPromptMissing = ownTopicMode && ownPrompt.trim().length === 0
   const unitText = writingUnitLabel(t, profile.targetLanguage, unit, targetWords)
 
   useEffect(() => {
@@ -171,7 +185,7 @@ export function NewDocumentPanel({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
-    if (creatingRef.current || practiceBlocked) return
+    if (creatingRef.current || practiceBlocked || ownPromptMissing) return
 
     creatingRef.current = true
     setCreating(true)
@@ -186,7 +200,16 @@ export function NewDocumentPanel({
             ? { scenarioId: prefill.scenarioId }
             : {})
         },
-        ...(kind === 'practice' && topic ? { topic } : {})
+        ...(kind === 'practice' && topic ? { topic } : {}),
+        ...(ownTopicMode
+          ? {
+              ownTopic: {
+                ...(title.trim() ? { title: title.trim() } : {}),
+                prompt: ownPrompt.trim(),
+                targetWords
+              }
+            }
+          : {})
       })
     } catch {
       creatingRef.current = false
@@ -242,6 +265,29 @@ export function NewDocumentPanel({
               />
             </div>
 
+            {ownTopicMode && (
+              <div className="mb-[15px]">
+                <label htmlFor="own-topic-prompt" className="small-label mb-[5px] block">
+                  {t('documents.ownTopicPromptLabel')}
+                </label>
+                <textarea
+                  id="own-topic-prompt"
+                  name="own-topic-prompt"
+                  className={cn(FIELD_CLASS, 'min-h-[84px] resize-y')}
+                  value={ownPrompt}
+                  maxLength={TOPIC_PROMPT_MAX}
+                  placeholder={t('documents.ownTopicPromptPlaceholder')}
+                  autoComplete="off"
+                  onChange={(event) => setOwnPrompt(event.target.value)}
+                />
+                <p className="mt-2 text-label leading-[1.7] text-ink-3">
+                  {ownPromptMissing
+                    ? t('documents.ownTopicRequired')
+                    : t('documents.ownTopicPromptHint')}
+                </p>
+              </div>
+            )}
+
             <div className="mb-[15px]">
               <p className="small-label mb-[5px]">{t('documents.type')}</p>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('documents.type')}>
@@ -251,6 +297,7 @@ export function NewDocumentPanel({
                     type="button"
                     aria-pressed={kind === option}
                     className={cn(CHIP_CLASS, kind === option ? SELECTED_CLASS : UNSELECTED_CLASS)}
+                    disabled={ownTopicMode}
                     onClick={() => setKind(option)}
                   >
                     {option === 'free' ? t('documents.free') : t('documents.practice')}
@@ -384,7 +431,7 @@ export function NewDocumentPanel({
               <Button
                 type="submit"
                 size="sm"
-                disabled={creating || practiceBlocked}
+                disabled={creating || practiceBlocked || ownPromptMissing}
                 aria-busy={creating || undefined}
               >
                 {creating ? t('documents.creating') : t('documents.start')}

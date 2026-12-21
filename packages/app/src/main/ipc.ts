@@ -8,6 +8,7 @@ import {
   ConnectionModelsCacheRequestSchema,
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
+  OwnTopicDraftSchema,
   IPC,
   ProbeRequestSchema,
   ProfileDraftSchema,
@@ -66,6 +67,8 @@ import { applyAppearance } from './appearance'
 import { runActivity } from './runs/activity'
 import { registerSecondOpinionIpc } from './second-opinion/register-second-opinion'
 import { registerShadowJudgeIpc } from './shadow/register-shadow-judge'
+import { createModelTextStore } from './model-text/model-store'
+import { registerModelTextIpc } from './model-text/register-model-text'
 import { createTopicBatchStore } from './topics/batch-store'
 import { registerTopicsIpc } from './topics/register-topics'
 
@@ -478,6 +481,18 @@ export function registerIpc(profileStore: ProfileStore): void {
     }
   )
 
+  ipcMain.handle(
+    IPC.documentsCreateFromOwnTopic,
+    async (_event, raw: unknown): Promise<Document> => {
+      const body = objectBody(raw, 'document-draft-invalid')
+      const { profileId, draft } = body
+      return documentStore.createFromOwnTopic(
+        requiredId(profileId, 'profile-id-invalid'),
+        OwnTopicDraftSchema.parse(draft)
+      )
+    }
+  )
+
   ipcMain.handle(IPC.documentsGet, async (_event, raw: unknown): Promise<Document> => {
     const body = objectBody(raw, 'document-request-invalid')
     const { profileId, documentId } = body
@@ -508,6 +523,15 @@ export function registerIpc(profileStore: ProfileStore): void {
     connectionStore,
     secretStore,
     journalStore,
+    logWriter,
+    broadcastConnection
+  })
+
+  registerModelTextIpc({
+    profileStore,
+    connectionStore,
+    secretStore,
+    modelStore: createModelTextStore(join(userData, 'profiles')),
     logWriter,
     broadcastConnection
   })

@@ -9,6 +9,7 @@ import {
   DocumentCreateDraftSchema,
   DocumentFromTopicDraftSchema,
   DocumentSchema,
+  OwnTopicDraftSchema,
   DocumentVersionSchema,
   ProfileSettingsSchema,
   TipTapDocumentSchema,
@@ -28,6 +29,7 @@ import {
   type DocumentVersion,
   type Issue,
   type LevelRef,
+  type OwnTopicDraft,
   type ProfileSettings,
   type ReasoningEffort,
   type ReviewKind,
@@ -53,6 +55,11 @@ export interface DocumentStore {
    * untouched, even when the panel's title or target changed.
    */
   openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
+  /**
+   * 自拟题目 (ADR-0011): one practice document carrying the learner's own
+   * topic. Main assigns the `own-…` topic key; the topic is fixed once created.
+   */
+  createFromOwnTopic(profileId: string, draft: OwnTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
   /** Every readable document with its versions, for journal reconciliation. */
   all(profileId: string): Promise<Document[]>
@@ -402,6 +409,37 @@ export function createDocumentStore(
       } finally {
         pendingTopicCreates.delete(pendingKey)
       }
+    },
+
+    async createFromOwnTopic(profileId, draft) {
+      const profile = await readProfile(profileId)
+      const parsed = OwnTopicDraftSchema.parse(draft)
+      const timestamp = now()
+      const document: Document = {
+        schemaVersion: DOCUMENT_SCHEMA_VERSION,
+        id: safeId(newId(), 'document-id'),
+        meta: {
+          title: parsed.title?.trim() || UNTITLED_DOCUMENT_TITLE,
+          kind: 'practice',
+          targetWords: parsed.targetWords,
+          unit: targetUnit(profile.targetLanguage),
+          topic: {
+            key: `own-${safeId(newId(), 'document-id')}`,
+            title: parsed.title?.trim()
+              ? parsed.title.trim()
+              : parsed.prompt.trim().slice(0, 120) || UNTITLED_DOCUMENT_TITLE,
+            prompt: parsed.prompt.trim(),
+            whyL1: '',
+            generatedAt: timestamp
+          },
+          createdAt: timestamp,
+          updatedAt: timestamp
+        },
+        working: emptyWorkingDocument(),
+        versions: []
+      }
+      await write(document, profileId)
+      return document
     },
 
     async get(profileId, documentId) {

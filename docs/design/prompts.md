@@ -70,6 +70,24 @@ tone, emphasis, and shape, but cannot authorize new facts, a different stance, o
 a different target language. It is never language-checked and never enters the
 call log. See ADR-0005.
 
+## Model text and attempt note (2026-12-21)
+
+The model-text feature writes one complete model text at the goal level fulfilling a topic
+assignment, with no learner draft in the prompt: the topic title/prompt are
+fenced task data, the output is `{ modelText, notesL1 }`, and optional
+generation guidance follows the re-run rule above (fenced, 200 chars,
+requirements win). Teaching notes quote the model text exactly and are
+ordered by occurrence; main re-orders deterministically at settle. The
+shared `assessModelText` guard rejects empty/placeholder text, length far
+from the topic target, and at-cap strings, and withholds notes quoting
+absent text (`notesWithheld`), mirroring the improvement guard without a
+source draft.
+
+The typing practice's opt-in note is a separate prompt: topic, model text,
+and attempt in separate fenced blocks, one short L1 note out. Its schema has
+no field for a rewrite, a verdict, or a score. See
+[model-text.md](model-text.md).
+
 ## Own-version judgement
 
 `自己写一遍` has one optional judgement prompt. It places the original draft, the

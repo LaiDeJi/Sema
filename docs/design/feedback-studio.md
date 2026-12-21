@@ -9,7 +9,8 @@ new-document panel).
 ## Scope
 
 The studio is the writing and review surface. A user writes a live TipTap draft
-and chooses one of two explicit modes:
+and chooses one of two explicit modes (a fourth workspace tab, Model text,
+joined in 2026-12-21 — see below):
 
 - **检查错误 / Correctness** reports clear errors only and tracks a revision
   against the latest correctness report.
@@ -354,6 +355,17 @@ the practice minimum. Writing keeps its own `检查错误` and `生成目标水�
 actions in its footer. An incomplete saved improvement keeps its own
 `重新生成示范` in the incomplete banner and hides the complete-pane actions; the
 practice activity is not offered for it.
+
+## Model text workspace (2026-12-21)
+
+The workspace switch gains a fourth tab, `范文` / Model text
+([model-text.md](model-text.md), [ADR-0011](../adr/0011-model-text-fourth-studio-tab.md)):
+a read-only model text at the goal level for the document's topic (or of a draft-less
+Topics handoff snapshot), its L1 teaching notes, and typing practice. It is
+a workspace, not a review mode: it stores no document version, appears in no
+version menu, and selecting it never starts a call. A free-writing document
+shows the empty panel that points to Topics. The switch is locked while a
+model-text run (or a feedback run) streams, exactly as for the review modes.
 
 ## Layout and responsive behaviour
 

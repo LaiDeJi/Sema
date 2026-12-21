@@ -37,7 +37,7 @@ import {
   type SurfaceId
 } from './lib/shell'
 import { selectActiveProfile, upsertProfile } from './lib/shell-display'
-import type { TopicHandoff } from './lib/topics'
+import type { ModelTextHandoff, TopicHandoff } from './lib/topics'
 
 interface ShellState {
   status: 'shell'
@@ -81,6 +81,10 @@ export function App(): JSX.Element {
   const [pendingTopic, setPendingTopic] = useState<TopicHandoff | null>(null)
   /** A history row's pick; held until the studio opens that document. */
   const [pendingDocumentId, setPendingDocumentId] = useState<string | null>(null)
+  /** Topics' `范文`: held until the studio lands on the Model text tab. */
+  const [pendingModel, setPendingModel] = useState<ModelTextHandoff | null>(null)
+  /** Topics' `自拟题目`: held until the studio opens the extended panel. */
+  const [pendingOwnTopic, setPendingOwnTopic] = useState(false)
   /** One off-surface completion notice at a time; owned by the coordinator. */
   const [runNotice, setRunNotice] = useState<RunNotice | null>(null)
   /** A fresh zero-issue correctness check in foreground Writing. */
@@ -321,6 +325,8 @@ export function App(): JSX.Element {
 
   function openAddProfile(previous: ShellState): void {
     setPendingTopic(null)
+    setPendingModel(null)
+    setPendingOwnTopic(false)
     setCleanCheck(null)
     setGate({
       status: 'add-profile',
@@ -335,6 +341,8 @@ export function App(): JSX.Element {
   function switchProfile(profile: ProfileSettings): void {
     setPendingTopic(null)
     setPendingDocumentId(null)
+    setPendingModel(null)
+    setPendingOwnTopic(false)
     setCleanCheck(null)
     applyUiLanguage(profile.uiLanguage)
     setGate((current) =>
@@ -348,6 +356,8 @@ export function App(): JSX.Element {
     if (surface !== 'writing') {
       setPendingTopic(null)
       setPendingDocumentId(null)
+      setPendingModel(null)
+      setPendingOwnTopic(false)
       // The clean-check view belongs to foreground Writing; leaving it ends the
       // transient celebration instead of replaying it on the next visit.
       setCleanCheck(null)
@@ -458,6 +468,41 @@ export function App(): JSX.Element {
   /** The studio calls this once it has opened the pending document. */
   function documentHandoffHandled(): void {
     setPendingDocumentId(null)
+  }
+
+  /** Topics' `范文` navigates to writing now; the studio lands on Model text. */
+  function openModelText(handoff: ModelTextHandoff): void {
+    setPendingModel(handoff)
+    setGate((current) =>
+      current.status === 'shell'
+        ? {
+            ...current,
+            navigation: navigateTo(current.navigation, 'writing', { focus: false })
+          }
+        : current
+    )
+  }
+
+  /** The studio calls this once it has consumed the model handoff. */
+  function modelHandoffHandled(): void {
+    setPendingModel(null)
+  }
+
+  /** Topics' `自拟题目` navigates to writing; the studio opens the panel. */
+  function startOwnTopic(): void {
+    setPendingOwnTopic(true)
+    setGate((current) =>
+      current.status === 'shell'
+        ? {
+            ...current,
+            navigation: navigateTo(current.navigation, 'writing', { focus: false })
+          }
+        : current
+    )
+  }
+
+  function ownTopicHandled(): void {
+    setPendingOwnTopic(false)
   }
 
   function setConnection(connection: ConnectionView): void {
@@ -707,11 +752,17 @@ export function App(): JSX.Element {
         journalCount={journalCount}
         pendingTopic={pendingTopic}
         pendingDocumentId={pendingDocumentId}
+        pendingModel={pendingModel}
+        pendingOwnTopic={pendingOwnTopic}
         onNavigate={navigate}
         onUseTopic={useTopic}
         onTopicHandoffHandled={topicHandoffHandled}
         onOpenDocument={openDocumentFromHistory}
         onDocumentHandoffHandled={documentHandoffHandled}
+        onOpenModelText={openModelText}
+        onModelHandoffHandled={modelHandoffHandled}
+        onOwnTopic={startOwnTopic}
+        onOwnTopicHandled={ownTopicHandled}
         onStartDrills={startDrills}
         onProfileSwitched={switchProfile}
         onProfileUpdated={updateProfile}

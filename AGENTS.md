@@ -7,7 +7,8 @@ Browser-like local profiles each carry a first language (L1), one target
 language (plus optional **written variety**), UI language (`en` or `zh-CN`),
 self-selected goal level, and writing scenarios.
 
-Loop: write (free draft or generated **topic**, saved as a practice document) →
+Loop: write (free draft or generated/own **topic**, saved as a practice document;
+the topic's **model text** is the studio's fourth tab, ADR-0011) →
 **correctness** feedback (quoted issues, L1 explanations, informative
 `estimatedLevel`, appended to the profile's mistake **journal**) or **goal-level
 improvement** (complete exemplar + L1 teaching notes + session-only own-version
@@ -71,6 +72,7 @@ prompts shaped by profile + top categories). Keep drills and topics separate.
       documents/*.json       # meta + working TipTap draft + immutable review/improvement versions
       drills/*.json          # one completed drill round record per file, local only
       topics/last-batch.json # durable latest visible topic batch; no archive
+      topics/model-texts/<sha256(topicKey)>.json # one durable model text per topic (ADR-0011)
       journal/events.jsonl   # append-only issue, revision, retraction, level, exclusion events
     profiles.json            # active profile id, profile order, app-wide appearance (ADR-0008)
     connections.json         # one app-level model connection (no secret)

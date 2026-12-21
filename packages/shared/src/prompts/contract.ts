@@ -8,7 +8,7 @@ import { languageName, varietyName } from './naming'
  * never be confused with instructions. The version is safe run metadata; the
  * prompt text itself is never logged.
  */
-export const PROMPT_VERSION = '2026-12-18.1'
+export const PROMPT_VERSION = '2026-12-21.2'
 
 export type PromptFeature =
   | 'feedback'
@@ -20,6 +20,8 @@ export type PromptFeature =
   | 'second-opinion'
   | 'shadow-judge'
   | 'topics'
+  | 'model-text'
+  | 'model-attempt-note'
 
 export interface LearnerPromptContext {
   l1?: string

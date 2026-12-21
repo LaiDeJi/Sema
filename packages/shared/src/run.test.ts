@@ -43,7 +43,8 @@ describe('run state envelope', () => {
       'failed',
       'ready',
       'empty',
-      'judged'
+      'judged',
+      'noted'
     ]) {
       expect(isRunTerminalStatus(status)).toBe(true)
     }

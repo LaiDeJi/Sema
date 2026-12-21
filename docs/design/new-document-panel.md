@@ -76,6 +76,16 @@ topic again opens the existing document rather than duplicating it (#11).
 The create call is idempotent: `documents:openOrCreateFromTopic` returns the
 existing document for the same `topic.key` (#11).
 
+## Own-topic mode (2026-12-21)
+
+Topics' `自拟题目` opens this same panel locked to `练习` with one extra
+field: the topic prompt (required, ≤1200 chars). Title stays optional and
+the practice minimum prefills from the profile goal level's recommendation.
+`开始写作` calls `documents:createFromOwnTopic`: main assigns the `own-…`
+topic key, stores the prompt as the fixed `meta.topic` (empty why-line), and
+lands in Writing. The manual `练习`-without-a-topic block is unchanged — an
+own topic is a topic by creation. See [model-text.md](model-text.md).
+
 ## Studio after creation
 
 - Docbar: `练习 / title / 练习`; kicker: `练习 · scenario · 最低 N 词`. The

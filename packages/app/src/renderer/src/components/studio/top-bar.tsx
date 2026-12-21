@@ -1,4 +1,4 @@
-import type { Document, LanguageId, ReviewMode, TargetUnit } from '@sema/shared'
+import type { Document, LanguageId, TargetUnit } from '@sema/shared'
 import {
   useEffect,
   useRef,
@@ -23,7 +23,7 @@ export interface TopBarProps {
   onSelectVersion: (versionId: string) => void
   /** The visible workspace; the segmented control selects it explicitly. */
   workspace: StudioWorkspace
-  onModeChange: (mode: ReviewMode) => void
+  onModeChange: (workspace: StudioWorkspace) => void
   /** 写作: close any report and put the caret back in the live editor. */
   onBackToWriting: () => void
 }
@@ -241,20 +241,24 @@ export function TopBar({
           aria-label={t('feedback.modeGroup')}
           className="flex shrink-0 items-center rounded-token border border-line-strong p-0.5"
         >
-          {(['writing', 'correctness', 'improvement'] as const).map((value) => {
+          {(['writing', 'correctness', 'improvement', 'model'] as const).map((value) => {
             const active = value === workspace
             const fullLabel =
               value === 'writing'
                 ? t('feedback.modeWriting')
                 : value === 'correctness'
                   ? t('feedback.modeCorrectness')
-                  : t('feedback.modeImprovement')
+                  : value === 'improvement'
+                    ? t('feedback.modeImprovement')
+                    : t('feedback.modeModelText')
             const shortLabel =
               value === 'writing'
                 ? t('feedback.modeWritingShort')
                 : value === 'correctness'
                   ? t('feedback.modeCorrectnessShort')
-                  : t('feedback.modeImprovementShort')
+                  : value === 'improvement'
+                    ? t('feedback.modeImprovementShort')
+                    : t('feedback.modeModelTextShort')
             return (
               <button
                 key={value}

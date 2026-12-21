@@ -305,7 +305,9 @@
     "announceSettled_other": "已生成 {{count}} 个题目。",
     "announceEmpty": "这次没有生成题目。",
     "announceFailed": "生成失败：{{headline}}",
-    "announceCancelled": "已取消生成。"
+    "announceCancelled": "已取消生成。",
+    "modelText": "范文",
+    "ownTopic": "自拟题目"
   },
   "appearance": {
     "label": "外观",
@@ -549,7 +551,11 @@
     "goToTopics": "去选题",
     "topicBlock": "题目",
     "loading": "正在打开文档…",
-    "loadError": "读取文档时出错。"
+    "loadError": "读取文档时出错。",
+    "ownTopicPromptLabel": "题目",
+    "ownTopicPromptPlaceholder": "这篇想练什么？可以像题目一样写清形式、内容和长短…",
+    "ownTopicPromptHint": "开始后题目就固定了；范文之后可以重新生成。",
+    "ownTopicRequired": "先写下题目。"
   },
   "studio": {
     "startFirst": "开始第一篇"
@@ -639,7 +645,9 @@
     "emptyCorrectnessTitle": "还没有检查错误",
     "emptyCorrectnessBody": "这篇文稿还没有保存的检查结果。检查后会在这里显示明确的错误和逐条讲解。",
     "emptyImprovementTitle": "还没有目标水平示范",
-    "emptyImprovementBody": "这篇文稿还没有保存的示范。生成后可对照完整的目标水平版本，并查看教学提示。"
+    "emptyImprovementBody": "这篇文稿还没有保存的示范。生成后可对照完整的目标水平版本，并查看教学提示。",
+    "modeModelText": "范文",
+    "modeModelTextShort": "范文"
   },
   "runNotice": {
     "feedbackTitle": "批改已完成",
@@ -668,7 +676,10 @@
     "dismiss": "知道了",
     "improvementTitle": "示范已完成",
     "improvementDone": "写作里有新的目标水平示范可以查看。",
-    "improvementFailed": "这次示范没能完成，回到写作可以重试。"
+    "improvementFailed": "这次示范没能完成，回到写作可以重试。",
+    "modelTextTitle": "范文已生成",
+    "modelTextDone": "写作里已有这道题的范文。",
+    "modelTextFailed": "范文没能完成，回到写作可以重试。"
   },
   "improvement": {
     "label": "目标水平示范（只读）",
@@ -713,5 +724,49 @@
     "shadowAnnounceFailed": "这次点评没有完成。你的版本还在，可以再试一次。",
     "shadowRetry": "再试一次",
     "announceVersion": "已切换到 {{version}}，{{count}} 条教学提示。"
+  },
+  "modelText": {
+    "label": "范文（只读）",
+    "title": "范文",
+    "emptyTitle": "还没有范文",
+    "emptyBody": "这里会出现一篇按目标水平写就的、回答这道题的完整范文。它按题目写，不改你的正文。",
+    "freeTitle": "范文需要一个题目",
+    "freeBody": "自由写作没有题目可以写范文。去选一篇题目，或自拟一个题目，它的范文会出现在这里。",
+    "goToTopics": "去选题",
+    "generate": "生成范文",
+    "generating": "正在生成范文…",
+    "regenerate": "再生成一篇",
+    "copyText": "复制范文",
+    "copiedText": "已复制范文。",
+    "copyNotes": "复制教学提示",
+    "copiedNotes": "已复制教学提示。",
+    "goal": "目标 {{level}}",
+    "guidanceLabel": "生成提示（可选）",
+    "guidancePlaceholder": "比如：更正式一些，或再短一点",
+    "guidanceConfirm": "按这个提示生成",
+    "guidanceCancel": "取消",
+    "guidanceStored": "生成提示：“{{guidance}}”",
+    "notesTitle": "教学提示",
+    "notesCount_one": "{{count}} 条",
+    "notesCount_other": "{{count}} 条",
+    "notesWithheld_one": "有 {{count}} 条教学提示引用了范文中不存在的话，已隐藏。",
+    "notesWithheld_other": "有 {{count}} 条教学提示引用了范文中不存在的话，已隐藏。",
+    "useThisTopic": "用这篇",
+    "practiseEntry": "自己写一遍",
+    "peek": "偷看",
+    "peekHide": "收起范文",
+    "check": "对照",
+    "exit": "退出",
+    "attemptLabel": "我的版本",
+    "modelLabel": "范文",
+    "scratchNote": "这里写的不会改动你的原稿，也不会保存。",
+    "noteTitle": "简短提示",
+    "askNote": "要一条简短提示",
+    "noting": "正在写简短提示…",
+    "noteRetry": "再试一次",
+    "announceReady": "范文已生成。",
+    "announceFailed": "范文没能完成。",
+    "announceNoted": "简短提示已生成。",
+    "announceNoteFailed": "简短提示没有完成。"
   }
 }

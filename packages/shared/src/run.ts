@@ -51,6 +51,7 @@ export const RUN_TERMINAL_STATUSES = [
   'ready',
   'unchanged',
   'judged',
+  'noted',
   'unavailable'
 ] as const
 

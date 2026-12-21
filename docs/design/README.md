@@ -38,6 +38,7 @@ the code in `packages/` are the design and behaviour record.
 | [journal-stats.md](journal-stats.md)             | One ledger page, stats band, exclusions, practice marks, level suggestion          | #9, with #2, #4, #7, #10, #11, #12 |
 | [drill-mode.md](drill-mode.md)                   | Journal-sentence drills, 3/6/12 rounds, judging, practice history                  | #10, with #4, #9, #12              |
 | [topics.md](topics.md)                           | Explicit topic generation, durable latest batch, reroll, freshness, handoff        | #11, with #4, #7, #9, #10          |
+| [model-text.md](model-text.md)                   | The studio's fourth tab: per-topic model text, typing practice, own topic          | 2026-12-21 product decision        |
 | [settings.md](settings.md)                       | Settings window: profile preferences, app-level connection, advanced options, logs | #12, with #2, #3, #4, #9           |
 | [typography.md](typography.md)                   | Per-script prose stacks, metrics, spacing, quotes, RTL posture                     | #6 and #8, with #3, #7, #9, #10    |
 
@@ -395,6 +396,18 @@ onboarding wordmark in [onboarding-profiles.md](onboarding-profiles.md):
   `icon.png`); the full kit and usage rules live in `brand/`.
 
 Source: product decision in the 2026-12-09 branding thread.
+
+### 2026-12-21 — Model text: the fourth studio tab (ADR-0011)
+
+The studio gains a `范文` / Model text workspace beside Writing, Correctness,
+and Goal-level improvement: one durable model text, written at the goal
+level, per `(profileId, topic.key)` at `profiles/<id>/topics/model-texts/`, generated
+from the topic alone (never a draft), copy-only, with session-only typing
+practice. Topics rows gain a `范文` action (draft-less when no document
+exists yet — nothing is created) and an own-topic entry (`自拟题目`) whose
+panel-created practice document carries a fixed custom topic. The normative
+form is [model-text.md](model-text.md) and
+[ADR-0011](../adr/0011-model-text-fourth-studio-tab.md).
 
 ### 2026-12-10 — Appearance: Night mode (ADR-0008)
 

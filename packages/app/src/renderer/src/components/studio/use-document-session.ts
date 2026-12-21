@@ -5,6 +5,7 @@ import {
   type Document,
   type DocumentCreateDraft,
   type DocumentFromTopicDraft,
+  type OwnTopicDraft,
   type TipTapDocument
 } from '@sema/shared'
 
@@ -38,6 +39,8 @@ export interface DocumentSession extends DocumentSessionState {
   create: (draft: DocumentCreateDraft) => Promise<Document>
   /** `用这篇` / `继续写`: main returns the one document for this topic key. */
   openOrCreateFromTopic: (draft: DocumentFromTopicDraft) => Promise<Document>
+  /** 自拟题目 (ADR-0011): a practice document carrying the learner's topic. */
+  createFromOwnTopic: (draft: OwnTopicDraft) => Promise<Document>
   /** `继续写`: opens one existing document instead of the newest draft. */
   open: (documentId: string) => Promise<Document | null>
   /** Called from the editor's onUpdate; schedules an autosave. */
@@ -203,6 +206,16 @@ export function useDocumentSession(profileId: string): DocumentSession {
     [adopt, persist, profileId]
   )
 
+  const createFromOwnTopic = useCallback(
+    async (draft: OwnTopicDraft): Promise<Document> => {
+      await persist()
+      const document = await window.sema.documents.createFromOwnTopic(profileId, draft)
+      adopt(document)
+      return document
+    },
+    [adopt, persist, profileId]
+  )
+
   const open = useCallback(
     async (documentId: string): Promise<Document | null> => {
       await persist()
@@ -312,6 +325,7 @@ export function useDocumentSession(profileId: string): DocumentSession {
     ...state,
     create,
     openOrCreateFromTopic,
+    createFromOwnTopic,
     open,
     updateWorking,
     reload,

@@ -9,7 +9,7 @@ import {
   type RunNotice
 } from '../../lib/run-notices'
 import type { DrillIntent, ShellNavigation, SurfaceId } from '../../lib/shell'
-import type { TopicHandoff } from '../../lib/topics'
+import type { ModelTextHandoff, TopicHandoff } from '../../lib/topics'
 import { SettingsWindow } from '../settings/settings-page'
 import { Rail } from './rail'
 import { SurfaceView } from './surface-view'
@@ -28,6 +28,14 @@ export interface AppShellProps {
   pendingTopic: TopicHandoff | null
   /** A history row's pick; the studio opens it once it mounts. */
   pendingDocumentId: string | null
+  /** Topics' `范文` handoff for the studio's Model text tab (ADR-0011). */
+  pendingModel?: ModelTextHandoff | null
+  onModelHandoffHandled?: () => void
+  /** Topics' `自拟题目` request; the studio opens the extended panel. */
+  pendingOwnTopic?: boolean
+  onOwnTopicHandled?: () => void
+  onOpenModelText?: (handoff: ModelTextHandoff) => void
+  onOwnTopic?: () => void
   onNavigate: (surface: SurfaceId) => void
   onUseTopic: (handoff: TopicHandoff) => void
   /** #26 calls this once it has opened the prefilled panel. */
@@ -77,6 +85,12 @@ export function AppShell({
   journalCount = 0,
   pendingTopic,
   pendingDocumentId,
+  pendingModel = null,
+  onModelHandoffHandled,
+  pendingOwnTopic = false,
+  onOwnTopicHandled,
+  onOpenModelText,
+  onOwnTopic,
   onNavigate,
   onUseTopic,
   onTopicHandoffHandled,
@@ -185,6 +199,12 @@ export function AppShell({
             drillRequest={navigation.drillRequest}
             pendingTopic={pendingTopic}
             pendingDocumentId={pendingDocumentId}
+            pendingModel={pendingModel}
+            onModelHandoffHandled={onModelHandoffHandled}
+            pendingOwnTopic={pendingOwnTopic}
+            onOwnTopicHandled={onOwnTopicHandled}
+            onOpenModelText={onOpenModelText}
+            onOwnTopic={onOwnTopic}
             onNavigate={onNavigate}
             onUseTopic={onUseTopic}
             onTopicHandoffHandled={onTopicHandoffHandled}

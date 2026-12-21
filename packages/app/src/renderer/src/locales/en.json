@@ -305,7 +305,9 @@
     "announceSettled_other": "Generated {{count}} topics.",
     "announceEmpty": "No topic this time.",
     "announceFailed": "Generation failed: {{headline}}",
-    "announceCancelled": "Generation cancelled."
+    "announceCancelled": "Generation cancelled.",
+    "modelText": "Model text",
+    "ownTopic": "Start with my own topic"
   },
   "appearance": {
     "label": "Appearance",
@@ -549,7 +551,11 @@
     "goToTopics": "Choose a topic",
     "topicBlock": "Topic",
     "loading": "Opening your document…",
-    "loadError": "Could not open the document."
+    "loadError": "Could not open the document.",
+    "ownTopicPromptLabel": "Topic prompt",
+    "ownTopicPromptPlaceholder": "What should this practice be about? Write it like a topic: form, content, length…",
+    "ownTopicPromptHint": "The topic is fixed once you start. Its model text can be regenerated later.",
+    "ownTopicRequired": "Write the topic first."
   },
   "studio": {
     "startFirst": "Start your first piece"
@@ -639,7 +645,9 @@
     "emptyCorrectnessTitle": "No error check yet",
     "emptyCorrectnessBody": "This document has no saved error check. Check errors to see clear mistakes with an explanation for each one.",
     "emptyImprovementTitle": "No goal-level improvement yet",
-    "emptyImprovementBody": "This document has no saved goal-level improvement. Improve to goal level to compare against a complete version at your level, with teaching notes."
+    "emptyImprovementBody": "This document has no saved goal-level improvement. Improve to goal level to compare against a complete version at your level, with teaching notes.",
+    "modeModelText": "Model text",
+    "modeModelTextShort": "Model"
   },
   "runNotice": {
     "feedbackTitle": "Review finished",
@@ -668,7 +676,10 @@
     "dismiss": "Dismiss",
     "improvementTitle": "Improvement ready",
     "improvementDone": "A goal-level improvement and teaching notes are ready in Writing.",
-    "improvementFailed": "This improvement did not finish. Return to Writing to retry."
+    "improvementFailed": "This improvement did not finish. Return to Writing to retry.",
+    "modelTextTitle": "Model text ready",
+    "modelTextDone": "The model text for this topic is ready in Writing.",
+    "modelTextFailed": "The model text did not finish. Return to Writing to retry."
   },
   "improvement": {
     "label": "Goal-level improvement (read-only)",
@@ -713,5 +724,49 @@
     "shadowAnnounceFailed": "The model review did not finish. Your version is still here; try again.",
     "shadowRetry": "Try again",
     "announceVersion": "Viewing {{version}}, {{count}} teaching notes."
+  },
+  "modelText": {
+    "label": "Model text (read-only)",
+    "title": "Model text",
+    "emptyTitle": "No model text yet",
+    "emptyBody": "A complete model text for this topic will appear here. It is written for the topic, not from your draft.",
+    "freeTitle": "A model text needs a topic",
+    "freeBody": "Free writing has no topic to model. Pick a generated topic, or start from your own topic, and its model text will live here.",
+    "goToTopics": "Go to topics",
+    "generate": "Generate model text",
+    "generating": "Writing the model text…",
+    "regenerate": "Generate another",
+    "copyText": "Copy model text",
+    "copiedText": "Model text copied.",
+    "copyNotes": "Copy teaching notes",
+    "copiedNotes": "Teaching notes copied.",
+    "goal": "Goal {{level}}",
+    "guidanceLabel": "Guidance (optional)",
+    "guidancePlaceholder": "e.g. more formal, or a little shorter",
+    "guidanceConfirm": "Generate with this guidance",
+    "guidanceCancel": "Cancel",
+    "guidanceStored": "Generation guidance: “{{guidance}}”",
+    "notesTitle": "Teaching notes",
+    "notesCount_one": "{{count}} note",
+    "notesCount_other": "{{count}} notes",
+    "notesWithheld_one": "Withheld {{count}} teaching note that quoted text that does not exist.",
+    "notesWithheld_other": "Withheld {{count}} teaching notes that quoted text that does not exist.",
+    "useThisTopic": "Use this topic",
+    "practiseEntry": "Type it out yourself",
+    "peek": "Peek",
+    "peekHide": "Hide the model",
+    "check": "Check",
+    "exit": "Exit",
+    "attemptLabel": "Your version",
+    "modelLabel": "Model text",
+    "scratchNote": "Nothing you type here changes your draft or is saved.",
+    "noteTitle": "Short note",
+    "askNote": "Ask for a short note",
+    "noting": "Writing your short note…",
+    "noteRetry": "Try again",
+    "announceReady": "Model text ready.",
+    "announceFailed": "The model text did not finish.",
+    "announceNoted": "Short note ready.",
+    "announceNoteFailed": "The short note did not finish."
   }
 }

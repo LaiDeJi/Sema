@@ -396,6 +396,12 @@ action during a run; no other focus is stolen. Esc stays reserved for popovers
   backfill are not runs: the probe is the connection test, has its own 8 s
   timeout, writes one error line on failure, and does not write on success
   (#3, #12, [settings.md](settings.md)).
+- **Model text (2026-12-21).** One run per `(profileId, topicKey)`: explicit
+  generation from the topic snapshot, status-only, settle-once, atomic store
+  only on settle (`profiles/<id>/topics/model-texts/`), replacement one-way.
+  The typing practice's short note is a lightweight per-run-id call in the
+  same frame (the shadow-judgement shape) and writes nothing. Both log as
+  `surface: 'model-text'`; see [model-text.md](model-text.md).
 - **Journal second opinion.** #9's `标记为误判` call is a lightweight run in
   this frame. Its snapshot is the event's stored sentence + span; it is
   status-only, cancellable, settles once as `认同 / 坚持 / 不可用`, and retries

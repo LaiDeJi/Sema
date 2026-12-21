@@ -12,6 +12,7 @@ import type {
   DocumentCreateDraft,
   DocumentFromTopicDraft,
   DocumentSummary,
+  OwnTopicDraft,
   TipTapDocument
 } from './documents'
 import type { ReviewMode } from './feedback'
@@ -38,10 +39,12 @@ import type {
 import type { JournalExclusionOutcome } from './journal'
 import type { LevelImpressionsRead } from './level-impressions'
 import type { ProfileDraft, ProfileList, ProfileSettings, ProfileUpdateChanges } from './profile'
-import type { RunState } from './run'
+import type { RunFailure, RunState } from './run'
 import type { SecondOpinionState } from './second-opinion'
 import type { ShadowJudgeState } from './shadow'
 import type { TopicGenerateRequest, TopicRunState, TopicSurfaceSnapshot } from './topics'
+import type { ModelAttemptNoteOutput, ModelText, ModelTextRunState } from './model-text'
+import type { TopicDocumentBlock } from './topics'
 
 /**
  * Typed IPC contract. The renderer never touches files, keys, or the network:
@@ -71,6 +74,8 @@ export const IPC = {
   logsOpenFolder: 'logs:openFolder',
   documentsList: 'documents:list',
   documentsCreate: 'documents:create',
+  /** 自拟题目: a learner-authored topic becomes a practice document (ADR-0011). */
+  documentsCreateFromOwnTopic: 'documents:createFromOwnTopic',
   /** #26: idempotent for `(profileId, topic.key)`. */
   documentsOpenOrCreateFromTopic: 'documents:openOrCreateFromTopic',
   documentsGet: 'documents:get',
@@ -138,7 +143,21 @@ export const IPC = {
   /** The durable visible batch. */
   topicsSurface: 'topics:surface',
   /** main → renderer; one topic run's renderer-safe state, keyed by run id. */
-  topicsChanged: 'topics:changed'
+  topicsChanged: 'topics:changed',
+  /** One durable model text per (profile, topic key); explicit generation only. */
+  modelTextStart: 'modelText:start',
+  modelTextCancel: 'modelText:cancel',
+  modelTextState: 'modelText:state',
+  /** The stored model for one topic key, or null; opening it never calls a model. */
+  modelTextGet: 'modelText:get',
+  /** main → renderer; one model-text run's renderer-safe state, keyed by run id. */
+  modelTextChanged: 'modelText:changed',
+  /** Typing practice's opt-in note; the attempt is renderer session state only. */
+  modelTextAttemptNote: 'modelText:attemptNote',
+  modelTextAttemptNoteCancel: 'modelText:attemptNoteCancel',
+  modelTextAttemptNoteState: 'modelText:attemptNoteState',
+  /** main → renderer; one attempt-note run's renderer-safe state, keyed by run id. */
+  modelTextAttemptNoteChanged: 'modelText:attemptNoteChanged'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]
@@ -248,6 +267,8 @@ export interface DocumentsApi {
    * starts the TipTap body blank.
    */
   openOrCreateFromTopic(profileId: string, draft: DocumentFromTopicDraft): Promise<Document>
+  /** 自拟题目 (ADR-0011): one practice document carrying the learner's topic. */
+  createFromOwnTopic(profileId: string, draft: OwnTopicDraft): Promise<Document>
   get(profileId: string, documentId: string): Promise<Document>
   /**
    * Autosave: replaces only `working`, and bumps `updatedAt` only when the
@@ -639,6 +660,7 @@ export interface SemaApi {
   journal: JournalApi
   drills: DrillsApi
   topics: TopicsApi
+  modelText: ModelTextApi
 }
 
 /**
@@ -667,4 +689,90 @@ export interface TopicsApi {
   surface(request: TopicsStateRequest): Promise<TopicSurfaceSnapshot>
   /** Subscribes to every topic run's state changes; returns the unsubscribe. */
   onChanged(listener: (state: TopicRunState) => void): () => void
+}
+
+/**
+ * A topic's durable model text (ADR-0011). The renderer sends the topic
+ * snapshot (a document's stored topic block, or a Topics candidate converted
+ * to one) plus ids; main reads the profile and connection, builds the prompt,
+ * owns the run, and stores the settled model atomically. One live run per
+ * `(profileId, topic.key)`; a settled run replaces the stored model one-way.
+ */
+export interface ModelTextTopicInput {
+  /** The topic snapshot the model must fulfil; fenced as task data in main. */
+  topic: TopicDocumentBlock
+  /** The topic's practice target, used as the model's length aim and guard. */
+  targetWords: number
+}
+
+export interface ModelTextStartRequest extends ModelTextTopicInput {
+  profileId: string
+  /**
+   * Optional guidance for this generation. Any language, trimmed and capped
+   * by main to 200 characters; honored only within the topic requirements.
+   */
+  guidance?: string
+}
+
+export interface ModelTextIdentity {
+  profileId: string
+  topicKey: string
+}
+
+export interface ModelTextCancelRequest extends ModelTextIdentity {
+  runId: string
+}
+
+export interface ModelTextGetRequest {
+  profileId: string
+  /** A stored topic block (`meta.topic`) or a candidate carried by Topics. */
+  topic: TopicDocumentBlock
+}
+
+export interface ModelTextApi {
+  /** Starts generation, or returns the live run for this topic unchanged. */
+  start(request: ModelTextStartRequest): Promise<ModelTextRunState>
+  cancel(request: ModelTextCancelRequest): Promise<ModelTextRunState>
+  /** Null when this app session has no run state for the topic. */
+  state(request: ModelTextIdentity): Promise<ModelTextRunState | null>
+  /** The durable stored model for the topic, or null when none exists yet. */
+  get(request: ModelTextGetRequest): Promise<ModelText | null>
+  /** Subscribes to every model-text run's state changes; returns the unsubscribe. */
+  onChanged(listener: (state: ModelTextRunState) => void): () => void
+  /** Typing practice's one short L1 note; writes nothing anywhere. */
+  attemptNote(request: ModelTextAttemptNoteRequest): Promise<ModelTextAttemptNoteState>
+  cancelAttemptNote(request: ModelTextAttemptNoteCancelRequest): Promise<ModelTextAttemptNoteState>
+  /** Null when this app session has no state for the run id. */
+  attemptNoteState(runId: string): Promise<ModelTextAttemptNoteState | null>
+  /** Subscribes to every attempt-note transition, including terminal ones. */
+  onAttemptNoteChanged(listener: (state: ModelTextAttemptNoteState) => void): () => void
+}
+
+/** The typing practice's opt-in note over a stored model text. */
+export interface ModelTextAttemptNoteRequest {
+  profileId: string
+  /** The stored model's topic key; main resolves the stored model text. */
+  topicKey: string
+  /** The learner's typed reproduction; session state only, never persisted. */
+  attempt: string
+  /** Renderer-supplied so cancel can address the call before it settles. */
+  runId: string
+}
+
+export interface ModelTextAttemptNoteCancelRequest {
+  runId: string
+}
+
+export const MODEL_ATTEMPT_NOTE_STATUSES = ['running', 'noted', 'cancelled', 'failed'] as const
+export type ModelTextAttemptNoteStatus = (typeof MODEL_ATTEMPT_NOTE_STATUSES)[number]
+
+/** The renderer-safe attempt-note run; it carries no attempt or prompt text. */
+export interface ModelTextAttemptNoteState {
+  runId: string
+  profileId: string
+  topicKey: string
+  status: ModelTextAttemptNoteStatus
+  slow: boolean
+  note: ModelAttemptNoteOutput | null
+  failure: RunFailure | null
 }

@@ -270,4 +270,21 @@ describe('writing workspace route', () => {
       snapshotOpen: true
     })
   })
+
+  it('shows the model workspace without disturbing the remembered review mode', () => {
+    let state = reviewSessionReducer(initialReviewSession('d1'), {
+      type: 'settled',
+      versionId: 'v2',
+      mode: 'improvement'
+    })
+    state = reviewSessionReducer(state, { type: 'show-model' })
+    expect(state).toMatchObject({
+      workspace: 'model',
+      mode: 'improvement',
+      reportVersionId: 'v2',
+      snapshotOpen: false
+    })
+    state = reviewSessionReducer(state, { type: 'back-to-writing' })
+    expect(state.workspace).toBe('writing')
+  })
 })

@@ -19,6 +19,7 @@ export type RunKind =
   | 'topics'
   | 'drill-generation'
   | 'drill-judge'
+  | 'model-text'
 
 export interface RunIdentity {
   profileId: string
@@ -59,7 +60,8 @@ const OWNER_SURFACE: Record<RunKind, SurfaceId> = {
   'second-opinion': 'journal',
   topics: 'topics',
   'drill-generation': 'drills',
-  'drill-judge': 'drills'
+  'drill-judge': 'drills',
+  'model-text': 'writing'
 }
 
 export function runKey(identity: RunIdentity): string {
@@ -211,6 +213,12 @@ export const RUN_NOTICE_COPY: Record<
     success: 'runNotice.drillJudgeDone',
     failure: 'runNotice.drillJudgeFailed',
     action: 'runNotice.viewDrills'
+  },
+  'model-text': {
+    title: 'runNotice.modelTextTitle',
+    success: 'runNotice.modelTextDone',
+    failure: 'runNotice.modelTextFailed',
+    action: 'runNotice.viewWriting'
   }
 }
 

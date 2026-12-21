@@ -33,22 +33,24 @@ export function TopicBrief({
       aria-label={t('documents.topicBlock')}
       className="mb-6 rounded-token border border-line bg-panel"
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-token px-3.5 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span className="text-[11px] tracking-[0.02em] text-ink-3">
-          {t('documents.topicBlock')}
-        </span>
-        <span
-          aria-hidden="true"
-          className={cn('ms-auto text-[11px] text-ink-3', open && 'rotate-180')}
+      <div className="flex items-center gap-1 pe-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-token py-2.5 pe-1.5 ps-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          onClick={() => setOpen((value) => !value)}
         >
-          ▾
-        </span>
-      </button>
+          <span className="text-[11px] tracking-[0.02em] text-ink-3">
+            {t('documents.topicBlock')}
+          </span>
+          <span
+            aria-hidden="true"
+            className={cn('ms-auto text-[11px] text-ink-3', open && 'rotate-180')}
+          >
+            ▾
+          </span>
+        </button>
+      </div>
 
       {open && (
         <div className="border-t border-line px-3.5 py-3">

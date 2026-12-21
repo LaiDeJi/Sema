@@ -8,10 +8,13 @@ import {
   type TopicRunState
 } from '@sema/shared'
 import {
+  candidateToTopicBlock,
   initialTopicSurfaceState,
+  modelTextHandoff,
   rerollOneRequest,
   initialTopicRequest,
   startedTopicDocuments,
+  topicBlockToCandidate,
   topicHandoff,
   topicSurfaceReducer,
   type TopicSurfaceState
@@ -363,6 +366,27 @@ describe('topic handoff', () => {
     expect(handoff.prefill.scenarioId).toBe('daily')
     expect(handoff.existingDocumentId).toBe('doc-1')
     expect(handoff.prefill.topic?.candidate.key).toBe('candidate-1')
+  })
+
+  it('builds a draft-less model-text handoff from the same candidate', () => {
+    const candidate = batch('batch-1').candidates[0]!
+    const handoff = modelTextHandoff(candidate, '2026-11-22T08:00:00.000Z')
+    expect(handoff.documentId).toBeUndefined()
+    expect(handoff.topic.key).toBe(candidate.key)
+    expect(handoff.topic.prompt).toBe(candidate.prompt)
+    expect(handoff.targetWords).toBe(candidate.targetWords)
+    // And back: the block rebuilds a candidate for the `用这篇` prefill.
+    const rebuilt = topicBlockToCandidate(handoff.topic, handoff.targetWords, candidate.unit)
+    expect(rebuilt.key).toBe(candidate.key)
+    expect(rebuilt.starter).toEqual(candidate.starter)
+    expect(candidateToTopicBlock(candidate, '2026-11-22T08:00:00.000Z')).toEqual(handoff.topic)
+  })
+
+  it('marks a started model-text handoff with its document', () => {
+    const candidate = batch('batch-1').candidates[0]!
+    expect(modelTextHandoff(candidate, '2026-11-22T08:00:00.000Z', 'doc-9').documentId).toBe(
+      'doc-9'
+    )
   })
 })
 

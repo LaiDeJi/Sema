@@ -206,6 +206,69 @@ describe('document store', () => {
     expect(await readdir(join(profilesDir, 'p1', 'documents'))).toEqual(['d1.json'])
   })
 
+  it('creates a practice document from the learner’s own topic (自拟题目)', async () => {
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+
+    const document = await store.createFromOwnTopic('p1', {
+      prompt: 'Write an email to a friend about moving house.',
+      targetWords: 120
+    })
+
+    expect(document.meta.kind).toBe('practice')
+    expect(document.meta.title).toBe('无标题')
+    expect(document.meta.targetWords).toBe(120)
+    expect(document.meta.topic?.prompt).toBe('Write an email to a friend about moving house.')
+    expect(document.meta.topic?.whyL1).toBe('')
+    expect(document.meta.topic?.key).toMatch(/^own-/)
+    // The prompt is metadata: the body starts blank.
+    expect(extractTextFromTipTap(document.working)).toBe('')
+    expect(await store.list('p1')).toHaveLength(1)
+  })
+
+  it('still opens raw document files with a generated topic and an empty own-topic why-line', async () => {
+    // Legacy regression (CODING_STANDARDS.md): files seeded outside the
+    // writer — the pre-change generated shape (why-line required) and the
+    // own-topic shape (why-line empty) — must both open through list/get.
+    const { store, profilesDir } = await storeAtTemp()
+    await writeProfile(profilesDir, 'p1')
+    const dir = join(profilesDir, 'p1', 'documents')
+    await mkdir(dir, { recursive: true })
+    const stamp = '2026-11-21T08:00:00.000Z'
+    const rawDocument = (id: string, key: string, whyL1: string) => ({
+      schemaVersion: 1,
+      id,
+      meta: {
+        title: 'Seeded',
+        kind: 'practice',
+        scenarioId: 'daily',
+        targetWords: 100,
+        unit: 'word',
+        createdAt: stamp,
+        updatedAt: stamp,
+        topic: {
+          key,
+          title: 'Seeded topic',
+          prompt: 'Describe a morning at a busy market.',
+          whyL1,
+          generatedAt: stamp
+        }
+      },
+      working: { type: 'doc', content: [{ type: 'paragraph' }] },
+      versions: []
+    })
+    await writeFile(
+      join(dir, 'd-old.json'),
+      JSON.stringify(rawDocument('d-old', 'topic-1', '练过去时。'))
+    )
+    await writeFile(join(dir, 'd-own.json'), JSON.stringify(rawDocument('d-own', 'own-seeded', '')))
+
+    const listed = await store.list('p1')
+    expect(listed.map((entry) => entry.id).sort()).toEqual(['d-old', 'd-own'])
+    expect((await store.get('p1', 'd-old'))?.meta.topic?.whyL1).toBe('练过去时。')
+    expect((await store.get('p1', 'd-own'))?.meta.topic?.whyL1).toBe('')
+  })
+
   it('counts only the working draft, never the stored topic block', async () => {
     const { store, profilesDir } = await storeAtTemp({
       now: ['2026-11-21T08:00:00.000Z', '2026-11-21T08:10:00.000Z']

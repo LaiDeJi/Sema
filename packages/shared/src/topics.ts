@@ -279,7 +279,8 @@ export const TopicDocumentBlockSchema = z
     key: TopicKeySchema,
     title: z.string().trim().min(1).max(TOPIC_TITLE_MAX),
     prompt: z.string().trim().min(1).max(TOPIC_PROMPT_MAX),
-    whyL1: z.string().trim().min(1).max(TOPIC_WHY_MAX),
+    /** An own topic (自拟题目) has no generated why-line; empty reads as absent. */
+    whyL1: z.string().trim().max(TOPIC_WHY_MAX),
     scenarioLabel: z.string().trim().min(1).max(TOPIC_SCENARIO_LABEL_MAX).optional(),
     focusCategory: z.string().trim().min(1).max(TOPIC_FOCUS_MAX).optional(),
     /** Optional for documents written before the example opening was required. */

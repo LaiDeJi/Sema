@@ -21,9 +21,11 @@ import { copyLanguageFor } from '../../lib/languages'
 import {
   candidateScenarioLabel,
   initialTopicRequest,
+  modelTextHandoff,
   rerollOneRequest,
   startedTopicDocuments,
   topicHandoff,
+  type ModelTextHandoff,
   type TopicHandoff
 } from '../../lib/topics'
 import { Button } from '../ui/button'
@@ -35,6 +37,10 @@ export interface TopicsPageProps {
   profile: ProfileSettings
   /** `用这篇` hands the candidate to #26's prefilled new-document panel. */
   onUseTopic: (handoff: TopicHandoff) => void
+  /** `范文`: the studio's Model text tab for this candidate (ADR-0011). */
+  onOpenModelText?: (handoff: ModelTextHandoff) => void
+  /** `自拟题目`: the new-document panel in own-topic mode (ADR-0011). */
+  onOwnTopic?: () => void
   onCheckConnection: (kind?: RunFailureKind) => void
 }
 
@@ -71,6 +77,8 @@ function refinementLabel(refinement: TopicRefinement, language: 'zh' | 'en'): st
 export function TopicsPage({
   profile,
   onUseTopic,
+  onOpenModelText,
+  onOwnTopic,
   onCheckConnection
 }: TopicsPageProps): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -263,11 +271,18 @@ export function TopicsPage({
             title={t('shell.navTopics')}
             sub={t('topics.sub')}
             action={
-              batch && !running ? (
-                <Button size="sm" onClick={() => rerollAll()}>
-                  {t('topics.rerollAll')}
-                </Button>
-              ) : undefined
+              <span className="flex items-center gap-2">
+                {onOwnTopic && (
+                  <Button variant="outline" size="sm" disabled={running} onClick={onOwnTopic}>
+                    {t('topics.ownTopic')}
+                  </Button>
+                )}
+                {batch && !running && (
+                  <Button size="sm" onClick={() => rerollAll()}>
+                    {t('topics.rerollAll')}
+                  </Button>
+                )}
+              </span>
             }
           />
 
@@ -662,6 +677,20 @@ export function TopicsPage({
                               onClick={() => onUseTopic(topicHandoff(candidate, batch.createdAt))}
                             >
                               {t('topics.useThis')}
+                            </Button>
+                          )}
+                          {onOpenModelText && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={running}
+                              onClick={() =>
+                                onOpenModelText(
+                                  modelTextHandoff(candidate, batch.createdAt, startedDocument?.id)
+                                )
+                              }
+                            >
+                              {t('topics.modelText')}
                             </Button>
                           )}
                           <Button

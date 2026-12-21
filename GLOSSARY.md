@@ -161,6 +161,36 @@ one L1 note, never a rewrite.
 Code: `ShadowJudgement`, `buildShadowJudgeMessages`, `shadow-session` in the
 renderer; internal names use "shadow". See ADR-0005.
 
+## Model text
+
+The studio's fourth workspace tab (`范文`): one complete model text written
+at the goal level answering a topic assignment, from the topic alone — no learner draft is an
+input — with a few L1 teaching notes quoting it exactly. One durable model
+per `(profileId, topic.key)` lives at
+`profiles/<id>/topics/model-texts/<sha256(topicKey)>.json`; settings changes
+never mark it outdated, and `Generate another` replaces it one-way. It is
+read-only and copy-only, never a document version, and writes no journal
+event. Typing practice against it (read → practise → peek → local compare →
+optional short L1 note) is renderer session state only. See
+[docs/design/model-text.md](docs/design/model-text.md) and ADR-0011.
+
+Code: `ModelText`, `assessModelText`, `buildModelTextMessages`,
+`buildModelAttemptNoteMessages`, the model-text store/run controllers in
+`src/main/model-text/`; `modelText` on `window.sema`.
+UI: `范文` / "Model text", `练一练` / "Practise", `偷看` / "Peek", `对照` /
+"Check".
+
+## Own topic
+
+A learner-authored topic (`自拟题目` / "Start with my own topic") created
+from the Topics page through the new-document panel: a required prompt
+becomes the practice document's fixed `meta.topic` under an `own-<uuid>` key
+(main-assigned, empty why-line). Only its model text regenerates; the topic
+itself never edits. It counts as a topic for every rule a generated topic
+satisfies (practice creation, the Model text tab, freshness keys).
+
+Code: `OwnTopicDraftSchema`, `documents:createFromOwnTopic`.
+
 ## Mixed-variety issue
 
 An LLM-generated feedback issue for text that mixes conventions of another

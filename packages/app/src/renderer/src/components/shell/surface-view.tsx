@@ -5,7 +5,7 @@ import { JournalPage } from '../journal/journal-page'
 import { StudioSurface } from '../studio/studio-surface'
 import { TopicsPage } from '../topics/topics-page'
 import type { DrillIntent, SurfaceId } from '../../lib/shell'
-import type { TopicHandoff } from '../../lib/topics'
+import type { ModelTextHandoff, TopicHandoff } from '../../lib/topics'
 import type { ProfileSettings, RunFailureKind } from '@sema/shared'
 
 export interface SurfaceViewProps {
@@ -18,6 +18,12 @@ export interface SurfaceViewProps {
   pendingTopic: TopicHandoff | null
   /** A history row's pick; the studio opens it once it mounts. */
   pendingDocumentId: string | null
+  pendingModel?: ModelTextHandoff | null
+  onModelHandoffHandled?: () => void
+  pendingOwnTopic?: boolean
+  onOwnTopicHandled?: () => void
+  onOpenModelText?: (handoff: ModelTextHandoff) => void
+  onOwnTopic?: () => void
   onNavigate: (surface: SurfaceId) => void
   onUseTopic: (handoff: TopicHandoff) => void
   /** #26 clears the pending handoff after opening the prefilled panel. */
@@ -47,6 +53,12 @@ export function SurfaceView({
   drillRequest,
   pendingTopic,
   pendingDocumentId,
+  pendingModel = null,
+  onModelHandoffHandled,
+  pendingOwnTopic = false,
+  onOwnTopicHandled,
+  onOpenModelText,
+  onOwnTopic,
   onNavigate,
   onUseTopic,
   onTopicHandoffHandled,
@@ -67,6 +79,10 @@ export function SurfaceView({
           profile={profile}
           pendingTopic={pendingTopic}
           pendingDocumentId={pendingDocumentId}
+          pendingModel={pendingModel}
+          onModelHandoffHandled={onModelHandoffHandled}
+          pendingOwnTopic={pendingOwnTopic}
+          onOwnTopicHandled={onOwnTopicHandled}
           onTopicHandoffHandled={onTopicHandoffHandled}
           onDocumentHandoffHandled={onDocumentHandoffHandled}
           onNavigate={onNavigate}
@@ -113,6 +129,8 @@ export function SurfaceView({
           key={profile.id}
           profile={profile}
           onUseTopic={onUseTopic}
+          onOpenModelText={onOpenModelText}
+          onOwnTopic={onOwnTopic}
           onCheckConnection={onCheckConnection}
         />
       )

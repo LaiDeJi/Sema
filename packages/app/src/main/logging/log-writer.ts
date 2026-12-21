@@ -13,7 +13,14 @@ import type { ImprovementNoteEvidence, LogFileInfo, LogsInfo, RunFailureKind } f
 export const LOG_SCHEMA_VERSION = 1
 
 export type LogSurface =
-  'feedback' | 'discussion' | 'second-opinion' | 'topics' | 'drills' | 'probe' | 'settings'
+  | 'feedback'
+  | 'discussion'
+  | 'second-opinion'
+  | 'topics'
+  | 'drills'
+  | 'model-text'
+  | 'probe'
+  | 'settings'
 
 export interface LogRecord {
   profileId: string | null

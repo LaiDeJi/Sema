@@ -134,6 +134,23 @@ The suggested practice minimum is editable at handoff; this was an open
 question and is settled as drafted (#11). `documents:openOrCreateFromTopic` is
 idempotent for the same `topic.key` (#11).
 
+## Model text and own topics (2026-12-21)
+
+Every candidate also carries a `范文` / Model text action. With a started
+practice document it opens that document on the studio's fourth tab; without
+one it opens the studio draft-less on that tab with the candidate snapshot
+and creates nothing — the tab's `用这篇` then runs the ordinary panel
+handoff. The durable model itself is specified in
+[model-text.md](model-text.md) and
+[ADR-0011](../adr/0011-model-text-fourth-studio-tab.md); there is no reading
+surface under Topics.
+
+`自拟题目` / Start with my own topic opens the new-document panel in
+own-topic mode (title optional, prompt required, practice minimum prefilled
+from the goal level): creation writes one practice document carrying the
+custom topic and lands in Writing. The custom topic is fixed once created;
+only its model text regenerates.
+
 ## Studio after handoff
 
 - Docbar: `练习 / title / 练习`; kicker:

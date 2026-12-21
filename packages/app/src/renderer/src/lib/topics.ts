@@ -1,8 +1,11 @@
 import {
   SCENARIOS,
+  TOPIC_STARTER_MAX,
   type DocumentSummary,
+  type TargetUnit,
   type TopicBatch,
   type TopicCandidate,
+  type TopicDocumentBlock,
   type TopicGenerateRequest,
   type TopicRefinement,
   type TopicRunState
@@ -236,6 +239,74 @@ export function startedTopicDocuments(
     if (key && !started.has(key)) started.set(key, document)
   }
   return started
+}
+
+/** A candidate as the stored topic block main writes on a practice document. */
+export function candidateToTopicBlock(
+  candidate: TopicCandidate,
+  generatedAt: string
+): TopicDocumentBlock {
+  return {
+    key: candidate.key,
+    title: candidate.title,
+    prompt: candidate.prompt,
+    whyL1: candidate.whyL1,
+    ...(candidate.scenarioLabel ? { scenarioLabel: candidate.scenarioLabel } : {}),
+    ...(candidate.focusCategory ? { focusCategory: candidate.focusCategory } : {}),
+    ...(candidate.starter ? { starter: candidate.starter } : {}),
+    generatedAt
+  }
+}
+
+/** A stored topic block back as a candidate, for the `用这篇` panel prefill. */
+export function topicBlockToCandidate(
+  topic: TopicDocumentBlock,
+  targetWords: number,
+  unit: TargetUnit
+): TopicCandidate {
+  return {
+    key: topic.key,
+    title: topic.title,
+    prompt: topic.prompt,
+    // An own topic's why-line is empty by design (ADR-0011); a candidate
+    // requires one, so the prompt stands in — never an invalid candidate.
+    whyL1: topic.whyL1.trim() ? topic.whyL1 : topic.prompt.slice(0, TOPIC_STARTER_MAX),
+    ...(topic.scenarioLabel ? { scenarioLabel: topic.scenarioLabel } : {}),
+    ...(topic.focusCategory ? { focusCategory: topic.focusCategory } : {}),
+    // A candidate always carries a starter; an own topic has none, so the
+    // block's own prompt stands in (the studio never shows this field).
+    starter: topic.starter ?? {
+      text: topic.prompt.slice(0, TOPIC_STARTER_MAX),
+      glossL1: (topic.whyL1.trim() ? topic.whyL1 : topic.prompt).slice(0, TOPIC_STARTER_MAX)
+    },
+    targetWords,
+    unit
+  }
+}
+
+/**
+ * Topics' `范文` action hands the studio a topic snapshot (ADR-0011). With a
+ * practice document it opens that document on the Model text tab; without one
+ * it opens the studio draft-less on the same tab — no document is created.
+ */
+export interface ModelTextHandoff {
+  topic: TopicDocumentBlock
+  targetWords: number
+  generatedAt: string
+  documentId?: string
+}
+
+export function modelTextHandoff(
+  candidate: TopicCandidate,
+  generatedAt: string,
+  documentId?: string
+): ModelTextHandoff {
+  return {
+    topic: candidateToTopicBlock(candidate, generatedAt),
+    targetWords: candidate.targetWords,
+    generatedAt,
+    ...(documentId ? { documentId } : {})
+  }
 }
 
 /** The row's chrome label; preset labels follow the UI language. */

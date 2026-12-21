@@ -2,14 +2,16 @@ import {
   failureActions,
   failureCopy,
   reviewModeOf,
+  targetUnit,
   type ProfileSettings,
   type ReviewMode,
-  type RunFailureKind
+  type RunFailureKind,
+  type TopicDocumentBlock
 } from '@sema/shared'
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SurfaceId } from '../../lib/shell'
-import type { TopicHandoff } from '../../lib/topics'
+import { topicBlockToCandidate, type ModelTextHandoff, type TopicHandoff } from '../../lib/topics'
 import { documentGate } from '../../lib/documents'
 import {
   categoryFilterAfterSelection,
@@ -37,6 +39,9 @@ import {
   type NewDocumentSubmission
 } from './new-document-panel'
 import { ImprovementPane } from './improvement-pane'
+import { ModelPane, ModelTextFreePanel } from './model-pane'
+import { modelSessionKey } from '../../lib/model-session'
+import { useModelText } from './use-model-text'
 import { ReviewEmptyPanel } from './review-empty-panel'
 import { ReviewPane } from './review-pane'
 import { TopBar } from './top-bar'
@@ -55,6 +60,13 @@ export interface StudioSurfaceProps {
   pendingDocumentId?: string | null
   /** Called once the pending document has been opened. */
   onDocumentHandoffHandled?: () => void
+  /** Topics' `范文` (ADR-0011): open this topic on the Model text tab. */
+  pendingModel?: ModelTextHandoff | null
+  /** Called once the pending model handoff has been consumed. */
+  onModelHandoffHandled?: () => void
+  /** Topics' `自拟题目`: open the new-document panel in own-topic mode. */
+  pendingOwnTopic?: boolean
+  onOwnTopicHandled?: () => void
   onNavigate: (surface: SurfaceId) => void
   /** `检查连接` → Settings › 模型与连接, focused by the failure kind. */
   onCheckConnection?: (kind?: RunFailureKind) => void
@@ -84,6 +96,10 @@ export function StudioSurface({
   onTopicHandoffHandled,
   pendingDocumentId = null,
   onDocumentHandoffHandled,
+  pendingModel = null,
+  onModelHandoffHandled,
+  pendingOwnTopic = false,
+  onOwnTopicHandled,
   onNavigate,
   onCheckConnection,
   focusRequest = 0,
@@ -114,6 +130,12 @@ export function StudioSurface({
     counts: Readonly<Record<string, number>> | null
   }>({ key: null, counts: null })
   const [announcement, setAnnouncement] = useState<{ text: string; nonce: number } | null>(null)
+  /** A draft-less model topic (Topics `范文` with no document yet, ADR-0011). */
+  const [modelOnlyTopic, setModelOnlyTopic] = useState<{
+    profileId: string
+    topic: TopicDocumentBlock
+    targetWords: number
+  } | null>(null)
   const [focusCardToken, setFocusCardToken] = useState(0)
   const [scrollCardToken, setScrollCardToken] = useState(0)
   const [scrollMarkToken, setScrollMarkToken] = useState(0)
@@ -204,6 +226,29 @@ export function StudioSurface({
     setAnnouncement({ text, nonce: announceNonce.current })
   }, [])
 
+  // The Model text tab's topic (ADR-0011): a draft-less Topics handoff
+  // supplies the topic until a document is created from it, a profile switch
+  // drops it, or another handoff replaces it — so it wins over whatever
+  // document the session auto-loaded. Otherwise the open document's stored
+  // topic supplies it; a free document has neither.
+  const documentTopic = session.document?.meta.topic ?? null
+  const draftlessTopic =
+    modelOnlyTopic && modelOnlyTopic.profileId === profile.id ? modelOnlyTopic.topic : null
+  const draftlessTargetWords =
+    modelOnlyTopic && modelOnlyTopic.profileId === profile.id ? modelOnlyTopic.targetWords : null
+  const effectiveModelTopic = draftlessTopic ?? documentTopic
+  const effectiveModelTarget =
+    draftlessTopic && draftlessTopic.key !== documentTopic?.key
+      ? (draftlessTargetWords ?? 120)
+      : (session.document?.meta.targetWords ?? draftlessTargetWords ?? 120)
+  const modelHandle = useModelText({
+    profileId: profile.id,
+    topic: effectiveModelTopic,
+    targetWords: effectiveModelTarget,
+    onAnnounce: announce
+  })
+  const modelRunning = modelHandle.running
+
   // A run that settles during this mount opens its snapshot once and reveals
   // the mode it belongs to. A rehydrated settled run is only a read: it may
   // restore state, but it never pops a workspace open under the learner.
@@ -269,9 +314,80 @@ export function StudioSurface({
     if (!pendingDocumentId) return
     if (handledDocumentRef.current === pendingDocumentId) return
     handledDocumentRef.current = pendingDocumentId
+    // Opening a document from History ends any draft-less model hold: the
+    // opened document's own topic now supplies the Model text tab.
+    setModelOnlyTopic(null)
     void openDocument(pendingDocumentId)
     onDocumentHandoffHandled?.()
   }, [onDocumentHandoffHandled, openDocument, pendingDocumentId])
+
+  // Topics' `范文` (ADR-0011): open the started document when one exists, or
+  // hold the snapshot draft-less. Either way the studio lands on Model text
+  // and no document is created for the tap itself.
+  const handledModelRef = useRef<ModelTextHandoff | null>(null)
+  // The handoff lands on Model text only once the session has settled on the
+  // intended document (the started one, or the newest draft for draft-less):
+  // dispatching against the pre-load document id would be discarded when the
+  // load resolves, because the derived session re-keys to Writing.
+  const modelLandingRef = useRef<{ documentId: string | null } | null>(null)
+  useEffect(() => {
+    if (!pendingModel) return
+    if (handledModelRef.current === pendingModel) return
+    handledModelRef.current = pendingModel
+    modelLandingRef.current = { documentId: pendingModel.documentId ?? null }
+    // A started document supplies the topic itself; only a draft-less
+    // handoff is held as a snapshot.
+    setModelOnlyTopic(
+      pendingModel.documentId
+        ? null
+        : {
+            profileId: profile.id,
+            topic: pendingModel.topic,
+            targetWords: pendingModel.targetWords
+          }
+    )
+    if (pendingModel.documentId) {
+      void openDocument(pendingModel.documentId)
+    }
+    onModelHandoffHandled?.()
+  }, [onModelHandoffHandled, openDocument, pendingModel, profile.id])
+
+  useEffect(() => {
+    const landing = modelLandingRef.current
+    if (!landing) return
+    const failed = session.status === 'error'
+    const ready =
+      session.status === 'ready' &&
+      (landing.documentId === null || session.document?.id === landing.documentId)
+    if (!ready && !failed) return
+    modelLandingRef.current = null
+    if (ready) dispatchReview({ type: 'show-model' })
+  }, [session.status, session.document?.id, dispatchReview, pendingModel])
+
+  // A profile switch drops a draft-less hold (ADR-0011): it must not
+  // resurrect when the learner switches back.
+  const profileIdRef = useRef(profile.id)
+  useEffect(() => {
+    if (profileIdRef.current === profile.id) return
+    profileIdRef.current = profile.id
+    setModelOnlyTopic(null)
+    modelLandingRef.current = null
+  }, [profile.id])
+
+  // Topics' `自拟题目`: open the extended panel once.
+  const handledOwnTopicRef = useRef(false)
+  useEffect(() => {
+    if (!pendingOwnTopic) {
+      handledOwnTopicRef.current = false
+      return
+    }
+    if (handledOwnTopicRef.current) return
+    handledOwnTopicRef.current = true
+    setDismissedTopic(pendingTopic)
+    setPrefill({ ownTopic: {} })
+    setPanelOpen(true)
+    onOwnTopicHandled?.()
+  }, [onOwnTopicHandled, pendingOwnTopic, pendingTopic])
 
   const handleEditorFocus = useCallback((): void => {
     setEditorFocusToken(0)
@@ -286,21 +402,29 @@ export function StudioSurface({
   }
 
   async function createDocument(submission: NewDocumentSubmission): Promise<void> {
-    const created = submission.topic
-      ? await session.openOrCreateFromTopic({
-          title: submission.draft.title,
-          targetWords: submission.draft.targetWords,
-          candidate: submission.topic.candidate,
-          generatedAt: submission.topic.generatedAt
+    const created = submission.ownTopic
+      ? await session.createFromOwnTopic({
+          ...(submission.ownTopic.title !== undefined ? { title: submission.ownTopic.title } : {}),
+          prompt: submission.ownTopic.prompt,
+          targetWords: submission.ownTopic.targetWords
         })
-      : await session.create(submission.draft)
+      : submission.topic
+        ? await session.openOrCreateFromTopic({
+            title: submission.draft.title,
+            targetWords: submission.draft.targetWords,
+            candidate: submission.topic.candidate,
+            generatedAt: submission.topic.generatedAt
+          })
+        : await session.create(submission.draft)
     setCreatedDocumentId(created.id)
+    // The new document owns the studio now; a draft-less model topic is done.
+    setModelOnlyTopic(null)
     setEditorFocusToken((token) => token + 1)
     closePanel()
   }
 
   async function startRun(nextMode: ReviewMode, reason?: string): Promise<void> {
-    if (!session.document) return
+    if (!session.document || modelRunning) return
     const previous = session.document.versions
       .filter((version) => reviewModeOf(version) === nextMode)
       .at(-1)
@@ -354,8 +478,16 @@ export function StudioSurface({
     )
   }
 
-  function changeMode(next: ReviewMode): void {
-    if (running) return
+  function changeMode(next: ReviewMode | 'model' | 'writing'): void {
+    if (running || modelRunning) return
+    if (next === 'writing') {
+      backToWriting()
+      return
+    }
+    if (next === 'model') {
+      dispatchReview({ type: 'show-model' })
+      return
+    }
     const nextVersions = versions.filter((version) => reviewModeOf(version) === next)
     const latest = nextVersions.at(-1)
     updateReviewUi({ activeIssueId: null, categoryFilter: null })
@@ -454,7 +586,7 @@ export function StudioSurface({
     modeVersions.length === 0 &&
     session.status === 'ready' &&
     session.document !== null &&
-    workspace !== 'writing'
+    (workspace === 'correctness' || workspace === 'improvement')
       ? workspace
       : null
 
@@ -467,7 +599,7 @@ export function StudioSurface({
       <TopBar
         document={session.document}
         onNewDocument={() => openNewDocument()}
-        running={running}
+        running={running || modelRunning}
         currentVersionId={reviewVersion?.id ?? latestSavedVersion?.id ?? null}
         targetLanguage={profile.targetLanguage}
         onSelectVersion={selectVersion}
@@ -480,7 +612,48 @@ export function StudioSurface({
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
         aria-busy={running || undefined}
       >
-        {reviewing && reviewVersion ? (
+        {workspace === 'model' ? (
+          effectiveModelTopic ? (
+            <ModelPane
+              key={modelSessionKey(profile.id, effectiveModelTopic.key)}
+              profile={profile}
+              topic={effectiveModelTopic}
+              hasDocument={
+                documentTopic !== null &&
+                session.document !== null &&
+                documentTopic.key === effectiveModelTopic.key
+              }
+              onUseTopic={() =>
+                openNewDocument({
+                  title: effectiveModelTopic.title,
+                  targetWords: effectiveModelTarget,
+                  topic: {
+                    candidate: topicBlockToCandidate(
+                      effectiveModelTopic,
+                      effectiveModelTarget,
+                      targetUnit(profile.targetLanguage)
+                    ),
+                    generatedAt: effectiveModelTopic.generatedAt
+                  }
+                })
+              }
+              onAnnounce={announce}
+              onCheckConnection={onCheckConnection}
+              handle={modelHandle}
+            />
+          ) : session.status === 'loading' ? (
+            <div className="grid min-h-0 flex-1 place-items-center px-6">
+              <p className="text-[12.5px] text-ink-3">{t('documents.loading')}</p>
+            </div>
+          ) : (
+            <ModelTextFreePanel
+              onGoToTopics={() => {
+                setModelOnlyTopic(null)
+                onNavigate('topics')
+              }}
+            />
+          )
+        ) : reviewing && reviewVersion ? (
           reviewModeOf(reviewVersion) === 'improvement' ? (
             <ImprovementPane
               key={reviewVersion.id}

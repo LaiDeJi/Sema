@@ -21,6 +21,7 @@ export type RunActivitySurface =
   | 'drill-generation'
   | 'drill-judge'
   | 'shadow-judge'
+  | 'model-text'
 
 export interface RunActivityInput {
   runId: string
